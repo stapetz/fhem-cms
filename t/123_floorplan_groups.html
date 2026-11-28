@@ -52,19 +52,15 @@ try{
   check(card('a').querySelector('.cms-pin-position')?.textContent.includes('30.00%'),'pin position tooltip preserved');
   click('b',{ctrlKey:true});check(selected()==='a,b','Ctrl selects two pins');
   const checkFrame = () => {
-    const box = root.querySelector('.cms-freeform-selection-frame').getBoundingClientRect();
-    const members = ['a','b'].map(id => card(id).getBoundingClientRect());
-    check(Math.abs(box.left - Math.min(...members.map(member => member.left))) < 1
-      && Math.abs(box.right - Math.max(...members.map(member => member.right))) < 1
-      && Math.abs(box.top - Math.min(...members.map(member => member.top))) < 1
-      && Math.abs(box.bottom - Math.max(...members.map(member => member.bottom))) < 1,
-      'frame includes complete visible pin bounds, not only their centers');
+    check(!root.querySelector('.cms-freeform-handles,.cms-freeform-selection-frame')
+      && ['a','b'].every(id => card(id).classList.contains('cms-widget-multi-selected')),
+      'pins outlined individually without encompassing frame');
   };
   checkFrame();
   check(['a','b'].every(id => card(id).classList.contains('cms-widget-multi-selected')
     && getComputedStyle(card(id)).outlineWidth === '2px'),'pin members get unscaled visible outlines');
-  check(root.querySelector('.cms-freeform-selection-label').textContent === 'Mehrfachauswahl · 2 Widgets',
-    'pin selection labelled without intercepting inputs');
+  check(!root.querySelector('.cms-freeform-selection-label'),
+    'no shared label across floorplan');
   check(action('Mehrfachauswahl umschalten').textContent==='Auswahl aufheben','pin selection menu toggles');
   drag('b',50,30);
   checkFrame();
@@ -79,7 +75,7 @@ try{
   action('Auswahl gruppieren').click();
   mount();click('b');check(selected()==='a,b','floorplan group expands after remount');
   check(['a','b'].every(id => card(id).classList.contains('cms-widget-group-selected'))
-    && root.querySelector('.cms-freeform-selection-label').textContent === 'Gruppe · 2 Widgets',
+    && ['a','b'].every(id => getComputedStyle(card(id)).outlineStyle === 'solid'),
     'clicking one pin marks the complete persistent group');
   checkFrame();
   check(action('Gruppierung der Auswahl aufheben')?.textContent==='Gruppe aufheben','floorplan grouped state changes action');

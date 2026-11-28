@@ -209,30 +209,6 @@ export function mountFreeformEditor(root, page, view, editing, navigation, editN
     if (!error.textContent) closeProperties(true);
   });
   let handles;
-  function drawSelectionFrame() {
-    if (selection.length < 2 || !handles) return;
-    const canvas = view.canvas.getBoundingClientRect();
-    const scale = view.getScale();
-    const bounds = selection.map(widget => entries.get(widget.id).getBoundingClientRect());
-    const left = Math.min(...bounds.map(box => box.left));
-    const top = Math.min(...bounds.map(box => box.top));
-    const right = Math.max(...bounds.map(box => box.right));
-    const bottom = Math.max(...bounds.map(box => box.bottom));
-    setFreeformBox(handles, {x: (left - canvas.left) / scale, y: (top - canvas.top) / scale,
-      w: (right - left) / scale, h: (bottom - top) / scale, z: 1});
-  }
-  let selectionFrame;
-  const scheduleSelectionFrame = () => {
-    if (selectionFrame !== undefined) return;
-    selectionFrame = win.requestAnimationFrame(() => {
-      selectionFrame = undefined;
-      drawSelectionFrame();
-    });
-  };
-  const selectionObserver = new win.ResizeObserver(scheduleSelectionFrame);
-  selectionObserver.observe(view.canvas.parentElement);
-  for (const widget of cards) selectionObserver.observe(entries.get(widget.id));
-  win.addEventListener('resize', scheduleSelectionFrame, options);
   function draw(rect, guides = []) {
     overlay.querySelectorAll('.cms-freeform-guide').forEach(node => node.remove());
     if (!selected || !rect) return;
@@ -250,9 +226,8 @@ export function mountFreeformEditor(root, page, view, editing, navigation, editN
       else setFreeformBox(entries.get(change.id), change.rect);
       fitWidgetTools(entries.get(change.id), view.canvas);
     }
-    setFreeformBox(handles, {...rect, z: 1});
-    drawSelectionFrame();
-    if (active && active.direction !== 'move') {
+    if (handles) setFreeformBox(handles, {...rect, z: 1});
+    if (handles && active && active.direction !== 'move') {
       handles.append(size);
       size.textContent = `${rect.w} × ${rect.h} px`;
     } else size.remove();
@@ -284,6 +259,7 @@ export function mountFreeformEditor(root, page, view, editing, navigation, editN
     if (!target) additiveMode = false;
     selected = selection[0];
     overlay.replaceChildren();
+    handles = undefined;
     updateToolbar();
     if (!selected) return;
     const wrapper = entries.get(selected.id);
@@ -293,21 +269,15 @@ export function mountFreeformEditor(root, page, view, editing, navigation, editN
       entries.get(widget.id).classList.toggle('cms-widget-group-selected', selection.length > 1 && isGrouped());
       if (selection.length > 1) entries.get(widget.id).querySelector('.cms-widget-geometry')?.setAttribute('disabled', '');
     }
-    handles = doc.createElement('div');
-    handles.className = 'cms-freeform-handles';
-    if (selection.length > 1) {
-      handles.classList.add('cms-freeform-selection-frame');
-      handles.classList.toggle('cms-freeform-group-frame', isGrouped());
-      const label = doc.createElement('span');
-      label.className = 'cms-freeform-selection-label';
-      label.textContent = `${isGrouped() ? 'Gruppe' : 'Mehrfachauswahl'} · ${selection.length} Widgets`;
-      handles.append(label);
+    if (selection.length === 1 && !hasPins()) {
+      handles = doc.createElement('div');
+      handles.className = 'cms-freeform-handles';
+      for (const direction of ['n','ne','e','se','s','sw','w','nw']) {
+        const handle = button(handles, '', `Größe ändern (${direction})`, () => {});
+        handle.dataset.dir = direction;
+      }
+      overlay.append(handles);
     }
-    for (const direction of selection.length > 1 || hasPins() ? [] : ['n','ne','e','se','s','sw','w','nw']) {
-      const handle = button(handles, '', `Größe ändern (${direction})`, () => {});
-      handle.dataset.dir = direction;
-    }
-    overlay.append(handles);
     draw(selectionRect());
     if (focus) wrapper.querySelector('[data-dir="move"]')?.focus({preventScroll: true});
   }
@@ -443,8 +413,6 @@ export function mountFreeformEditor(root, page, view, editing, navigation, editN
   return () => {
     end({}, false);
     events.abort();
-    selectionObserver.disconnect();
-    if (selectionFrame !== undefined) win.cancelAnimationFrame(selectionFrame);
     for (const widget of selection) {
       entries.get(widget.id).classList.remove('cms-widget-multi-selected', 'cms-widget-group-selected');
     }

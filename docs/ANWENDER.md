@@ -607,9 +607,9 @@ Die Gruppierungsfunktionen und der Auswahlzähler stehen in einer eigenen,
 leicht farblich abgesetzten Menübox neben der normalen Bearbeitungsmenüleiste.
 Auf schmalen Bildschirmen bricht die Box in die nächste Zeile um.
 Bei mehreren ausgewählten Widgets sind alle Mitglieder farbig umrandet.
-Ein gemeinsamer Rahmen mit **Mehrfachauswahl · N Widgets** macht den Umfang
-sichtbar; gespeicherte Gruppen zeigen **Gruppe · N Widgets** und einen
-durchgezogenen statt gestrichelten Rahmen. Beim Anklicken eines Gruppenmitglieds
+Nur die ausgewählten Widgets selbst erhalten einen Rahmen, keinen gemeinsamen
+Außenrahmen. Mehrfachauswahlen sind gestrichelt, gespeicherte Gruppen
+durchgezogen umrandet. Beim Anklicken eines Gruppenmitglieds
 werden alle Mitglieder markiert, auch Floorplan-Pins. Die Markierungen bleiben
 beim Verschieben sichtbar und verschwinden beim Aufheben der Auswahl.
 

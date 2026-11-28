@@ -1,0 +1,9 @@
+{
+  "date": "2026-11-28",
+  "version": "1.45.4-dev",
+  "title": "Auswahl nur an den ausgewaehlten Widgets markieren",
+  "changes": [
+    "Gemeinsamen Aussenrahmen entfernen: Mehrfachauswahl und Gruppen markieren ausschliesslich ihre einzelnen Mitglieder.",
+    "Einzelkonturen bleiben auch bei Floorplan-Pins und gemeinsamer Bewegung sichtbar; nicht ausgewaehlte Widgets dazwischen bleiben unmarkiert."
+  ]
+}
