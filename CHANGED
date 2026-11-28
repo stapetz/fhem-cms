@@ -33,6 +33,12 @@ Speicherbalken
 - Graphentitel verwenden lesbare Bezeichnungen statt technischer Reading-Namen
   und doppelter Device-Praefixe.
 
+2026-11-28 - 1.45.4-dev: Auswahl nur an den ausgewaehlten Widgets markieren
+- Gemeinsamen Aussenrahmen entfernen: Mehrfachauswahl und Gruppen markieren
+  ausschliesslich ihre einzelnen Mitglieder.
+- Einzelkonturen bleiben auch bei Floorplan-Pins und gemeinsamer Bewegung
+  sichtbar; nicht ausgewaehlte Widgets dazwischen bleiben unmarkiert.
+
 2026-11-28 - 1.45.3-dev: Gruppen und Mehrfachauswahl deutlich hervorheben
 - Alle ausgewaehlten Widgets farbig markieren; gemeinsamer Auswahlrahmen mit
   Anzahl und Gruppenstatus.
