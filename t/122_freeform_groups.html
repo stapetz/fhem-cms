@@ -58,38 +58,32 @@ try {
   check(action('Mehrfachauswahl umschalten').textContent === 'Auswahl aufheben','selection action changes label');
   check(!action('Widget-Auswahl aufheben'),'no redundant deselect button');
   check(!root.querySelector('.cms-freeform-handles button'),'no group resize handles');
-  const checkSelectionFrame = () => {
-    const frame = root.querySelector('.cms-freeform-selection-frame');
-    const rect = frame.getBoundingClientRect();
-    const bounds = ['a','b'].map(id => card(id).getBoundingClientRect());
-    check(Math.abs(rect.left - Math.min(...bounds.map(box => box.left))) < 1
-      && Math.abs(rect.right - Math.max(...bounds.map(box => box.right))) < 1
-      && Math.abs(rect.top - Math.min(...bounds.map(box => box.top))) < 1
-      && Math.abs(rect.bottom - Math.max(...bounds.map(box => box.bottom))) < 1,
-      'selection frame encloses actual selected widget bounds');
-    check(getComputedStyle(frame).pointerEvents === 'none'
-      && getComputedStyle(frame.querySelector('span')).pointerEvents === 'none',
-      'frame and label never block clicks or dragging');
+  const checkMemberContours = () => {
+    check(!root.querySelector('.cms-freeform-handles,.cms-freeform-selection-frame'),
+      'multiple selection has no encompassing overlay frame');
+    check(['a','b'].every(id => ['dashed','solid'].includes(getComputedStyle(card(id)).outlineStyle))
+      && !card('c').classList.contains('cms-widget-multi-selected'),
+      'only selected widgets have accent contours');
   };
-  checkSelectionFrame();
+  checkMemberContours();
   check(card('a').classList.contains('cms-widget-multi-selected') && card('b').classList.contains('cms-widget-multi-selected')
     && !card('c').classList.contains('cms-widget-multi-selected'),'only selected members marked');
-  check(root.querySelector('.cms-freeform-selection-label').textContent === 'Mehrfachauswahl · 2 Widgets',
-    'multi-selection explicitly labelled');
+  check(!root.querySelector('.cms-freeform-selection-label'),
+    'no shared label over unrelated widgets');
   check(action('Mehrfachauswahl umschalten').getAttribute('aria-pressed') === 'true',
     'modifier-selected widgets activate menu highlight');
   for (const theme of ['dark','light','oled-black','catppuccin-mocha','liquid-glass']) {
     document.documentElement.dataset.cmsTheme = theme;
     const styles = getComputedStyle(card('a'));
-    check(styles.outlineStyle === 'dashed' && styles.outlineColor === getComputedStyle(root.querySelector('.cms-freeform-selection-frame')).outlineColor,
-      'members and frame share themed highlight');
+    check(styles.outlineStyle === 'dashed' && styles.outlineColor === getComputedStyle(card('b')).outlineColor,
+      'selected members share themed highlight');
     const actualScale = card('a').getBoundingClientRect().width / 100;
     check(Math.abs(parseFloat(styles.outlineWidth) * actualScale - 2) < .4,'member contour stays two screen pixels');
   }
   document.documentElement.dataset.cmsTheme = 'dark';
   const scale = card('a').getBoundingClientRect().width / 100;
   drag('b',50*scale,30*scale);
-  checkSelectionFrame();
+  checkMemberContours();
   check(saves.length === 1 && saves[0].length === 2,'one batch commit');
   check(saves[0][0].rect.x === 150 && saves[0][1].rect.x === 350,'pointer delta divided by effective scale');
   check(saves[0][0].rect.y === 130 && saves[0][1].rect.y === 230,'relative vertical offsets kept');
@@ -110,15 +104,14 @@ try {
   action('Auswahl gruppieren').click();
   check(groupCalls.length === 1 && page.widgets[0].groupId === page.widgets[1].groupId,'group action persists common membership');
   mount(); click('b'); check(selected() === 'a,b','group selected through any member after remount');
-  check(root.querySelector('.cms-freeform-selection-label').textContent === 'Gruppe · 2 Widgets'
-    && getComputedStyle(root.querySelector('.cms-freeform-selection-frame')).outlineStyle === 'solid',
-    'group identified by label and solid frame');
+  check(!root.querySelector('.cms-freeform-handles,.cms-freeform-selection-label'),
+    'group has no encompassing frame or label');
   check(['a','b'].every(id => card(id).classList.contains('cms-widget-group-selected')
     && getComputedStyle(card(id)).outlineStyle === 'solid'),'all group members visibly marked on member click');
   check(action('Gruppierung der Auswahl aufheben').getAttribute('aria-pressed') === 'true','group action highlighted');
   root.style.width = '600px';
   await new Promise(resolve => setTimeout(resolve,150));
-  checkSelectionFrame();
+  checkMemberContours();
   root.style.width = location.search.includes('width=390') ? '100%' : '800px';
   check(action('Gruppierung der Auswahl aufheben').textContent === 'Gruppe aufheben' && !action('Auswahl gruppieren'),
     'one group action changes to ungroup');
@@ -136,6 +129,10 @@ try {
     && !root.querySelector('.cms-widget-multi-selected,.cms-widget-group-selected'),'Escape removes all selection markers');
   action('Mehrfachauswahl umschalten').click();
   click('a'); click('c'); check(selected() === 'a,c','touch-friendly selection toggle');
+  check(!card('b').classList.contains('cms-widget-multi-selected')
+    && !card('b').classList.contains('cms-widget-selected')
+    && !root.querySelector('.cms-freeform-handles'),
+    'unselected widget between selected members remains outside all selection frames');
   drag('c',3000,3000);
   check(saves.at(-1)[1].rect.x === 900 && saves.at(-1)[1].rect.y === 500,'group boundary clamps as one box');
   check(saves.at(-1)[1].rect.x - saves.at(-1)[0].rect.x === 500,'boundary keeps horizontal spacing');

@@ -499,7 +499,7 @@ for (const [name, fixtures] of [
   ['condition wizard validates rules and previews current readings',
     [['117_condition_wizard.html', 15], ['117_condition_wizard.html?touch=1', 15]]],
   ['Freeform groups support shared movement, selection and cancellation',
-    [['122_freeform_groups.html', 73], ['122_freeform_groups.html?width=390', 73]]],
+    [['122_freeform_groups.html', 74], ['122_freeform_groups.html?width=390', 74]]],
   ['Floorplan groups support mixed selection and shared Pin placement',
     [['123_floorplan_groups.html', 31], ['123_floorplan_groups.html?width=390', 31]]],
   ['conditions integrate with widgets and text and HTML editors',
