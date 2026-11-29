@@ -86,4 +86,28 @@ like($get->('missing'), qr/Kein FUIP/, 'unknown device explicit error');
     local $defs{iPad}{pages} = { map { ("page$_" => $largePage) } 1 .. 10 };
     like($get->('iPad'), qr/1 MiB/, 'aggregate response limit rejects large configuration early');
 }
+{
+    my $multi = bless { device => ['Sensor', 'Lamp'], reading => ['temperature', 'state'] }, 'FUIP::View::ReadingsList';
+    local $cell->{views} = [$view, $multi];
+    my $result = JSON::PP->new->utf8->decode($get->('iPad'));
+    my $fields = $result->{pages}[0]{cells}[0]{views}[1]{fields};
+    is_deeply($fields->{complexFields}, ['device', 'reading'], 'ReadingsList arrays become explicit unsupported fields');
+    ok(!exists($fields->{device}) && !exists($fields->{reading}), 'arrays never masquerade as single bindings');
+    is($result->{pages}[0]{viewCount}, 2, 'other views and complete page remain importable');
+    is_deeply($multi->{device}, ['Sensor', 'Lamp'], 'multi-bindings unchanged');
+}
+{
+    local $view->{reading}{reading} = "bad\n";
+    like($get->('iPad'), qr/\(reading.reading\)/, 'error identifies field without exposing contents');
+}
+{
+    local $cell->{views} = [bless { device => [ ('Sensor') x 201] }, 'FUIP::View::ReadingsList'];
+    like($get->('iPad'), qr/Mehrfachbindungen/, 'multi-bindings bounded');
+}
+{
+    local $view->{reading} = 'state';
+    local $view->{content} = 'timestamp';
+    is(JSON::PP->new->utf8->decode($get->('iPad'))->{pages}[0]{cells}[0]{views}[0]{fields}{content},
+        'timestamp', 'content marker exported for scalar bindings too');
+}
 done_testing();

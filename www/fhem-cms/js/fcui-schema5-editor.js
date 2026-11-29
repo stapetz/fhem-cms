@@ -831,6 +831,8 @@ export class Schema5Editor {
           ftuiSources: (root, device) => this.#client.ftuiSources(root, device),
           ftuiPage: (root, path, route) => this.#client.ftuiPage(root, path, route),
           fuipMigration: device => this.#client.fuipMigration(device),
+          ftuiPagePreview: (root, path, route) => this.#client.ftuiPagePreview(root, path, route),
+          fuipPagePreview: (route, page) => this.#client.fuipPagePreview(route, page),
           ftuiSourceUrl: (route, path) => this.#client.ftuiSourceUrl(route, path),
           fuipSourceUrl: (route, page) => this.#client.fuipSourceUrl(route, page) },
         onClose: ({ requiresReload }) => {

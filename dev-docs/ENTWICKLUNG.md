@@ -3055,7 +3055,7 @@ Dateiverzeichnisnamen. Es werden keine Devices angelegt, Readings geschrieben
 oder Quellskripte ausgefuehrt. Die bisherige Datei-/Verzeichnisauswahl bleibt.
 Die Offline-Pruefungen decken URL-Aliase, sichere Unterverzeichnisse, FUIP,
 Berechtigungen, inaktive Routen und Fehler ab. Die Dialogfixture erwartet
-mindestens 74 Browserpruefungen pro Desktop-/Mobilfall.
+mindestens 82 Browserpruefungen pro Desktop-/Mobilfall.
 
 Ergänzung #296: `get <CMS> fuipmigration <device>` liest ausschließlich die
 geladenen FUIP-Objekte unter `defs.<device>.pages`. Es werden weder CFG-Dateien
@@ -3072,11 +3072,34 @@ bleiben Platzhalter, fehlende Defaults bleiben unaufgelöst. Parameterisierte
 Taster/Schalter benötigen manuelle Befehlszuordnung; nichts wird automatisch
 veröffentlicht. Layout und FUIP-Zusatzverhalten müssen nachgeprüft werden.
 Quellenauswahl zeigt Aliase, IDs, Kachel-/Viewzahlen und HTML-Dateimetadaten.
-HTML wird für Details nur auf Klick abgerufen und inert geparst. Popups zeigen
-nur Textstruktur ohne Originalcode, Medien oder Aktionen. Originalseitenlinks
-verwenden validierte registrierte Routen und eine Warnbestätigung.
+HTML wird für Details nur auf Klick abgerufen und inert geparst. Device-/Seiten-
+Tabellen stellen Quellen und Aktionen nebeneinander dar. Details und Vorschau
+sind getrennte Aktionen; Originalseitenlinks sind als Buttons gestaltet und
+verwenden validierte registrierte Routen sowie eine Warnbestätigung.
+Die sichere Vorschau liest die tatsächliche Originalseite (bei FUIP deren
+HTML-Renderroute) und bis zu zwölf lokale Stylesheets derselben registrierten
+Route, ohne Query, Redirects oder fremde Hosts. HTML/CSS-Abruf ist jeweils auf
+1 MiB begrenzt, Styles zusammen auf 2 MiB. Die Projektion in
+`ftui-source-preview.js` behält nur passive HTML-/SVG-Elemente und ausgewählte
+Darstellungsattribute. Skripte, Eventhandler, Links/Formulare, eingebettete
+Medien und aktive Custom Elements werden nicht instanziiert.
+Das Popup nutzt `iframe srcdoc` mit leerem Sandbox-Attribut (keine Scripts,
+Forms, Same-Origin oder Top-Navigation) und CSP `default-src 'none'`,
+`script-src 'none'`, `connect-src 'none'`; nur Inline-Styles sind erlaubt.
+CSS-Imports und Bild-/Fontanfragen bleiben gesperrt. Gridster-Geometrie wird
+aus geprüften Rasterattributen statisch angenähert. Dynamische Inhalte können
+fehlen; dies ist sichtbar erklärt. Fehler liefern keine Erfolgsvorschau.
+Eine reale iPad-Abnahme zeigte ARRAY-Felder in `FUIP::View::ReadingsList`.
+Die Projektion exportiert solche Bindings nicht als Einzelwerte, sondern
+markiert die Feldnamen in `complexFields` (maximal 200 Einträge je Binding);
+`FUIP_MULTI_BINDING` weist auf manuelle Zuordnung hin. Einzelwertfehler nennen
+das Feld, niemals dessen Inhalt. `content` wird unabhängig vom Bindingtyp
+als `value`/`timestamp`/`both` markiert, damit komplexe Anzeigen erkennbar bleiben.
 Offline: `prove t/128_ftui_sources.t t/129_fuip_import.t`,
-`node --test t/129_fuip_import.test.js` und die FTUI-Browserfixture.
+`node --test t/129_fuip_import.test.js` und die FTUI-Browserfixtures
+`127_ftui_import_panel.html` (82 Prüfungen je Desktop/Mobil) sowie
+`130_ftui_source_preview.html` (20 Prüfungen: Originalmarkup, SVG/Raster,
+Sandbox, CSP, verbotene Aktionen/Ressourcen, Quellstylesheetpfade und Grenzen).
 Eine echte FUIP-Installation muss nach freigegebenem Deployment abgenommen werden.
 
 Prüfung: `node --test --test-name-pattern='FTUI import parser' t/35_schema5_scaling.test.js`.

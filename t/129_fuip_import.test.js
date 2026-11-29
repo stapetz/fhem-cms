@@ -50,6 +50,13 @@ test('FUIP rejects malformed, oversized and duplicate configurations', () => {
   const remote = data();
   remote.pages[0].cells[0].views[0].fields.sysid = 'remote';
   assert.equal(buildFtuiImport(config, parseFuipMigration(remote)).counts.unsupported, 2);
+  const multi = data();
+  multi.pages[0].cells[0].views[0] = { class: 'FUIP::View::ReadingsList', fields: { complexFields: ['device', 'reading'] } };
+  const docs = parseFuipMigration(multi);
+  assert.ok(docs[0].warnings.some(warning => warning.code === 'FUIP_MULTI_BINDING'));
+  assert.equal(buildFtuiImport(config, docs).counts.unsupported, 2);
+  multi.pages[0].cells[0].views[0].fields.complexFields = ['secret'];
+  assert.throws(() => parseFuipMigration(multi), /Ungültig/);
 });
 test('FUIP transport and original links are read-only and constrained to source paths', async () => {
   const client = new FhemClient('CMS', 'http://localhost/fhem/?old=1#old');

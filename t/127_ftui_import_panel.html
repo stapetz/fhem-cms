@@ -102,6 +102,8 @@ try {
         if (pageFailure) throw new Error('FHEMWEB verweigert Zugriff');
         return wrap('<span data-type="label" data-device="Sensor" data-get="temperature"></span>');
       },
+      ftuiPagePreview: async () => ({ html: wrap('<header>Echte HTML-Seite</header>'), styles: [] }),
+      fuipPagePreview: async () => ({ html: wrap('<header>Echte FUIP-Seite</header><button onclick="window.fuipUnexpected=true">Licht</button>'), styles: [] }),
       ftuiSourceUrl: (route, path) => `${location.origin}/fhem/${route}/${path}`,
       fuipSourceUrl: (route, page) => `${location.origin}/fhem/${route}/page/${page}`,
       fuipMigration: async device => ({ format: 'FUIP', version: 1, source: 'loaded', device, route: device.toLowerCase(), pages: [
@@ -279,14 +281,27 @@ try {
   confirm = false;
   check(!sourceLink.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true })), 'declined original-page warning blocks navigation');
   check(confirmation.includes('echte Geräte'), 'original-page warning explains real actions');
-  [...root.querySelectorAll('button')].find(button => button.textContent === 'Sichere Seitenvorschau').click();
+  check(root.querySelector('[data-ftui-device="iPad"]').tagName === 'TR', 'devices appear as table rows');
+  check(root.querySelector('[data-ftui-device="iPad"] td:last-child button'), 'device action appears beside source path');
+  check(sourceLink.classList.contains('cms-button'), 'original-page link is styled as button');
+  [...root.querySelectorAll('button')].find(button => button.textContent === 'Seitendetails').click();
   const popup = root.querySelector('dialog');
-  check(popup.open && popup.textContent.includes('Aktionsfreie'), 'FUIP structure preview opens as popup');
+  check(popup.open && popup.textContent.includes('Seitendetails'), 'FUIP page details open as separate popup');
   check(!popup.querySelector('script,iframe,img,ftui-label'), 'preview creates no source code or live components');
   check(window.fuipUnexpected !== true && writes === 1, 'FUIP preview neither executes source text nor saves');
   popup.querySelector('.cms-close-button').click();
   await waitFor(() => !root.querySelector('dialog'));
   check(!root.querySelector('dialog'), 'shared close-X cleans up preview popup');
+  [...root.querySelectorAll('button')].find(button => button.textContent === 'Sichere Vorschau').click();
+  await waitFor(() => root.querySelector('[data-ftui-source-preview]'));
+  const frame = root.querySelector('[data-ftui-source-preview]');
+  check(frame && frame.hasAttribute('sandbox') && frame.getAttribute('sandbox') === '', 'actual source preview uses empty sandbox');
+  check(frame.srcdoc.includes('Echte FUIP-Seite') && !frame.srcdoc.includes('onclick='), 'preview contains actual source markup without commands');
+  check(!frame.srcdoc.includes('<button'), 'source controls are removed');
+  check(root.querySelector('dialog').textContent.includes('Statische Originalseiten'), 'static-source limitations visible');
+  root.querySelector('dialog .cms-close-button').click();
+  await waitFor(() => !root.querySelector('dialog'));
+  check(!root.querySelector('[data-ftui-source-preview]'), 'source iframe is cleaned up on close');
   root.querySelector('[data-fuip-page]').checked = true;
   [...root.querySelectorAll('button')].find(button => button.textContent === 'Ausgewählte FUIP-Seiten laden').click();
   check(root.querySelector('[data-ftui-html]').readOnly, 'structured FUIP source is read-only');

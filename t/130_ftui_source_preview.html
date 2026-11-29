@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="de">
+<meta charset="utf-8">
+<title>FTUI static source preview regression</title>
+<pre id="result">RUNNING</pre>
+<script type="module">
+import { buildSourcePreview, sourceStylesheetUrls } from '../www/fhem-cms/js/ftui-source-preview.js';
+import { FhemClient } from '../www/fhem-cms/js/fhem-client.js';
+let checks = 0;
+const check = (value, message) => { if (!value) throw new Error(message); checks++; };
+const rejects = async (fn, message) => { let rejected = false; try { await fn(); } catch { rejected = true; } check(rejected, message); };
+try {
+  const source = `<title>Original</title><style>.original { color: rgb(12, 34, 56) }</style>
+    <link rel="stylesheet" href="/fhem/ipad/css/ui.css">
+    <div class="gridster"><ul><li data-col="2" data-row="1" data-sizex="3" data-sizey="2">
+      <header class="original">Echte Quellseite</header>
+      <button onclick="fetch('/fhem?cmd=set%20Lamp%20on')">Schalten</button>
+      <a href="/fhem?cmd=set%20Lamp%20on">Link</a>
+      <img src="/source-preview-must-not-fetch">
+      <iframe src="/source-preview-must-not-fetch"></iframe>
+      <form action="/source-preview-must-not-fetch"><input name="cmd" value="set Lamp on"></form>
+      <ftui-button onclick="fetch('/source-preview-must-not-fetch')">Custom</ftui-button>
+      <svg viewBox="0 0 10 10"><circle cx="5" cy="5" r="4"/><foreignObject><img src="/source-preview-must-not-fetch"></foreignObject></svg>
+      <script>parent.previewExecuted=true; fetch('/source-preview-must-not-fetch');<\/script>
+    </li></ul></div>`;
+  const srcdoc = buildSourcePreview(source, ['@import "/source-preview-must-not-fetch"; .original { font-weight: bold }']);
+  check(srcdoc.includes('Echte Quellseite'), 'original source text survives');
+  const projected = document.createElement('template'); projected.innerHTML = srcdoc;
+  check(projected.content.querySelector('li').style.gridColumn === '2 / span 3', 'original tile geometry retained');
+  check(srcdoc.includes("script-src 'none'") && srcdoc.includes("connect-src 'none'"), 'CSP forbids scripts and connections');
+  check(!/<script|<iframe|<img|<form|<input|<button|<ftui-button|<foreignObject|href=/i.test(srcdoc), 'active tags and URLs removed');
+  check(!srcdoc.includes('onclick='), 'event handlers stripped');
+  check(srcdoc.includes('<svg') && srcdoc.includes('<circle'), 'passive SVG retained');
+  const frame = document.createElement('iframe');
+  frame.setAttribute('sandbox', ''); frame.srcdoc = srcdoc;
+  document.body.append(frame);
+  await new Promise(resolve => frame.addEventListener('load', resolve, { once: true }));
+  check(frame.getAttribute('sandbox') === '', 'sandbox grants no scripts, forms or same-origin');
+  let isolated = false; try { isolated = frame.contentDocument === null; } catch { isolated = true; }
+  check(isolated, 'source frame has opaque isolated origin');
+  check(window.previewExecuted !== true, 'source script never ran');
+  check(!performance.getEntriesByType('resource').some(entry => entry.name.includes('source-preview-must-not-fetch')), 'no source resources requested');
+  frame.remove();
+  const base = `${location.origin}/fhem/ipad/page/home`;
+  check(sourceStylesheetUrls(source, base, '/fhem/ipad/')[0].endsWith('/fhem/ipad/css/ui.css'), 'local stylesheet accepted');
+  for (const href of ['https://external.invalid/x.css', '/fhem?cmd=x', '/fhem/ipad/x.css?cmd=x', '/fhem/other/x.css']) {
+    await rejects(() => sourceStylesheetUrls(`<link rel="stylesheet" href="${href}">`, base, '/fhem/ipad/'), 'unsafe stylesheet rejected');
+  }
+  await rejects(() => buildSourcePreview('x'.repeat(1048577)), 'HTML size bounded');
+  await rejects(() => buildSourcePreview('<div></div>', ['x'.repeat(2097153)]), 'CSS size bounded');
+  await rejects(() => buildSourcePreview('<div>'.repeat(102)), 'DOM depth bounded');
+  const client = new FhemClient('CMS', `${location.origin}/fhem`);
+  const originalFetch = window.fetch, requests = [];
+  try {
+    window.fetch = async (url, options) => {
+      requests.push({ url, options });
+      return new Response(String(url).endsWith('.css') ? '.original {color:blue}' : source);
+    };
+    const result = await client.fuipPagePreview('ipad', 'home');
+    check(result.html === source && result.styles[0].includes('color:blue'), 'source preview retrieves actual page and stylesheet');
+    check(requests.length === 2 && requests.every(request => request.options.redirect === 'error' && !new URL(request.url).search), 'preview requests only bounded same-origin source resources');
+  } finally { window.fetch = originalFetch; }
+  const output = document.querySelector('#result'); output.dataset.result = 'pass'; output.textContent = JSON.stringify({ checks });
+} catch (error) {
+  const output = document.querySelector('#result'); output.dataset.result = 'fail'; output.textContent = error.stack || String(error);
+}
+</script>
+</html>

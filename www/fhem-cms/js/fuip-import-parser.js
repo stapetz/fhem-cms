@@ -3,10 +3,12 @@ const text = value => typeof value === 'string' && value.length <= 256 && !/[\x0
 const object = value => value && typeof value === 'object' && !Array.isArray(value);
 const bindings = new Set(['reading', 'temperature', 'humidity', 'desiredTemp', 'measuredTemp']);
 const fields = new Set(['title', 'label', 'text', 'device', ...bindings, 'set', 'option', 'desiredSet',
-  'unit', 'content', 'pageid', 'linkType', 'posX', 'posY', 'width', 'height', 'sysid', 'hasPopup']);
+  'unit', 'content', 'pageid', 'linkType', 'posX', 'posY', 'width', 'height', 'sysid', 'hasPopup', 'complexFields']);
 function validFields(value) {
   return object(value) && Object.entries(value).every(([key, entry]) => fields.has(key)
-    && (key === 'hasPopup' ? typeof entry === 'boolean'
+    && (key === 'complexFields' ? Array.isArray(entry) && entry.length <= 6
+      && entry.every(part => ['device', ...bindings].includes(part))
+      : key === 'hasPopup' ? typeof entry === 'boolean'
       : bindings.has(key) && object(entry)
         ? Object.keys(entry).every(part => ['device', 'reading'].includes(part) && text(entry[part]))
         : text(entry)));
@@ -79,6 +81,10 @@ export function parseFuipMigration(value) {
         if (f.sysid || f.hasPopup || (f.content && f.content !== 'value')) {
           rawType = view.class;
           warnings.push({ tile, widget, code: 'FUIP_COMPLEX_VIEW' });
+        }
+        if (f.complexFields?.length) {
+          rawType = view.class;
+          warnings.push({ tile, widget, code: 'FUIP_MULTI_BINDING' });
         }
         return { rawType, sourceType: view.class, device: read.device, read, write, fields: targetFields,
           text: f.text || f.label || f.title || '', pageReference: targets.get(f.pageid) };

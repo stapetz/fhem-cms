@@ -2,6 +2,7 @@ import { validateAssetState } from './asset-contract.js';
 import { isValidSetCommand } from './set-command.js';
 import { validFtuiPath } from './ftui-import-parser.js';
 import { validateFuipMigration } from './fuip-import-parser.js';
+import { sourceStylesheetUrls } from './ftui-source-preview.js';
 
 const NAME_PATTERN = /^[A-Za-z0-9_.-]{1,128}(?![\s\S])/;
 
@@ -164,14 +165,41 @@ export class FhemClient {
       throw new Error('Ungültiger FTUI-Seitenpfad');
     }
     const url = this.ftuiSourceUrl(route, path);
+    return this.#readSourceText(url, 'FTUI-Seite');
+  }
+
+  async ftuiPagePreview(root, path, route = root) {
+    if (!ftuiRootValid(root)) throw new Error('Ungültiger FTUI-Quellpfad');
+    return this.#sourcePagePreview(this.ftuiSourceUrl(route, path), route);
+  }
+
+  async fuipPagePreview(route, page) {
+    return this.#sourcePagePreview(this.fuipSourceUrl(route, page), route);
+  }
+
+  async #sourcePagePreview(url, route) {
+    const html = await this.#readSourceText(url, 'Quellseite');
+    const prefix = `${new URL(this.endpoint).pathname}/${encodeURIComponent(route)}/`;
+    const styles = [];
+    let bytes = 0;
+    for (const cssUrl of sourceStylesheetUrls(html, url, prefix)) {
+      const css = await this.#readSourceText(cssUrl, 'Quellstylesheet');
+      bytes += new TextEncoder().encode(css).length;
+      if (bytes > 2097152) throw new Error('Quellstyles überschreiten 2 MiB');
+      styles.push(css);
+    }
+    return { html, styles };
+  }
+
+  async #readSourceText(url, label) {
     const response = await fetch(url, { credentials: 'same-origin', cache: 'no-store', redirect: 'error' });
-    if (!response.ok) throw new Error(`FTUI-Seite konnte nicht gelesen werden (HTTP ${response.status})`);
+    if (!response.ok) throw new Error(`${label} konnte nicht gelesen werden (HTTP ${response.status})`);
     const size = Number(response.headers.get('content-length'));
     if (size > 1048576) {
       if (response.body) await response.body.cancel();
-      throw new Error('FTUI-Seite überschreitet 1 MiB');
+      throw new Error(`${label} überschreitet 1 MiB`);
     }
-    if (!response.body) throw new Error('FTUI-Seite konnte nicht gelesen werden');
+    if (!response.body) throw new Error(`${label} konnte nicht gelesen werden`);
     const reader = response.body.getReader();
     const chunks = [];
     let bytes = 0;
@@ -182,7 +210,7 @@ export class FhemClient {
         bytes += value.byteLength;
         if (bytes > 1048576) {
           await reader.cancel();
-          throw new Error('FTUI-Seite überschreitet 1 MiB');
+          throw new Error(`${label} überschreitet 1 MiB`);
         }
         chunks.push(value);
       }
@@ -193,7 +221,7 @@ export class FhemClient {
     try {
       return chunks.map((chunk, index) => decoder.decode(chunk, { stream: index < chunks.length - 1 })).join('');
     } catch (error) {
-      throw new Error('FTUI-Seite ist nicht gültig UTF-8 kodiert');
+      throw new Error(`${label} ist nicht gültig UTF-8 kodiert`);
     }
   }
 

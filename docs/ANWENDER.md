@@ -92,13 +92,21 @@ bestehenden Installation.
    ein Menüpfad wie `/ipad/` bezeichnet nicht automatisch ein Verzeichnis
    `www/ipad`. Es werden nur bereits geladene Seiten angeboten, keine neuen
    FUIP-Seiten erzeugt und keine gespeicherten CFG-Dateien separat eingelesen.
-   **Seitendetails / sichere Vorschau** zeigt bei HTML nach explizitem Abruf
-   Titel, Version und Widgetstruktur; Dateigröße und Änderungszeit stehen
-   bereits in der Liste. **Sichere Seitenvorschau** öffnet bei FUIP dieselbe
-   aktionsfreie Strukturübersicht als Popup, nicht die Originaldarstellung.
-   Originalseitenlinks öffnen nach Warnbestätigung einen separaten Tab:
-   dort können echte Geräteaktionen stattfinden. Die sichere Vorschau
-   lädt dagegen keine Skripte, Ressourcen oder Live-Readings.
+   Devices und Seiten stehen in Tabellen; die Aktionen befinden sich neben
+   dem jeweiligen Pfad bzw. der Seite. **Seitendetails** zeigt Titel, Version,
+   Bindings und Widgetstruktur in einem eigenen Dialog; Dateigröße und
+   Änderungszeit stehen bei HTML bereits in der Liste.
+   **Sichere Vorschau** öffnet die tatsächliche statische Quellseite mit ihren
+   lokalen Styles in einem isolierten Popup. Quellskripte, Geräteaktionen,
+   Live-Verbindungen, Bilder und Fonts bleiben gesperrt. Dynamische Widgets
+   können fehlen; skriptgesteuerte Rasterpositionen werden angenähert.
+   Das ist keine vollständig aktive FUIP-/FTUI-Oberfläche.
+   Nicht unterstützte/externe Stylesheets oder Abruffehler werden gemeldet,
+   statt eine leere Vorschau als Erfolg anzuzeigen.
+   **Originalseite öffnen** ist als Button gestaltet und öffnet nach
+   Warnbestätigung einen separaten Tab: dort können echte Geräteaktionen
+   stattfinden. Mehrfachbindings wie FUIP-ReadingsList-Arrays blockieren nicht
+   mehr die gesamte Migration, sondern bleiben gekennzeichnete Platzhalter.
    Nicht unterstützte Pfade und symbolische Links werden ebenfalls
    gekennzeichnet; die Device-Auswahl beachtet FHEMWEB-Geräteberechtigungen.
    Alternativ mit **In FHEM suchen** nach HTML-Seiten in den

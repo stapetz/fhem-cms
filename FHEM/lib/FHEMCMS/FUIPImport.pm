@@ -10,35 +10,44 @@ sub FHEMCMS_FuipHash {
 }
 
 sub FHEMCMS_FuipText {
-    my ($value, $limit) = @_;
+    my ($value, $limit, $field) = @_;
     return undef if (!defined($value));
-    die "Ungueltiger FUIP-Feldwert\n" if (ref($value) || length($value) > $limit || $value =~ /[\x00-\x1f\x7f]/);
+    die "Ungueltiger FUIP-Feldwert" . (defined($field) ? " ($field)" : '') . "\n"
+        if (ref($value) || length($value) > $limit || $value =~ /[\x00-\x1f\x7f]/);
     return "$value";
 }
 
 sub FHEMCMS_FuipFields {
     my ($object) = @_;
     my %fields;
+    my @complex;
     for my $key (qw(title label text device reading temperature humidity desiredTemp measuredTemp
         set option desiredSet unit pageid linkType posX posY width height sysid)) {
         next if (!exists($object->{$key}));
         my $value = $object->{$key};
+        if (ref($value) && (reftype($value) // '') eq 'ARRAY'
+            && $key =~ /\A(?:device|reading|temperature|humidity|desiredTemp|measuredTemp)\z/) {
+            die "Zu viele FUIP-Mehrfachbindungen ($key)\n" if (@$value > 200);
+            push @complex, $key;
+            next;
+        }
         if (FHEMCMS_FuipHash($value) && $key =~ /\A(?:reading|temperature|humidity|desiredTemp|measuredTemp)\z/) {
             my %binding;
             for my $part (qw(device reading)) {
-                my $text = FHEMCMS_FuipText($value->{$part}, 128);
+                my $text = FHEMCMS_FuipText($value->{$part}, 128, "$key.$part");
                 $binding{$part} = $text if (defined($text));
-            }
-            if (exists($object->{content}) && !ref($object->{content})
-                && ($object->{content} // '') =~ /\A(?:value|timestamp|both)\z/) {
-                $fields{content} = $object->{content};
             }
             $fields{$key} = \%binding;
         } else {
-            my $text = FHEMCMS_FuipText($value, $key =~ /\A(?:title|label|text)\z/ ? 256 : 128);
+            my $text = FHEMCMS_FuipText($value, $key =~ /\A(?:title|label|text)\z/ ? 256 : 128, $key);
             $fields{$key} = $text if (defined($text));
         }
     }
+    if (exists($object->{content}) && !ref($object->{content})
+        && ($object->{content} // '') =~ /\A(?:value|timestamp|both)\z/) {
+        $fields{content} = $object->{content};
+    }
+    $fields{complexFields} = \@complex if (@complex);
     $fields{hasPopup} = JSON::PP::true if (ref($object->{popup}));
     return \%fields;
 }

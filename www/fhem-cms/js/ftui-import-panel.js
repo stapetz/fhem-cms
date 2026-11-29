@@ -4,9 +4,11 @@ import { buildFtuiImport, FTUI_TARGETS } from './ftui-import-mapping.js';
 import { parseFuipMigration } from './fuip-import-parser.js';
 import { installCloseStyles, styleCloseButton } from './close-button.js';
 import { formatDateDisplay } from './date-display.js';
+import { buildSourcePreview } from './ftui-source-preview.js';
 
 const STATUS = { mapped: 'Übernommen', review: 'Prüfung erforderlich', unsupported: 'Nicht unterstützt', skipped: 'Ausgelassen' };
 const REASONS = {
+  FUIP_MULTI_BINDING: 'Mehrere Devices/Readings: die View bleibt als Platzhalter erhalten. Einzelfelder werden nicht geraten; manuell zuordnen.',
   FUIP_BEHAVIOR_REVIEW: 'FUIP-Styles, Defaults, Vorlagen und Zusatzfunktionen werden nicht ausgeführt. Bindings, Layout und Verhalten nach dem Import prüfen.',
   FUIP_COMPLEX_VIEW: 'Remote-System, Popup oder Zeitstempelanzeige: keine sichere automatische Übersetzung. Manuell zuordnen.',
   LAYOUT_APPROXIMATION: 'Das Raster wird angenähert; zusammengesetzte Kacheln werden in einzelne CMS-Widgets aufgeteilt.',
@@ -57,6 +59,14 @@ function button(text, callback, className = 'cms-button') {
 function field(label, node) {
   const wrapper = element('label', label);
   wrapper.append(node); return wrapper;
+}
+function discoveryTable(headers) {
+  const table = element('table'); table.className = 'cms-ftui-discovery-table';
+  const head = element('thead'), row = element('tr');
+  for (const title of headers) { const cell = element('th', title); cell.scope = 'col'; row.append(cell); }
+  head.append(row);
+  const body = element('tbody'); table.append(head, body);
+  return { table, body };
 }
 const safeName = value => typeof value === 'string' && /^[A-Za-z0-9_.-]{1,128}$/.test(value) ? value : '';
 
@@ -155,22 +165,26 @@ export class FtuiImportPanel {
       const devices = await this.#services.ftuiDevices();
       if (this.#closed) return;
       this.#deviceList.replaceChildren();
+      const { table, body } = discoveryTable(['Device', 'Pfad / Quelle', 'Aktion']);
       for (const device of devices) {
-        const entry = element('div'); entry.dataset.ftuiDevice = device.name;
-        entry.append(element('p', `${device.alias ? `${device.alias} · ` : ''}${device.name} · ${device.type}`));
+        const entry = element('tr'); entry.dataset.ftuiDevice = device.name;
+        const name = element('td', `${device.alias ? `${device.alias} · ` : ''}${device.name} · ${device.type}`);
+        const path = element('td'), actions = element('td');
+        entry.append(name, path, actions);
         if (device.type === 'FUIP' && device.status === 'available') {
-          entry.append(element('p', 'Dynamische Seiten · geladene Konfiguration (auch configDB) · keine HTML-Dateien'),
-            button('FUIP-Seiten dieses Devices anzeigen', () => this.#discoverFuip(device.name)));
+          path.textContent = 'Geladene FUIP-Konfiguration (auch configDB), keine HTML-Dateien';
+          actions.append(button('FUIP-Seiten dieses Devices anzeigen', () => this.#discoverFuip(device.name)));
         } else if (device.status === 'available') {
-          entry.append(element('p', `/${device.route}/ → www/${device.root}`),
-            button('Seiten dieses Devices anzeigen', () => this.#discover(device.name)));
+          path.textContent = `/${device.route}/ → www/${device.root}`;
+          actions.append(button('Seiten dieses Devices anzeigen', () => this.#discover(device.name)));
         } else {
-          entry.append(element('p', device.reason === 'FUIP_NOT_SUPPORTED'
+          path.textContent = device.reason === 'FUIP_NOT_SUPPORTED'
             ? 'FUIP erzeugt seine Oberfläche dynamisch. FUIP-Migration wird noch nicht unterstützt; kein HTML-Verzeichnisimport.'
-            : 'Kein unterstütztes, sicheres Verzeichnis unter www oder URL-Präfix. Verzeichnis/Paste separat prüfen.'));
+            : 'Kein unterstütztes, sicheres Verzeichnis unter www oder URL-Präfix. Verzeichnis/Paste separat prüfen.';
         }
-        this.#deviceList.append(entry);
+        body.append(entry);
       }
+      this.#deviceList.append(table);
       this.#message(devices.length ? `${devices.length} Einstiege gefunden. Device auswählen.`
         : 'Keine zugreifbaren HTTPSRV- oder FUIP-Devices gefunden. Verzeichnissuche bleibt verfügbar.');
     } catch (error) {
@@ -199,15 +213,17 @@ export class FtuiImportPanel {
         group.append(element('legend', installation.device
           ? `${installation.device} · /${installation.route}/ → www/${installation.root}` : `www/${installation.root}`));
         if (!installation.pages.length) group.append(element('p', 'Keine HTML-Seiten gefunden.'));
+        const { table, body } = discoveryTable(['Seite / Datei', 'Aktionen']);
         for (const path of installation.pages) {
           const checkbox = element('input'); checkbox.type = 'checkbox';
           checkbox.dataset.ftuiFoundRoot = installation.root; checkbox.dataset.ftuiFoundPath = path;
           checkbox.dataset.ftuiFoundRoute = installation.route || installation.root;
-          const entry = element('div');
-          entry.append(field(path, checkbox));
+          const entry = element('tr'), info = element('td'), actions = element('td');
+          entry.append(info, actions);
+          info.append(field(path, checkbox));
           const metadata = installation.details?.[path];
-          if (metadata) entry.append(element('p', `${metadata.bytes} Bytes · geändert ${formatDateDisplay(new Date(metadata.modified * 1000).toISOString())}`));
-          entry.append(button('Seitendetails / sichere Vorschau', async () => {
+          if (metadata) info.append(element('p', `${metadata.bytes} Bytes · geändert ${formatDateDisplay(new Date(metadata.modified * 1000).toISOString())}`));
+          actions.append(button('Seitendetails', async () => {
             if (this.#busy || this.#closed) return;
             this.#busy = true; this.#updateApply();
             try {
@@ -219,10 +235,13 @@ export class FtuiImportPanel {
             } catch (error) { if (!this.#closed) this.#message(error.message, true); }
             finally { this.#busy = false; this.#updateApply(); }
           }));
-          this.#originalLink(entry, this.#services.ftuiSourceUrl?.(installation.route || installation.root, path));
-          group.append(entry);
+          actions.append(button('Sichere Vorschau', () => this.#pagePreview(
+            () => this.#services.ftuiPagePreview(installation.root, path, installation.route || installation.root), path)));
+          this.#originalLink(actions, this.#services.ftuiSourceUrl?.(installation.route || installation.root, path));
+          body.append(entry);
           count++;
         }
+        group.append(table);
         this.#fhemList.append(group);
       }
       if (count) this.#fhemList.append(button('Ausgewählte Seiten laden', () => this.#loadFromFhem()));
@@ -241,6 +260,7 @@ export class FtuiImportPanel {
   #originalLink(entry, url) {
     if (!url) return;
     const link = element('a', 'Originalseite öffnen (reale Geräteaktionen möglich)');
+    link.className = 'cms-button';
     link.href = url; link.target = '_blank'; link.rel = 'noopener noreferrer';
     link.addEventListener('click', event => {
       if (this.#busy || !this.#browser.confirm('Die Originalseite ist aktiv und kann echte Geräte schalten. Trotzdem öffnen?')) event.preventDefault();
@@ -253,7 +273,7 @@ export class FtuiImportPanel {
     popup.setAttribute('aria-label', doc.pageName || doc.sourceFile);
     popup.append(element('h2', doc.pageName || doc.sourceFile),
       element('p', `${doc.version} · ${doc.sourceFile} · ${doc.tiles.length} Kacheln · ${doc.widgetCount} Views/Widgets`),
-      element('p', 'Aktionsfreie Strukturvorschau: keine Skripte, Bilder, Live-Readings oder Befehle. Kein Abbild der Originaldarstellung.'));
+      element('p', 'Seitendetails: Bindings, Kacheln und Prüfhinweise. Die Seitenansicht öffnet der separate Button Sichere Vorschau.'));
     const content = element('div');
     content.style.maxHeight = '65vh'; content.style.overflow = 'auto';
     for (const tile of doc.tiles) {
@@ -272,6 +292,30 @@ export class FtuiImportPanel {
     popup.append(styleCloseButton(button('Schließen', () => popup.close())));
     popup.showModal();
   }
+  async #pagePreview(load, title) {
+    if (this.#busy || this.#closed || this.#requiresReload) return;
+    this.#busy = true; this.#updateApply();
+    this.#message('Quellseite und lokale Styles werden für die sichere Vorschau gelesen …');
+    try {
+      const { html, styles } = await load();
+      const srcdoc = buildSourcePreview(html, styles);
+      if (this.#closed) return;
+      const popup = element('dialog'); popup.className = 'cms-editor-panel cms-ftui-page-preview';
+      popup.setAttribute('aria-label', `Seitenvorschau: ${title}`);
+      popup.append(element('h2', title), element('p', 'Statische Originalseiten-Vorschau: Skripte, Geräteaktionen, Live-Verbindungen, Bilder und Fonts sind gesperrt. Dynamische Widgets können fehlen; Rasterpositionen werden ohne Quellskripte angenähert.'));
+      const frame = element('iframe');
+      frame.title = `Sichere Vorschau: ${title}`; frame.setAttribute('sandbox', '');
+      frame.referrerPolicy = 'no-referrer'; frame.srcdoc = srcdoc;
+      frame.dataset.ftuiSourcePreview = '';
+      popup.append(frame);
+      installCloseStyles(popup);
+      popup.append(styleCloseButton(button('Schließen', () => popup.close())));
+      popup.addEventListener('close', () => { frame.srcdoc = ''; popup.remove(); }, { once: true });
+      this.#root.append(popup); popup.showModal();
+      this.#message('Sichere Seitenvorschau geöffnet.');
+    } catch (error) { if (!this.#closed) this.#message(`Vorschau nicht verfügbar: ${error.message}`, true); }
+    finally { this.#busy = false; this.#updateApply(); }
+  }
   async #discoverFuip(device) {
     if (this.#busy || this.#closed || this.#requiresReload) return;
     this.#busy = true; this.#updateApply();
@@ -283,17 +327,24 @@ export class FtuiImportPanel {
       if (this.#closed) return;
       this.#fhemList.replaceChildren();
       this.#fhemList.append(element('h3', `${device} · ${docs.length} geladene FUIP-Seiten`));
+      const { table, body } = discoveryTable(['FUIP-Seite', 'Aktionen']);
       for (const [index, doc] of docs.entries()) {
-        const page = data.pages[index], entry = element('div');
+        const page = data.pages[index], entry = element('tr'), info = element('td'), actions = element('td');
+        entry.append(info, actions);
         const select = element('input'); select.type = 'checkbox'; select.dataset.fuipPage = String(index);
-        entry.append(field(`${page.title} · Seiten-ID: ${page.id} · ${page.cells.length} Kacheln · ${page.viewCount} Views`, select),
-          button('Sichere Seitenvorschau', () => this.#sourcePreview(doc)));
+        info.append(field(`${page.title} · Seiten-ID: ${page.id} · ${page.cells.length} Kacheln · ${page.viewCount} Views`, select));
+        actions.append(button('Seitendetails', () => this.#sourcePreview(doc)));
         if (data.route && typeof this.#services.fuipSourceUrl === 'function') {
           const safe = page.id.split('/').every(part => part && part !== '.' && part !== '..');
-          if (safe) this.#originalLink(entry, this.#services.fuipSourceUrl(data.route, page.id));
+          if (safe) {
+            actions.append(button('Sichere Vorschau', () => this.#pagePreview(
+              () => this.#services.fuipPagePreview(data.route, page.id), page.title || page.id)));
+            this.#originalLink(actions, this.#services.fuipSourceUrl(data.route, page.id));
+          }
         }
-        this.#fhemList.append(entry);
+        body.append(entry);
       }
+      this.#fhemList.append(table);
       this.#fhemList.append(button('Ausgewählte FUIP-Seiten laden', () => {
         if (this.#busy || this.#closed || this.#requiresReload) return;
         const selected = [...this.#fhemList.querySelectorAll('[data-fuip-page]:checked')];
