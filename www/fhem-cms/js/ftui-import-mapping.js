@@ -189,7 +189,7 @@ export function buildFtuiImport(config, documents, overrides = {}) {
           result = { type: result.widget.type, status: 'review', codes: ['SOURCE_ATTRIBUTES_REQUIRE_REVIEW'] };
         }
         rows.push({ key, file: document.sourceFile, tile: tileIndex, widget: widgetIndex,
-          sourceType: source.rawType, targetType: result.widget?.type || result.type || null,
+          sourceType: source.sourceType || source.rawType, targetType: result.widget?.type || result.type || null,
           status: result.status, codes: result.codes });
         if (result.status === 'skipped') continue;
         const widget = result.widget || { type: 'text', title: plain(tile.title || source.rawType),

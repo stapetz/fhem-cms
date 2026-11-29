@@ -56,6 +56,7 @@ try {
       jsonlist: async () => { reads++; return []; }, subscribe: () => { subscriptions++; }, unsubscribe: () => { subscriptions--; },
       ftuiDevices: async () => { deviceScans++; return sourceDevices; },
       ftuiSources: async value => { scanCalls.push(value); return [{ root: 'ftui', pages: ['index.html'] }]; },
+      ftuiSourceUrl: (route, path) => `${location.origin}/fhem/${route}/${path}`,
       ftuiPage: async () => wrap('<span data-type="label">Test</span>') },
     services: {}, browser: window,
   });
@@ -101,6 +102,14 @@ try {
         if (pageFailure) throw new Error('FHEMWEB verweigert Zugriff');
         return wrap('<span data-type="label" data-device="Sensor" data-get="temperature"></span>');
       },
+      ftuiSourceUrl: (route, path) => `${location.origin}/fhem/${route}/${path}`,
+      fuipSourceUrl: (route, page) => `${location.origin}/fhem/${route}/page/${page}`,
+      fuipMigration: async device => ({ format: 'FUIP', version: 1, source: 'loaded', device, route: device.toLowerCase(), pages: [
+        { id: 'home', title: 'Wohnzimmer', viewCount: 2, cells: [{ fields: { title: 'Licht', width: '2' }, views: [
+          { class: 'FUIP::View::Reading', fields: { reading: { device: 'Sensor', reading: 'temperature' } } },
+          { class: 'FUIP::View::Title', fields: { text: '<script>window.fuipUnexpected=true<\/script>' } },
+        ] }] },
+      ] }),
     },
     onClose: outcome => { closed = outcome; } });
   const analyse = () => root.querySelector('[data-ftui-analyse]').click();
@@ -253,6 +262,38 @@ try {
   await waitFor(() => root.querySelector('[role=status]').textContent.includes('Device-Suche verweigert'));
   check(root.querySelector('[role=status]').hasAttribute('data-error'), 'device-discovery errors displayed explicitly');
   check(root.querySelectorAll('[data-ftui-html]').length === 1, 'device-discovery failure preserves entered sources');
+  panel.close();
+  deviceFailure = false;
+  sourceDevices[1] = { name: 'iPad', type: 'FUIP', status: 'available', format: 'FUIP' };
+  sourceDevices.push({ name: 'ui', alias: 'Tablet View', type: 'FUIP', status: 'available', format: 'FUIP' });
+  panel = mount();
+  [...root.querySelectorAll('button')].find(button => button.textContent === 'FTUI-Devices suchen').click();
+  await waitFor(() => root.querySelectorAll('[data-ftui-device]').length === 3);
+  check(root.querySelector('[data-ftui-device="ui"]').textContent.includes('Tablet View'), 'FUIP alias and device name visible');
+  check(root.querySelector('[data-ftui-device="iPad"] button'), 'FUIP has configuration-import action');
+  root.querySelector('[data-ftui-device="iPad"] button').click();
+  await waitFor(() => root.querySelector('[data-fuip-page]'));
+  check(root.textContent.includes('Seiten-ID: home') && root.textContent.includes('2 Views'), 'FUIP page identity and counts visible');
+  const sourceLink = [...root.querySelectorAll('a')].find(link => link.textContent.includes('Originalseite'));
+  check(sourceLink.href.endsWith('/ipad/page/home') && sourceLink.rel.includes('noopener'), 'original FUIP page has isolated source link');
+  confirm = false;
+  check(!sourceLink.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true })), 'declined original-page warning blocks navigation');
+  check(confirmation.includes('echte Geräte'), 'original-page warning explains real actions');
+  [...root.querySelectorAll('button')].find(button => button.textContent === 'Sichere Seitenvorschau').click();
+  const popup = root.querySelector('dialog');
+  check(popup.open && popup.textContent.includes('Aktionsfreie'), 'FUIP structure preview opens as popup');
+  check(!popup.querySelector('script,iframe,img,ftui-label'), 'preview creates no source code or live components');
+  check(window.fuipUnexpected !== true && writes === 1, 'FUIP preview neither executes source text nor saves');
+  popup.querySelector('.cms-close-button').click();
+  await waitFor(() => !root.querySelector('dialog'));
+  check(!root.querySelector('dialog'), 'shared close-X cleans up preview popup');
+  root.querySelector('[data-fuip-page]').checked = true;
+  [...root.querySelectorAll('button')].find(button => button.textContent === 'Ausgewählte FUIP-Seiten laden').click();
+  check(root.querySelector('[data-ftui-html]').readOnly, 'structured FUIP source is read-only');
+  analyse();
+  check(root.querySelectorAll('[data-ftui-row]').length === 2 && root.textContent.includes('2 übernommen'), 'FUIP follows normal mapping report');
+  check(root.querySelector('[data-ftui-preview]') && writes === 1, 'FUIP mapping keeps draft unchanged until approval');
+  check(root.scrollWidth <= root.clientWidth + 1, 'FUIP discovery and review fit mobile width');
   panel.close();
   const output = document.querySelector('#result');
   output.dataset.result = 'pass'; output.textContent = JSON.stringify({ checks });

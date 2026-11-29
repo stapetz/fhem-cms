@@ -1,6 +1,7 @@
 import { validateAssetState } from './asset-contract.js';
 import { isValidSetCommand } from './set-command.js';
 import { validFtuiPath } from './ftui-import-parser.js';
+import { validateFuipMigration } from './fuip-import-parser.js';
 
 const NAME_PATTERN = /^[A-Za-z0-9_.-]{1,128}(?![\s\S])/;
 
@@ -96,13 +97,40 @@ export class FhemClient {
     if (!result || !Array.isArray(result.devices) || result.devices.length > 100
       || result.devices.some(item => !item || !isValidName(item.name)
         || !['HTTPSRV', 'FUIP'].includes(item.type)
+        || (item.alias !== undefined && (typeof item.alias !== 'string' || item.alias.length > 128 || /[\x00-\x1f\x7f]/.test(item.alias)))
         || !['available', 'unsupported'].includes(item.status)
         || (item.status === 'available'
-          ? item.type !== 'HTTPSRV' || !ftuiRootValid(item.root) || !ftuiRouteValid(item.route)
+          ? item.type === 'FUIP' ? item.format !== 'FUIP'
+            : !ftuiRootValid(item.root) || !ftuiRouteValid(item.route)
           : item.reason !== (item.type === 'FUIP' ? 'FUIP_NOT_SUPPORTED' : 'UNSAFE_DEVICE_SOURCE')))) {
       throw new Error('FHEM lieferte eine ungültige FTUI-Device-Liste');
     }
     return result.devices;
+  }
+
+  async fuipMigration(device) {
+    if (!isValidName(device)) throw new Error('Ungültiges FUIP-Device');
+    return validateFuipMigration(await this.parseJsonResult(
+      await this.command(`get ${this.cmsDevice} fuipmigration ${device}`), 'FUIP-Import fehlgeschlagen'), device);
+  }
+
+  ftuiSourceUrl(route, path) {
+    if (!ftuiRouteValid(route) || !validFtuiPath(path)) throw new Error('Ungültiger FTUI-Seitenpfad');
+    const url = new URL(this.endpoint);
+    url.search = ''; url.hash = '';
+    url.pathname = `${url.pathname}/${[route, ...path.split('/')].map(encodeURIComponent).join('/')}`;
+    return url.href;
+  }
+
+  fuipSourceUrl(route, page) {
+    if (!ftuiRouteValid(route) || typeof page !== 'string' || !page || page.length > 128
+      || /[\x00-\x1f\x7f]/.test(page) || page.split('/').some(part => !part || ['.', '..'].includes(part))) {
+      throw new Error('Ungültiger FUIP-Seitenlink');
+    }
+    const url = new URL(this.endpoint);
+    url.search = ''; url.hash = '';
+    url.pathname = `${url.pathname}/${encodeURIComponent(route)}/page/${page.split('/').map(encodeURIComponent).join('/')}`;
+    return url.href;
   }
 
   async ftuiSources(root = '', device = '') {
@@ -121,6 +149,10 @@ export class FhemClient {
         || (device ? item.device !== device || !ftuiRouteValid(item.route)
           : item.root.includes('/') || item.route !== undefined || item.device !== undefined)
         || !Array.isArray(item.pages) || item.pages.length > 500
+        || (item.details !== undefined && (!item.details || typeof item.details !== 'object' || Array.isArray(item.details)
+          || Object.entries(item.details).some(([path, metadata]) => !item.pages.includes(path)
+            || !metadata || !Number.isSafeInteger(metadata.bytes) || metadata.bytes < 0
+            || !Number.isSafeInteger(metadata.modified) || metadata.modified < 0 || metadata.modified > 253402300799)))
         || item.pages.some(path => !validFtuiPath(path)))) {
       throw new Error('FHEM lieferte eine ungültige FTUI-Seitenliste');
     }
@@ -131,8 +163,7 @@ export class FhemClient {
     if (!ftuiRootValid(root) || !ftuiRouteValid(route) || !validFtuiPath(path)) {
       throw new Error('Ungültiger FTUI-Seitenpfad');
     }
-    const url = new URL(this.endpoint);
-    url.pathname = `${url.pathname}/${[route, ...path.split('/')].map(encodeURIComponent).join('/')}`;
+    const url = this.ftuiSourceUrl(route, path);
     const response = await fetch(url, { credentials: 'same-origin', cache: 'no-store', redirect: 'error' });
     if (!response.ok) throw new Error(`FTUI-Seite konnte nicht gelesen werden (HTTP ${response.status})`);
     const size = Number(response.headers.get('content-length'));

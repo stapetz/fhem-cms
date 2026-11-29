@@ -78,9 +78,27 @@ bestehenden Installation.
    `www/tablet` liefern. Der Abruf verwendet den registrierten URL-Pfad.
    Auch sichere Unterverzeichnisse innerhalb von `www` können so ausgewählt
    werden. HTTPSRV-Einstiege sind HTML-Kandidaten, nicht zwingend FTUI.
-   **FUIP wird derzeit nicht migriert:** Seine Oberfläche entsteht dynamisch;
+   **FUIP migrieren:** Bei einem FUIP-Device **FUIP-Seiten dieses Devices anzeigen**
+   wählen. Der Dialog liest die bereits geladene Konfiguration, auch bei
+   `configDB`, ohne Dateien hochzuladen oder Konfigurationscode auszuführen.
+   Alias und Device-Name, Seiten-ID sowie Kachel-/Viewanzahlen werden angezeigt.
+   Gewünschte Seiten markieren und **Ausgewählte FUIP-Seiten laden** wählen.
+   Zielseiten von Menülinks ebenfalls auswählen. Einfache Readinganzeigen,
+   Titel, Uhren, Menülinks und explizite Bedienbindungen werden übersetzt;
+   Schreibaktionen benötigen weiterhin eine einzelne Freigabe. Fehlende
+   Defaults/Bindings werden nicht erfunden. Spezialviews, Templates, Popups,
+   Remote-Systeme und komplexe Anzeigen bleiben prüfbare Platzhalter.
+   FUIP-Styles und Zusatzfunktionen werden nicht übernommen. Seine Oberfläche entsteht dynamisch;
    ein Menüpfad wie `/ipad/` bezeichnet nicht automatisch ein Verzeichnis
-   `www/ipad`. FUIP-Devices erscheinen mit einem Hinweis ohne Importaktion.
+   `www/ipad`. Es werden nur bereits geladene Seiten angeboten, keine neuen
+   FUIP-Seiten erzeugt und keine gespeicherten CFG-Dateien separat eingelesen.
+   **Seitendetails / sichere Vorschau** zeigt bei HTML nach explizitem Abruf
+   Titel, Version und Widgetstruktur; Dateigröße und Änderungszeit stehen
+   bereits in der Liste. **Sichere Seitenvorschau** öffnet bei FUIP dieselbe
+   aktionsfreie Strukturübersicht als Popup, nicht die Originaldarstellung.
+   Originalseitenlinks öffnen nach Warnbestätigung einen separaten Tab:
+   dort können echte Geräteaktionen stattfinden. Die sichere Vorschau
+   lädt dagegen keine Skripte, Ressourcen oder Live-Readings.
    Nicht unterstützte Pfade und symbolische Links werden ebenfalls
    gekennzeichnet; die Device-Auswahl beachtet FHEMWEB-Geräteberechtigungen.
    Alternativ mit **In FHEM suchen** nach HTML-Seiten in den

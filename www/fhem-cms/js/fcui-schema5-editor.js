@@ -829,7 +829,10 @@ export class Schema5Editor {
         root: container, controller: this.#controller, token: state.token, browser: this.#browser,
         services: { ...this.#services, ftuiDevices: () => this.#client.ftuiDevices(),
           ftuiSources: (root, device) => this.#client.ftuiSources(root, device),
-          ftuiPage: (root, path, route) => this.#client.ftuiPage(root, path, route) },
+          ftuiPage: (root, path, route) => this.#client.ftuiPage(root, path, route),
+          fuipMigration: device => this.#client.fuipMigration(device),
+          ftuiSourceUrl: (route, path) => this.#client.ftuiSourceUrl(route, path),
+          fuipSourceUrl: (route, page) => this.#client.fuipSourceUrl(route, page) },
         onClose: ({ requiresReload }) => {
           this.#panel = null;
           Promise.resolve().then(() => requiresReload

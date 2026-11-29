@@ -3046,8 +3046,8 @@ HTTPSRV-/FUIP-Devices. HTTPSRV verwendet die geladenen `fhem.directory`- und
 Verzeichnisse innerhalb von `www`, ohne symbolische Links, mit validierten
 Pfadsegmenten und einteiligem URL-Praefix werden freigegeben. Sichere
 Unterverzeichnisse sind auf vier Pfadsegmente begrenzt. Ungueltige Quellen
-erscheinen ohne Rohpfade mit `UNSAFE_DEVICE_SOURCE`; FUIP erscheint mit
-`FUIP_NOT_SUPPORTED`, ohne HTML-Importaktion.
+erscheinen ohne Rohpfade mit `UNSAFE_DEVICE_SOURCE`; FUIP verwendet seit #296
+den separaten Konfigurationsimport statt einer HTML-Importaktion.
 `get <CMS> ftuisources device <name>` prueft Berechtigung und Zuordnung erneut,
 scannt nur das zugeordnete Verzeichnis und liefert `device`, `root`, `route`
 sowie relative `pages`. Der Browser laedt ueber `route`, nicht ueber den
@@ -3055,7 +3055,29 @@ Dateiverzeichnisnamen. Es werden keine Devices angelegt, Readings geschrieben
 oder Quellskripte ausgefuehrt. Die bisherige Datei-/Verzeichnisauswahl bleibt.
 Die Offline-Pruefungen decken URL-Aliase, sichere Unterverzeichnisse, FUIP,
 Berechtigungen, inaktive Routen und Fehler ab. Die Dialogfixture erwartet
-mindestens 60 Browserpruefungen pro Desktop-/Mobilfall.
+mindestens 74 Browserpruefungen pro Desktop-/Mobilfall.
+
+Ergänzung #296: `get <CMS> fuipmigration <device>` liest ausschließlich die
+geladenen FUIP-Objekte unter `defs.<device>.pages`. Es werden weder CFG-Dateien
+ausgewertet noch FUIP-Methoden (Rendering, Default-Auflösung, Template-Auflösung)
+aufgerufen. Dadurch sind Dateispeicherung und configDB gleichermaßen abgedeckt,
+einschließlich noch nicht gespeicherter, bereits geladener Änderungen.
+Whitelist-Projektion entfernt Eltern-/FUIP-Referenzen, HTML-Code und fremde
+Felder; Berechtigungen werden vor Zugriff geprüft. Höchstens 50 Seiten,
+200 Kacheln und 200 Views je Seite sowie 1 MiB Ausgabe; Fehler sind explizit.
+`FUIPImport.pm` erzeugt begrenztes JSON, `fuip-import-parser.js` validiert es
+und übersetzt explizite Bindings in denselben Intermediate-/Append-Vertrag wie
+FTUI. Unbekannte Views, Remote-Systeme, Popups und komplexe Readinganzeigen
+bleiben Platzhalter, fehlende Defaults bleiben unaufgelöst. Parameterisierte
+Taster/Schalter benötigen manuelle Befehlszuordnung; nichts wird automatisch
+veröffentlicht. Layout und FUIP-Zusatzverhalten müssen nachgeprüft werden.
+Quellenauswahl zeigt Aliase, IDs, Kachel-/Viewzahlen und HTML-Dateimetadaten.
+HTML wird für Details nur auf Klick abgerufen und inert geparst. Popups zeigen
+nur Textstruktur ohne Originalcode, Medien oder Aktionen. Originalseitenlinks
+verwenden validierte registrierte Routen und eine Warnbestätigung.
+Offline: `prove t/128_ftui_sources.t t/129_fuip_import.t`,
+`node --test t/129_fuip_import.test.js` und die FTUI-Browserfixture.
+Eine echte FUIP-Installation muss nach freigegebenem Deployment abgenommen werden.
 
 Prüfung: `node --test --test-name-pattern='FTUI import parser' t/35_schema5_scaling.test.js`.
 Erwartet wird `124_ftui_import_parser.html: 44 browser checks` oder mehr.

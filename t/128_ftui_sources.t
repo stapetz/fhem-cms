@@ -22,12 +22,19 @@ symlink("$www/custom", "$www/tablet/linked") or die $!;
 symlink("$www/custom/home.html", "$www/tablet/linked.html") or die $!;
 my $json = JSON::PP->new->utf8;
 my $get = sub { FHEMCMS_Get({ NAME => 'CMS' }, 'CMS', 'ftuisources', @_) };
-my $found = $json->decode($get->());
+my $installations = sub {
+    my $value = $json->decode($_[0])->{installations};
+    delete $_->{details} for @$value;
+    return $value;
+};
+my $found = { installations => $installations->($get->()) };
+is($json->decode($get->())->{installations}[0]{details}{'index.html'}{bytes},
+    length('<html>fixture</html>'), 'file size metadata matches source bytes');
 is_deeply($found->{installations}, [
     { root => 'tablet', pages => ['index.html', 'rooms/light.htm'] },
     { root => 'ftui', pages => ['index.html'] },
 ], 'discovers standard roots and nested pages without symlinks or resource folders');
-is_deeply($json->decode($get->('custom'))->{installations},
+is_deeply($installations->($get->('custom')),
     [{ root => 'custom', pages => ['home.html'] }], 'allows explicitly selected www directory');
 for my $bad ('../custom', 'ftui/..', 'fhem-cms', 'FHEM-CMS', 'bad;command', '.hidden') {
     like($get->($bad), qr/Ungueltig/, "rejects unsafe root $bad");
@@ -59,8 +66,8 @@ is_deeply([map { $_->{name} } @$list], ['Outside', 'Tablet', 'iPad'], 'lists HTT
 is_deeply($list->[1], {name => 'Tablet', type => 'HTTPSRV', status => 'available',
     root => 'tablet', route => 'ftui'}, 'maps registered HTTPSRV URL to actual directory');
 is($list->[0]{reason}, 'UNSAFE_DEVICE_SOURCE', 'outside www reported without exposing path');
-is($list->[2]{reason}, 'FUIP_NOT_SUPPORTED', 'FUIP explicitly unsupported');
-is_deeply($json->decode($get->('device', 'Tablet'))->{installations},
+is($list->[2]{format}, 'FUIP', 'FUIP exposes its structured configuration importer');
+is_deeply($installations->($get->('device', 'Tablet')),
     [{root => 'tablet', route => 'ftui', device => 'Tablet', pages => ['index.html', 'rooms/light.htm']}],
     'selected device searches its real directory and returns registered URL route');
 is($defs{Tablet}{fhem}{infix}, 'ftui/', 'discovery does not modify HTTPSRV settings');
@@ -73,7 +80,7 @@ chdir($tmp) or die $!;
         'supports the relative directory and URL alias of a normal FHEM HTTPSRV definition');
 }
 chdir($cwd) or die $!;
-like($get->('device', 'iPad'), qr/FUIP-Migration/, 'FUIP cannot use directory importer');
+like($get->('device', 'iPad'), qr/fuipmigration/, 'FUIP cannot use directory importer');
 like($get->('device', 'Outside'), qr/sicheres Verzeichnis/, 'outside directory rejected');
 like($get->('device', 'Other'), qr/Kein unterstuetzter/, 'non-source device rejected');
 like($get->('device', 'bad;command'), qr/Ungueltig/, 'invalid device rejected');

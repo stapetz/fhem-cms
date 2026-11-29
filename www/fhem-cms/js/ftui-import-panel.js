@@ -1,9 +1,14 @@
 import { parseFtui2Html, detectFtuiVersion, validFtuiPath } from './ftui-import-parser.js';
 import { parseFtui3Html } from './ftui3-import-parser.js';
 import { buildFtuiImport, FTUI_TARGETS } from './ftui-import-mapping.js';
+import { parseFuipMigration } from './fuip-import-parser.js';
+import { installCloseStyles, styleCloseButton } from './close-button.js';
+import { formatDateDisplay } from './date-display.js';
 
 const STATUS = { mapped: 'Übernommen', review: 'Prüfung erforderlich', unsupported: 'Nicht unterstützt', skipped: 'Ausgelassen' };
 const REASONS = {
+  FUIP_BEHAVIOR_REVIEW: 'FUIP-Styles, Defaults, Vorlagen und Zusatzfunktionen werden nicht ausgeführt. Bindings, Layout und Verhalten nach dem Import prüfen.',
+  FUIP_COMPLEX_VIEW: 'Remote-System, Popup oder Zeitstempelanzeige: keine sichere automatische Übersetzung. Manuell zuordnen.',
   LAYOUT_APPROXIMATION: 'Das Raster wird angenähert; zusammengesetzte Kacheln werden in einzelne CMS-Widgets aufgeteilt.',
   RUNTIME_CONTENT_NOT_ANALYZED: 'Laufzeitgenerierte Inhalte, FUIP und inaktive Templates müssen separat nachgebaut werden.',
   ACTIVE_OR_EXTERNAL_CONTENT_NOT_IMPORTED: 'Skripte, CSS und externe Inhalte werden nicht geladen oder übernommen.',
@@ -94,7 +99,7 @@ export class FtuiImportPanel {
     const discovery = element('div');
     discovery.append(element('h3', 'FTUI-Seiten in FHEM auswählen'),
       element('p', 'Vorhandene HTTPSRV-Einstiege auswählen: URL und Dateiverzeichnis können unterschiedlich heißen. '
-        + 'FUIP-Devices werden angezeigt, können aber noch nicht migriert werden. '
+        + 'FUIP-Seiten werden aus der geladenen Konfiguration gelesen, nicht aus HTML-Dateien. '
         + 'HTTPSRV liefert HTML-Kandidaten, nicht zwingend FTUI-Seiten.'),
       button('FTUI-Devices suchen', () => this.#discoverDevices()), this.#deviceList,
       element('p', 'Suche unter www/tablet und www/ftui oder gib ein anderes Verzeichnis direkt unter www an. '
@@ -152,8 +157,11 @@ export class FtuiImportPanel {
       this.#deviceList.replaceChildren();
       for (const device of devices) {
         const entry = element('div'); entry.dataset.ftuiDevice = device.name;
-        entry.append(element('p', `${device.name} · ${device.type}`));
-        if (device.status === 'available') {
+        entry.append(element('p', `${device.alias ? `${device.alias} · ` : ''}${device.name} · ${device.type}`));
+        if (device.type === 'FUIP' && device.status === 'available') {
+          entry.append(element('p', 'Dynamische Seiten · geladene Konfiguration (auch configDB) · keine HTML-Dateien'),
+            button('FUIP-Seiten dieses Devices anzeigen', () => this.#discoverFuip(device.name)));
+        } else if (device.status === 'available') {
           entry.append(element('p', `/${device.route}/ → www/${device.root}`),
             button('Seiten dieses Devices anzeigen', () => this.#discover(device.name)));
         } else {
@@ -163,7 +171,7 @@ export class FtuiImportPanel {
         }
         this.#deviceList.append(entry);
       }
-      this.#message(devices.length ? `${devices.length} Einstiege gefunden. HTTPSRV-Device auswählen.`
+      this.#message(devices.length ? `${devices.length} Einstiege gefunden. Device auswählen.`
         : 'Keine zugreifbaren HTTPSRV- oder FUIP-Devices gefunden. Verzeichnissuche bleibt verfügbar.');
     } catch (error) {
       if (!this.#closed) { this.#deviceList.replaceChildren(); this.#message(error.message, true); }
@@ -195,7 +203,24 @@ export class FtuiImportPanel {
           const checkbox = element('input'); checkbox.type = 'checkbox';
           checkbox.dataset.ftuiFoundRoot = installation.root; checkbox.dataset.ftuiFoundPath = path;
           checkbox.dataset.ftuiFoundRoute = installation.route || installation.root;
-          group.append(field(path, checkbox));
+          const entry = element('div');
+          entry.append(field(path, checkbox));
+          const metadata = installation.details?.[path];
+          if (metadata) entry.append(element('p', `${metadata.bytes} Bytes · geändert ${formatDateDisplay(new Date(metadata.modified * 1000).toISOString())}`));
+          entry.append(button('Seitendetails / sichere Vorschau', async () => {
+            if (this.#busy || this.#closed) return;
+            this.#busy = true; this.#updateApply();
+            try {
+              const html = await this.#services.ftuiPage(installation.root, path, installation.route || installation.root);
+              if (this.#closed) return;
+              const probe = document.createElement('template'); probe.innerHTML = html;
+              const doc = detectFtuiVersion(probe.content) === 'FTUI3' ? parseFtui3Html(html, path) : parseFtui2Html(html, path);
+              this.#sourcePreview(doc);
+            } catch (error) { if (!this.#closed) this.#message(error.message, true); }
+            finally { this.#busy = false; this.#updateApply(); }
+          }));
+          this.#originalLink(entry, this.#services.ftuiSourceUrl?.(installation.route || installation.root, path));
+          group.append(entry);
           count++;
         }
         this.#fhemList.append(group);
@@ -212,6 +237,93 @@ export class FtuiImportPanel {
         this.#updateApply();
       }
     }
+  }
+  #originalLink(entry, url) {
+    if (!url) return;
+    const link = element('a', 'Originalseite öffnen (reale Geräteaktionen möglich)');
+    link.href = url; link.target = '_blank'; link.rel = 'noopener noreferrer';
+    link.addEventListener('click', event => {
+      if (this.#busy || !this.#browser.confirm('Die Originalseite ist aktiv und kann echte Geräte schalten. Trotzdem öffnen?')) event.preventDefault();
+    });
+    entry.append(link);
+  }
+  #sourcePreview(doc) {
+    const popup = element('dialog');
+    popup.className = 'cms-editor-panel';
+    popup.setAttribute('aria-label', doc.pageName || doc.sourceFile);
+    popup.append(element('h2', doc.pageName || doc.sourceFile),
+      element('p', `${doc.version} · ${doc.sourceFile} · ${doc.tiles.length} Kacheln · ${doc.widgetCount} Views/Widgets`),
+      element('p', 'Aktionsfreie Strukturvorschau: keine Skripte, Bilder, Live-Readings oder Befehle. Kein Abbild der Originaldarstellung.'));
+    const content = element('div');
+    content.style.maxHeight = '65vh'; content.style.overflow = 'auto';
+    for (const tile of doc.tiles) {
+      const group = element('fieldset');
+      group.append(element('legend', `${tile.title || 'Kachel'} · Raster ${tile.col}/${tile.row} · ${tile.width} × ${tile.height}`));
+      for (const view of tile.widgets) {
+        group.append(element('p', `${view.sourceType || view.rawType} · ${view.text || ''} · ${view.read.device || 'kein Device'} / ${view.read.reading || 'kein explizites Reading'}`));
+      }
+      content.append(group);
+    }
+    for (const warning of doc.warnings) content.append(element('p', REASONS[warning.code] || `Prüfhinweis: ${warning.code}`));
+    popup.append(content);
+    this.#root.append(popup);
+    popup.addEventListener('close', () => popup.remove(), { once: true });
+    installCloseStyles(popup);
+    popup.append(styleCloseButton(button('Schließen', () => popup.close())));
+    popup.showModal();
+  }
+  async #discoverFuip(device) {
+    if (this.#busy || this.#closed || this.#requiresReload) return;
+    this.#busy = true; this.#updateApply();
+    this.#message('Geladene FUIP-Konfiguration wird lesend abgefragt …');
+    try {
+      if (typeof this.#services.fuipMigration !== 'function') throw new Error('FUIP-Zugriff ist nicht verfügbar');
+      const data = await this.#services.fuipMigration(device);
+      const docs = parseFuipMigration(data);
+      if (this.#closed) return;
+      this.#fhemList.replaceChildren();
+      this.#fhemList.append(element('h3', `${device} · ${docs.length} geladene FUIP-Seiten`));
+      for (const [index, doc] of docs.entries()) {
+        const page = data.pages[index], entry = element('div');
+        const select = element('input'); select.type = 'checkbox'; select.dataset.fuipPage = String(index);
+        entry.append(field(`${page.title} · Seiten-ID: ${page.id} · ${page.cells.length} Kacheln · ${page.viewCount} Views`, select),
+          button('Sichere Seitenvorschau', () => this.#sourcePreview(doc)));
+        if (data.route && typeof this.#services.fuipSourceUrl === 'function') {
+          const safe = page.id.split('/').every(part => part && part !== '.' && part !== '..');
+          if (safe) this.#originalLink(entry, this.#services.fuipSourceUrl(data.route, page.id));
+        }
+        this.#fhemList.append(entry);
+      }
+      this.#fhemList.append(button('Ausgewählte FUIP-Seiten laden', () => {
+        if (this.#busy || this.#closed || this.#requiresReload) return;
+        const selected = [...this.#fhemList.querySelectorAll('[data-fuip-page]:checked')];
+        if (!selected.length || this.#sources.children.length + selected.length > 50) {
+          this.#message('Mindestens eine und insgesamt höchstens 50 Seiten auswählen.', true); return;
+        }
+        const selectedDocs = selected.map(node => docs[Number(node.dataset.fuipPage)]);
+        const existing = new Set([...this.#sources.querySelectorAll('[data-ftui-path]')].map(node => node.value));
+        if (selectedDocs.some(doc => existing.has(doc.sourceFile))) {
+          this.#message('Diese FUIP-Seite wurde bereits geladen.', true); return;
+        }
+        const bytes = [...this.#sources.querySelectorAll('[data-ftui-html]')].map(node => node.value)
+          .concat(selectedDocs.map(doc => JSON.stringify(doc)))
+          .reduce((sum, source) => sum + new TextEncoder().encode(source).length, 0);
+        if (bytes > 1048576) { this.#message('Alle Quelltexte zusammen dürfen maximal 1 MiB umfassen', true); return; }
+        this.#invalidate();
+        for (const doc of selectedDocs) {
+          this.#addSource(JSON.stringify(doc), doc.sourceFile);
+          const box = this.#sources.lastElementChild;
+          box.dataset.fuipDocument = JSON.stringify(doc);
+          box.querySelector('[data-ftui-html]').readOnly = true;
+          box.querySelector('[data-ftui-html]').previousSibling.textContent = 'FUIP-Struktur (lesend)';
+          box.querySelector('[data-ftui-path]').readOnly = true;
+        }
+        this.#message('FUIP-Seiten geladen. Analysieren und Zuordnungen prüfen.');
+      }));
+      this.#message(`${docs.length} FUIP-Seiten gefunden. Gewünschte Seiten auswählen; Navigation benötigt auch ihre Zielseiten.`);
+    } catch (error) {
+      if (!this.#closed) { this.#fhemList.replaceChildren(); this.#message(error.message, true); }
+    } finally { this.#busy = false; this.#updateApply(); }
   }
   async #loadFromFhem() {
     if (this.#busy || this.#closed || this.#requiresReload) return;
@@ -298,6 +410,7 @@ export class FtuiImportPanel {
         const source = box.querySelector('[data-ftui-html]').value;
         total += new TextEncoder().encode(source).length;
         if (total > 1048576) throw new Error('Alle Quelltexte zusammen dürfen maximal 1 MiB umfassen');
+        if (box.dataset.fuipDocument) return JSON.parse(box.dataset.fuipDocument);
         const path = box.querySelector('[data-ftui-path]').value;
         const probe = document.createElement('template'); probe.innerHTML = source;
         const version = detectFtuiVersion(probe.content);
@@ -443,5 +556,12 @@ export class FtuiImportPanel {
     this.close(); this.#onClose(outcome);
   }
   suspend() { this.close(); }
-  close() { if (this.#closed) return; this.#closed = true; ++this.#revision; this.#root.replaceChildren(); }
+  close() {
+    if (this.#closed) return;
+    this.#closed = true; ++this.#revision;
+    this.#root.querySelectorAll('dialog').forEach(popup => {
+      popup.remove();
+    });
+    this.#root.replaceChildren();
+  }
 }

@@ -17,7 +17,7 @@ sub FHEMCMS_FtuiDevice {
     my ($name, $www) = @_;
     my $hash = $main::defs{$name};
     my $type = $hash->{TYPE};
-    return { name => $name, type => $type, status => 'unsupported', reason => 'FUIP_NOT_SUPPORTED' }
+    return { name => $name, type => $type, status => 'available', format => 'FUIP' }
         if ($type eq 'FUIP');
     my $result = { name => $name, type => $type, status => 'unsupported', reason => 'UNSAFE_DEVICE_SOURCE' };
     my $settings = $hash->{fhem};
@@ -64,7 +64,12 @@ sub FHEMCMS_FtuiDevices {
         next if (!FHEMCMS_ValidName($name) || ref($main::defs{$name}) ne 'HASH'
             || ($main::defs{$name}{TYPE} // '') !~ /\A(?:HTTPSRV|FUIP)\z/);
         next if (defined($main::FW_chash) && !Authorized($main::FW_chash, 'devicename', $name));
-        push @devices, FHEMCMS_FtuiDevice($name, $www);
+        my $device = FHEMCMS_FtuiDevice($name, $www);
+        my $attributes = $main::attr{$name};
+        my $alias = ref($attributes) eq 'HASH' ? $attributes->{alias} : undef;
+        $device->{alias} = $alias if (defined($alias) && !ref($alias) && length($alias) <= 128
+            && $alias !~ /[\x00-\x1f\x7f]/);
+        push @devices, $device;
         return 'Zu viele FTUI-Einstiege' if (@devices > 100);
     }
     return JSON::PP->new->utf8->canonical->encode({ devices => \@devices });
@@ -87,7 +92,7 @@ sub FHEMCMS_FtuiSources {
         return 'Kein unterstuetzter FTUI-Einstieg' if (ref($hash) ne 'HASH'
             || ($hash->{TYPE} // '') !~ /\A(?:HTTPSRV|FUIP)\z/);
         $device = FHEMCMS_FtuiDevice($deviceName, $www);
-        return 'FUIP-Migration wird noch nicht unterstuetzt' if ($device->{type} eq 'FUIP');
+        return 'FUIP verwendet fuipmigration statt HTML-Verzeichnisimport' if ($device->{type} eq 'FUIP');
         return 'FTUI-Device hat kein sicheres Verzeichnis unter www'
             if ($device->{status} ne 'available');
         $custom = $device->{root};
@@ -112,6 +117,7 @@ sub FHEMCMS_FtuiSources {
             if (-l $base || !-d $base || !defined($realBase) || !FHEMCMS_IsChildPath($realBase, $www));
         my @pending = (['', 0]);
         my @pages;
+        my %details;
         while (@pending) {
             my ($relative, $depth) = @{shift @pending};
             my $directory = $relative eq '' ? $base : File::Spec->catdir($base, split('/', $relative));
@@ -136,6 +142,12 @@ sub FHEMCMS_FtuiSources {
                     push @pending, [$path, $depth + 1];
                 } elsif (-f $full && $entry =~ /\.html?\z/i) {
                     push @pages, $path;
+                    my @stat = stat($full);
+                    if (!@stat) {
+                        closedir($dh);
+                        return 'FTUI-Dateiinformation konnte nicht gelesen werden';
+                    }
+                    $details{$path} = { bytes => $stat[7], modified => $stat[9] };
                     if (@pages > 500) {
                         closedir($dh);
                         return 'FTUI-Suche abgebrochen: mehr als 500 HTML-Seiten';
@@ -144,7 +156,7 @@ sub FHEMCMS_FtuiSources {
             }
             closedir($dh) or return 'FTUI-Verzeichnis konnte nicht geschlossen werden';
         }
-        push @installations, { root => $root, pages => [sort @pages],
+        push @installations, { root => $root, pages => [sort @pages], details => \%details,
             ($device ? (device => $device->{name}, route => $device->{route}) : ()) };
     }
     return JSON::PP->new->utf8->canonical->encode({ installations => \@installations });

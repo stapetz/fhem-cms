@@ -24,8 +24,9 @@ require File::Spec->catfile(File::Basename::dirname(File::Spec->rel2abs(__FILE__
 require File::Spec->catfile(File::Basename::dirname(File::Spec->rel2abs(__FILE__)), 'lib', 'FHEMCMS', 'LogIndex.pm');
 require File::Spec->catfile(File::Basename::dirname(File::Spec->rel2abs(__FILE__)), 'lib', 'FHEMCMS', 'LogIndexJobs.pm');
 require File::Spec->catfile(File::Basename::dirname(File::Spec->rel2abs(__FILE__)), 'lib', 'FHEMCMS', 'FTUI.pm');
+require File::Spec->catfile(File::Basename::dirname(File::Spec->rel2abs(__FILE__)), 'lib', 'FHEMCMS', 'FUIPImport.pm');
 
-our $FHEMCMS_VERSION = '1.47.0-dev';
+our $FHEMCMS_VERSION = '1.48.0-dev';
 our ($readingFnAttributes, $FW_ME);
 our (%attr, %data);
 our $FHEMCMS_MAX_CONFIG_BYTES = 1048576;
@@ -159,6 +160,10 @@ sub FHEMCMS_Get {
         return 'ftuidevices erwartet keine Parameter' if (@args);
         return 'Ungueltiges Device' if (!FHEMCMS_ValidName($name));
         return FHEMCMS_FtuiDevices();
+    }
+    if ($cmd eq 'fuipmigration') {
+        return 'fuipmigration erwartet ein FUIP-Device' if (@args != 1);
+        return FHEMCMS_FuipMigration($args[0]);
     }
 
     if ($cmd eq 'history') {
@@ -311,7 +316,7 @@ sub FHEMCMS_Get {
         return JSON::PP->new->utf8->encode([FHEMCMS_ListIcons()]);
     }
 
-    return 'Unknown argument ' . $cmd . ', choose one of url:noArg config:noArg draft:noArg status:noArg backups:noArg media:noArg assets:noArg icons:noArg logreadings logdevices systemlogs:noArg ftuisources ftuidevices:noArg history weather weathergeocode weatherdevices:noArg weatherstations weathertemperature layoutformat:noArg migrationstate:noArg migrationpreview migrationbackups:noArg migrationrestorepreview version5state:noArg version6state:noArg version5blueprints:noArg';
+    return 'Unknown argument ' . $cmd . ', choose one of url:noArg config:noArg draft:noArg status:noArg backups:noArg media:noArg assets:noArg icons:noArg logreadings logdevices systemlogs:noArg ftuisources ftuidevices:noArg fuipmigration history weather weathergeocode weatherdevices:noArg weatherstations weathertemperature layoutformat:noArg migrationstate:noArg migrationpreview migrationbackups:noArg migrationrestorepreview version5state:noArg version6state:noArg version5blueprints:noArg';
 }
 
 # Abgelehnte Schreibbefehle werden mit Befehl und Fehlertext protokolliert, nie mit den uebergebenen Inhalten.
@@ -4073,7 +4078,8 @@ use FHEMWEB and FHEM permissions.</p>
     <li><code>get &lt;name&gt; media</code>: gespeicherte Bilder.</li>
     <li><code>get &lt;name&gt; icons</code>: verfuegbare FHEM-Symbole.</li>
     <li><code>get &lt;name&gt; layoutformat</code>: gespeicherte Schema-Version.</li>
-    <li><code>get &lt;name&gt; ftuidevices</code>: zugreifbare HTTPSRV-Einstiege und nicht unterstuetzte FUIP-Devices anzeigen.</li>
+    <li><code>get &lt;name&gt; ftuidevices</code>: zugreifbare HTTPSRV-/FUIP-Einstiege mit Device-Alias anzeigen.</li>
+    <li><code>get &lt;name&gt; fuipmigration &lt;device&gt;</code>: geladene FUIP-Seiten als begrenzte, berechtigungsgepruefte Importstruktur lesen, ohne CFG-Auswertung oder Quellenaenderung.</li>
     <li><code>get &lt;name&gt; ftuisources [verzeichnis|device &lt;device&gt;]</code>: HTML-Seiten in den FTUI-Standardverzeichnissen,
         einem benannten Verzeichnis direkt unter <code>www</code> oder dem sicheren Verzeichnis eines HTTPSRV-Devices lesend suchen.</li>
     <li><code>get &lt;name&gt; logreadings &lt;device&gt; [auto|dblog|filelog]</code>:

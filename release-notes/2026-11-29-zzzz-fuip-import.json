@@ -1,0 +1,9 @@
+{
+  "date": "2026-11-29",
+  "version": "1.48.0-dev",
+  "title": "FUIP-Seiten lesend migrieren und Quellen genauer pruefen",
+  "changes": [
+    "FUIP-Seiten werden ohne Dateiupload aus der geladenen Konfiguration gelesen, einschliesslich configDB-Installationen, und mit expliziten Bindings in den geprueften Entwurfsimport aufgenommen. Unbekannte Views bleiben Platzhalter; Aktionen brauchen weiterhin eine einzelne Freigabe.",
+    "Device-Aliase, Seiten-IDs, Kachel-/Viewanzahlen sowie HTML-Dateigroessen und Aenderungszeiten erleichtern die Quellenauswahl. Sichere Popup-Strukturvorschauen bleiben aktionsfrei; Originalseitenlinks warnen vor echten Geraeteaktionen."
+  ]
+}
