@@ -502,6 +502,8 @@ for (const [name, fixtures] of [
     [['122_freeform_groups.html', 74], ['122_freeform_groups.html?width=390', 74]]],
   ['Floorplan groups support mixed selection and shared Pin placement',
     [['123_floorplan_groups.html', 31], ['123_floorplan_groups.html?width=390', 31]]],
+  ['FTUI import parser preserves bindings and keeps source documents inert',
+    [['124_ftui_import_parser.html', 44]]],
   ['Navigation deletes populated pages only after confirmation and draft save',
     [['125_page_delete.html', 18], ['125_page_delete.html?width=390', 18]]],
   ['conditions integrate with widgets and text and HTML editors',
