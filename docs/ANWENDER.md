@@ -1395,7 +1395,7 @@ und die gewünschte Aktion erneut ausführen.
 Das Stiftsymbol an der Navigation öffnet **Navigation bearbeiten** – die zentrale
 Seitenverwaltung: Reihenfolge am ≡-Griff ziehen (oder Pfeiltasten), je Seite
 Dateiname, Seitentitel, Beschriftung, Größe und der Haken **Anzeigen**, dazu
-„Neue Seite erstellen“ und das Löschen leerer Seiten. Ohne „Anzeigen“ erscheint
+„Neue Seite erstellen“ und das Löschen von Seiten. Ohne „Anzeigen“ erscheint
 eine Seite nicht in der veröffentlichten Navigation, bleibt im Bearbeitungsmodus
 aber gedimmt erreichbar – zum Vorbereiten neuer Seiten oder als Parkplatz für
 gerade nicht benötigte Widgets. Unter „Größe für alle Navigationspunkte“
@@ -1404,6 +1404,14 @@ deaktiviert wird. Feste Größen wirken als Maximum: Auf schmalen Kacheln und
 Fenstern schrumpfen die Punkte mit. Im Schema-5-Renderer entscheidet die
 tatsächlich benötigte Menübreite statt eines festen Bildschirm-Breakpoints
 über das ☰-Menü.
+
+Mit **Seite löschen** entfernen Sie eine Seite einschließlich ihrer Widgets.
+Bei belegten Seiten bestätigen Sie den Hinweis auf den Verlust der Widgets.
+Wenn Sie Widgets behalten möchten, verschieben Sie diese vorher mit dem ⇄-Symbol
+auf eine andere Seite. Die letzte Seite kann nicht gelöscht werden.
+**Speichern** übernimmt die Löschung in den Entwurf; **Abbrechen** verwirft sie.
+Die Liveansicht bleibt bis zum Veröffentlichen erhalten. Links auf die zu
+löschende Seite müssen Sie vorher ändern oder entfernen.
 
 Seit Version 1.10.0: Mit **Seite duplizieren** in der Seitenverwaltung
 entsteht eine Kopie mit eigener Seiten-ID, Widgets und Layout. Sie wird erst

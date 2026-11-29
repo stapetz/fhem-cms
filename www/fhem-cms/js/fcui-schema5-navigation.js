@@ -13,7 +13,7 @@ const CONTROL_CHARS = /[\x00-\x1f\x7f]/;
 
 /* Navigation bearbeiten: zentrale, kompakte Seitenverwaltung je Navigationspunkt.
    Reihenfolge (≡), Dateiname, Seitentitel, Beschriftung und Größen; neue Seiten
-   und das Löschen leerer Seiten. Gespeichert wird alles in einem Entwurf. */
+   und das bestätigte Löschen von Seiten. Gespeichert wird alles in einem Entwurf. */
 export class Schema5NavigationPanel {
   #root;
   #controller;
@@ -310,10 +310,16 @@ export class Schema5NavigationPanel {
       const remove = element('button', '✕');
       remove.type = 'button';
       remove.className = 'cms-navedit-remove';
-      remove.title = 'Leere Seite löschen';
-      remove.setAttribute('aria-label', `Leere Seite „${row.title}“ löschen`);
-      remove.disabled = this.#rows.length === 1 || row.page.widgets.length > 0;
+      remove.title = 'Seite löschen';
+      remove.setAttribute('aria-label', `Seite „${row.title}“ löschen`);
+      remove.disabled = this.#rows.length === 1;
       remove.addEventListener('click', () => {
+        if (this.#busy || this.#closed || this.#requiresReload || this.#rows.length === 1) return;
+        if (row.page.widgets.length && !this.#browser.confirm(
+          `Seite „${row.title}“ mit allen ${row.page.widgets.length} Widgets löschen? `
+          + 'Die Widgets werden aus dem Entwurf entfernt. Verschiebe sie vorher gegebenenfalls auf eine andere Seite. '
+          + 'Die Liveansicht bleibt bis zur Veröffentlichung unverändert.'
+        )) return;
         this.#rows.splice(index, 1);
         this.#renderRows();
         this.#message('Noch nicht gespeicherte Änderungen.');

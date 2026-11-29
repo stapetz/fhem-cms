@@ -135,7 +135,10 @@ test('navigation panel manages pages, order, shared sizes and files against real
     assert.equal(row0.children[2].children[0].value, 'Eins');
     assert.equal(row0.children[3].children[0].value, 'Start');
     assert.equal(row0.children[4].children[0].value, '40');
-    assert.equal(row0.children[7].disabled, true, 'page with widgets cannot be deleted');
+    assert.equal(row0.children[7].disabled, false, 'page with widgets can be deleted after confirmation');
+    row0.children[7].fire('click');
+    assert.equal(rows().length, 2, 'declining deletion preserves the populated page');
+    assert.equal(writes, 0, 'declining deletion does not write');
     assert.equal(rows()[1].children[7].disabled, false);
 
     // Abbrechen mit Änderungen erfordert Bestätigung
@@ -247,6 +250,20 @@ test('navigation panel manages pages, order, shared sizes and files against real
     await saving;
     assert.equal(late, false);
     assert.equal((await controller.reload()).draft.pages[0].title, 'Später');
+    gate = null;
+    const deleteState = controller.snapshot();
+    const deleteRoot = new Element('section');
+    let deletionPrompt = '';
+    new Schema5NavigationPanel({ root: deleteRoot, controller, token: deleteState.token,
+      browser: { confirm: (message) => { deletionPrompt = message; return true; } }, onClose: () => {} });
+    deleteRoot.children[3].children[2].children[2].children[7].fire('click');
+    assert.match(deletionPrompt, /allen 2 Widgets löschen/);
+    await deleteRoot.children[4].children[1].fire('click');
+    const deleted = (await controller.reload()).draft;
+    assert.deepEqual(deleted.pages.map(page => page.id), ['zweite-seite']);
+    assert.equal(deleted.pages.flatMap(page => page.widgets).length, 0,
+      'populated page deletion persists without orphan widgets through real Perl');
+    assert.equal(deleted.navigation.items, undefined, 'navigation entry removed with populated page');
     assert.equal(await readFile(path, 'utf8'), original);
   } finally {
     globalThis.document = previous;
