@@ -57,6 +57,85 @@ Fehlt die Live-Konfiguration in einem bereits vorhandenen Datenverzeichnis oder
 fehlt bei einer vorhandenen Startseite das ganze Datenverzeichnis, werden die
 Daten nicht neu angelegt: In diesem Fall die Sicherung prüfen und wiederherstellen.
 
+## Von FTUI nach fhem-cms umsteigen
+
+Im Bearbeitungsmodus öffnen Sie **Datei → FTUI importieren …**.
+Der Assistent übernimmt FTUI-2- und FTUI-3-HTML in **neue CMS-Seiten**.
+Er steht im aktuellen CMS-Layoutformat Schema 5/6 zur Verfügung.
+Ihre vorhandenen CMS-Seiten und ein bereits begonnener Entwurf bleiben erhalten.
+Die bisherige FTUI-Oberfläche wird weder verändert noch ersetzt. FHEM-Geräte,
+Readings, Automatisierungen und Logdaten verwenden Sie weiterhin aus Ihrer
+bestehenden Installation.
+
+### Schritt für Schritt
+
+1. **Sichern:** FTUI-Dateien und CMS-Konfiguration sichern. Lassen Sie FTUI
+   während des Umstiegs parallel in Betrieb.
+2. **Quellen auswählen:** Eine oder mehrere HTML-Dateien auswählen oder mit
+   **HTML einfügen** den Quelltext einer Seite eintragen. Geben Sie den relativen
+   Seitenpfad an, beispielsweise `index.html` oder `rooms/light.html`.
+   Bei mehreren Dateien muss jeder Pfad eindeutig sein.
+3. **Analysieren:** Der Bericht zeigt jedes erkannte Kachelelement mit seinem
+   vorgesehenen CMS-Widget und dem Status **Übernommen**, **Prüfung erforderlich**
+   oder **Nicht unterstützt**.
+4. **Zuordnen:** Öffnen Sie den jeweiligen Berichtseintrag. Sie können das
+   Zielwidget auswählen, Device und Reading korrigieren, Titel und Einheit
+   angeben oder ein Element mit **Nicht übernehmen** auslassen.
+   Für Statussymbole tragen Sie passende JSON-Listen ein, beispielsweise
+   Statuswerte `["on","off"]`, Statusicons `["light_on.svg","light_off.svg"]`
+   und Statusfarben `["#ffb13b","#808080"]`.
+5. **Schreibaktionen prüfen:** Schalter, Taster, Regler und Thermostate benötigen
+   eine einzelne Freigabe. Prüfen Sie das Device und den tatsächlichen Set-Befehl
+   getrennt vom Reading. Für Thermostate geben Sie Ist- und Sollreading an;
+   das Sollreading muss dem Set-Befehl entsprechen. Es wird niemals ein
+   Schreibbefehl aus einem Readingnamen erfunden.
+6. **Vorschau aktualisieren:** Nach jeder Korrektur **Zuordnung und Vorschau
+   aktualisieren** wählen. Erst die aktualisierte Vorschau kann bestätigt werden.
+   Sie zeigt das angenäherte Layout ohne Livewerte und ohne Geräteaktionen.
+7. **Übernehmen:** Den Prüfhinweis bestätigen und **Als neue Seiten zum Entwurf
+   hinzufügen** wählen. Eine abschließende Sicherheitsabfrage bestätigt die
+   Übernahme. **Abbrechen** übernimmt keine Seiten.
+8. **Nachbearbeiten und testen:** Im CMS-Editor Layout, Platzhalter, Diagramme und
+   mobile Darstellung prüfen. Gerätebefehle erst anschließend bewusst testen.
+   Veröffentlichen Sie den Entwurf erst, wenn die neue Oberfläche wie gewünscht
+   funktioniert.
+
+Mit **Migrationsbericht herunterladen** sichern Sie die Übersicht der
+Zuordnungen und Prüfhinweise. Der Bericht enthält keine HTML-Quelltexte und keine
+Gerätewerte.
+
+### Mehrere Seiten, Bilder und Grenzen
+
+- **Seitenlinks:** Laden Sie alle verlinkten HTML-Dateien gemeinsam.
+  Relative Links werden von der jeweiligen Quelldatei aus aufgelöst:
+  `rooms/index.html` mit einem Link auf `light.html` benötigt die Datei unter
+  `rooms/light.html`. Fehlende oder externe Ziele werden nicht automatisch geladen.
+- **Bilder:** Bei Bild-Elementen wählen Sie **Bild separat im Assetmanager
+  zuordnen**. Dort können Sie ein vorhandenes CMS-Bild auswählen oder eine eigene
+  Bilddatei hochladen. Quell-URLs werden nicht übernommen oder abgerufen.
+  Eine separat hochgeladene Bilddatei bleibt auch bei Abbruch des Seitenimports
+  im Assetmanager vorhanden.
+- **Zusammengesetzte Kacheln:** Die enthaltenen Elemente werden zu einzelnen
+  CMS-Widgets. Das Raster bleibt kollisionsfrei, übernimmt aber kein berechnetes
+  CSS-Layout. Größen und Anordnung können Sie anschließend im Editor anpassen.
+- **FTUI 3:** Eindeutige Eingabe- und Ausgabebindings werden getrennt analysiert.
+  `round` und `fix` mit 0–6 Nachkommastellen können als formatierter CMS-Text
+  übernommen werden. Andere Transformationen werden nicht stillschweigend
+  entfernt; sie erfordern Nacharbeit.
+- **Spezialfälle:** FUIP-Popups, laufzeitgenerierte Inhalte, unbekannte Widgets,
+  komplexe Mehrgerätebindungen und nicht passende Status-/Befehlszuordnungen
+  bleiben Prüfaufgaben. Nicht zugeordnete Elemente erscheinen als sichtbare
+  Textplatzhalter, bis Sie sie ersetzen oder entfernen.
+- **Schalter und Regler:** Native CMS-Schalter benötigen direkte, zum Status
+  passende Ein-/Ausbefehle. Parameterisierte FTUI-Schaltbefehle werden nicht
+  ungeprüft übernommen. Regler verwenden die Grenzen aus FHEM PossibleSets.
+- **Grenzen:** Alle HTML-Quelltexte zusammen maximal 1 MiB, pro Seite maximal
+  200 Kacheln und 200 Widgets; insgesamt maximal 50 CMS-Seiten. Gemischte
+  FTUI-Versionen innerhalb einer HTML-Datei bitte in getrennte Seiten aufteilen.
+- **Fehler:** Bei einem Speicherfehler oder Konflikt wird kein Erfolg angezeigt.
+  Schließen Sie den Dialog und laden Sie den Zustand erneut, bevor Sie den
+  Import wiederholen.
+
 ## Updates einspielen
 
 Nach `update all …` hängt das weitere Vorgehen davon ab, was sich geändert hat:
