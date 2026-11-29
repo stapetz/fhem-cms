@@ -2992,6 +2992,63 @@ und vergleicht Kachelpositionen/-maße zwischen Editor und Ansicht.
 
 ## Repositorystruktur
 
+### FTUI-Importer: assistierte Migration (#272–#278)
+
+Epic #272; Parser-Grundlage zu #273: `ftui-import-parser.js`
+analysiert FTUI-2-Gridster-HTML lokal in einem nicht eingebundenen
+Template. Quellskripte, Bilder und Custom Elements werden nicht aktiviert.
+Der Parser erzeugt nur ein Zwischenformat mit deklarierter Geometrie,
+getrennten Lese-/Schreibfeldern und Warncodes. Fehlende Readings werden nicht
+als `STATE` und fehlende Schreibbefehle nicht aus Readings abgeleitet.
+Unbekannte Attribute werden nicht als Rohdaten in den Bericht kopiert.
+Der Bericht nennt Quelltypanzahlen, deklarierte Rasterausdehnung, lokale
+HTML-Seitenreferenzen und Elternindizes verschachtelter Widgets.
+FUIP, Skripte und inaktive Templates erzeugen den ausdrücklichen Warncode
+`RUNTIME_CONTENT_NOT_ANALYZED`: Laufzeitgenerierte Inhalte werden nicht analysiert.
+
+Grenzen: 1 MiB UTF-8, 5000 HTML-Elemente, 200 Kacheln und 200 Widgets.
+Der FTUI-2-Parser weist gemischte/FTUI-3-Dokumente ab; `ftui3-import-parser.js`
+analysiert FTUI 3 separat mit expliziten Ein-/Ausgabebindings und deklarativen
+Transformationen. Der Dialog erkennt die Version je Datei. Alle Quelltexte
+zusammen bleiben auf 1 MiB begrenzt.
+
+`ftui-import-mapping.js` erzeugt nur geprüfte CMS-Felder. Nicht zugeordnete
+Elemente werden zu sicheren Textplatzhaltern. Schreibaktionen benötigen eine
+einzelne Freigabe; implizite Readings und Parameterbefehle werden nicht erfunden.
+Lokale Seitenlinks werden im zweiten Pass mit den neuen eindeutigen Seiten-IDs
+aufgelöst. Zusammengesetzte Kacheln werden im vorhandenen Grid-Schema ohne neue
+Containersemantik abgelegt. Bilder benötigen eine explizite Assetzuordnung;
+Quell-URLs werden niemals kopiert oder geladen.
+
+`ftui-import-panel.js` öffnet unter **Datei → FTUI importieren …** einen lokalen
+Datei-/Paste-Assistenten mit korrigierbaren Zuordnungen, JSON-Bericht und
+ressourcen-/aktionsfreier Vorschau. Jede Zuordnungsänderung sperrt die Übernahme
+bis zur aktualisierten Vorschau. Übernahme hängt die neuen Seiten an den
+bestehenden Entwurf an und verwendet genau einen tokengeprüften
+`Schema5DraftController.saveDraft`-Aufruf. Kein Publish, keine FHEM-Gerätebefehle.
+Bei unbestätigtem Speichern ist ein erneutes Laden erforderlich.
+
+Prüfung: `node --test --test-name-pattern='FTUI import parser' t/35_schema5_scaling.test.js`.
+Erwartet wird `124_ftui_import_parser.html: 44 browser checks` oder mehr.
+Die Fixture prüft unter anderem unabhängige Schreibbefehle, geerbte Devices,
+qualifizierte Readings, verschachtelte Widgets, Größenlimits sowie
+ausbleibende Skriptausführung und Ressourcenanfragen.
+Reale FTUI-Dateien werden nur lokal geprüft und nicht in öffentliche Issues
+oder Fixtures kopiert. Eine erfolgreiche Analyse ist keine Geräteabnahme.
+
+Zusätzliche Prüfungen:
+
+```sh
+node --test t/ftui_import.test.js t/19_schema5_editor.test.js t/26_schema5_editor_transport.test.js
+node --test --test-name-pattern='FTUI' t/35_schema5_scaling.test.js
+npm run build:check
+```
+
+Der Node-Test prüft das Append-Verhalten mit vorhandenem Entwurf, Widgetverträge,
+relative Links, Grenzen und echte isolierte Perl-Persistenz. Die Browserfixtures
+prüfen FTUI-3-Bindings, Datei-/Paste-Eingabe, Editormenü, Freigaben, passive
+Vorschau, Abbruch und Konflikte. Die Anwenderanleitung steht in `docs/ANWENDER.md`.
+
 ### Bestätigtes Löschen belegter Seiten (#256)
 
 Die Schema-5/6-Seitenverwaltung entfernt belegte Seiten erst nach einem Hinweis

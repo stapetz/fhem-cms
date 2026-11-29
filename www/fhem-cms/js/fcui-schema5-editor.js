@@ -18,6 +18,7 @@ import { createEventMonitorLink } from './eventmonitor-link.js';
 import { Schema5SettingsPreview } from './fcui-schema5-settings-preview.js';
 import { readGridPreference, writeGridPreference } from './grid-preference.js';
 import { validateVolvoGroups } from './volvoconnect.js';
+import { FtuiImportPanel } from './ftui-import-panel.js';
 
 export function createSchema5Editor({ GridStack, root, draftClient, liveClient, services, browser = window }) {
   if (!draftClient || !liveClient || draftClient === liveClient) {
@@ -53,6 +54,7 @@ export class Schema5Editor {
   #arrange;
   #backup;
   #assets;
+  #ftuiImport;
   #gridToggle;
   #previewToggle;
   #publish;
@@ -144,6 +146,10 @@ export class Schema5Editor {
     this.#assets.type = 'button';
     this.#assets.textContent = 'Assetmanager';
     this.#assets.className = 'cms-button';
+    this.#ftuiImport = document.createElement('button');
+    this.#ftuiImport.type = 'button';
+    this.#ftuiImport.textContent = 'FTUI importieren …';
+    this.#ftuiImport.className = 'cms-button';
     this.#gridToggle = document.createElement('button');
     this.#gridToggle.type = 'button';
     this.#gridToggle.textContent = 'Raster anzeigen';
@@ -154,7 +160,7 @@ export class Schema5Editor {
     this.#previewToggle.textContent = 'Vorschau';
     this.#previewToggle.className = 'cms-button cms-grid-toggle';
     this.#previewToggle.setAttribute('aria-pressed', 'false');
-    const fileActions = [this.#publish, this.#discard, this.#backup, this.#assets];
+    const fileActions = [this.#publish, this.#discard, this.#backup, this.#assets, this.#ftuiImport];
     this.#menu('Datei', fileActions);
     this.#menu('Bearbeiten', [this.#page, ...createCmsAdminMenuLinks({ adminMenuEnabled })]);
     this.#menu('Einfügen', [this.#widgets, this.#addDevice]);
@@ -176,6 +182,7 @@ export class Schema5Editor {
     this.#addDevice.addEventListener('click', () => this.#openWidgets(undefined, true));
     this.#arrange.addEventListener('click', () => this.#arrangeWidgets());
     this.#backup.addEventListener('click', () => this.#openBackup());
+    this.#ftuiImport.addEventListener('click', () => this.#openFtuiImport());
     this.#assets.addEventListener('click', async () => {
       if (!this.#active || this.#suspended || this.#assets.disabled) return;
       this.#setActions(false, false);
@@ -269,6 +276,7 @@ export class Schema5Editor {
     this.#arrange.disabled = !enabled;
     this.#backup.disabled = !enabled;
     this.#assets.disabled = !enabled;
+    this.#ftuiImport.disabled = !enabled;
     this.#gridToggle.disabled = !enabled;
     this.#previewToggle.disabled = !enabled;
     this.#publish.disabled = !enabled || !hasDraft;
@@ -799,6 +807,31 @@ export class Schema5Editor {
           Promise.resolve().then(() => requiresReload
             ? this.#reload() : this.#display(this.#controller.snapshot(), this.#generation))
             .catch((error) => this.#error(error));
+        },
+      });
+    } catch (error) {
+      this.#content.replaceChildren();
+      this.#error(error);
+    }
+  }
+
+  #openFtuiImport() {
+    if (!this.#active || this.#suspended || !this.#view || this.#ftuiImport.disabled) return;
+    try {
+      const state = this.#controller.snapshot();
+      this.#generation += 1;
+      this.#setActions(false, false);
+      this.#view.stop();
+      this.#view = null;
+      this.#content.replaceChildren();
+      const container = this.#panelContainer('ftui-import');
+      this.#panel = new FtuiImportPanel({
+        root: container, controller: this.#controller, token: state.token, browser: this.#browser, services: this.#services,
+        onClose: ({ requiresReload }) => {
+          this.#panel = null;
+          Promise.resolve().then(() => requiresReload
+            ? this.#reload() : this.#display(this.#controller.snapshot(), this.#generation))
+            .catch(error => this.#error(error));
         },
       });
     } catch (error) {

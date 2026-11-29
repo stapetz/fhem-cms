@@ -1,0 +1,314 @@
+import { parseFtui2Html, detectFtuiVersion, validFtuiPath } from './ftui-import-parser.js';
+import { parseFtui3Html } from './ftui3-import-parser.js';
+import { buildFtuiImport, FTUI_TARGETS } from './ftui-import-mapping.js';
+
+const STATUS = { mapped: 'Übernommen', review: 'Prüfung erforderlich', unsupported: 'Nicht unterstützt', skipped: 'Ausgelassen' };
+const REASONS = {
+  LAYOUT_APPROXIMATION: 'Das Raster wird angenähert; zusammengesetzte Kacheln werden in einzelne CMS-Widgets aufgeteilt.',
+  RUNTIME_CONTENT_NOT_ANALYZED: 'Laufzeitgenerierte Inhalte, FUIP und inaktive Templates müssen separat nachgebaut werden.',
+  ACTIVE_OR_EXTERNAL_CONTENT_NOT_IMPORTED: 'Skripte, CSS und externe Inhalte werden nicht geladen oder übernommen.',
+  UNSUPPORTED_WIDGET: 'Für dieses Spezialwidget ist keine automatische Zuordnung vorhanden.',
+  UNMAPPED_ATTRIBUTES: 'Weitere Quellattribute werden nicht übernommen. Darstellung und Verhalten prüfen.',
+  COMPLEX_DEVICE_BINDING: 'Mehrfachgerätebindung: einzelne Geräte manuell zuordnen.',
+  COMPLEX_READING_BINDING: 'Readingbindung oder Transformation ist nicht eindeutig unterstützt.',
+  COMPLEX_WRITE_BINDING: 'Ausgabebinding ist mehrdeutig oder verwendet nicht unterstützte Ausdrücke.',
+  INVALID_GEOMETRY: 'Unvollständige Rasterangaben werden durch ein kollisionsfreies CMS-Raster ersetzt.',
+  WIDGETS_OUTSIDE_TILES: 'Elemente außerhalb der Quellkacheln sind nicht im Import enthalten.',
+  WRITE_ACTION_REQUIRES_APPROVAL: 'Gerät, Reading und Befehle prüfen; Schreibaktion einzeln freigeben.',
+  WRITE_ACTION_REQUIRES_REVIEW: 'Schreibaktion separat prüfen.',
+  MISSING_DEVICE: 'FHEM-Gerät zuordnen.',
+  MISSING_READING: 'Reading ausdrücklich zuordnen; es wird kein Standardreading erfunden.',
+  IMPLICIT_READING_REQUIRES_REVIEW: 'Das Quellreading ist implizit und muss angegeben werden.',
+  INVALID_WRITE_COMMAND: 'Nur ein eindeutiger Befehl ohne zusätzliche Parameter kann als Taster übernommen werden.',
+  PARAMETERIZED_SWITCH_COMMAND: 'Dieser Schalter verwendet Parameter; passende native CMS-Befehle manuell festlegen.',
+  STATE_COMMAND_MISMATCH: 'Statuswerte und Schaltbefehle passen nicht zum CMS-Schaltervertrag.',
+  INVALID_SWITCH_ACTIONS: 'Zwei verschiedene, eindeutige Schaltbefehle angeben.',
+  MISSING_THERMOSTAT_READINGS: 'Ist- und Solltemperaturreading ausdrücklich zuordnen.',
+  THERMOSTAT_COMMAND_MISMATCH: 'Der Thermostat benötigt das Sollreading als Set-Befehl.',
+  SEPARATE_WRITE_DEVICE: 'Lese- und Schreibgerät unterscheiden sich. Zuordnung manuell prüfen.',
+  MEDIA_REQUIRES_ASSIGNMENT: 'Bild separat im Assetmanager auswählen; Quell-URLs bleiben unberührt.',
+  MISSING_LINK_TARGET: 'Zielseite fehlt. Zugehörige HTML-Datei mit passendem relativem Pfad ergänzen.',
+  UNRESOLVED_PAGE_REFERENCE: 'Externer oder nicht eindeutiger Seitenlink wird nicht übernommen.',
+  STATUS_MAPPING_REQUIRES_REVIEW: 'Statussymbol benötigt eindeutige Werte, Icons und Hexfarben.',
+  UNSUPPORTED_TRANSFORMATION: 'Transformation kann nicht unverändert in CMS übersetzt werden.',
+  TRANSFORMATION_AS_TEXT: 'Zahlenformatierung wird als CMS-Text mit Readingfilter übernommen.',
+  CLOCK_STYLE_REQUIRES_REVIEW: 'Uhr wird digital angelegt; gewünschte Darstellung anschließend einstellen.',
+  SLIDER_RANGE_FROM_FHEM: 'Reglergrenzen kommen aus FHEM PossibleSets, nicht aus dem Quell-CSS.',
+  CHART_SOURCE_REQUIRES_REVIEW: 'Diagrammquelle und Reading ausdrücklich auswählen und anschließend prüfen.',
+  INVALID_UNIT: 'Einheit ist ungültig oder länger als 16 Zeichen.',
+  SKIPPED_BY_USER: 'Dieses Element wird auf Wunsch nicht übernommen.',
+  SOURCE_ATTRIBUTES_REQUIRE_REVIEW: 'Quellattribute beeinflussen möglicherweise das Verhalten. Zielwidget ausdrücklich auswählen und Zuordnung prüfen.',
+};
+const element = (tag, text) => {
+  const node = document.createElement(tag);
+  if (text !== undefined) node.textContent = text;
+  return node;
+};
+function button(text, callback, className = 'cms-button') {
+  const node = element('button', text);
+  node.type = 'button'; node.className = className; node.addEventListener('click', callback);
+  return node;
+}
+function field(label, node) {
+  const wrapper = element('label', label);
+  wrapper.append(node); return wrapper;
+}
+const safeName = value => typeof value === 'string' && /^[A-Za-z0-9_.-]{1,128}$/.test(value) ? value : '';
+
+export class FtuiImportPanel {
+  #root; #controller; #browser; #services; #onClose; #token; #config;
+  #sources; #results; #status; #apply; #close; #analyse; #ack;
+  #documents = []; #overrides = {}; #plan = null; #busy = false; #closed = false; #requiresReload = false;
+  #revision = 0;
+  #mappingDirty = false;
+
+  constructor({ root, controller, token, browser = window, services = {}, onClose }) {
+    if (!root || root.children.length || !controller || typeof controller.saveDraft !== 'function'
+      || typeof controller.snapshot !== 'function' || typeof browser.confirm !== 'function' || typeof onClose !== 'function') {
+      throw new Error('Import benötigt einen leeren Dialog und versionierte Entwurfsdienste');
+    }
+    const state = controller.snapshot();
+    if (token !== state.token) throw new Error('Zustand ist veraltet; bitte erneut laden');
+    this.#root = root; this.#controller = controller; this.#browser = browser; this.#services = services;
+    this.#onClose = onClose; this.#token = token; this.#config = state.draft || state.live;
+    root.classList.add('cms-ftui-import');
+    this.#status = element('p'); this.#status.setAttribute('role', 'status');
+    this.#sources = element('div'); this.#sources.dataset.ftuiSources = '';
+    this.#results = element('div'); this.#results.dataset.ftuiResults = '';
+    const files = element('input'); files.type = 'file'; files.multiple = true; files.accept = '.html,.htm';
+    files.dataset.ftuiFiles = '';
+    files.addEventListener('change', () => this.#load(files.files));
+    this.#analyse = button('Analysieren', () => this.#analyseSources());
+    this.#analyse.dataset.ftuiAnalyse = '';
+    const controls = element('div'); controls.className = 'cms-ftui-controls';
+    controls.append(field('HTML-Dateien ', files), button('HTML einfügen', () => {
+      if (this.#busy || this.#closed || this.#requiresReload) return;
+      this.#addSource('', `page${this.#sources.children.length + 1}.html`);
+      this.#invalidate();
+    }), this.#analyse);
+    this.#ack = element('input'); this.#ack.type = 'checkbox'; this.#ack.dataset.ftuiAcknowledge = '';
+    this.#ack.addEventListener('change', () => this.#updateApply());
+    this.#apply = button('Als neue Seiten zum Entwurf hinzufügen', () => this.#save(), 'cms-button cms-panel-save');
+    this.#apply.disabled = true;
+    this.#close = button('Abbrechen', () => this.#cancel(), 'cms-button cms-panel-close');
+    const footer = element('div'); footer.className = 'cms-panel-footer';
+    footer.append(this.#close, this.#apply);
+    root.append(element('h2', 'FTUI nach fhem-cms migrieren'),
+      element('p', 'HTML-Dateien lokal auswählen oder Quelltext einfügen. FTUI bleibt unverändert. '
+        + 'Vorher CMS und FTUI sichern. Bestehende CMS-Seiten und ein vorhandener Entwurf bleiben erhalten. '
+        + 'Der Import fügt nur neue Seiten hinzu, veröffentlicht nichts und führt keine Gerätebefehle aus.'),
+      this.#status, controls, this.#sources, this.#results,
+      field(' Ich habe Zuordnungen, Schreibaktionen, Platzhalter und Layout geprüft.', this.#ack), footer);
+  }
+
+  #message(message, error = false) {
+    this.#status.textContent = message;
+    this.#status.toggleAttribute('data-error', error);
+  }
+  #updateApply() {
+    this.#ack.disabled = this.#mappingDirty || !this.#plan || this.#requiresReload;
+    this.#apply.disabled = this.#busy || this.#closed || this.#requiresReload || this.#mappingDirty || !this.#plan || !this.#ack.checked;
+  }
+  #invalidate() {
+    ++this.#revision;
+    this.#plan = null; this.#documents = []; this.#overrides = {}; this.#ack.checked = false;
+    this.#results.replaceChildren(); this.#updateApply();
+  }
+  #addSource(html, path) {
+    const box = element('div'); box.className = 'cms-ftui-source';
+    const name = element('input'); name.value = path; name.dataset.ftuiPath = '';
+    const source = element('textarea'); source.value = html; source.rows = 5; source.dataset.ftuiHtml = '';
+    for (const node of [name, source]) node.addEventListener('input', () => this.#invalidate());
+    box.append(field('Relativer Seitenpfad (z. B. rooms/light.html)', name), field('FTUI-HTML', source),
+      button('Quelle entfernen', () => { if (this.#busy || this.#requiresReload) return; box.remove(); this.#invalidate(); }));
+    this.#sources.append(box);
+  }
+  async #load(files) {
+    if (this.#busy || this.#closed || this.#requiresReload) return;
+    this.#invalidate();
+    this.#busy = true;
+    this.#root.querySelectorAll('input,textarea,select,button').forEach(node => { node.disabled = true; });
+    this.#message('HTML-Dateien werden lokal eingelesen …');
+    this.#updateApply();
+    const revision = this.#revision;
+    try {
+      const selected = [...files];
+      if (!selected.length || selected.length + this.#sources.children.length > 50
+        || selected.reduce((bytes, file) => bytes + file.size, 0) > 1048576) {
+        throw new Error('Maximal 50 HTML-Dateien und 1 MiB pro Dateiauswahl');
+      }
+      const sources = [];
+      for (const file of selected) {
+        if (!validFtuiPath(file.name) || file.size > 1048576) throw new Error('Ungültige HTML-Datei oder Größenlimit überschritten');
+        sources.push({ path: file.name, html: await file.text() });
+      }
+      if (this.#closed || revision !== this.#revision) return;
+      for (const source of sources) this.#addSource(source.html, source.path);
+      this.#message('Dateien lokal eingelesen. Relative Pfade prüfen und Analysieren wählen.');
+    } catch (error) { if (!this.#closed) this.#message(error.message, true); }
+    finally {
+      this.#busy = false;
+      if (!this.#closed) {
+        this.#root.querySelectorAll('input,textarea,select,button').forEach(node => { node.disabled = false; });
+        this.#updateApply();
+      }
+    }
+  }
+  #analyseSources() {
+    if (this.#busy || this.#closed || this.#requiresReload) return;
+    this.#invalidate();
+    try {
+      const boxes = [...this.#sources.children];
+      if (!boxes.length || boxes.length > 50) throw new Error('HTML-Dateien auswählen oder HTML einfügen');
+      let total = 0;
+      this.#documents = boxes.map(box => {
+        const source = box.querySelector('[data-ftui-html]').value;
+        total += new TextEncoder().encode(source).length;
+        if (total > 1048576) throw new Error('Alle Quelltexte zusammen dürfen maximal 1 MiB umfassen');
+        const path = box.querySelector('[data-ftui-path]').value;
+        const probe = document.createElement('template'); probe.innerHTML = source;
+        const version = detectFtuiVersion(probe.content);
+        return version === 'FTUI3' ? parseFtui3Html(source, path) : parseFtui2Html(source, path);
+      });
+      this.#rebuild();
+    } catch (error) { this.#documents = []; this.#plan = null; this.#message(error.message, true); this.#updateApply(); }
+  }
+  #rebuild() {
+    if (this.#closed || this.#requiresReload) return;
+    this.#mappingDirty = false;
+    this.#ack.checked = false;
+    try {
+      this.#plan = buildFtuiImport(this.#config, this.#documents, this.#overrides);
+      this.#renderResults();
+      const counts = this.#plan.counts;
+      this.#message(`${this.#plan.pages.length} neue Seiten: ${counts.mapped} übernommen, `
+        + `${counts.review} zu prüfen, ${counts.unsupported} nicht unterstützt, ${counts.skipped} ausgelassen.`);
+    } catch (error) {
+      this.#plan = null; this.#results.replaceChildren(); this.#message(error.message, true);
+    }
+    this.#updateApply();
+  }
+  #renderResults() {
+    const report = element('div'); report.className = 'cms-ftui-report';
+    report.append(element('h3', 'Zuordnungen und Migrationsbericht'));
+    for (const row of this.#plan.rows) {
+      const source = this.#documents.find(doc => doc.sourceFile === row.file).tiles[row.tile].widgets[row.widget];
+      const details = element('details'); details.dataset.ftuiRow = row.key;
+      details.append(element('summary', `${row.file} · Kachel ${row.tile + 1}, Element ${row.widget + 1} · `
+        + `${row.sourceType} → ${row.targetType || 'Platzhalter'} · ${STATUS[row.status]}`));
+      for (const code of row.codes) details.append(element('p', REASONS[code] || `Prüfhinweis: ${code}`));
+      const edit = element('div'); edit.className = 'cms-ftui-fields';
+      const override = this.#overrides[row.key] || {};
+      const type = element('select');
+      for (const [value, label] of FTUI_TARGETS) {
+        const option = element('option', label); option.value = value; type.append(option);
+      }
+      type.value = override.type || 'auto';
+      const update = (key, value) => {
+        this.#overrides[row.key] = { ...this.#overrides[row.key], [key]: value };
+        this.#mappingDirty = true; this.#ack.checked = false; this.#updateApply();
+      };
+      type.addEventListener('change', () => update('type', type.value));
+      edit.append(field('CMS-Widget', type));
+      const defaults = {
+        device: source.read.device || source.device || source.write.device, reading: source.read.reading,
+        command: source.write.command, on: source.write.on, off: source.write.off,
+        actual: source.fields?.temp, target: source.fields?.['desired-temp'],
+      };
+      for (const [key, label] of [['device', 'Device'], ['reading', 'Reading'], ['command', 'Set-Befehl (ohne Parameter)'],
+        ['on', 'Einschaltbefehl'], ['off', 'Ausschaltbefehl'], ['actual', 'Isttemperaturreading'], ['target', 'Solltemperaturreading']]) {
+        const input = element('input'); input.value = override[key] ?? safeName(defaults[key]); input.dataset.ftuiField = key;
+        input.addEventListener('input', () => update(key, input.value));
+        edit.append(field(label, input));
+      }
+      for (const [key, label, fallback] of [
+        ['title', 'Titel', ''], ['unit', 'Einheit', source.fields?.unit || ''],
+        ['text', 'Statischer Text', source.text || ''],
+        ['states', 'Statuswerte (JSON-Liste)', source.fields?.states || ''],
+        ['icons', 'Statusicons (JSON-Liste)', source.fields?.icons || ''],
+        ['colors', 'Statusfarben (JSON-Liste mit #rrggbb)', source.fields?.colors || ''],
+      ]) {
+        const input = element('input'); input.value = override[key] ?? fallback; input.dataset.ftuiField = key;
+        input.addEventListener('input', () => update(key, input.value));
+        edit.append(field(label, input));
+      }
+      const approved = element('input'); approved.type = 'checkbox'; approved.checked = override.approveWrite === true;
+      approved.dataset.ftuiApproveWrite = '';
+      approved.addEventListener('change', () => update('approveWrite', approved.checked));
+      details.append(edit, field(' Schreibaktion geprüft und freigegeben', approved),
+        button('Zuordnung und Vorschau aktualisieren', () => this.#rebuild()));
+      if (source.rawType === 'image' && typeof this.#services.pickAsset === 'function') {
+        details.append(button('Bild separat im Assetmanager zuordnen', async () => {
+          if (this.#busy || this.#requiresReload) return;
+          this.#busy = true; this.#updateApply();
+          try {
+            const asset = await this.#services.pickAsset({ mode: 'image', owner: this.#root });
+            if (this.#closed) return;
+            if (asset) { update('asset', asset.href); this.#rebuild(); }
+          } catch (error) { if (!this.#closed) this.#message(error.message, true); }
+          finally { this.#busy = false; if (!this.#closed) this.#updateApply(); }
+        }));
+      }
+      report.append(details);
+    }
+    const warnings = element('details');
+    warnings.append(element('summary', 'Quellhinweise und Grenzen'));
+    for (const warning of this.#plan.warnings) {
+      warnings.append(element('p', `${warning.file}: ${REASONS[warning.code] || warning.code}`));
+    }
+    const reportSnapshot = this.#plan;
+    report.append(warnings, button('Migrationsbericht herunterladen', () => {
+      const { rows, warnings, counts } = reportSnapshot;
+      const blob = new Blob([JSON.stringify({ rows, warnings, counts }, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const link = element('a'); link.href = url; link.download = 'ftui-migrationsbericht.json';
+      link.click(); URL.revokeObjectURL(url);
+    }));
+    const preview = element('div'); preview.dataset.ftuiPreview = '';
+    preview.append(element('h3', 'Aktionsfreie Layoutvorschau'),
+      element('p', 'Keine Livewerte, Geräteaktionen oder Medienanfragen. Das angenäherte Layout anschließend im CMS prüfen.'));
+    for (const pageId of this.#plan.pages) {
+      const page = this.#plan.candidate.pages.find(page => page.id === pageId);
+      preview.append(element('h4', page.title));
+      const grid = element('div'); grid.className = 'cms-ftui-preview-grid';
+      grid.style.gridTemplateColumns = `repeat(${this.#plan.candidate.settings.gridColumns}, minmax(0, 1fr))`;
+      for (const widget of page.widgets) {
+        const card = element('div', `${widget.title || widget.type} · ${widget.type}`);
+        card.className = 'cms-ftui-preview-card';
+        card.style.gridColumn = `${widget.grid.col} / span ${widget.grid.w}`;
+        card.style.gridRow = `${widget.grid.row} / span ${widget.grid.h}`;
+        grid.append(card);
+      }
+      preview.append(grid);
+    }
+    this.#results.replaceChildren(report, preview);
+  }
+  async #save() {
+    if (this.#apply.disabled || this.#busy || this.#closed || this.#requiresReload || !this.#plan) return;
+    if (!this.#browser.confirm(`${this.#plan.pages.length} neue Seiten als Entwurf hinzufügen? `
+      + 'Bestehende Seiten bleiben erhalten. Nicht zugeordnete Elemente bleiben sichtbare Platzhalter. Es wird nichts veröffentlicht.')) return;
+    this.#busy = true; this.#close.disabled = true; this.#root.querySelectorAll('input,textarea,select,button')
+      .forEach(node => { node.disabled = true; });
+    try {
+      await this.#controller.saveDraft(this.#plan.candidate, this.#token);
+      if (this.#closed) return;
+      this.close(); this.#onClose({ requiresReload: false });
+    } catch (error) {
+      if (this.#closed) return;
+      this.#requiresReload = true;
+      this.#message(`Import nicht bestätigt: ${error.message}. Bitte Zustand erneut laden.`, true);
+    } finally {
+      this.#busy = false;
+      if (!this.#closed) { this.#close.disabled = false; this.#updateApply(); }
+    }
+  }
+  #cancel() {
+    if (this.#busy || this.#closed) return;
+    if (!this.#requiresReload && this.#sources.children.length
+      && !this.#browser.confirm('FTUI-Import ohne Übernahme abbrechen?')) return;
+    const outcome = { requiresReload: this.#requiresReload };
+    this.close(); this.#onClose(outcome);
+  }
+  suspend() { this.close(); }
+  close() { if (this.#closed) return; this.#closed = true; ++this.#revision; this.#root.replaceChildren(); }
+}
