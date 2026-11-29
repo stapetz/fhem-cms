@@ -509,7 +509,7 @@ for (const [name, fixtures] of [
   ['FTUI3 parser keeps directional bindings and transformations inert',
     [['126_ftui3_import_parser.html', 56]]],
   ['FTUI migration imports reviewed HTML pages as an append-only draft',
-    [['127_ftui_import_panel.html', 39], ['127_ftui_import_panel.html?width=390', 39]]],
+    [['127_ftui_import_panel.html', 49], ['127_ftui_import_panel.html?width=390', 49]]],
   ['conditions integrate with widgets and text and HTML editors',
     [['118_condition_integration.html', 39], ['118_condition_integration.html?touch=1', 38]]],
   ['All widget dialogs use consistent desktop and responsive widths with full-width table units',

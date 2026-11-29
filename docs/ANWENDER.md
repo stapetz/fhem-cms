@@ -71,10 +71,27 @@ bestehenden Installation.
 
 1. **Sichern:** FTUI-Dateien und CMS-Konfiguration sichern. Lassen Sie FTUI
    während des Umstiegs parallel in Betrieb.
-2. **Quellen auswählen:** Eine oder mehrere HTML-Dateien auswählen oder mit
-   **HTML einfügen** den Quelltext einer Seite eintragen. Geben Sie den relativen
-   Seitenpfad an, beispielsweise `index.html` oder `rooms/light.html`.
-   Bei mehreren Dateien muss jeder Pfad eindeutig sein.
+2. **Quellen auswählen:** Mit **In FHEM suchen** nach HTML-Seiten in den
+   üblichen Verzeichnissen `www/tablet` und `www/ftui` suchen. Optional den
+   Namen eines anderen Verzeichnisses direkt unter `www` angeben. Gewünschte
+   Seiten markieren und mit **Ausgewählte Seiten laden** über FHEMWEB lesen.
+   Die Suche findet HTML-Kandidaten, nicht ausschließlich FTUI-Seiten; die
+   Version wird bei der Analyse geprüft. Sie durchsucht höchstens drei
+   Unterverzeichnisebenen, keine symbolischen Links und keine üblichen
+   Ressourcenverzeichnisse wie `js` und `components`. Der FHEMWEB-Zugriff
+   muss für die ausgewählten Seiten erlaubt sein. Gefunden werden Pfade mit
+   Buchstaben A–Z, Ziffern, Punkt, Unterstrich, Bindestrich und Leerzeichen;
+   Dateinamen und Unterverzeichnisse müssen mit einem Buchstaben, einer Ziffer
+   oder einem Unterstrich beginnen. Der optionale Verzeichnisname direkt unter
+   `www` darf keine Leerzeichen enthalten. Wer den FHEMCMS-Get-Befehl
+   `ftuisources` ausführen darf, kann dabei die Namen passender HTML-Dateien
+   in diesen Verzeichnissen sehen; das Laden der Inhalte erfolgt separat über
+   FHEMWEB und dessen Zugriffsrechte.
+   Alternativ eine oder mehrere HTML-Dateien auswählen oder mit **HTML
+   einfügen** Quelltext eintragen. Geben Sie den relativen Seitenpfad an,
+   beispielsweise `index.html` oder `rooms/light.html`. Bei mehreren Dateien
+   muss jeder Pfad eindeutig sein. Andere Installationsorte und nicht gefundene
+   Seiten können weiterhin über Datei oder Paste importiert werden.
 3. **Analysieren:** Der Bericht zeigt jedes erkannte Kachelelement mit seinem
    vorgesehenen CMS-Widget und dem Status **Übernommen**, **Prüfung erforderlich**
    oder **Nicht unterstützt**.

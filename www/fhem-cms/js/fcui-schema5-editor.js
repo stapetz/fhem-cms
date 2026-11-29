@@ -826,7 +826,9 @@ export class Schema5Editor {
       this.#content.replaceChildren();
       const container = this.#panelContainer('ftui-import');
       this.#panel = new FtuiImportPanel({
-        root: container, controller: this.#controller, token: state.token, browser: this.#browser, services: this.#services,
+        root: container, controller: this.#controller, token: state.token, browser: this.#browser,
+        services: { ...this.#services, ftuiSources: root => this.#client.ftuiSources(root),
+          ftuiPage: (root, path) => this.#client.ftuiPage(root, path) },
         onClose: ({ requiresReload }) => {
           this.#panel = null;
           Promise.resolve().then(() => requiresReload

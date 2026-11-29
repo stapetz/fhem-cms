@@ -1,5 +1,6 @@
 import { validateAssetState } from './asset-contract.js';
 import { isValidSetCommand } from './set-command.js';
+import { validFtuiPath } from './ftui-import-parser.js';
 
 const NAME_PATTERN = /^[A-Za-z0-9_.-]{1,128}(?![\s\S])/;
 
@@ -83,6 +84,64 @@ export class FhemClient {
       throw new Error(`FHEMWEB antwortete mit HTTP ${response.status}`);
     }
     return text.trim();
+  }
+
+  async ftuiSources(root = '') {
+    if (typeof root !== 'string' || (root && (!/^[A-Za-z0-9_-][A-Za-z0-9_.-]{0,127}$/.test(root)
+      || ['fhem-cms', 'fhem-cms-data'].includes(root.toLowerCase())))) {
+      throw new Error('Ungültiges FTUI-Verzeichnis');
+    }
+    const text = await this.command(`get ${this.cmsDevice} ftuisources${root ? ` ${root}` : ''}`);
+    const result = await this.parseJsonResult(text, 'FTUI-Suche fehlgeschlagen');
+    if (!result || !Array.isArray(result.installations) || result.installations.length > 2
+      || result.installations.some(item => !item || typeof item.root !== 'string'
+        || !/^[A-Za-z0-9_-][A-Za-z0-9_.-]{0,127}$/.test(item.root)
+        || ['fhem-cms', 'fhem-cms-data'].includes(item.root.toLowerCase())
+        || !Array.isArray(item.pages) || item.pages.length > 500
+        || item.pages.some(path => !validFtuiPath(path)))) {
+      throw new Error('FHEM lieferte eine ungültige FTUI-Seitenliste');
+    }
+    return result.installations;
+  }
+
+  async ftuiPage(root, path) {
+    if (typeof root !== 'string' || !/^[A-Za-z0-9_-][A-Za-z0-9_.-]{0,127}$/.test(root)
+      || ['fhem-cms', 'fhem-cms-data'].includes(root.toLowerCase()) || !validFtuiPath(path)) {
+      throw new Error('Ungültiger FTUI-Seitenpfad');
+    }
+    const url = new URL(this.endpoint);
+    url.pathname = `${url.pathname}/${[root, ...path.split('/')].map(encodeURIComponent).join('/')}`;
+    const response = await fetch(url, { credentials: 'same-origin', cache: 'no-store', redirect: 'error' });
+    if (!response.ok) throw new Error(`FTUI-Seite konnte nicht gelesen werden (HTTP ${response.status})`);
+    const size = Number(response.headers.get('content-length'));
+    if (size > 1048576) {
+      if (response.body) await response.body.cancel();
+      throw new Error('FTUI-Seite überschreitet 1 MiB');
+    }
+    if (!response.body) throw new Error('FTUI-Seite konnte nicht gelesen werden');
+    const reader = response.body.getReader();
+    const chunks = [];
+    let bytes = 0;
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        bytes += value.byteLength;
+        if (bytes > 1048576) {
+          await reader.cancel();
+          throw new Error('FTUI-Seite überschreitet 1 MiB');
+        }
+        chunks.push(value);
+      }
+    } finally {
+      reader.releaseLock();
+    }
+    const decoder = new TextDecoder('utf-8', { fatal: true });
+    try {
+      return chunks.map((chunk, index) => decoder.decode(chunk, { stream: index < chunks.length - 1 })).join('');
+    } catch (error) {
+      throw new Error('FTUI-Seite ist nicht gültig UTF-8 kodiert');
+    }
   }
 
   async jsonlist(devspec) {

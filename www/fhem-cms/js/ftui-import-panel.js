@@ -57,7 +57,7 @@ const safeName = value => typeof value === 'string' && /^[A-Za-z0-9_.-]{1,128}$/
 
 export class FtuiImportPanel {
   #root; #controller; #browser; #services; #onClose; #token; #config;
-  #sources; #results; #status; #apply; #close; #analyse; #ack;
+  #sources; #results; #status; #apply; #close; #analyse; #ack; #fhemList; #fhemRoot;
   #documents = []; #overrides = {}; #plan = null; #busy = false; #closed = false; #requiresReload = false;
   #revision = 0;
   #mappingDirty = false;
@@ -86,6 +86,18 @@ export class FtuiImportPanel {
       this.#addSource('', `page${this.#sources.children.length + 1}.html`);
       this.#invalidate();
     }), this.#analyse);
+    this.#fhemRoot = element('input');
+    this.#fhemRoot.placeholder = 'z. B. tablet oder ftui';
+    this.#fhemRoot.dataset.ftuiRoot = '';
+    this.#fhemList = element('div'); this.#fhemList.dataset.ftuiFound = '';
+    const discovery = element('div');
+    discovery.append(element('h3', 'FTUI-Seiten in FHEM auswählen'),
+      element('p', 'Suche unter www/tablet und www/ftui oder gib ein anderes Verzeichnis direkt unter www an. '
+        + 'Ressourcenverzeichnisse und symbolische Links werden nicht durchsucht; maximal drei Unterverzeichnisebenen. '
+        + 'Gefundene HTML-Dateien sind Seitenkandidaten; ihre FTUI-Version wird erst bei der Analyse geprüft.'),
+      field('Anderes Verzeichnis unter www (optional)', this.#fhemRoot),
+      button('In FHEM suchen', () => this.#discover()),
+      this.#fhemList);
     this.#ack = element('input'); this.#ack.type = 'checkbox'; this.#ack.dataset.ftuiAcknowledge = '';
     this.#ack.addEventListener('change', () => this.#updateApply());
     this.#apply = button('Als neue Seiten zum Entwurf hinzufügen', () => this.#save(), 'cms-button cms-panel-save');
@@ -97,7 +109,7 @@ export class FtuiImportPanel {
       element('p', 'HTML-Dateien lokal auswählen oder Quelltext einfügen. FTUI bleibt unverändert. '
         + 'Vorher CMS und FTUI sichern. Bestehende CMS-Seiten und ein vorhandener Entwurf bleiben erhalten. '
         + 'Der Import fügt nur neue Seiten hinzu, veröffentlicht nichts und führt keine Gerätebefehle aus.'),
-      this.#status, controls, this.#sources, this.#results,
+      this.#status, discovery, controls, this.#sources, this.#results,
       field(' Ich habe Zuordnungen, Schreibaktionen, Platzhalter und Layout geprüft.', this.#ack), footer);
   }
 
@@ -122,6 +134,85 @@ export class FtuiImportPanel {
     box.append(field('Relativer Seitenpfad (z. B. rooms/light.html)', name), field('FTUI-HTML', source),
       button('Quelle entfernen', () => { if (this.#busy || this.#requiresReload) return; box.remove(); this.#invalidate(); }));
     this.#sources.append(box);
+  }
+  async #discover() {
+    if (this.#busy || this.#closed || this.#requiresReload) return;
+    this.#busy = true;
+    this.#root.querySelectorAll('input,textarea,select,button').forEach(node => { node.disabled = true; });
+    this.#message('FTUI-Seiten werden in FHEM gesucht …');
+    try {
+      if (typeof this.#services.ftuiSources !== 'function') throw new Error('FTUI-Suche ist nicht verfügbar');
+      const installations = await this.#services.ftuiSources(this.#fhemRoot.value.trim());
+      if (this.#closed) return;
+      this.#fhemList.replaceChildren();
+      let count = 0;
+      for (const installation of installations) {
+        const group = element('fieldset');
+        group.append(element('legend', `www/${installation.root}`));
+        if (!installation.pages.length) group.append(element('p', 'Keine HTML-Seiten gefunden.'));
+        for (const path of installation.pages) {
+          const checkbox = element('input'); checkbox.type = 'checkbox';
+          checkbox.dataset.ftuiFoundRoot = installation.root; checkbox.dataset.ftuiFoundPath = path;
+          group.append(field(path, checkbox));
+          count++;
+        }
+        this.#fhemList.append(group);
+      }
+      if (count) this.#fhemList.append(button('Ausgewählte Seiten laden', () => this.#loadFromFhem()));
+      this.#message(count ? `${count} HTML-Seiten gefunden. Gewünschte Seiten auswählen und laden.`
+        : 'Keine HTML-Seiten gefunden. Anderes Verzeichnis angeben oder Dateien auswählen.');
+    } catch (error) {
+      if (!this.#closed) { this.#fhemList.replaceChildren(); this.#message(error.message, true); }
+    } finally {
+      this.#busy = false;
+      if (!this.#closed) {
+        this.#root.querySelectorAll('input,textarea,select,button').forEach(node => { node.disabled = false; });
+        this.#updateApply();
+      }
+    }
+  }
+  async #loadFromFhem() {
+    if (this.#busy || this.#closed || this.#requiresReload) return;
+    const selected = [...this.#fhemList.querySelectorAll('[data-ftui-found-path]:checked')];
+    if (!selected.length || selected.length + this.#sources.children.length > 50) {
+      this.#message('Mindestens eine und insgesamt höchstens 50 Seiten auswählen.', true); return;
+    }
+    const names = new Set([...this.#sources.querySelectorAll('[data-ftui-path]')].map(node => node.value));
+    if (selected.some(node => {
+      const path = node.dataset.ftuiFoundPath;
+      if (names.has(path)) return true;
+      names.add(path); return false;
+    })) {
+      this.#message('Seitenpfade müssen eindeutig sein. Seiten aus verschiedenen Verzeichnissen getrennt laden.', true); return;
+    }
+    this.#busy = true;
+    this.#root.querySelectorAll('input,textarea,select,button').forEach(node => { node.disabled = true; });
+    this.#message('Ausgewählte Seiten werden über FHEMWEB gelesen …');
+    try {
+      if (typeof this.#services.ftuiPage !== 'function') throw new Error('FTUI-Seitenzugriff ist nicht verfügbar');
+      let bytes = [...this.#sources.querySelectorAll('[data-ftui-html]')]
+        .reduce((sum, node) => sum + new TextEncoder().encode(node.value).length, 0);
+      const sources = [];
+      for (const node of selected) {
+        const path = node.dataset.ftuiFoundPath;
+        const html = await this.#services.ftuiPage(node.dataset.ftuiFoundRoot, path);
+        bytes += new TextEncoder().encode(html).length;
+        if (bytes > 1048576) throw new Error('Alle Quelltexte zusammen dürfen maximal 1 MiB umfassen');
+        sources.push({ path, html });
+      }
+      if (this.#closed) return;
+      this.#invalidate();
+      for (const source of sources) this.#addSource(source.html, source.path);
+      this.#message('Seiten gelesen. Relative Pfade prüfen und Analysieren wählen.');
+    } catch (error) {
+      if (!this.#closed) this.#message(error.message, true);
+    } finally {
+      this.#busy = false;
+      if (!this.#closed) {
+        this.#root.querySelectorAll('input,textarea,select,button').forEach(node => { node.disabled = false; });
+        this.#updateApply();
+      }
+    }
   }
   async #load(files) {
     if (this.#busy || this.#closed || this.#requiresReload) return;

@@ -3028,6 +3028,18 @@ bestehenden Entwurf an und verwendet genau einen tokengeprüften
 `Schema5DraftController.saveDraft`-Aufruf. Kein Publish, keine FHEM-Gerätebefehle.
 Bei unbestätigtem Speichern ist ein erneutes Laden erforderlich.
 
+Ergänzung #294: `get <CMS> ftuisources` listet lesend HTML-Kandidaten unter
+`www/tablet` und `www/ftui`, optional unter einem benannten direkten
+Unterverzeichnis von `www`. Die Suche ist auf 3000 Verzeichniseinträge,
+500 HTML-Dateien pro Wurzel und drei Unterverzeichnisebenen begrenzt; Ressourcen-
+verzeichnisse und symbolische Links werden ausgelassen. Grenzüberschreitungen
+und unlesbare Verzeichnisse werden gemeldet statt unvollständig ausgegeben.
+Nur vom Benutzer ausgewählte Seiten lädt der Browser über FHEMWEB mit dessen
+Berechtigungen, ohne Redirects und mit höchstens 1 MiB UTF-8. Die vorhandene
+Gesamtgrenze und der unveränderte Prüf-/Entwurfsprozess gelten weiterhin.
+Die Suche ist keine FTUI-Versionserkennung; nicht gefundene oder anders
+installierte Seiten bleiben über Datei/Paste zugänglich.
+
 Prüfung: `node --test --test-name-pattern='FTUI import parser' t/35_schema5_scaling.test.js`.
 Erwartet wird `124_ftui_import_parser.html: 44 browser checks` oder mehr.
 Die Fixture prüft unter anderem unabhängige Schreibbefehle, geerbte Devices,
@@ -3040,6 +3052,8 @@ Zusätzliche Prüfungen:
 
 ```sh
 node --test t/ftui_import.test.js t/19_schema5_editor.test.js t/26_schema5_editor_transport.test.js
+prove t/128_ftui_sources.t
+node --test t/128_ftui_sources.test.js
 node --test --test-name-pattern='FTUI' t/35_schema5_scaling.test.js
 npm run build:check
 ```

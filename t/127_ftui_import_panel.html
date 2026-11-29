@@ -16,6 +16,9 @@ import { GridStack } from '../www/fhem-cms/js/fcui-runtime.js';
 let checks = 0;
 const check = (value, message) => { if (!value) throw new Error(message); checks++; };
 const wait = () => new Promise(resolve => setTimeout(resolve, 50));
+const waitFor = async predicate => {
+  for (let attempt = 0; attempt < 40 && !predicate(); attempt++) await wait();
+};
 const wrap = content => `<title>Licht</title><div class="gridster"><ul><li
   data-col="14" data-row="1" data-sizex="4" data-sizey="4">${content}</li></ul></div>`;
 const original = {
@@ -30,7 +33,7 @@ root.style.width = `${Math.min(window.innerWidth, Number(new URL(location.href).
 let state = { live: structuredClone(original), draft: structuredClone(original), token: 'a'.repeat(64) };
 state.draft.pages[0].title = 'Vorhandener Entwurf';
 let writes = 0, failSave = false, confirm = false, confirmation = '', closed;
-let editor, panel;
+let editor, panel, scanCalls = [], pageCalls = [], pageFailure = false;
 try {
   const controller = new Schema5DraftController({
     read: async () => structuredClone(state),
@@ -46,7 +49,9 @@ try {
   editor = new Schema5Editor({
     GridStack, root: document.querySelector('#editor'), controller,
     client: { endpoint: new URL('http://localhost/fhem'), cmsDevice: 'CMS',
-      jsonlist: async () => { reads++; return []; }, subscribe: () => { subscriptions++; }, unsubscribe: () => { subscriptions--; } },
+      jsonlist: async () => { reads++; return []; }, subscribe: () => { subscriptions++; }, unsubscribe: () => { subscriptions--; },
+      ftuiSources: async value => { scanCalls.push(value); return [{ root: 'ftui', pages: ['index.html'] }]; },
+      ftuiPage: async () => wrap('<span data-type="label">Test</span>') },
     services: {}, browser: window,
   });
   await editor.start();
@@ -58,6 +63,11 @@ try {
   await wait();
   check(document.querySelector('#editor [data-panel="ftui-import"]'), 'menu opens importer');
   check(subscriptions === 0, 'live subscriptions stopped during import');
+  [...document.querySelectorAll('#editor button')].find(button => button.textContent === 'In FHEM suchen').click();
+  await waitFor(() => document.querySelector('#editor [data-ftui-found-path]'));
+  check(scanCalls.at(-1) === '', 'editor wires FHEM discovery into the importer');
+  check(document.querySelector('#editor [data-ftui-found-path]').dataset.ftuiFoundRoot === 'ftui',
+    'editor displays discovery results');
   document.querySelector('#editor .cms-panel-close').click();
   await wait();
   check(document.querySelector('#editor .cms-schema5-workspace'), 'cancel returns to editor');
@@ -68,6 +78,15 @@ try {
     services: {
       setCommand: () => { throw new Error('Never send commands'); },
       pickAsset: async () => ({ href: `media/${'b'.repeat(32)}.png` }),
+      ftuiSources: async root => {
+        scanCalls.push(root);
+        return [{ root: root || 'tablet', pages: ['index.html', 'rooms/light.html'] }];
+      },
+      ftuiPage: async (root, path) => {
+        pageCalls.push(`${root}/${path}`);
+        if (pageFailure) throw new Error('FHEMWEB verweigert Zugriff');
+        return wrap('<span data-type="label" data-device="Sensor" data-get="temperature"></span>');
+      },
     },
     onClose: outcome => { closed = outcome; } });
   const analyse = () => root.querySelector('[data-ftui-analyse]').click();
@@ -92,7 +111,7 @@ try {
     { type: 'text/html' }));
   const fileInput = root.querySelector('[data-ftui-files]');
   fileInput.files = transfer.files; fileInput.dispatchEvent(new Event('change'));
-  await wait();
+  await waitFor(() => root.querySelectorAll('[data-ftui-html]').length === 2);
   check(root.querySelectorAll('[data-ftui-html]').length === 2, 'HTML files loaded locally');
   root.querySelectorAll('[data-ftui-path]')[1].value = 'rooms/detail.html';
   analyse();
@@ -168,6 +187,31 @@ try {
   check(root.textContent.includes('zusammen dürfen maximal 1 MiB') && apply().disabled, 'aggregate HTML size limit enforced visibly');
   panel.close();
   check(writes === 1, 'media selection and oversized source checks never save pages');
+  panel = mount();
+  root.querySelector('[data-ftui-root]').value = 'custom';
+  [...root.querySelectorAll('button')].find(button => button.textContent === 'In FHEM suchen').click();
+  await wait();
+  check(scanCalls.at(-1) === 'custom', 'search passes explicit root to FHEM');
+  const found = root.querySelectorAll('[data-ftui-found-path]');
+  check(found.length === 2 && pageCalls.length === 0, 'discovery lists candidates without reading pages');
+  found[1].checked = true;
+  [...root.querySelectorAll('button')].find(button => button.textContent === 'Ausgewählte Seiten laden').click();
+  await wait();
+  check(pageCalls.join(',') === 'custom/rooms/light.html', 'only checked page is read');
+  check(root.querySelector('[data-ftui-path]').value === 'rooms/light.html', 'relative path retained for page links');
+  analyse();
+  check(root.textContent.includes('1 übernommen'), 'discovered HTML follows the normal reviewed import pipeline');
+  found[0].checked = true;
+  pageFailure = true;
+  [...root.querySelectorAll('button')].find(button => button.textContent === 'Ausgewählte Seiten laden').click();
+  await wait();
+  check(root.textContent.includes('eindeutig') && pageCalls.length === 1, 'duplicate selection rejected before reading');
+  found[1].checked = false;
+  [...root.querySelectorAll('button')].find(button => button.textContent === 'Ausgewählte Seiten laden').click();
+  await wait();
+  check(root.textContent.includes('FHEMWEB verweigert Zugriff'), 'FHEMWEB read error displayed');
+  check(root.querySelectorAll('[data-ftui-html]').length === 1 && writes === 1, 'failed read changes no sources or draft');
+  panel.close();
   const output = document.querySelector('#result');
   output.dataset.result = 'pass'; output.textContent = JSON.stringify({ checks });
 } catch (error) {
