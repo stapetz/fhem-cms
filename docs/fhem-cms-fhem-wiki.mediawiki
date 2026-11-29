@@ -3,20 +3,20 @@
 |- style="background-color:#EFEFFF"
 ! colspan="2" | Zweck / Funktion
 |- style="background-color:#FFFFFF"
-| colspan="2" | Browserbasierte Bedienoberfläche mit grafischem Seiteneditor, Widgets, Live-Werten und Assetmanager.
+| colspan="2" | Grafisch gestaltbare FHEM-Oberfläche mit Seiten, Widgets und Live-Werten.
 |- style="background-color:#EFEFFF"
 ! colspan="2" | Allgemein
 |- style="background-color:#FFFFFF"
 | Typ
 | Inoffizielles Modul; Installation aus externer Updatequelle.
 |- style="background-color:#FFFFFF"
-| Aktuelle stabile Version
-| [https://github.com/stapetz/fhem-cms/releases/tag/v1.14.0 1.14.0]
+| Beschriebener Stand
+| 1.15.0
 |- style="background-color:#EFEFFF"
 ! colspan="2" | Details
 |- style="background-color:#FFFFFF"
 | Dokumentation
-| [https://github.com/stapetz/fhem-cms/wiki GitHub-Wiki / Anwenderhandbuch]
+| [https://github.com/stapetz/fhem-cms/wiki/Home GitHub-Handbuch]
 |- style="background-color:#FFFFFF"
 | Modulname
 | <code>01_FHEMCMS.pm</code>
@@ -31,128 +31,35 @@
 |}
 [[Kategorie:Modul (Inoffiziell)]]
 
-'''fhem-cms''' ergänzt FHEM um eine frei gestaltbare Bedienoberfläche im Browser. Du kombinierst Gerätewerte, Bedienelemente, Texte, Bilder und Links auf eigenen Seiten. Das Layout erstellst du grafisch, ohne dafür eine komplette HTML-Oberfläche programmieren zu müssen.
+'''fhem-cms''' macht aus FHEM-Geräten eine persönlich gestaltete Oberfläche: Temperaturen und Energieflüsse im Blick behalten, Licht und Heizung bedienen, einen Grundriss mit Live-Pins versehen oder Texte, Bilder und Dokumente zusammenstellen. Seiten und Widgets lassen sich im Browser anordnen; für eine eigene Oberfläche sind keine HTML-Kenntnisse erforderlich. Wer mehr gestalten möchte, kann Bedingungen, Live-Platzhalter und freies HTML nutzen.
 
-Dieser Artikel beschreibt den stabilen Funktionsstand '''1.14.0'''. Rasterseiten bleiben verfügbar; für pixelgenaues Freeform wird Schema 6 verwendet. Das ausführliche, bebilderte [https://github.com/stapetz/fhem-cms/wiki GitHub-Handbuch] enthält zusätzliche Beispiele und Widgetaufnahmen.
-
-'''Neu in 1.14.0:''' Interaktiver Floorplan mit kompakten Livewert-Pins, bildbezogener Platzierung und vollständigen Widgetkarten im Popup. Schalter und Taster lassen sich kurz antippen oder für die Detailkarte halten. Einzelne Seiten dürfen das gemeinsame Hintergrundbild überschreiben; Dialoge haben ein einheitliches Schließen-X und Widgets große Bearbeitungswerkzeuge. Die [https://github.com/stapetz/fhem-cms/wiki/Floorplan-Kueche Schritt-für-Schritt-Anleitung Floorplan Küche] zeigt den Aufbau mit elf echten Screenshots.
-
-'''Neu in 1.12.0:''' Raster- und Freeform-Seiten übernehmen die Darstellungsgröße von der Startseite. Im mobilen Hochformat werden Widgets in Leserichtung angeordnet und das Hintergrundbild mittig ohne Wiederholung beschnitten. Im Querformat bleiben Navigationslinks sichtbar, sofern sie passen. Das Vorlagenmenü entfällt; Widgets lassen sich weiterhin kopieren.
-
-'''DWD-Wetter:''' Unter '''Widget hinzufügen → DWD-Wetter''' einen Ort für '''DWD Online''' suchen oder ein vorhandenes <code>DWD_OpenData</code>-Gerät für die Anzeige seiner FHEM-Readings wählen. Online lässt sich die Ist-Temperatur automatisch von einer Station mit frischem Messwert ermitteln, eine Station fest auswählen oder ein eigenes FHEM-Thermometer einbinden. Fällt die gewählte Quelle aus, wird der Rückfall auf die Automatik angezeigt. Vorhersage und Warnungen bleiben beim gewählten Ort. Das '''i''' öffnet Warntexte und die vertikale Stundentabelle mit fixierter Kopfzeile. [https://github.com/stapetz/fhem-cms/wiki/DWD-Wetter Ausführliche Wetter-Anleitung].
-
-'''Neu in 1.11.0:''' VolvoConnect-Fahrzeugwidget mit Kompakt-/Vollansicht und anpassbaren Detailkarten, Solar und Energiefluss mit Ertragskarten, einheitliches Widgetdesign, bessere Safari-/Mobilansicht, Geräte zuerst hinzufügen, diskrete Set-Auswahl, breite Dialoge und geprüfte HTML/SVG/CSS-Einbettungen. Die Vorschau zeigt kein Bearbeitungsraster; Liveupdates erhalten die Scrollposition. Das Fahrzeugwidget setzt ausschließlich das Modul [[VolvoConnect]] voraus; siehe die [https://github.com/stapetz/fhem-cms/wiki/VolvoConnect-Widget bebilderte Anleitung mit Modulinstallation].
-
-'''Seit Version 1.10.0:''' Die zentrale Seite
-<code>/fhem/fhem-cms/admin.html</code> listet CMS-Devices und getrennt davon
-verwaiste CMS-Dateistrukturen. Erst nach <code>attr &lt;CMS&gt; adminMenu 1</code>
-fuehrt im Dateimenue des jeweiligen CMS
-'''Globale FHEM-CMS Administration''' dorthin. Checkbox-Auswahl und die
-Bestaetigung <code>DELETE</code> erlauben Purge mit anschliessendem Delete
-(nur bei erfolgreichem Purge) bzw. separat die Bereinigung verwaister Daten.
-Konfiguration, Entwurf, Sicherungen und Medien werden unwiderruflich entfernt.
-Fremde Dateien und Symlinks bleiben gesperrt. Es gelten FHEMWEB-Rechte und
-die konfigurierte CSRF-Einstellung: Bei explizitem <code>csrfToken none</code>
-entfaellt die Tokenpruefung, andernfalls bleibt sie erforderlich.
-Kein automatisches Backup und kein globales <code>save</code>.
-Nach vollstaendig erfolgreicher Loeschung laedt die Seite automatisch neu.
-Bei Fehlern und Teilerfolgen bleiben die Einzelergebnisse sichtbar.
-'''CMS oeffnen''' steht als rechtsbuendiger Button in der jeweiligen CMS-Zeile.
-Nach Updates die Seite neu laden; versionierte Asset-URLs vermeiden alte Styles und Skripte
-aus dem Browsercache.
-Ohne Attribut oder bei <code>adminMenu 0</code> fehlt der Menuepunkt.
-Nach Attributaenderung die CMS-Seite neu laden. Dies steuert nur den
-Menueeintrag; direkte Zugriffe unterliegen weiterhin den FHEMWEB-Rechten.
-Beim Menueaufruf uebernimmt die Administration das aktuelle Theme, das
-Seitenhintergrundbild und die Liquid-Glass-Werte des aufrufenden CMS.
-Direktaufrufe ohne Darstellungskontext bleiben im dunklen Standardtheme.
-
-'''Seit Version 1.10.0:''' Magic verwendet das
-mitgelieferte Strandfoto als Hintergrund aller erzeugten Seiten, auch der
-Startseite. Das Bild liegt danach als normales Medium im jeweiligen CMS und
-kann ueber die Seiteneinstellungen ersetzt oder entfernt werden.
-Leere Seiten und Seiten aus dem gefuehrten Einrichtungsassistenten starten
-ohne Hintergrundbild. Bestehende Seiten werden nicht automatisch geaendert.
-
-Seit 1.10.0: Widgets und Seiten duplizieren,
-direktes Loeschen im Entwurf, aufgabenbezogene Widgetdialoge mit
-Geraete-/Reading-Vorschlaegen, konsistente Statusfarben, DbLog-Abfragen im
-Hintergrund sowie der verbesserte Einrichtungsassistent und die globale
-Administration.
+Die Oberfläche eignet sich für Desktop, Tablet und Smartphone. Mehrere Seiten, Themes und eine gemeinsame Navigation schaffen Ordnung; ein getrennter Entwurf erlaubt Änderungen, ohne die veröffentlichte Ansicht sofort zu verändern. Dieser Artikel beschreibt den Funktionsstand '''1.15.0'''. Vertiefende Anleitungen stehen im [https://github.com/stapetz/fhem-cms/wiki/Home GitHub-Handbuch].
 
 __TOC__
 
-== Idee und Funktionsumfang ==
-
-Statt technische Geräteseiten einzeln aufzurufen, ordnest du Informationen nach Räumen oder Themen:
-
-* Eine Startseite zeigt wichtige Zustände und Schnellzugriffe.
-* Raumseiten bündeln Temperatur, Heizung, Beleuchtung und Fensterkontakte.
-* Energieübersichten verbinden Tabellen, historische Diagramme und SolarFlow.
-* Informationsseiten enthalten Anleitungen, Bilder und aktuelle FHEM-Werte im Fließtext.
-* Linkkacheln führen zu anderen CMS-Seiten, Webseiten oder Dokumenten.
-
-Das FHEM-Modul übernimmt Datenzugriff und Speicherung; der Browser stellt die Oberfläche dar. Das CMS verwendet FHEMWEB und dessen Sitzung. Ein zusätzlicher Cloud-Dienst ist nicht erforderlich.
-
-FHEM bleibt für Geräte, Automatisierungen, Berechtigungen und die Aufzeichnung historischer Daten zuständig. Das CMS ersetzt diese Funktionen nicht.
-
 == Voraussetzungen und Sicherheit ==
 
-* FHEM 6.5 oder neuer und ein laufendes FHEMWEB.
-* Ein aktueller Browser mit ES-Modulen, Web Components und HTML-Dialogen.
-* Schreibrechte des FHEM-Betriebssystemkontos in den CMS-Daten- und Medienverzeichnissen.
-* Für historische Diagramme: bereits vorhandene Aufzeichnungen in DbLog oder FileLog.
+* FHEM 6.5 oder neuer, ein laufendes FHEMWEB und ein aktueller Browser.
+* Schreibrechte des FHEM-Benutzers für die CMS-Daten und Medien.
+* Für historische Diagramme bereits aufgezeichnete numerische Readings in DbLog oder FileLog.
 
-Die Projektanleitung nennt Perl 5.40 als getestete Umgebung, nicht als einzig mögliche Laufzeit. Für die normale Installation brauchst du weder Node.js noch einen eigenen Frontend-Build.
+'''FHEMWEB ist die Sicherheitsgrenze.''' Das CMS besitzt keine eigene Anmeldung oder eigenen Benutzerrollen. Schütze FHEMWEB mit Anmeldung, passenden Rechten und bei Bedarf verschlüsseltem Transport, bevor du es außerhalb eines vertrauenswürdigen Netzes erreichst. Ein Beispiel für ein <code>allowed</code>-Device:
 
-=== Live-Werte: WebSocket empfohlen, nicht erforderlich ===
+<pre>
+define allowed allowed
+attr allowed validFor WEB
+attr allowed basicAuth &lt;base64 von benutzer:passwort&gt;
+</pre>
 
-Das CMS nutzt HTTP-Anfragen zum Laden und Speichern sowie zum Senden von
-Gerätebefehlen. Für zeitnahe Wertänderungen öffnet es zusätzlich eine eigene
-WebSocket-Verbindung zum FHEMWEB-Inform-Endpunkt. Bei HTTPS verwendet es
-<code>wss://</code>, bei HTTP <code>ws://</code>.
+Passe Device-Namen und Berechtigungen an deine Installation an; beachte die FHEM-Dokumentation zu <code>allowed</code>. Basic Authentication sollte nur über eine geschützte Verbindung verwendet werden. Deaktiviere den CSRF-Schutz nicht für das CMS: Ist in FHEMWEB ausdrücklich <code>csrfToken none</code> eingestellt, entfällt dort die Tokenprüfung. Eine versteckte Seite, der Kioskmodus und <code>?mode=edit</code> sind '''kein Zugriffsschutz'''.
 
-'''WebSockets sind keine Pflichtvoraussetzung.''' Ohne nutzbare WebSocket-Verbindung
-bleibt die Oberfläche bedienbar; Gerätewerte werden per HTTP-Polling im
-30-Sekunden-Takt nachgelesen. WebSocket-Ereignisse lösen ein früheres Nachladen
-aus; das regelmäßige Polling bleibt zusätzlich aktiv.
+Alle berechtigten Bearbeiter teilen sich denselben Entwurf. Bedienelemente können reale Geräte steuern; eine Vorschau ist nicht grundsätzlich ein Simulationsmodus. Zugangsdaten, Standortdaten und andere private Informationen gehören nicht in öffentliche Seiten oder Fehlerberichte.
 
-Dieses Polling ist '''nicht das FHEMWEB-Longpoll-Verfahren'''. Das CMS verwendet
-keinen eigenen Longpoll-Transport. Eine vorhandene Longpoll-Einstellung allein
-ist daher kein Grund, FHEMWEB für das CMS umzustellen: Ohne WebSocket arbeitet
-es mit dem beschriebenen HTTP-Polling weiter.
+Für zeitnahe Live-Werte sind WebSockets empfohlen. Ein Reverse Proxy muss WebSocket-Upgrades und langlebige Verbindungen zulassen. Ohne WebSocket bleiben normale Gerätewerte und die Bedienung verfügbar; Werte werden alle 30 Sekunden per HTTP nachgeladen. Eine vorhandene FHEMWEB-Longpoll-Einstellung muss dafür nicht geändert werden. Der [[#Live-Eventmonitor|Eventmonitor]] benötigt dagegen eine funktionierende WebSocket-Verbindung.
 
-Für möglichst unmittelbare Aktualisierungen muss ein vorgeschalteter Reverse
-Proxy WebSocket-Upgrades und langlebige Verbindungen zum FHEMWEB-Endpunkt
-weiterleiten. Im Browser zeigt der Netzwerkbereich unter '''WS''' bei erfolgreichem
-Verbindungsaufbau den Status <code>101 Switching Protocols</code>. Fehlt diese
-Verbindung, zuerst Proxy, Anmeldung und Verbindung prüfen; nicht den
-FHEMWEB-Zugriffsschutz abschalten.
+== Installation und Update ==
 
-'''Wichtig: FHEMWEB ist die Sicherheitsgrenze.''' Es gibt keine separate CMS-Anmeldung. Richte Anmeldung, geschützten Transport und passende FHEM-Rechte ein, bevor du die Oberfläche außerhalb eines vertrauenswürdigen Netzes verwendest.
-
-* Eine ausgeblendete Navigation oder eine Seite ohne Editor ist '''keine Zugriffssperre'''.
-* <code>?mode=edit</code> schaltet die Ansicht um, ist aber keine Berechtigungsprüfung.
-* Das FHEM-CMS ist bewusst kein klassisches Mehrbenutzer-CMS, sondern ein leichtgewichtiges Frontend, um schnell FHEM-Oberflächen und redaktionelle Texte zu erstellen. Eigene CMS-Konten, Rollen und persönliche Entwürfe gehören deshalb nicht zum Kernumfang.
-* Alle über FHEMWEB berechtigten Bearbeiter arbeiten am selben CMS-Datenbestand. Gleichzeitige Bearbeitungen können zu Konflikten führen; Anmeldung und Zugriffsschutz bleiben Aufgabe von FHEMWEB.
-* Bedienelemente können reale Geräte schalten. Auch die Vorschau ist nicht automatisch ein Simulationsmodus.
-* Zugangsdaten, Tokens und sensible Metadaten gehören nicht in öffentliche Widgets, Screenshots oder Fehlerberichte.
-
-== Installation ==
-
-Erstelle zunächst eine vollständige Sicherung deiner FHEM-Installation.
-
-'''Empfehlung für Live-Werte:''' Ermögliche WebSocket-Verbindungen zum
-FHEMWEB-Inform-Endpunkt; das CMS baut sie selbst auf. Ein Reverse Proxy muss
-WebSocket-Upgrades und langlebige Verbindungen weiterleiten.
-Nach dem Öffnen des CMS kannst du im Browser unter '''Netzwerk → WS'''
-den Verbindungsaufbau prüfen (<code>101 Switching Protocols</code>).
-'''Keine Pflichtvoraussetzung:''' Ohne WebSocket bleibt das CMS bedienbar
-und liest Gerätewerte alle '''30 Sekunden per HTTP-Polling''' neu ein.
-Dies ist kein FHEMWEB-Longpoll; eine vorhandene Longpoll-Einstellung allein
-muss für das CMS nicht umgestellt werden.
-
-Die folgenden Befehle gibst du in die '''FHEM-Befehlszeile''' ein, nicht in ein Betriebssystemterminal:
+Erstelle vor der Installation eine vollständige FHEM-Sicherung. Gib die folgenden Befehle in der '''FHEM-Befehlszeile''' ein:
 
 <pre>
 update add https://raw.githubusercontent.com/stapetz/fhem-cms/main/controls_fhem-cms.txt
@@ -160,851 +67,238 @@ update all https://raw.githubusercontent.com/stapetz/fhem-cms/main/controls_fhem
 shutdown restart
 </pre>
 
-Die Adresse zeigt auf eine '''Controls-Datei''', nicht direkt auf die Moduldatei. Dadurch werden Modul, Perl-Helfer und Frontend zusammen installiert. Der Neustart unterbricht FHEM kurz.
-
-Nach dem Neustart legst du ein CMS-Device an:
+Die Adresse bezeichnet die Controls-Datei der stabilen Updatequelle, nicht die Moduldatei. Der Neustart unterbricht FHEM kurz. Danach ein CMS-Device anlegen und die FHEM-Konfiguration speichern:
 
 <pre>
 define CMS fhemcms
 </pre>
 
-<code>CMS</code> ist ein Beispielname. Ersetze ihn bei Bedarf in allen Befehlen durch deinen eigenen Device-Namen. Speichere anschließend die FHEM-Konfiguration.
+<code>CMS</code> ist ein Beispielname. Das Device erscheint im Raum '''FHEM CMS''': '''CMS starten''' öffnet den Editor, '''Zeige Homepage''' die veröffentlichte Ansicht. <code>get CMS url</code> liefert den Homepagepfad; verwende vorzugsweise die vom Device erzeugten Links, da Host, Port und FHEMWEB-Pfad abweichen können.
 
-Das Device erscheint standardmäßig im Raum '''FHEM CMS''':
+Für spätere Updates die stabile Controls-Datei erneut mit <code>update all</code> aufrufen, FHEM neu starten und das CMS im Browser neu öffnen. Bei Problemen Updateprotokoll und das Internal <code>VERSION</code> prüfen. Ein Wechsel zwischen Entwicklungs- und stabilem Stand ersetzt keine Sicherung oder garantierte Rücksetzung.
 
-{| class="wikitable"
-! Einstieg am Device !! Funktion
-|-
-| '''CMS starten''' || Öffnet den Bearbeitungsmodus.
-|-
-| '''Zeige Homepage''' || Öffnet den veröffentlichten Stand.
-|-
-| <code>get CMS url</code> || Zeigt den relativen Homepagepfad.
-|}
+== Erste Schritte ==
 
-Bei FHEMWEB-Webname <code>fhem</code> und Device <code>CMS</code> lauten typische Pfade:
+Bei einem neuen CMS bietet der Einrichtungsassistent eine leere Seite, eine geführte Auswahl oder '''Magic – auf gut Glück''' an. Magic erstellt einen Entwurf aus unterstützten Räumen und Geräten; fehlende Geräte lassen sich später ergänzen. Historische Diagramme benötigen vorhandene Logdaten.
 
-<pre>
-/fhem/fhem-cms/CMS/index.html
-/fhem/fhem-cms/CMS/index.html?mode=edit
-</pre>
+# Am CMS-Device '''CMS starten''' öffnen.
+# Unter '''Einfügen → Widget hinzufügen''' beispielsweise '''Wert''' auswählen. Alternativ über '''Gerät hinzufügen''' zuerst ein Gerät suchen und einen passenden Widgetvorschlag wählen.
+# Device und Reading auswählen, Titel und gegebenenfalls Einheit eingeben und '''Speichern'''.
+# Das Widget auswählen, an seinem Griff verschieben und an der Ecke in der Größe ändern. Weitere Widgets ergänzen.
+# Unter '''Ansicht → Vorschau''' den Entwurf prüfen und anschließend '''Datei → Entwurf veröffentlichen''' wählen.
+# Über '''Zeige Homepage''' die veröffentlichte Seite öffnen.
 
-Verwende bevorzugt die erzeugten Device-Links, da Host, Port und Webname von deiner Installation abhängen. Die Modulversion findest du im Internal '''VERSION''', auch bei fehlgeschlagener Initialisierung. Die Versionsangabe allein bestätigt keine erfolgreiche Initialisierung.
-
-== Erste Seite erstellen ==
-
-Bei einer neuen, leeren Konfiguration erscheint der '''Einrichtungsassistent'''. Du kannst leer beginnen, Räume und Geräte mit Vorschau auswählen oder mit '''Magic - auf gut Glück''' einen Entwurf erzeugen. Magic berücksichtigt höchstens acht Räume mit je acht Widgets und nur unterstützte Geräte. Nicht erkannte Geräte lassen sich später im Editor ergänzen. Für Temperatur-Readings, die in DbLog oder FileLog protokolliert werden, ergänzt der Assistent ein Verlaufsdiagramm; DbLog wird bevorzugt. Ohne nachgewiesene Protokollierung wird kein Diagramm angelegt. Der Assistent veröffentlicht nichts; Bedienelemente können reale Geräte steuern.
-
-'''Seit Version 1.10.0:''' Temperaturvorschlaege setzen einen gueltigen numerischen
-Istwert voraus. Eine gepunktete Linie unter dem Spinner zeigt die erledigten
-Einrichtungsschritte. Die DbLog-Pruefung nutzt nur die gespeicherten Readings
-statt eines zusaetzlichen Jahresverlaufs; auch aeltere Daten gelten als
-Nachweis. Abfragefehler bleiben sichtbar und verhindern die automatische Erstellung.
-
-Die folgenden Schritte beschreiben den manuellen Ausbau mit leerer Startseite oder bei einer bestehenden Einrichtung:
-
-# Öffne am CMS-Device '''CMS starten'''.
-# Wähle '''Einfügen → Widget hinzufügen → Wert'''.
-# Suche ein vorhandenes FHEM-Device und wähle dessen gewünschtes Reading.
-# Trage einen Titel und gegebenenfalls eine Einheit ein, beispielsweise „Außentemperatur“ und „°C“.
-# Bestätige mit '''Speichern'''.
-# Verschiebe das Widget am Punktgriff und ändere seine Größe am Griff unten rechts.
-# Ergänze bei Bedarf ein '''Textwidget''' als Überschrift oder Einleitung.
-# Kontrolliere den Entwurf unter '''Ansicht → Vorschau''' und in der Geräte-Vorschau.
-# Wähle '''Datei → Entwurf veröffentlichen'''.
-# Öffne die Homepage neu.
-
-Device- und Reading-Namen werden nicht automatisch angelegt. Wähle die tatsächlich vorhandenen Quellen deiner FHEM-Installation.
+Die Widgetauswahl bietet Suche und Vorschauen. Device- und Readingnamen müssen zur eigenen FHEM-Installation passen; das CMS legt sie nicht automatisch an. Mehr dazu: [https://github.com/stapetz/fhem-cms/wiki/Erste-Schritte Erste Schritte].
 
 == Editor, Entwurf und Veröffentlichung ==
 
 {| class="wikitable"
-! Ansicht !! Angezeigter Stand !! Zweck
+! Bereich !! Aufgabe
 |-
-| Homepage ohne Modusparameter || Live || Veröffentlichte Oberfläche bedienen.
+| '''Datei''' || Entwurf veröffentlichen oder verwerfen, Assetmanager und Sicherungen öffnen.
 |-
-| <code>?mode=edit</code> || Entwurf bzw. Ausgangsstand || Seiten und Widgets bearbeiten.
+| '''Bearbeiten''' || Seiteneinstellungen und gegebenenfalls globale Administration öffnen.
 |-
-| <code>?mode=preview</code> || Entwurf || Entwurf ohne Editorwerkzeuge prüfen.
+| '''Einfügen''' || Widget oder Gerät hinzufügen.
+|-
+| '''Ansicht''' || Vorschau, Raster, automatische Anordnung und Eventmonitor öffnen.
 |}
 
-'''Speichern ist nicht Veröffentlichen:'''
+'''Speichern ist nicht Veröffentlichen:''' Dialogänderungen und Layoutaktionen landen im gemeinsamen Entwurf. '''Abbrechen''' verwirft nicht gespeicherte Dialogeingaben, '''Entwurf verwerfen''' den Entwurf. Erst '''Entwurf veröffentlichen''' übernimmt den gesamten Entwurf in die Liveansicht; der vorherige Live-Stand wird gesichert. Die Vorschau zeigt den Entwurf ohne Editorwerkzeuge. Bei gleichzeitigem Bearbeiten kann ein Konflikt auftreten: aktuellen Zustand neu laden und Änderungen erneut prüfen, statt blind zu wiederholen.
 
-* '''Speichern''' im Widgetdialog übernimmt Änderungen in den Entwurf.
-* Verschieben und Skalieren werden automatisch als Entwurf gespeichert.
-* '''Abbrechen''' verwirft noch nicht gespeicherte Dialogeingaben.
-* '''Entwurf veröffentlichen''' ersetzt den Live-Stand; der bisherige Live-Stand wird gesichert.
-* '''Entwurf verwerfen''' entfernt den Entwurf, nicht die Live-Konfiguration.
+Wähle ein Widget aus, um seine Werkzeuge für Einstellungen, Duplizieren, Seitenwechsel und Löschen zu öffnen. Löschen betrifft zunächst den Entwurf. '''Widgets automatisch anordnen''' ordnet die aktuelle Seite neu. Die Rasteranzeige wird für das jeweilige CMS im verwendeten Browser gemerkt. Dialoge lassen sich mit '''X''', '''Abbrechen''' oder Escape schließen; bei ungespeicherten Änderungen kann eine Rückfrage erscheinen.
 
-Ein CMS-Device hat '''einen gemeinsamen Entwurf''', nicht einen eigenen je Browser. Speichert ein anderer Bearbeiter zwischenzeitlich, weist die Versionsprüfung einen veralteten Speicherversuch zurück, statt den neueren Stand zu überschreiben. Lade bei einem Konflikt den aktuellen Zustand neu und übernimm deine Änderungen erneut. Eine Bearbeitungssperre oder Anzeige, wer gerade bearbeitet, gibt es nicht.
+'''Ausnahme Medien:''' Upload, Umbenennen, Verschieben und Löschen im Assetmanager gelten sofort und werden durch das Verwerfen des Seitenentwurfs nicht rückgängig gemacht.
 
-{| class="wikitable"
-! Menü !! Typische Aufgaben
-|-
-| Datei || Veröffentlichen, Verwerfen, Assetmanager, Sicherungen und Wiederherstellung.
-|-
-| Bearbeiten || Seiteneinstellungen, Widget hinzufügen, Widgets automatisch anordnen.
-|-
-| Ansicht || Vorschau und Rasteranzeige.
-|}
+== Seiten und Navigation ==
 
-Die Widgetwerkzeuge erscheinen auf Mausgeräten beim Überfahren oder Tastaturfokus; auf Touchgeräten ohne Hover bleiben sie sichtbar. Über den Stift öffnest du die Einstellungen, über den Seitenwechselknopf verschiebst du ein Widget auf eine andere Seite.
+Wähle die Navigation im Editor und öffne ihren Stift. Hier kannst du Seiten erstellen, benennen, duplizieren, sortieren und aus der Navigation ausblenden. Eine ausgeblendete Seite bleibt über ihren Link erreichbar. Vor dem Löschen einer Seite ihre Widgets verschieben oder entfernen und Seitenlinks prüfen; die letzte Seite bleibt erhalten.
 
-'''Ausnahme Assetmanager:''' Uploads, Umbenennen, Verschieben und Löschen gelten sofort, unabhängig vom Seitenentwurf.
+Die gemeinsame Navigation lässt sich ausrichten, verschieben und skalieren. Unter '''Bearbeiten → Seiteneinstellungen''' stehen die Navigationsstile '''Klassisch''', '''Register''', '''Unterstrichen''' und '''Kacheln''' zur Auswahl. Die Vorschau zeigt den Stil sofort; gespeichert wird zunächst im Entwurf. Bei Platzmangel wird ein Menü angeboten. Gemeinsame Seitengröße und Skalierung werden auf der Startseite eingestellt. Eine Seite kann im Raster oder frei pixelgenau gestaltet werden.
 
-== Seiten, Navigation und Layout ==
+=== Kioskseite ===
 
-Die Navigation ist ein gemeinsames Widget für alle Seiten des CMS-Devices. Öffne dessen Stiftsymbol, um Seiten zu erstellen, umzubenennen, umzusortieren oder in der Navigation auszublenden.
+In den Navigationseinstellungen '''Im Kioskmodus anzeigen''' für die gewünschte Seite aktivieren. Unter '''Seiteneinstellungen''' lässt sich ihre direkte Live-URL kopieren. Nach dem Veröffentlichen zeigt diese Seite live keine CMS-Navigation; im Editor bleibt sie erreichbar. Der Browser wird dadurch nicht automatisch in den Vollbildmodus versetzt. Kiosk und ausgeblendete Navigation ersetzen keine FHEMWEB-Berechtigung.
 
-* Ausgeblendete Seiten bleiben über ihren Link erreichbar und sind nicht geschützt.
-* Zum Löschen einer Seite entfernst oder verschiebst du zunächst ihre Widgets und änderst referenzierende LinkWidget-Kacheln.
-* Die letzte verbleibende Seite kann nicht einfach entfernt werden.
-* Seit Version 1.10.0: Eine Seite kann mit Widgets und Layout dupliziert und als Entwurf gespeichert werden; die Live-Seite bleibt unverändert.
-* Seit Version 1.10.0: Das X am Widget entfernt dieses nach Bestätigung direkt aus dem Entwurf; die veröffentlichte Seite bleibt zunächst unverändert.
-* Die Navigation lässt sich horizontal oder vertikal ausrichten, verschieben und skalieren.
-* Bei Platzmangel erscheint ein aufklappbares Burger-Menü. Bei vertikaler Navigation wird es auf Touchgeräten und in der Geräte-Vorschau unabhängig von der Ausrichtung verwendet; es liegt über den Widgets, ohne Platz im Inhaltsfluss zu belegen. Beim Drehen wird die verfügbare Breite neu ausgewertet.
-* Bei horizontaler Navigation werden Einträge bei knappem Platz in der Höhe um höchstens 20 Prozent verkleinert; reicht der Platz auch dann nicht, erscheint das Burger-Menü.
-* Eine vergrößerte gemeinsame Navigation kann kollidierende Widgets auf allen Seiten nach unten verschieben.
+Weitere Beispiele: [https://github.com/stapetz/fhem-cms/wiki/Seiten-und-Navigation Seiten und Navigation].
 
-Unter '''Bearbeiten → Seiteneinstellungen''' legst du Theme, Widgetrahmen, globale Titelausrichtung und Rasterdichte fest. Möglich sind '''12, 24, 48, 96 oder 192 Spalten'''. Die gemeinsamen Einstellungen gelten für alle Seiten des CMS-Devices.
+== Frei gestalten, Gruppen und Floorplans ==
 
-Widgettitel lassen sich global links, zentriert oder rechts ausrichten. Ob ein Titel sichtbar ist, bestimmst du weiterhin am einzelnen Widget. Frei formatierte Überschriften im Textinhalt sind davon unabhängig.
+Auf einer freien Seite lassen sich Widgets unabhängig vom Raster positionieren. Mit Cmd-Klick am Mac, Strg-Klick unter Windows oder Alt-Klick mehrere Widgets auswählen; auf Touchgeräten '''Mehrfachauswahl''' einschalten und die Widgets antippen. Eine Auswahl lässt sich gemeinsam verschieben. '''Gruppieren''' speichert den Zusammenhang im Entwurf; danach wählt ein Klick auf ein Mitglied die ganze Gruppe. '''Gruppe aufheben''' trennt die Widgets wieder, ohne sie zu löschen. Pfeiltasten verschieben die Auswahl, mit Umschalt in größeren Schritten; Escape bricht eine laufende Bewegung ab oder hebt die Auswahl auf. Gruppen haben keine gemeinsamen Größenanfasser.
 
-'''Ansicht → Widgets automatisch anordnen''' rückt die Widgets der aktuellen Seite nach oben und links. Größen und Inhalte bleiben erhalten; die Änderung landet im Entwurf.
+Eine Auswahl lässt sich auf eine andere freie Seite übertragen, sofern sie dort hineinpasst. Raster- und Pin-Seiten sind dafür keine Ziele; der Seitentransfer von Floorplan-Auswahlen ist nicht verfügbar. Beim Wechsel einer Seite ins Raster werden ihre Gruppen aufgelöst. Auch Pins und normale Karten können auf einem Floorplan gemeinsam ausgewählt, gruppiert und verschoben werden.
 
-'''Einfügen''' enthält Widget hinzufügen und Gerät hinzufügen. Vorhandene Widgets lassen sich direkt am Widget duplizieren. Die freigegebene globale FHEM-CMS Administration steht unter '''Bearbeiten'''. '''Ansicht → Raster anzeigen''' merkt die letzte Auswahl dauerhaft pro CMS im verwendeten Browser, auch für spätere Besuche; auf anderen Geräten gilt die dortige Auswahl.
+=== Grundriss mit Pins ===
 
-=== Einheitliches Schliessen-X (seit 1.14.0) ===
+# Eine Seite anlegen und unter '''Seiteneinstellungen → Seitenlayout''' '''Frei (Pixelgenau)''' und '''Widgets als Pins darstellen''' auswählen.
+# Ein eigenes Grundrissbild aus dem Assetmanager als Seitenhintergrund wählen. Bei gemeinsamem Hintergrund gegebenenfalls '''Hintergrundvererbung von der Startseite überschreiben''' aktivieren.
+# Widgets hinzufügen und, wo angeboten, die gewünschten Readings mit '''Auf Pin anzeigen''' auswählen. Pins an ihre Bildposition ziehen; einzelne Widgets können normale Karten bleiben.
+# Entwurf und Geräteansicht prüfen und veröffentlichen.
 
-CMS-Dialoge und Widget-Popups verwenden dasselbe klassische X oben rechts
-mit 48-Pixel-Bedienflaeche, auch Medienauswahl, Vorschau, Administration und
-Freeform-Positionseinstellungen. Das X nutzt die bestehenden Abbruchpruefungen;
-es speichert nichts automatisch und umgeht keine Rueckfrage bei Aenderungen.
+Pins zeigen wichtige Werte direkt auf dem Plan und öffnen bei Bedarf die vollständige Widgetkarte. Ihre Position folgt dem Bild; nach Austausch oder Zuschnitt des Grundrisses die Platzierung prüfen. In der Liveansicht schaltet ein kurzer Tipp auf einen Schalter- oder Taster-Pin das reale Gerät; längeres Halten öffnet die Karte. Bei unbekanntem oder veraltetem Zustand wird kein Schaltbefehl geraten. Andere Pins öffnen die Karte durch Antippen; Tastatur- und Screenreaderaktivierung öffnet ebenfalls die Karte. Im mobilen Hochformat erscheinen normale Karten untereinander. Editor und Vorschau senden keine Pin-Schaltbefehle.
 
-=== Pin-Editor (seit 1.14.0) ===
+Anleitungen: [https://github.com/stapetz/fhem-cms/wiki/Editor-und-Gruppen Editor und Gruppen] und [https://github.com/stapetz/fhem-cms/wiki/Floorplan-Kueche Floorplan Küche].
 
-Auf Freeform-Seiten mit '''Widgets als Pins darstellen''' zeigt auch der Editor
-kompakte Pins. Anklicken blendet die gemeinsamen Werkzeuge ein; Ziehen
-positioniert bildbezogen in Prozent mit zwei Nachkommastellen. Pfeile bewegen
-um einen Canvaspixel, Shift+Pfeile um zehn; Escape verwirft die laufende Geste.
-Neue Pins starten in der Mitte. Normale Kartenmasse bleiben erhalten.
-Pins verwenden das konfigurierte Widget-Icon; ohne Icon erscheint kein
-Ersatzzeichen wie '''#''' oder Dreistrich. Konfigurierte Zustandsicons folgen
-dem aktuellen Reading. Einheiten wie '''°C''' werden im Wert-Widget eingetragen,
-nicht aus dem Readingnamen geraten.
+== Widgets ==
 
-=== Praxis: Floorplan Küche Schritt für Schritt ===
-
-Ein Floorplan stellt nicht nur Werte dar, sondern zeigt ihren '''räumlichen
-Zusammenhang''': Temperatur im zugehörigen Raum, Heizung an der Wand und
-Schalter an der Leuchte. Die kompakten Pins lassen den Plan sichtbar; hinter
-jedem Pin bleibt das vollständige normale Widget erhalten. Das vermeidet
-getrennte Detailseiten und doppelte Gerätekonfiguration nur für die Bedienung.
-
-Die ausführliche [https://github.com/stapetz/fhem-cms/wiki/Floorplan-Kueche
-GitHub-Wiki-Anleitung mit elf echten Screenshots] zeigt den vollständigen
-Aufbau. Die Aufnahmen vom 24.11.2026 verwenden einen freigegebenen Grundriss
-und echte FHEM-Geräte; Messwerte ändern sich laufend. Die Seite wurde neu
-angelegt, nicht nur aus einer Vorlage kopiert. Beispielnamen durch eigene
-Geräte und tatsächlich vorhandene Readings ersetzen.
-
-==== 1. Neue Navigationsseite anlegen ====
-
-# Das CMS im Bearbeitungsmodus öffnen und die Navigation auswählen.
-# Über den Stift '''Navigation einstellen''' den Dialog '''Navigation bearbeiten''' öffnen.
-# Bei '''Seitentitel''' <code>Floorplan Küche</code> und bei '''Dateiname (optional)''' <code>floorplan_kueche</code> eintragen.
-# '''Neue Seite erstellen''' wählen, anschließend '''Speichern'''.
-# Den neuen Navigationspunkt öffnen. Die vorhandenen Seiten bleiben erhalten.
-
-==== 2. Freie Seite mit Pins einstellen ====
-
-# '''Bearbeiten → Seiteneinstellungen „Floorplan Küche“''' öffnen.
-# Unter '''Seitenlayout → Modus''' '''Frei (Pixelgenau)''' wählen.
-# '''Widgets als Pins darstellen''' einschalten.
-# Die gemeinsame Seitengröße und Rastergröße unverändert lassen. Das Beispiel erbt 2560 × 1440 Pixel von der Startseite; das Bild muss nicht diese Abmessungen haben.
-# Das gewünschte Theme beibehalten, im Beispiel '''Liquid Glass'''.
-
-==== 3. Eigenen Grundriss aus dem Assetmanager auswählen ====
-
-# '''Hintergrundvererbung von der Startseite überschreiben''' aktivieren. So darf diese Seite einen Grundriss verwenden, während normale Seiten weiter das gemeinsame Startseitenbild nutzen.
-# '''Hintergrundbild auswählen''' öffnen.
-# Im Assetmanager '''Stammordner → Floorplans''' öffnen. Der Ordner heißt im Beispiel tatsächlich „Floorplans“.
-# Das vorhandene Bild <code>floorplan_eg.png</code> auswählen. Das Original hat hier 1646 × 1252 Pixel.
-# Mit '''Auswählen''' bestätigen und den angezeigten Bildpfad kontrollieren.
-# Bei Bedarf '''Hintergrund-Abdunklung''' anpassen, im Beispiel auf '''12 %''', und '''Speichern'''.
-
-Das Bild wird proportional eingepasst. Freie Ränder sind möglich; die
-Pinpositionen beziehen sich auf die tatsächliche Bildfläche, nicht auf diese
-Ränder. Die Abdunklung verbessert den Kontrast und verändert nicht die Datei.
-Ein vorhandenes Bild nur auswählen; nicht unnötig neu hochladen oder bearbeiten.
-Assetdateiänderungen gelten unabhängig vom Seitenentwurf sofort.
-
-==== 4. Temperatur-Pin anlegen ====
-
-# '''Einfügen → Widget hinzufügen → Wert-Anzeige''' öffnen.
-# Titel <code>Küche</code> vergeben und das Temperaturgerät auswählen. Im Beispiel heißt es technisch <code>tmp_Kuehlschrank_Keller</code> und hat den Alias „Küche“.
-# Reading <code>temperature</code> wählen und '''Auf Pin anzeigen''' aktiviert lassen.
-# Unter '''Darstellung → Einheit''' ausdrücklich <code>°C</code> eintragen.
-# Optional das konfigurierte Icon <code>temp_temperature</code> auswählen.
-# '''Nicht als Pin darstellen''' ausgeschaltet lassen und '''Speichern'''.
-
-Ergebnis: aktuelle Temperatur mit Einheit auf einer kompakten Pille.
-Der Readingname allein legt keine Einheit fest. Ohne Icon gibt es kein
-Ersatzzeichen wie eine Raute oder einen Dreistrich.
-
-==== 5. Thermostat mit Ist- und Solltemperatur hinzufügen ====
-
-# '''Einfügen → Widget hinzufügen → Thermostat''' öffnen, Titel <code>Thermostat</code> vergeben und das passende Gerät wählen, im Beispiel <code>th_kueche_Clima</code>.
-# Isttemperatur <code>measured-temp</code> und Solltemperatur <code>desired-temp</code> zuordnen.
-# Bei '''beiden''' Temperaturfeldern '''Auf Pin anzeigen''' einschalten.
-# Optional <code>ValvePosition</code> und <code>controlMode</code> für die vollständige Karte zuordnen, deren Pin-Anzeige aber ausgeschaltet lassen.
-# Als Pin speichern. Ist- und Solltemperatur erscheinen nebeneinander, durch einen feinen Strich getrennt.
-
-So bleiben die wichtigsten Temperaturen unmittelbar am Raum sichtbar,
-während Ventilstellung und Bedienung erst bei Bedarf die Detailkarte belegen.
-Die kleine Pin-Vorschau im Konfigurationsdialog zeigt ausdrücklich
-'''Readingnamen, keine Livewerte'''; die eigentliche Seite zeigt die Werte.
-
-==== 6. Schalter mit Zustand hinzufügen ====
-
-# '''Einfügen → Widget hinzufügen → Schalter''' wählen.
-# Das Schaltergerät auswählen, im Beispiel <code>sw_wiese_Sw_02</code>.
-# Zustandsreading <code>state</code>, An-Befehl <code>on</code> und Aus-Befehl <code>off</code> zuordnen. Nur zum eigenen Gerät passende angebotene Befehle verwenden.
-# '''Auf Pin anzeigen''' beim Zustand einschalten und als Pin speichern.
-
-Das Konfigurieren schaltet das Gerät nicht. Die Beispielposition ist eine
-Demonstration und kein Nachweis des tatsächlichen Einbauorts des Geräts.
-Ohne Readinganzeige und ohne Icon bleibt nur ein Kreis ohne Ersatzzeichen;
-für eine verständliche Oberfläche einen sinnvollen Wert oder ein Icon wählen.
-
-==== 7. Pins räumlich platzieren ====
-
-Neue Pins beginnen in der Bildmitte bei 50/50 und können zunächst
-übereinanderliegen. Nacheinander auswählen und per Maus oder Touch an ihren
-Bildpunkt ziehen. Die X/Y-Anzeige zeigt bildbezogene Prozentwerte mit zwei
-Nachkommastellen. Bei Tastaturfokus auf der Verschiebefläche bewegen Pfeile um
-einen Canvaspixel, Shift+Pfeile um zehn; Escape verwirft die laufende Geste.
-
-Im Beispiel liegen Temperatur bei X 13,50 % / Y 23,75 %, Thermostat bei
-X 36,47 % / Y 22,26 % und Schalter bei X 36,00 % / Y 43,00 %. Das sind nur
-Orientierungswerte für diesen Plan. Eigene Geräte am wirklichen Raum oder
-Einbauort platzieren. Die großen Bearbeitungswerkzeuge erscheinen nach Auswahl
-außerhalb des Pins und verdecken den Messwert nicht.
-
-'''Stärke:''' Ändert sich die Bildschirmgröße, bleiben die Pins am zugeordneten
-Bildpunkt statt an absoluten Bildschirmpixeln. Ein anders zugeschnittenes oder
-inhaltlich verändertes Ersatzbild muss trotzdem neu geprüft werden.
-
-==== 8. Vorschau, Veröffentlichung und Livebedienung ====
-
-# In der Geräte-Vorschau Anordnung, Lesbarkeit und Einheiten prüfen. Editor und Vorschau senden keine Pin-Schaltbefehle.
-# Auch andere Änderungen im aktuellen CMS-Entwurf prüfen.
-# '''Datei → Entwurf veröffentlichen''' wählen und bestätigen. Veröffentlicht wird der '''gesamte aktuelle Entwurf''', nicht nur diese Seite; der bisherige Live-Stand wird gesichert.
-# Die direkte Live-URL aus den Seiteneinstellungen in einem separaten Fenster ohne <code>mode=edit</code> öffnen. Im Beispiel endet sie auf <code>index.html#/floorplan_kueche</code>.
-# Nach erneutem Laden Navigation und die drei Pins kontrollieren.
+Unter '''Einfügen → Widget hinzufügen''' stehen unter anderem folgende Bausteine bereit. Bei '''Gerät hinzufügen''' schlägt das CMS anhand des ausgewählten Geräts passende Widgets vor; bei Bedarf lassen sich Quellen und Befehle im Dialog anpassen.
 
 {| class="wikitable"
-! Liveaktion !! Ergebnis
+! Widget !! Verwendung
 |-
-| Temperatur- oder Thermostat-Pin antippen || Normales vollständiges Widget im Popup öffnen.
+| Wert || Ein Reading mit Titel, Symbol und Einheit anzeigen.
 |-
-| Schalter/Taster kürzer als 400 ms tippen || Tatsächlichen konfigurierten Gerätebefehl senden.
+| Uhr / Datum || Uhrzeit digital oder analog und optional Datum anzeigen.
 |-
-| Schalter/Taster mindestens 400 ms halten || Vollständige Karte öffnen, ohne zusätzlichen Pin-Schaltbefehl.
+| Status-Symbol || Readingwerte passenden Symbolen und Farben zuordnen.
 |-
-| Tastatur-/Screenreaderaktivierung || Normale Karte ohne zeitkritische Geste öffnen.
+| Thermostat || Ist- und Solltemperatur anzeigen und verfügbare Sollwerte oder Betriebsarten bedienen.
 |-
-| X oben rechts oder Escape || Popup schließen.
-|}
-
-Bei unbekanntem Schalterzustand oder veralteten Daten wird kein Befehl
-geraten. Fehlende Werte erscheinen als „–“ ohne Einheit; Null bleibt
-sichtbar. Veraltete Werte werden gekennzeichnet und Sendefehler sichtbar
-gemeldet. Die normalen Gerätebedienelemente im '''Live-Popup''' sind wirksam.
-
-==== Stärken und bewusste Grenzen ====
-
-* '''Raumbezug statt langer Gerätelisten:''' Messwerte und Zustände werden auf dem Grundriss unmittelbar zugeordnet.
-* '''Übersicht plus Tiefe:''' kompakte Livewerte auf dem Plan, vollständige Karte bei Bedarf.
-* '''Mehrere Werte pro Pin:''' etwa Ist-/Solltemperatur, ohne zwei große Kacheln zu benötigen.
-* '''Bildbezogene Position und große Treffflächen:''' Pins bleiben am Bildpunkt; mindestens 48 × 48 CSS-Pixel Bedienfläche auch bei verkleinertem Canvas.
-* '''Flexibel pro Seite:''' normaler gemeinsamer Hintergrund auf Standardseiten, eigener Grundriss als Ausnahme; einzelne Widgets dürfen normale Karten bleiben.
-* '''Mobil sinnvoll:''' Im mobilen Hochformat werden vollständige Karten untereinander statt winziger zusammengedrängter Pins gezeigt.
-* '''Vorhandene Widgets weiterverwenden:''' kein zweiter Gerätesatz, keine eigene HTML-/JavaScript-Programmierung für dieses Beispiel.
-* Keine automatische Raumerkennung, kein neuer Zugriffsschutz und keine beliebig geratenen Einheiten oder internen Messwerte.
-* Bei „Zustand ist veraltet“ neu laden, aktuellen Stand prüfen und den Schritt erneut ausführen, statt konkurrierende Änderungen zu überschreiben.
-
-Screenshots und vollständige Erklärung:
-[https://github.com/stapetz/fhem-cms/wiki/Floorplan-Kueche Floorplan Küche – bebilderte Schritt-für-Schritt-Anleitung].
-
-=== Theme-Manager und Hintergrundbilder ===
-
-Unter '''Bearbeiten → Seiteneinstellungen''' stehen '''Forest Green''', '''Hell''',
-'''Liquid Glass''', '''OLED Black''' und '''Catppuccin Mocha''' zur Auswahl.
-Das frühere Theme „Dunkel“ heißt jetzt „Forest Green“; bestehende Einstellungen
-bleiben erhalten. Das Theme gilt für alle Seiten des CMS-Devices.
-
-Für jedes Theme lässt sich über den Assetmanager ein Hintergrundbild für die
-aktuelle Seite auswählen oder entfernen. Auf der Startseite kann
-'''Bild auf allen Seiten verwenden''' aktiviert werden: Das Bild der ersten Seite
-gilt dann gemeinsam; individuelle Bilder der anderen Seiten bleiben gespeichert.
-Nach dem Ausschalten werden diese wieder verwendet. Hat die erste Seite kein
-Bild, erscheint der jeweilige Theme-Hintergrund. Verwendete Bilder sind im
-Assetmanager gegen Löschen geschützt.
-'''Seit 1.14.0:''' Mit
-'''Hintergrundvererbung von der Startseite überschreiben''' kann eine einzelne
-Nicht-Startseite ein eigenes Bild oder bewusst kein Bild verwenden, während
-die übrigen Seiten weiter das Startseitenbild erben. Ausschalten der Ausnahme
-stellt die Vererbung wieder her und erhält das eigene Bild.
-
-Für '''Liquid Glass''' regeln '''Liquid-Effekt''' und '''Transparenz''' die
-Darstellung auf allen Seiten. Die Smartphone-Vorschau zeigt Änderungen an der
-aktuellen Seite und dem wirksamen Hintergrund unmittelbar. '''Speichern'''
-übernimmt die Einstellungen in den Entwurf, '''Abbrechen''' verwirft sie;
-erst '''Veröffentlichen''' macht den Entwurf live. Hohe Transparenz kann die
-Lesbarkeit abhängig vom Bild verringern.
-
-=== Fenstergröße, Zoom und mobile Ansicht ===
-
-Navigation und Widgets skalieren gemeinsam mit der verfügbaren Breite.
-'''Seit Version 1.9.0 (stapetz/fhem-cms#155):''' Das Seitenraster nutzt
-die gesamte verfügbare Inhaltsbreite, auch auf breiten Monitoren und beim
-Browserzoom. Kleine Außenabstände und sichere Bildschirmränder bleiben erhalten.
-Der Editor passt die Spaltenbreite ein, statt rechts Fläche freizulassen oder
-seitliches Scrollen zu verlangen. Gespeicherte Rasteranteile bleiben gleich;
-Zoom vergrößert daher nicht mehr zwingend die gesamte Kachel. Homepage und
-Vorschau können bei kleinerer CSS-Breite früher umbrechen; Mindestgrößen für
-lesbare Inhalte bleiben erhalten. Zoom und Resize schreiben keine Layoutdaten.
-
-Bis einschließlich '''600 Pixel Inhaltsbreite''' ordnen Homepage und Vorschau die Widgets in Leserichtung mit Zeilenumbruch an. Der Editor bleibt zum präzisen Positionieren beim exakten Raster. Das Drehen des Geräts verändert keine gespeicherten Rasterpositionen.
-
-Im schmalen Smartphone-Hochformat nutzen Widgets die gesamte verfügbare Breite; im kurzen Querformat erhalten sie mindestens 40 Prozent.
-
-'''Seit Version 1.9.0 (stapetz/fhem-cms#141):''' Homepage und Vorschau
-brechen auch im schmalen Desktopbrowser bis 80 rem Inhaltsbreite (bei
-Standardschrift 1280 Pixel) um. Breite Desktopansichten und das exakte
-Bearbeitungsraster bleiben erhalten. Im kurzen Phone-Querformat füllen die
-Kacheln ihre Zeilen vollständig: zwei kleinere nebeneinander oder eine
-alleinstehende Diagrammkachel über die ganze Breite. Phone-Hochformat und
-Tablet-Regeln bleiben erhalten. Die Startseite fordert die volle
-Bildschirmfläche an und schützt Inhalte über die sicheren Bildschirmränder,
-ohne diese zum normalen Seitenabstand zu addieren. Die Vorschau simuliert
-keine Kamera-Aussparung; dafür bleibt die Prüfung auf dem echten Gerät nötig.
-
-Prüfe vor der Veröffentlichung Desktop, Smartphone, Hoch-/Querformat und Browserzoom. Die Geräte-Vorschau hilft dabei, ersetzt aber nicht jeden Test auf dem Zielgerät.
-
-== Neu in Version 1.13.0 ==
-
-Die folgenden abgenommenen Änderungen sind Bestandteil des Releases 1.13.0.
-
-* '''Freies HTML und SVG (#228–235):''' Das Freeform-Layout bleibt auch bei
-  leerem HTML erhalten. SVG-Rechtecke unterstützen Breite und Höhe; freies HTML
-  erlaubt bis zu 50.000 Unicode-Zeichen. Numerische Readings können geeignete
-  SVG-Werte und CSS-Variablen dynamisch belegen; numerische Standardwerte sind
-  möglich. Dazu gehören lokale <code>use</code>-, <code>clipPath</code>- und
-  <code>mask</code>-Referenzen sowie Bewegungspfade. SVG-Patterns unterstützen
-  CSS-Erweiterung und Inhalte.
-* '''SVG-Animation (#236):''' Passive XML-Animationen für SVG-Geometrie werden
-  unterstützt; ausführbare Skripte sind damit nicht freigegeben.
-* '''Zentrale CMS-Verwaltung (#237):''' Bestand, Purgen/Löschen und
-  JSON-Import als Entwurf sowie Export direkt je CMS-Bestandszeile.
-  Es gibt keine globale CMS-Auswahl. Seiten- und Darstellungseinstellungen
-  bleiben im jeweiligen CMS; JSON-Transfer entfällt dort im Dateimenü.
-* '''Kiosk (#238):''' Eine entsprechend konfigurierte Live-Seite erscheint ohne
-  Navigation; ihre URL lässt sich kopieren. Die Seitennavigation für andere als
-  die Startseite bleibt im Editor bearbeitbar.
-* '''Widgetgrößen und Anrufliste (#239):''' Siehe den folgenden Hinweis in der
-  Widgetübersicht.
-* '''Präzise HTML-Diagnose (#241):''' Ablehnungen zeigen Zeile/Spalte und einen
-  begrenzten Codeausschnitt mit markierter Problemstelle. HTML-Blockkommentare
-  innerhalb von CSS werden akzeptiert.
-* '''Browserstand (#242):''' CMS-Startseiten revalidieren den Browsercache;
-  der HTML-Dialog zeigt die tatsächlich geladene Codeprüfungsversion.
-
-== Widgetübersicht ==
-
-'''Seit Version 1.13.0 (#239):''' Schalter ohne Beschriftung
-nutzen die verfügbare Inhaltsfläche für ihr Symbol; analoge Uhren füllen den
-verbleibenden Platz quadratisch unter Berücksichtigung von Titel und Datum.
-Titel und Texte der Standardwidgets passen sich an die Kachelbreite an.
-SolarFlow-Kreiswerte sind zurückhaltender gewichtet; native Anruflisten,
-Solarübersichten und Textbausteine erhalten lesbare Standardgrößen auch
-bei verkleinertem Canvas. Explizite Formatierungen vorhandener Textinhalte
-werden durch die Standardgröße nicht überschrieben. Der bestehende
-Richtext-Import-/Speicherfilter bleibt unverändert.
-Freies HTML wird bei dieser Layoutnachbesserung nicht verändert.
-Die Anrufliste kennzeichnet ein- und ausgehende sowie verpasste Anrufe mit
-lokalen Symbolen und zugänglichen Statusbezeichnungen. Kleine Kacheln können
-Inhalte weiterhin intern scrollen.
-
-'''Konfigurationsdialoge (ab 1.11.0):''' Alle Widgettypen verwenden dieselbe Desktopbreite bis 1100 Pixel, auf kleinen Bildschirmen responsiv. Die Höhe folgt dem Inhalt; lange Formulare bleiben scrollbar. Geräte- und Medienauswahldialoge behalten eigene Größen. Tabellen-Einheiten und Vorschläge stehen über die volle Breite in einer eigenen Zeile unter den übrigen Feldern, im Ein- und Mehr-Device-Modus.
-
-'''Widget-IDs (ab 1.11.0):''' Schema-5-Widgets besitzen CMS-weit eindeutige IDs, auch nach Widget-/Seitenkopien und Vorlagenübernahme. Bestehende Duplikate werden beim nächsten Entwurfsspeichern oder Veröffentlichen eindeutig gemacht, ohne Inhalte, Raster oder Seitenlinks zu verlieren. Lesen allein verändert keine Dateien. Bisher kollidierende Widgets können zwischen Seiten verschoben werden; die Live-Konfiguration bleibt bis zur Veröffentlichung erhalten.
-
-=== Gerät zuerst hinzufügen (ab 1.11.0) ===
-
-Unter '''Einfügen → Gerät hinzufügen''' zuerst nach Name, Alias, Typ oder Raum suchen und ein Gerät wählen. Danach werden passende Widgets anhand seiner Readings und Set-Angebote vorgeschlagen; Thermostatkanäle werden berücksichtigt. Ein bloßes Thermometer erhält keinen Thermostat- oder Slider-Vorschlag. '''Textbaustein''' und '''Freies HTML''' stehen immer bereit, '''Diagramm''' nur bei bestätigten geloggten numerischen Readings. Prüfungsfehler bleiben sichtbar; über '''Gerät ändern''' ist eine erneute Prüfung möglich.
-
-Nach der Widgetwahl öffnet sich der gewohnte Konfigurationsdialog mit änderbaren Vorgaben. Erst '''Speichern''' schreibt den Entwurf; '''Abbrechen''' kehrt zur Vorschlagsliste zurück. Geräteauswahl und Abbruch speichern oder schalten nichts. '''Widget hinzufügen''' bleibt unverändert verfügbar.
-
-Wartungsbefehle für Batteriewechsel, Aufwecken oder Werksreset ergeben keinen Tastervorschlag. Schalter benötigen angebotene An-/Aus-Befehle und einen passenden <code>on</code>- oder <code>off</code>-Status. Slider und Auswahllisten verlangen zusätzlich ein zuordenbares Statusreading. Die automatische Auswahl ist bewusst zurückhaltend; eigene Zuordnungen bleiben über '''Widget hinzufügen''' möglich.
-
-=== Verfügbare Widgets ===
-
-'''Neu ab 1.11.0:''' '''Wert auswählen''' zeigt diskrete Set-Angebote wie <code>mode:auto,eco,boost</code> als Dropdown oder kompakte Buttons. Optionale Anzeigenamen machen technische Werte lesbar, etwa „Sparbetrieb“ für <code>eco</code>; gesendet bleibt der technische Wert. Gerät, Befehl und optionales Statusreading lassen sich im Standarddialog einstellen. Der Typ erscheint auch bei '''Gerät hinzufügen''', wenn passende Set-Wertelisten vorhanden sind. Slider- und Freitextdeklarationen sind keine diskreten Listen. Nur in der Ansicht werden aktuell angebotene Befehle/Werte gesendet; während einer Anfrage sind die Bedienelemente gesperrt, Fehler bleiben sichtbar. Im Editor wird nicht geschaltet.
-
-{| class="wikitable"
-! Widget !! Aufgabe und wichtige Hinweise
+| Schalter || Gerät mit passenden An-/Aus-Befehlen und Zustandsanzeige schalten.
 |-
-| Wert || Ein einzelnes Reading mit optionalem Icon und Einheit groß anzeigen; keine Gerätebedienung.
+| Taster || Einen angebotenen Befehl ohne Parameter auslösen.
 |-
-| Uhr / Datum || Browserzeit digital oder analog darstellen; Datum, Sekunden und Wochentag optional.
+| Schieberegler || Einen vom Gerät angebotenen Sliderwert einstellen.
 |-
-| Status-Symbol || Exakte Readingwerte passenden Icons und Farben zuordnen; reine Anzeige.
+| Wert auswählen || Diskrete Gerätewerte als Auswahlliste oder Schaltflächen bedienen; Anzeigenamen sind möglich.
 |-
-| Thermostat || Ist-/Solltemperatur, Sollwertregler, Betriebsart, Ventil und Batterie je nach verfügbaren Geräteinformationen.
+| Tabelle || Mehrere Readings mit Bezeichnungen, Einheiten und optionaler Summe darstellen.
 |-
-| Schalter || Mit den angebotenen An-/Aus-Befehlen schalten; Standarddarstellung „Nur Symbol“, Beschriftung optional.
+| Diagramm || Den Verlauf eines protokollierten numerischen Readings anzeigen.
 |-
-| Taster || Einen angebotenen Befehl ohne Parameter auslösen, etwa <code>toggle</code>; Standardsymbol passend zum Befehl.
+| Graph || Mehrere historische Datenreihen als Linien, gestapelte Flächen oder Torte vergleichen.
 |-
-| Schieberegler || Einen Set-Befehl mit Sliderdeklaration bedienen; Bereich und Schrittweite vom Device.
+| SolarFlow || Leistungen zwischen Photovoltaik, Haus, Netz und Batterie visualisieren.
 |-
-| Wert auswählen || Diskrete Set-Werte als Dropdown oder kompakte Buttons mit optionalen Anzeigenamen bedienen.
+| Solar und Energiefluss || Zugeordnete Leistungs- und Ertragswerte für PV, Haus, Batterie und Netz darstellen.
 |-
-| Tabelle || Mehrere Readings mit eigenen Bezeichnern, Einheiten, Überschriften und optionaler Summe.
-|-
-| Diagramm || Geloggte numerische Messwerte aus DbLog oder FileLog darstellen.
-|-
-| SolarFlow || Leistungen zwischen PV, Haus, Netz und Batterie sowie optional den Batterieladestand visualisieren.
-|-
-| Solar und Energiefluss || PV, Haus, Batterie und Netz mit optionalen Tages-/Gesamterträgen; nur zugeordnete Messwerte anzeigen.
-|-
-| VolvoConnect || Fahrzeug-Kompaktkachel mit Info-Popup oder eingebettete Vollansicht; ausschließlich zusammen mit dem FHEM-Modul [[VolvoConnect]].
+| VolvoConnect || Fahrzeugwerte und verfügbare Aktionen als kompakte Kachel mit Popup oder Vollansicht; benötigt das FHEM-Modul [[VolvoConnect]].
 |-
 | Anrufliste || Anrufe eines <code>FB_CALLLIST</code>-Devices mit wählbaren Spalten anzeigen.
 |-
-| Text || Formatierten Text, Bilder, Links, Tabellen und Live-Platzhalter kombinieren.
+| DWD-Wetter || Wettervorhersage und Warnungen für einen Ort oder Werte eines <code>DWD_OpenData</code>-Devices anzeigen.
 |-
-| Freies HTML || Bereinigtes HTML mit Live-Werten und zustandsabhängigen Farben; keine freie Skriptausführung.
+| FHEM- und Systemstatus || FHEM- und ausgewählte Systemwerte mit Details und vorhandenen Verläufen zeigen.
 |-
-| LinkWidget || Interne Seiten, externe Webseiten oder Dokumente als Text-/Bildkacheln anbieten.
+| Text || Formatierte Texte, Bilder, Tabellen, Links und Live-Platzhalter kombinieren.
+|-
+| Freies HTML || Eigene geprüfte HTML-/SVG-/CSS-Inhalte mit Live-Werten und Aktionen gestalten.
+|-
+| LinkWidget || Interne Seiten, externe Webseiten und Dokumente als Text- oder Bildkacheln anbieten.
 |}
 
-Alle Widgetaufnahmen und Einstellungsdialoge findest du in der [https://github.com/stapetz/fhem-cms/wiki/Widgets bebilderten Widgetübersicht].
+Einheiten beschriften Werte, rechnen sie aber nicht automatisch um. Befehle müssen zum jeweiligen Device passen. Das LinkWidget kann interne Seiten auch als Popup öffnen; Dokumente können aus dem Assetmanager ausgewählt werden.
 
-=== VolvoConnect: Fahrzeugwidget und Modul ===
+Beim Wetterwidget wählst du '''DWD Online''' mit Ortssuche oder ein vorhandenes '''DWD_OpenData'''-Device. Für die aktuelle Temperatur sind automatische oder feste Stationswahl und ein eigenes FHEM-Thermometer möglich. Details und Warnungen öffnet das Informationssymbol. Das VolvoConnect-Widget benötigt ein bereits eingerichtetes VolvoConnect-Device; Fahrzeugaktionen können reale Auswirkungen haben. Siehe [https://github.com/stapetz/fhem-cms/wiki/Widgets Widgets], [https://github.com/stapetz/fhem-cms/wiki/DWD-Wetter DWD-Wetter] und [https://github.com/stapetz/fhem-cms/wiki/VolvoConnect-Widget VolvoConnect-Widget].
 
-'''Das VolvoConnect-Widget funktioniert ausschließlich mit dem FHEM-Modul [[VolvoConnect]] aus [https://github.com/stapetz/fhem-modules/tree/main/docs/volvo stapetz/fhem-modules].''' Es ersetzt weder das Modul noch dessen Volvo-Anmeldung und verbindet sich nicht selbst mit der Volvo-API.
+== Historische Diagramme und Graphen ==
 
-Zuerst das Modul nach der [https://github.com/stapetz/fhem-modules/blob/main/docs/volvo/DOKUMENTATION.md Installations- und Betriebsanleitung] einrichten. Danach unter '''Einfügen → Widget hinzufügen → VolvoConnect''' das zugehörige Device wählen; Readingnamen und Gruppen werden automatisch übernommen. Im Widgetdialog erklärt das Informationssymbol neben dem Modulhinweis die Einrichtung.
-
-Die kleine Kachel zeigt Akkustand, Reichweite und Verbindungsstatus. Das '''Informationssymbol''' öffnet die Fahrzeugdetails, das '''Aktionssymbol''' die verfügbaren Fahrzeugbefehle. Bei ausgeschaltetem '''Zeige Detaildaten im Popup''' erscheinen die Detailkarten direkt im Widget. Im Editor lassen sich Karten über '''Anordnung bearbeiten''' verschieben, skalieren, ein-/ausblenden und automatisch anordnen; einzelne Readings sind ebenfalls schaltbar, ausgenommen die festen Energiewerte und der Verbindungsstatus. '''Übernehmen''' speichert im CMS-Entwurf und lässt das Detailfenster offen. Erst die CMS-Veröffentlichung übernimmt die Änderung in die Liveansicht.
-
-Die [https://github.com/stapetz/fhem-cms/wiki/VolvoConnect-Widget bebilderte GitHub-Wiki-Anleitung] zeigt Kompakt- und Vollansicht und beschreibt Modulinstallation, Widgetbedienung und Grenzen. Fahrzeugaktionen können reale Auswirkungen haben; nur bewusst auslösen. Keine VIN, Zugangsdaten oder Standortdaten veröffentlichen.
-
-=== Geräte und Befehle richtig zuordnen ===
-
-'''Devicewechsel in Tabellen (ab 1.11.0):''' Die Geräteauswahl lädt die Readings frisch aus FHEM und belegt das Reading neu vor, statt die vorherige manuelle Auswahl zu übernehmen. Dies gilt für das gemeinsame Device sowie einzelne Mehr-Device-Zeilen. Eigene Bezeichner bleiben erhalten; Abbrechen speichert nichts.
-
-'''Automatische Tabellenbezeichner (ab 1.11.0):''' Ohne eigene Beschriftung wird bei Werten aus einem Device der Readingname angezeigt, bei mehreren Devices '''Gerätename: Readingname''' (nicht der Alias). Maßgeblich sind die tatsächlichen Quellen, nicht der Dialogmodus. Der leere Bezeichner zeigt die Vorgabe als Platzhalter und passt sie bei Quellen-/Readingwechsel sowie Hinzufügen/Entfernen an. Eigene Bezeichner bleiben beim Speichern und Neuladen erhalten. Das Leeren des Feldes aktiviert wieder die automatische Beschriftung.
-
-Nach einem Gerätewechsel prüfst du die neu angebotenen Readings und Set-Befehle. Beim Thermostat richten sich Solltemperaturbereich und Betriebsarten nach dem ausgewählten Gerät; gegebenenfalls werden dessen Kanäle berücksichtigt.
-
-Schalter und Taster sind im Editor nicht zum Schalten vorgesehen. In der normalen Ansicht können sie reale Geräte bedienen.
-
-Ein Slider benötigt eine passende Deklaration in der Set-Liste, beispielsweise:
-
-<pre>
-pct:slider,0,1,100
-</pre>
-
-Das bedeutet Minimum 0, Schrittweite 1 und Maximum 100. Eine reine Werteliste genügt dafür derzeit nicht. Slideränderungen werden 1,5 Sekunden nach der letzten Bewegung gesendet.
-
-'''Einheiten sind meist Beschriftungen, keine Umrechnung.''' Die Auswahl „kWh“ wandelt einen Readingwert in Wh nicht automatisch um.
-
-=== Anrufliste ===
-
-Im Schema-5-Editor ein <code>FB_CALLLIST</code>-Device auswählen. Standardmäßig
-werden fünf Anrufe mit Status, Name oder Nummer, Datum/Uhrzeit und Dauer angezeigt.
-Die Anzahl ist von 1 bis 20 und die sichtbaren Spalten sind einstellbar. Das
-Device bestimmt Reihenfolge und verfügbare Anzahl.
-Ist genau ein <code>FB_CALLLIST</code>-Device vorhanden, wird es beim Anlegen
-vorausgewählt. Bei mehreren Devices erfolgt die Auswahl im Dialog. Die
-Anfangshöhe richtet sich nach der gewählten Anzahl; spätere Änderungen der
-Anzahl ändern die Widgetgröße nicht automatisch.
-
-Am Device muss <code>create-readings 1</code> gesetzt sein; <code>visible-columns</code>
-muss die benötigten Spalten enthalten, <code>number-of-calls</code> begrenzt die
-bereitgestellten Einträge. Das Widget ändert keine Device-Attribute. Fehlende
-Readings und Spalten werden angezeigt. Unbekannte Status werden neutral
-dargestellt; ein fehlgeschlagener ausgehender Anruf ist nicht zuverlässig als
-„besetzt“ unterscheidbar. Anrufdaten sind persönlich: Zugriff auf CMS und FHEMWEB
-entsprechend schützen.
-
-=== SolarFlow ===
-
-Die PV-Leistung ist Pflicht; andere Quellen sind optional. Du kannst Werte aus einem Device oder aus mehreren Devices zuordnen. Ohne Hausverbrauchsreading kann der Hausverbrauch berechnet werden.
-
-Bei einem von Magic vorgeschlagenen SolaxModbus-Gerät ist die Berechnung zunächst ausgeschaltet, wenn sich der Hausverbrauch nicht eindeutig zuordnen lässt. Sie kann in der Widget-Konfiguration bewusst aktiviert werden.
-
-* Netzleistung: negativ bedeutet Bezug, positiv Einspeisung.
-* Batterieleistung: positiv bedeutet Laden, negativ Entladen.
-* Die W-/kW-Einstellung muss zu den Quellreadings passen.
-* Fehlende Netz-/Batteriequellen blenden die betreffende Station aus.
-
-Prüfe die Richtung an einem bekannten Betriebszustand; Hersteller verwenden nicht immer dieselbe Vorzeichenkonvention.
-
-=== LinkWidget ===
-
-Ein LinkWidget enthält 1 bis 200 Kacheln. Jede Kachel braucht einen Linktext, auch wenn dieser ausgeblendet ist. Ziele sind interne CMS-Seiten, externe HTTP-/HTTPS-Adressen und Dokumente aus dem Assetmanager.
-
-Im Einstellungsdialog ordnest du die Kacheln in einem eigenen '''12-Spalten-Raster''' an. Verschieben erfolgt am Griff, Skalieren an der Ecke. Überlappungen sind nicht speicherbar.
-
-Das innere Linkraster ist unabhängig vom äußeren Seitenraster. Ein „neues Fenster“ kann aufgrund von Browserregeln auch als Tab erscheinen.
-
-'''Seit Version 1.9.0:''' Beim Speichern
-passt sich die äußere Widgetgröße an das belegte Rechteck der Linkkacheln an.
-Bei einem neuen Widget belegt ein einzelner Link mit 4 × 3 inneren Feldern bei 12 Seitenspalten
-4 × 3 äußere Felder; ein sichtbarer Widgettitel ergänzt eine Zeile. Feinere
-Seitendichten skalieren die Außenmaße. Bestehende Widgets behalten ihren
-bisherigen Maßstab für Breite und Höhe, auch nach manueller Größenänderung.
-Unveränderte Linkflächen behalten ihre Außenmaße; veränderte belegte Flächen
-passen diese proportional und auf ganze Rasterfelder gerundet an.
-Ein volles inneres 12-Spalten-Raster bedeutet nicht volle Seitenbreite.
-Leere Randspalten und -zeilen werden
-nicht angezeigt, Abstände zwischen Kacheln bleiben erhalten. Die Außenposition
-ändert sich nicht. Braucht das LinkWidget mehr Platz, zeigt '''Speichern'''
-eine '''Vorher-/Nachher-Vorschau''' der Seite. Betroffene Widgets werden
-markiert und benannt, auch bei nötigen Folgeverschiebungen.
-Erst '''Platz schaffen und speichern''' übernimmt das gewachsene LinkWidget
-und die gezeigten Verschiebungen nach unten gemeinsam in den Entwurf.
-Inhalte, Größen und horizontale Positionen anderer Widgets bleiben erhalten;
-Navigation und andere Seiten ändern sich nicht. '''Zurück zur Linkbearbeitung'''
-erhält alle Eingaben und Bilder; '''Abbrechen''' schreibt nichts.
-An Seiten-/Höhengrenzen oder bei einer Kollision mit der Navigation bleibt
-der Dialog mit einer Meldung offen: Kacheln verkleinern oder das äußere Widget verschieben.
-Ausgewählte Bilder erscheinen sofort auf den Kacheln im Bearbeitungsraster;
-'''Bild entfernen''' entfernt dort auch die Vorschau.
-
-'''Seit Version 1.9.0:''' Interne Linkkacheln
-können statt eines Seitenwechsels ein Popup in kleiner, mittlerer oder großer
-Breite öffnen. Es zeigt die Zielseite mit Live-Daten über der aktuellen Seite.
-Schließen ist mit '''×''', Escape oder Klick außerhalb möglich. Ein weiteres Popup
-innerhalb des geöffneten Popups wird abgewiesen. Die Änderung gehört zum
-Seitenentwurf; bestehende Links wechseln weiterhin die Seite. Beim Rollback
-passende Code- und Konfigurationssicherungen gemeinsam wiederherstellen.
-
-== Text, Bilder und Live-Platzhalter ==
-
-Das Textwidget bietet einen WYSIWYG-Editor mit Textformatierung, Überschriften, Listen, Farben, Links, Bildern und Tabellen.
-
-* Über '''Bild''' öffnest du den gemeinsamen Assetmanager.
-* Ein eingefügtes Bild kannst du anklicken, links/mittig/rechts ausrichten und proportional skalieren.
-* Über '''<nowiki>{{ }}</nowiki>''' fügst du einen Live-Platzhalter ein.
-* Im Editor erscheint dieser als grüner Baustein; ein Klick darauf öffnet seine Einstellungen.
-* In der normalen Ansicht wird der Baustein durch den aktuellen Wert ersetzt.
-
-=== Platzhalterbeispiele ===
-
-<pre>
-<nowiki>{{Garten:temperature|round(1)|suffix( °C)}}</nowiki>
-<nowiki>{{Fenster:state|map(open=Offen,closed=Geschlossen)|default(unbekannt)}}</nowiki>
-</pre>
-
-Für eine Energieinformationsseite beispielsweise:
-
-<pre>
-<nowiki>{{virtualSolar:pv_total_power|suffix( W)}}</nowiki>
-<nowiki>{{virtualSolar:EnergyTotal|round(2)|suffix( kWh)}}</nowiki>
-</pre>
-
-Die Device- und Readingnamen sind Beispiele. Wähle deine tatsächlichen Quellen. Filter werden von links nach rechts angewendet:
-
-{| class="wikitable"
-! Filter !! Wirkung
-|-
-| <code>round(n)</code> || Auf 0 bis 6 Nachkommastellen runden.
-|-
-| <code>int</code> || Nachkommastellen abschneiden.
-|-
-| <code>upper</code>, <code>lower</code> || Groß-/Kleinschreibung.
-|-
-| <code>default(Text)</code> || Ersatztext bei leerem Wert.
-|-
-| <code>prefix(Text)</code>, <code>suffix(Text)</code> || Text oder Einheit ergänzen.
-|-
-| <code>map(on=An,off=Aus)</code> || Readingwerte auf eigene Texte abbilden.
-|}
-
-Die Sonderwerte <code>@alias</code>, <code>@name</code> und <code>@type</code> liefern Geräteinformationen. Je Inhaltswidget sind höchstens 20 verschiedene Devices vorgesehen.
-
-=== Freies HTML ===
-
-Freies HTML unterstützt Platzhalter und alternativ Elemente mit <code>device</code>- und <code>reading</code>-Attributen:
-
-<pre>
-<nowiki><h3>Garten</h3>
-<p>Temperatur: {{Garten:temperature|round(1)|suffix( °C)}}</p>
-<span device="Garten" reading="humidity" filter="int|suffix( %)"></span></nowiki>
-</pre>
-
-Erlaubtes HTML wird gegen Positivlisten geprüft und bereinigt. Seit 1.11.0 sind Kommentare, passive Struktur, Flex/Grid, sichere Links/Bilder, statisches SVG und Iframes erlaubt. CSS hat eine Positivliste für Eigenschaften, Funktionen und At-Regeln; moderne Selektoren (<code>:hover</code>, <code>:has()</code>, Attributselektoren), Variablen, Gradienten, Filter und Animationen bleiben möglich. Alle Positionierungsarten inklusive fixed bleiben auf die Kachel begrenzt; <code>z-index</code> maximal 100 (nur ganze Zahlen/auto). Unbekannte CSS-Eigenschaften, <code>:host</code>, Skripte im eigenen HTML, Eventhandler, Formulare und aktive SVG-Inhalte bleiben gesperrt.
-
-Iframes haben keine Anbieter-/Hostliste: beliebige HTTP-/HTTPS-Ziele und relative Pfade, auch als einzelner URL-Reading-Platzhalter. Alle Frames erhalten die feste Sandbox <code>allow-scripts</code> ohne Originfreigabe, Popups oder Topnavigation, ohne Seiten-Referrer. Anbieter-/Browserregeln wie X-Frame-Options, CSP, Mixed Content oder benötigte Storage-Rechte können Einbettungen weiterhin blockieren. Für OpenStreetMap den HTML-Einbettungscode mit <code>/export/embed.html</code> verwenden. CSS-<code>url()</code> und <code>@import</code> bleiben mit lokalen/HTTP-/HTTPS-URLs offen; importierte Inhalte und ihre weiteren Ressourcen werden nicht durch Positivliste/z-index-Prüfung geprüft. Nur vertrauenswürdige Styles verwenden.
-
-<code>data-value="{{Device:power|int}}"</code> und <code>data-state="{{Device:state}}"</code> setzen Livewerte als sicheren Attributtext für CSS-Selektoren; kein HTML. <code>data-cms-*</code> bleibt intern reserviert, außer <code>data-cms-class</code>. Sprungmarken <code>#id</code> und <code>:target</code> wirken widgetlokal, ohne den CMS-Seitenrouter zu verändern.
-
-Numerische Reading-Platzhalter sind in Inline-Styles möglich, etwa <code>style="width:{{MeinElch:state_batteryChargeLevel|int}}%;"</code>. Erlaubte Filter: <code>int</code>, <code>round(0)</code> bis <code>round(6)</code>. Kartenkoordinaten können als <code>marker={{MeinElch:location_latitude}}%2C{{MeinElch:location_longitude}}</code> im Querystring der Einbettungs-URL stehen. Zahlen und Koordinatengrenzen werden bei jeder Anzeige geprüft; ungültige Werte zeigen einen Hinweis statt CSS oder Kartenquelle zu setzen. Domain/Pfad bleiben fest. <code>scroll-behavior:smooth</code> ist erlaubt. Der <code>map</code>-Filter akzeptiert <code>on=An</code> und <code>on:An</code>.
-
-<pre><nowiki><img src="{{MeinElch:vehicle_images_exteriorImageUrl}}" alt="Fahrzeug" width="100%"></nowiki></pre>
-
-Bildquellen und Links dürfen lokale Pfade oder HTTP-/HTTPS-URLs sein. Ein einzelner ungefilterter Reading-Platzhalter als gesamter <code>src</code>- oder <code>href</code>-Wert wird bei jeder Anzeige aufgelöst und erneut geprüft. Ungültige oder fehlende URLs erzeugen einen sichtbaren Hinweis statt einer Anfrage. Externe Bilder kontaktieren ihren Anbieter ohne Seiten-Referrer; Links in neuen Tabs dürfen den CMS-Tab nicht steuern. Keine <code>javascript:</code>-, <code>data:</code>- oder protokollrelativen URLs.
-
-=== Lokale Fahrzeugkarte (ab 1.11.0) ===
-
-<pre><nowiki><div id="volvo-map" data-map="vehicle" data-latitude="{{MeinElch:location_latitude}}" data-longitude="{{MeinElch:location_longitude}}" data-zoom="16" style="width:100%;height:175px"></div></nowiki></pre>
-
-Die lokal ausgelieferte Leaflet-Karte zeigt ein weißes Auto an den Live-Koordinaten. Ein Standortwechsel zentriert die Karte; unveränderte Readings erhalten Zoom und Kartenausschnitt. Zoom 2–19, Standard 16. Ungültige/fehlende Koordinaten und Kachelfehler werden sichtbar gemeldet. Kartenkacheln kommen weiterhin extern von OpenStreetMap; die Kachelanfragen übertragen den dargestellten Bereich an den Anbieter. Die Karte ist nicht offline.
-
-== Assetmanager: gemeinsame Bilder und Dokumente ==
-
-Über '''Datei → Assetmanager''' verwaltest du Dateien unabhängig vom gerade bearbeiteten Widget. Textwidget und LinkWidget verwenden denselben Katalog des CMS-Devices.
-
-=== Ordner und Upload ===
-
-* Die große Übersicht zeigt direkte Unterordner und Dateien des geöffneten Ordners.
-* Ein Klick auf eine Ordnerkachel öffnet den Ordner; über den Pfad navigierst du zurück.
-* '''Ordner erstellen''' legt einen Unterordner am aktuellen Ort an.
-* Mehrfachauswahl und Drag-and-drop laden Dateien direkt in den geöffneten Ordner.
-* Ganze Ordner werden nicht per Drop importiert.
-* Identische Dateien können wiederverwendet werden und bleiben dann gegebenenfalls in ihrem bisherigen Ordner.
-* Eine Assetsuche ist in Version 1.9.0 noch nicht enthalten.
-
-=== Dateidetails und Aktionen ===
-
-Wähle eine Datei, um ihre Eigenschaften rechts zu öffnen:
-
-* '''Umbenennen''' ändert den Anzeigenamen; die Dateiendung bleibt geschützt.
-* Die physischen Dateien behalten ihre Hash-Dateinamen; bestehende Verweise bleiben erhalten.
-* '''Verschieben''' öffnet die grafische Zielordnerauswahl. '''Diesen Ordner verwenden''' führt die Aktion sofort aus.
-* Ein Klick auf die Bildvorschau öffnet das Original in voller Größe.
-* Bei vorhandenen EXIF-Daten öffnet das '''i''' ein Informationsfenster.
-* '''Verwendungen anzeigen''' nennt Fundstellen in gespeicherten Live- und Entwurfsseiten.
-* '''Löschen''' erfordert eine Bestätigung und ist bei vorhandenen Verwendungen gesperrt.
-* Ordner lassen sich nur löschen, wenn sie leer sind.
-
-'''Seit Version 1.9.0:''' Bilder lassen sich per
-'''Bild bearbeiten''' zuschneiden und verkleinern. Die Auflösung des Quellbildes
-wird angezeigt; die Ausschnittgröße bezieht sich auf Pixel im Quellbild, die
-Ausgabegröße auf die finale Auflösung der neuen Variante. Sie entspricht zunächst
-dem Ausschnitt und kann nicht größer als dieser sein. Das Crop-Symbol über dem
-Bild aktiviert die Auswahl per Maus oder Touch. Den Rahmen innen verschieben,
-an den acht Rand- und Eckgriffen skalieren oder außerhalb einen neuen Ausschnitt
-aufziehen; numerische Zuschnittsfelder entfallen. Rahmen und Griffe lassen sich
-auch mit Pfeiltasten bedienen (mit Umschalt: 10 Pixel).
-Die kompakte Option '''Seitenverhältnis beibehalten''' erscheint nur beim aktiven
-Zuschneidewerkzeug neben OK/Abbrechen und hält das Verhältnis der
-aktuellen Auswahl fest. Die getrennte, zunächst aktivierte Option bei der
-Ausgabegröße führt beim Ändern von Breite oder Höhe die andere Dimension passend
-zum Ausschnitt nach; ohne Haken sind beide Werte frei wählbar. Reines Verkleinern
-benötigt keinen Zuschneidemodus. '''OK''' bestätigt den Ausschnitt,
-'''Abbrechen''' verwirft ihn. Erst '''Variante erstellen''' lädt das Ergebnis als
-neue Variante hoch; das Original bleibt unverändert. Rechts stehen Original und
-Varianten mit Dateigröße und Bildmaßen (Breite × Höhe in Pixeln) zur Auswahl.
-Der Detailkopf zeigt diese Angaben für das ausgewählte Bild.
-'''Schließen''' und gegebenenfalls '''Auswählen''' stehen über der Administration.
-'''Neu laden''' liegt in der Administration und liest Änderungen aus anderen
-Fenstern ein oder wiederholt einen fehlgeschlagenen Ladevorgang. Eigene Änderungen
-erscheinen automatisch.
-Varianten können einzeln gelöscht werden
-und folgen beim Verschieben dem Original. Nach Löschen des Originals bleiben sie als
-eigenständige Bilder erhalten. Der Verwendungsschutz gilt für jede Datei einzeln.
-Animierte GIFs und APNGs werden nicht bearbeitet; einzelne GIF-Bilder werden als
-PNG gespeichert. Bildmetadaten werden nicht in Varianten übernommen. Grenzen:
-8192 Pixel je Seite und 16 Megapixel sowie die konfigurierten Uploadlimits.
-Für einen Rollback gehören Programmstand, Assetkatalog und Dateien derselben
-Sicherung zusammen.
-
-'''Assetaktionen gelten sofort.''' Abbrechen eines Widgetdialogs oder Verwerfen des Seitenentwurfs macht Uploads, Umbenennungen oder Löschungen nicht rückgängig. „Bild entfernen“ im Widget entfernt dagegen nur den Verweis, nicht die Datei.
-
-Die Verwendungsprüfung umfasst nicht beliebige externe Links, ungespeicherte Dialoge oder ältere Konfigurationsbackups.
-
-=== Formate, Grenzen und Datenschutz ===
-
-{| class="wikitable"
-! Bereich !! Standard
-|-
-| Bilder || PNG, JPEG, GIF; bis 3 MiB je Datei.
-|-
-| Dokumente || Unter anderem PDF, Office-Dateien, ODT/ODS/ODP, TXT und CSV; bis 20 MiB je Datei.
-|-
-| Gesamtspeicher || 500 MiB je CMS-Device.
-|}
-
-Die Administration erlaubt Anpassungen. Technische Obergrenzen sind 50 MiB je Datei, 2048 MiB Gesamtspeicher, 2000 Assets, 200 Ordner und 10 Ordnerebenen. Aktive Web-/Skriptformate bleiben gesperrt.
-
-Dokumente werden als Download angeboten; es gibt keine Office-Vorschau und keinen Virenscanner. EXIF-Daten werden lokal im Browser gelesen, aber nicht aus dem Original entfernt. Entferne sensible Kamera-/GPS-Daten vor dem Upload selbst.
-
-Siehe [https://github.com/stapetz/fhem-cms/wiki/Assetmanager Assetmanager-Anleitung mit Screenshots].
-
-== Historische Diagramme ==
-
-Das Diagrammwidget zeichnet nicht selbst auf. Das Reading muss numerisch sein und bereits in DbLog oder FileLog aufgezeichnet werden.
-
-Bei automatischer Quellenauswahl hat eine passende DbLog-Quelle Vorrang vor FileLog. Bei mehreren Quellen kannst du am CMS-Device gezielt zuordnen:
+Diagramme zeichnen selbst keine Werte auf. Richte zuerst DbLog oder FileLog für die gewünschten numerischen Readings ein; bei FileLog muss dessen Filter die Readings erfassen. Bei Bedarf kann am CMS-Device die Quelle festgelegt werden:
 
 <pre>
 attr CMS historySource dblog
 attr CMS dbLog MeinDbLog
 </pre>
 
-Alternativ:
+Alternativ <code>historySource filelog</code> und <code>fileLog MeinFileLog</code> verwenden. Die angegebenen Logdevices müssen bereits existieren.
 
-<pre>
-attr CMS historySource filelog
-attr CMS fileLog MeinFileLog
-</pre>
+Für einen '''Graphen''' unter '''Einfügen → Widget hinzufügen → Graph''' bis zu 20 geloggte Device-/Reading-Kombinationen auswählen. Pro Reihe lassen sich Quelle, Farbe, Bezeichnung und Einheit einstellen; bei Linien zusätzlich unter anderem Achse und Linienart. Die Vorschau zeigt den gewählten Graphen. Zeitraum, Auflösung und sichtbare Reihen können auch in der Ansicht angepasst werden. Eigene Zeiträume und die Auswahl eines Bereichs im Diagramm helfen beim Untersuchen einzelner Ereignisse. Diagramm und Graph aktualisieren ihre Daten regelmäßig, nicht sekündlich.
 
-Die genannten Logdevices müssen existieren und korrekt eingerichtet sein. Die Befehle legen keine Datenbank oder Logdatei an.
+Linien und Stapel lassen sich mit zwei Fingern oder mit gedrückter Leertaste und linker Maustaste zeitlich verschieben. Ein Klick aktiviert die Wertanzeige; auf Touchgeräten zeigt Berühren die Werte. Die Torte vergleicht je Reihe den letzten Wert, Durchschnitt, das Minimum oder Maximum im gewählten Zeitraum. Vergleiche nur fachlich passende Größen mit gleichen Einheiten. Unterschiedliche Messzeitpunkte sind möglich; eine Einheit ist keine Umrechnung und ein Leistungswert keine automatisch berechnete Energiemenge. Fehlende Daten und Quellenfehler werden angezeigt, nicht als Null erfunden.
 
-* Zeiträume: 24 Stunden, 7 Tage, 30 Tage oder 365 Tage.
-* Granularität: automatisch, Rohdaten, 15 Minuten, 1 Stunde oder 1 Tag.
-* Höchstens 400 dargestellte Punkte; größere Mengen werden mit Mittelwert und Min-/Max-Band zusammengefasst.
-* Aktualisierung alle fünf Minuten; Abfragecache 30 Sekunden.
+Mehr zu Auswahl, Darstellung und Bedienung: [https://github.com/stapetz/fhem-cms/wiki/Graphen Graphen].
 
-Seit 1.10.0 werden DbLog- und FileLog-Verläufe sowie die Erkennung protokollierter
-Readings in separaten Hintergrundprozessen abgefragt. FHEMs Hauptschleife wartet
-nicht auf die Abfrage; Gerätebedienung und Automatisierungen können weiterlaufen.
-Identische laufende Anfragen werden zusammengefasst. Höchstens vier Worker
-arbeiten gleichzeitig; insgesamt sind bis zu 32 laufende oder wartende Aufträge
-vorgesehen. Ein Worker hat ein Zeitlimit von 20 Sekunden.
-Das Diagramm zeigt einen Ladezustand; Fehler und Zeitüberschreitungen bleiben
-sichtbar. Ohne verfügbare Hintergrundverarbeitung gibt es einen Fehler statt
-einer blockierenden Ersatzabfrage. CPU-, Datenbank- und Datenträgerlast entfallen
-dadurch nicht; bei großen Datenmengen bleiben passende Zeiträume und eine
-effiziente Aufzeichnung wichtig.
+== FHEM- und Systemstatus ==
 
-== Updates ==
+Das Widget '''FHEM- und Systemstatus''' zeigt den Stand der FHEM-Abfrage und, mit einer ausgewählten Quelle, Systemwerte wie Laufzeit, CPU, Speicher, Dateisystem und Netzwerk. Das Informationssymbol öffnet Details sowie vorhandene DbLog-/FileLog-Informationen und passende Verlaufsgraphen. Boxen können ein- oder ausgeblendet und Reading-Zuordnungen und Einheiten angepasst werden. Eigene Werteboxen und zusätzliche Readings erweitern die Übersicht; historische Kurven benötigen numerische, protokollierte Werte.
 
-Für den produktiven Einsatz verwendest du die stabile Quelle '''main''':
+Dazu ein vorhandenes '''SYSMON'''-Device im Widgetdialog bewusst auswählen. Wenn keines verfügbar ist, zuerst in FHEM einrichten oder für den verwendeten Zugang freigeben. Das CMS legt weder SYSMON noch Logging automatisch an. Fehlende Werte bleiben unbekannt; bei Fehlern werden alte Werte als nicht aktuell gekennzeichnet. Ein erfolgreicher Abruf beweist weder aktuelle Readings noch die Fehlerfreiheit von Datenbank und Logs.
 
-<pre>
-update all https://raw.githubusercontent.com/stapetz/fhem-cms/main/controls_fhem-cms.txt
-shutdown restart
-</pre>
+== Live-Eventmonitor ==
 
-Prüfe anschließend Updateprotokoll und Internal '''VERSION''' und lade den Browser vollständig neu.
+Im Editor öffnet '''Ansicht → Eventmonitor''' ein Fenster über der aktuellen Seite. '''In eigenem Fenster öffnen''' öffnet den Monitor separat; dabei beginnt der Ereignispuffer neu. Der Monitor zeigt Zeit, Device, Reading und Wert. Mit dem Textfilter lässt sich die Anzeige einschränken, '''Anzeige pausieren''' hält sie zum Lesen an und '''Puffer leeren''' entfernt die gespeicherten Einträge. Während der Pause werden neue Ereignisse weiter gepuffert; höchstens 1.000 Einträge bleiben erhalten.
 
-Bei ausschließlich geänderten Frontenddateien genügt nach entsprechender Releaseanweisung:
+Der Monitor benötigt eine eigene funktionierende WebSocket-Verbindung. Ohne sie können Ereignisse nicht per Polling nachgeliefert werden; der Verbindungsstatus wird angezeigt. Es gelten die FHEMWEB-Berechtigungen. '''X''' oder Escape schließt das Fenster; falls der Browser das Schließen eines separat geöffneten Tabs verhindert, schließe ihn selbst.
 
-<pre>
-set CMS rebuild
-</pre>
+Weitere Hinweise: [https://github.com/stapetz/fhem-cms/wiki/Systemstatus-und-Eventmonitor Systemstatus und Eventmonitor].
 
-Das erneuert die generierte Startseite und die Frontend-Versionsparameter. Es löscht keine Seiten oder Entwürfe. Nach Änderungen des Perl-Moduls oder seiner Helfer ist ein FHEM-Neustart erforderlich.
+== Text, Bedingungen und freies HTML ==
 
-'''dev''' ist für bewusst durchgeführte Tests vorgesehen. Ein Wechsel zwischen Entwicklungs- und stabilem Stand ist kein garantierter Daten-Rollback. Installiere nicht versehentlich beide Updatequellen parallel für dieselben Dateien.
+Der '''Textbaustein''' bietet Formatierung, Überschriften, Listen, Tabellen, Links und Bilder. Über '''<nowiki>{{ }}</nowiki>''' ein Device und Reading suchen und einen Live-Platzhalter einsetzen. Ein Klick auf den Baustein öffnet seine Einstellungen erneut. Beispielsweise zeigt <code><nowiki>{{Garten:temperature|round(1)|suffix( °C)}}</nowiki></code> einen gerundeten Wert mit Einheit. Filter wie <code>default</code> und <code>map</code> ermöglichen Ersatztexte oder eigene Bezeichnungen; eine Einheit führt keine Umrechnung durch.
 
-== Sicherungen und ältere Installationen ==
+=== Reading-Bedingungen ===
 
-Eine vollständige Sicherung umfasst FHEM-Konfiguration, CMS-Live-Stand, Entwurf, Konfigurationsbackups, Bilder, Dokumente sowie zusammenpassende Modul- und Frontenddateien.
+Im Widgetdialog über '''Sichtbarkeitsbedingung hinzufügen''' Regeln für die gesamte Kachel festlegen. Im Texteditor markiert '''Wenn …''' eine Textpassage; im Widget '''Freies HTML''' fügt '''Bedingten Bereich einfügen / bearbeiten …''' einen Bereich um die Auswahl oder an der Cursorposition ein. Der Assistent bietet eine Vorschau und optional einen Sonst-Zweig. Device, Reading, Vergleich und Vergleichswert wählen; Regeln lassen sich mit UND, ODER, XOR und NICHT zu Gruppen verbinden. Zahlenvergleiche benötigen gültige Zahlen.
 
-Automatische CMS-Konfigurationsbackups enthalten '''keine Assetdateien'''. Die Wiederherstellung eines älteren Seitenstands holt gelöschte Bilder nicht zurück.
+Fehlende oder ungültige Werte gelten als unbekannt: Wenn und Sonst erscheinen dann nicht, sofern das Gesamtergebnis nicht bereits durch andere Regeln eindeutig feststeht. Unsichtbare Widgets können je nach Einstellung ihren Platz freigeben oder behalten; feste Raster- und freie Positionen bleiben unverändert. Im Editor bleiben sie zur Bearbeitung erreichbar.
 
-Unter '''Datei → Sicherungen / Wiederherstellung''' prüfst du ein Backup und kannst es nach Bestätigung der externen Sicherung wiederherstellen. Ein vorhandener Entwurf muss vorher bewusst veröffentlicht oder verworfen werden. Die Wiederherstellung ersetzt den '''Live-Stand'''.
+=== Freies HTML und Aktionen ===
 
-=== Alte Layouts auf Schema 5 umstellen ===
+'''Freies HTML''' eignet sich für individuelle Inhalte mit HTML, CSS, SVG und Live-Platzhaltern. Über '''Platzhalter suchen und einfügen …''' lassen sich Device und Reading auswählen. Eigene Skripte und Ereignisbehandler sind nicht erlaubt; der Dialog meldet unzulässigen Code. Beispielsweise:
 
-Neue Devices beginnen bereits mit Schema 5 und 12 Spalten. Bei älteren Installationen kann '''Jetzt umstellen''' erscheinen.
+<pre><nowiki><p>Temperatur: {{Garten:temperature|round(1)|suffix( °C)}}</p>
+<button type="button" set-device="Lampe" set-cmd="on">Licht an</button></nowiki></pre>
 
-'''Vorher vollständig sichern: Die Umstellung schreibt Daten und vergibt Positionen und Größen neu.''' Widgets und Einstellungen bleiben erhalten; Live und ein vorhandener Entwurf werden getrennt umgestellt. Der Entwurf wird nicht automatisch veröffentlicht.
+Device und Befehl im Beispiel durch passende eigene Angaben ersetzen. Solche Aktionen senden beim Auslösen einen echten FHEM-Set-Befehl; FHEMWEB-Anmeldung, Rechte und CSRF-Schutz bleiben maßgeblich. Externe Bilder, Karten, eingebettete Seiten oder Styles können ihren Anbieter kontaktieren; verwende nur vertrauenswürdige Quellen. Browser oder Anbieter können Einbettungen blockieren.
 
-Alternativ zum Editorbutton:
+Ausführliche Anleitung: [https://github.com/stapetz/fhem-cms/wiki/Bedingungen-und-Freies-HTML Bedingungen und freies HTML].
 
-<pre>
-set CMS layoutupgrade
-</pre>
+== Gestaltung und Medien ==
 
-Es gibt dabei keine zusätzliche Bestätigung. Nach der Umstellung arbeitest du Positionen und Größen im Editor nach. Bei einem Fehler prüfst du Log, Sicherungen und Umstellungsjournal; überschreibe die Daten nicht durch manuelle JSON-Schreibversuche.
+Unter '''Bearbeiten → Seiteneinstellungen''' stehen die Themes '''Forest Green''', '''Hell''', '''Liquid Glass''', '''OLED Black''' und '''Catppuccin Mocha''' zur Auswahl. Widgetrahmen, Titel und weitere Darstellungseinstellungen lassen sich anpassen. Für Liquid Glass sind Effekt und Transparenz einstellbar; achte auf ausreichenden Kontrast.
 
-== Wichtige Dateien und Diagnose ==
+Ein Seitenhintergrund kann aus dem Assetmanager gewählt werden. Die Startseite kann ihr Bild mit allen Seiten teilen; einzelne Seiten dürfen die Vererbung überschreiben und ein eigenes Bild oder bewusst kein Bild verwenden. Auf freien Seiten lässt sich das Hintergrundbild abdunkeln. Die Vorschau hilft bei der Auswahl; Änderungen werden erst nach Veröffentlichung live.
 
-Die Pfade beziehen sich auf das FHEM-Modulverzeichnis; <code>&lt;Device&gt;</code> steht für deinen CMS-Device-Namen.
+Unter '''Datei → Assetmanager''' Bilder und Dokumente hochladen, in Ordnern organisieren, umbenennen oder verschieben. Bilder können zugeschnitten oder verkleinert und als neue Variante gespeichert werden; das Original bleibt erhalten. Der Manager zeigt Verwendungen in gespeicherten Live- und Entwurfsseiten an und schützt verwendete Dateien vor dem Löschen. Nicht gespeicherte Dialoge, externe Links und ältere Sicherungen sind dabei nicht vollständig erfasst. Assetaktionen gelten sofort.
 
-{| class="wikitable"
-! Pfad !! Inhalt
-|-
-| <code>FHEM/01_FHEMCMS.pm</code> || Modul.
-|-
-| <code>FHEM/lib/FHEMCMS/Assets.pm</code> || Serverseitige Assetverwaltung.
-|-
-| <code>www/fhem-cms/</code> || Gemeinsames Frontend.
-|-
-| <code>www/fhem-cms/&lt;Device&gt;/index.html</code> || Generierte Startseite; nicht manuell bearbeiten.
-|-
-| <code>www/fhem-cms/&lt;Device&gt;/media/</code> || Bilder.
-|-
-| <code>fhem-cms-data/&lt;Device&gt;/config.json</code> || Live-Konfiguration.
-|-
-| <code>fhem-cms-data/&lt;Device&gt;/draft.json</code> || Vorhandener Entwurf.
-|-
-| <code>fhem-cms-data/&lt;Device&gt;/assets.json</code> || Assetkatalog.
-|-
-| <code>fhem-cms-data/&lt;Device&gt;/assets/</code> || Private Dokumentdateien.
-|}
+Bilder werden unter anderem in Text, LinkWidget und als Hintergrund genutzt; Dokumente stehen zum Download bereit. Beachte Upload- und Speichergrenzen. Es gibt keinen Virenscanner; entferne private Metadaten wie GPS-Daten vor dem Hochladen. Siehe [https://github.com/stapetz/fhem-cms/wiki/Gestaltung-und-Medien Gestaltung und Medien].
 
-Nützliche lesende FHEM-Befehle:
+== Administration, Sicherung und Wiederherstellung ==
 
-<pre>
-get CMS url
-get CMS status
-get CMS backups
-get CMS layoutformat
-</pre>
+Die zentrale Verwaltung ist unter <code>/fhem/fhem-cms/admin.html</code> erreichbar; bei anderem FHEMWEB-Pfad die Adresse anpassen. Mit <code>attr CMS adminMenu 1</code> und anschließendem Neuladen erscheint im Editor unter '''Bearbeiten''' der Zugang '''Globale FHEM-CMS Administration'''. Das Attribut steuert nur den Menüeintrag, nicht den Zugriff auf die direkte Adresse; es gelten die FHEMWEB-Rechte.
 
-Konfiguration, Katalog, generierte Startseite und Hash-Dateien nicht unabhängig voneinander bearbeiten. Fehlende Daten in einer bestehenden Installation nicht durch Löschen und erneutes Definieren „reparieren“; zuerst Sicherung und Rechte prüfen.
+Die Verwaltung zeigt CMS-Devices und getrennt davon verwaiste Daten. '''JSON exportieren''' exportiert den vorhandenen Entwurf, sonst den Live-Stand. '''JSON importieren''' ersetzt nach Bestätigung nur den Entwurf; erst die Veröffentlichung ändert Live. Medien sind im JSON-Transfer nicht enthalten. Bei unklarer Speicherbestätigung zuerst den aktuellen Zustand durch Export prüfen, statt den Import blind zu wiederholen.
+
+'''Purge + Delete''' entfernt nach ausdrücklicher Bestätigung Konfiguration, Entwurf, Sicherungen und Medien unwiderruflich und löscht das Device nach erfolgreichem Purge. Verwaiste Daten werden separat ausgewählt. Vorher vollständig sichern! Die Verwaltung erstellt kein automatisches Backup und führt kein globales <code>save</code> aus; die FHEM-Konfiguration nach Prüfung bei Bedarf speichern.
+
+Eine vollständige Sicherung umfasst FHEM-Konfiguration, CMS-Live-Stand, Entwurf, Konfigurationsbackups und Medien sowie die dazu passenden Programmdateien. Automatische CMS-Konfigurationsbackups enthalten '''keine Medien'''. Unter '''Datei → Sicherungen / Wiederherstellung''' lässt sich nach Prüfung und Bestätigung ein Backup wiederherstellen; ein vorhandener Entwurf muss zuvor bewusst veröffentlicht oder verworfen werden. Die Wiederherstellung ersetzt den '''Live-Stand'''.
+
+Bei älteren Installationen kann eine Layoutumstellung angeboten werden. Vorher vollständig sichern: Die Umstellung verändert Positionen und Größen. Live und vorhandener Entwurf werden getrennt umgestellt; der Entwurf wird nicht automatisch veröffentlicht. Weitere Informationen: [https://github.com/stapetz/fhem-cms/wiki/Administration Administration].
 
 == Häufige Fragen ==
 
 {| class="wikitable"
 ! Problem !! Prüfung / Abhilfe
 |-
-| Homepage zeigt alte Inhalte || Entwurf veröffentlichen und Homepage neu laden.
+| Homepage zeigt alte Inhalte || Entwurf veröffentlichen und die Homepage neu laden.
 |-
-| Nach Update erscheint altes Verhalten || Vollständige Controls-Quelle, Neustart bzw. rebuild und Browsercache prüfen.
+| Wert fehlt oder ist veraltet || Device, Reading, Berechtigungen und FHEMWEB-Verbindung prüfen. Ein alter Wert ist keine aktuelle Bestätigung.
 |-
-| Gedankenstrich statt Readingwert || Exakte Device-/Readingnamen, Kanalzuordnung und vorhandenen Wert prüfen.
+| Graph oder Diagramm bleibt leer || Protokollierung, Quelle und Zeitraum prüfen; fehlende Daten sind keine Nullwerte.
 |-
-| „Veraltet seit …“ || Verbindung, FHEMWEB-Anmeldung und Rechte prüfen; ein alter Wert ist keine aktuelle Bestätigung.
+| Eventmonitor empfängt nichts || WebSocket-Verbindung, Proxy und FHEMWEB-Rechte prüfen.
 |-
-| Schalter reagiert im Editor nicht || Gewollt; zur Bedienung die normale Ansicht verwenden.
+| Datei lässt sich nicht löschen || Verwendungen in Live und Entwurf prüfen und gegebenenfalls entfernen.
 |-
-| Gerät fehlt beim Schieberegler || Set-Liste muss einen Slider anbieten.
+| Bearbeitungskonflikt oder unklare Speicherantwort || Aktuellen Stand neu laden und prüfen, nicht mehrfach blind speichern.
 |-
-| Diagrammreading fehlt || Aufzeichnung in DbLog/FileLog und bei FileLog die Regexp prüfen.
-|-
-| Einheit stimmt, Zahlenwert nicht || Reading-Skalierung prüfen; Einheitenbeschriftung rechnet nicht um.
-|-
-| Datei bleibt nach Abbrechen bestehen || Upload ist sofort wirksam und nicht Teil des Seitenentwurfs.
-|-
-| Datei lässt sich nicht löschen || Verwendungen in Live und Entwurf prüfen und zunächst entfernen.
-|-
-| Speicherzustand unklar oder Konflikt || Aktuellen Stand neu laden, nicht mehrfach blind speichern.
+| Nach Update erscheint altes Verhalten || Updateprotokoll prüfen, FHEM neu starten und das CMS über den Device-Link erneut öffnen.
 |}
 
-== Weiterführende Dokumentation und Support ==
+== Weitere Informationen ==
 
-* [https://github.com/stapetz/fhem-cms Projekt und Quellcode]
-* [https://github.com/stapetz/fhem-cms/wiki Vollständiges Anwenderhandbuch]
-* [https://github.com/stapetz/fhem-cms/wiki/Widgets Widgetübersicht mit Screenshots und Einstellungsdialogen]
-* [https://github.com/stapetz/fhem-cms/wiki/Text-und-Bilder Textwidget am Solax-Beispiel]
-* [https://github.com/stapetz/fhem-cms/wiki/Assetmanager Assetmanager]
-* [https://github.com/stapetz/fhem-cms/wiki/Platzhalter-und-HTML Platzhalter und freies HTML]
-* [https://github.com/stapetz/fhem-cms/wiki/Sicherungen-und-Umstellung Sicherungen und Umstellung]
-* [https://github.com/stapetz/fhem-cms/releases Veröffentlichungen]
-* [https://github.com/stapetz/fhem-cms/issues Fehlerberichte und Weiterentwicklungen]
+* [https://github.com/stapetz/fhem-cms/wiki/Home Handbuch und Übersicht]
+* [https://github.com/stapetz/fhem-cms/wiki/Erste-Schritte Erste Schritte]
+* [https://github.com/stapetz/fhem-cms/wiki/Seiten-und-Navigation Seiten und Navigation]
+* [https://github.com/stapetz/fhem-cms/wiki/Editor-und-Gruppen Editor und Gruppen]
+* [https://github.com/stapetz/fhem-cms/wiki/Widgets Widgets] und [https://github.com/stapetz/fhem-cms/wiki/Graphen Graphen]
+* [https://github.com/stapetz/fhem-cms/wiki/Systemstatus-und-Eventmonitor Systemstatus und Eventmonitor]
+* [https://github.com/stapetz/fhem-cms/wiki/Bedingungen-und-Freies-HTML Bedingungen und freies HTML]
+* [https://github.com/stapetz/fhem-cms/wiki/Gestaltung-und-Medien Gestaltung und Medien]
+* [https://github.com/stapetz/fhem-cms/wiki/Administration Administration]
+* Praxis: [https://github.com/stapetz/fhem-cms/wiki/Floorplan-Kueche Floorplan Küche], [https://github.com/stapetz/fhem-cms/wiki/DWD-Wetter DWD-Wetter] und [https://github.com/stapetz/fhem-cms/wiki/VolvoConnect-Widget VolvoConnect-Widget]
+* [https://github.com/stapetz/fhem-cms/releases Veröffentlichungen] und [https://github.com/stapetz/fhem-cms/issues Fehlerberichte und Ideen]
 
-Nenne bei Fehlerberichten Version, Browser, Ansichtsmodus, erwartetes und tatsächliches Verhalten sowie reproduzierbare Schritte. Bei Layoutproblemen helfen Fensterbreite und Zoomfaktor. Entferne Zugangsdaten und private Informationen aus Logs und Screenshots.
+Für Fehlerberichte Version, Browser, Ansicht und nachvollziehbare Schritte nennen. Zugangsdaten, private Standortdaten und andere sensible Informationen vorher entfernen.
 
 [[Kategorie:FHEM Frontends]]
