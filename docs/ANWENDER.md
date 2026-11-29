@@ -481,7 +481,7 @@ der Wert des berührten Segments. Loslassen blendet die Werte aus.
 Ein horizontales Ziehen im Linien-
 oder Stapeldiagramm wählt weiterhin einen Zeitraum; vertikales Wischen scrollt.
 Dies gilt auch für die Vorschau, die keine Bereichsauswahl anbietet.
-Ab 1.41.0-dev lässt sich die Ansicht im Linien- und Stapeldiagramm zeitlich
+Ab 1.15.0 lässt sich die Ansicht im Linien- und Stapeldiagramm zeitlich
 verschieben: auf Touchgeräten mit zwei Fingern, am Desktop mit gehaltener
 Leertaste und gedrückter Maustaste (der Mauszeiger wird dabei zur Hand). Nach
 rechts ziehen zeigt ältere Daten, nach links geht es bis zum aktuellen Zeitpunkt; in die
@@ -594,7 +594,7 @@ Das Widget sendet nur in der normalen Ansicht und nur Befehle/Werte aus dem
 aktuellen Geräteangebot. Laufende Anforderungen sperren die Bedienelemente;
 Fehler bleiben sichtbar. Im Editor wird nicht geschaltet.
 
-### Freeform: Mehrfachauswahl und Gruppen (dev, ab 1.45.0-dev)
+### Freeform: Mehrfachauswahl und Gruppen (ab 1.15.0)
 
 Im Bearbeitungsmodus auf freien Pixel-Seiten kannst du mehrere Widgets mit
 **Cmd-Klick** am Mac bzw. **Strg-Klick** unter Windows auswählen. **Alt-Klick**

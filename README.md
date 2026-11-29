@@ -2,7 +2,31 @@
 
 Frontend zur Erstellung grafischer Oberflächen für FHEM, einschließlich freier Seiten und Inhalte wie in einem klassischen Content-Management-System.
 
-**Aktuelle stabile Version: 1.14.0**
+**Aktuelle stabile Version: 1.15.0**
+
+## Neu in 1.15.0
+
+- **Graph-Widget:** mehrere FileLog-/DbLog-Datenreihen, verschiedene Diagrammtypen,
+  interaktive Detailwerte und Zeitnavigation mit Maus oder zwei Fingern.
+  Die verschobene Kurve bleibt beim Nachladen an ihrer Position.
+- **Systemstatus:** SYSMON-Werte, Logstatus und Verlaufsgraphen mit
+  vorbelegten, überschreibbaren Zuordnungen und beliebig ergänzbaren Reihen.
+  Ohne vorhandenes SYSMON-Device erscheint ein Einrichtungshinweis; es wird
+  kein Device automatisch angelegt.
+- **Live-Eventmonitor** mit Filter, Pause und eingebetteter Ansicht.
+- **Bedingungen:** ein gemeinsamer Assistent für Widget-Sichtbarkeit sowie
+  HTML- und Textbereiche, einschließlich dokumentierter manueller Syntax.
+- **Freies HTML:** validierte deklarative FHEM-Set-Aktionen ohne JavaScript.
+- **Mehrfachauswahl und Gruppen:** gemeinsam verschieben, gruppieren/auflösen
+  und zwischen freien Seiten übertragen. Auch Floorplan-Pins sind auswählbar;
+  ausschließlich ausgewählte Widgets erhalten individuelle Konturen.
+- Drei Navigationsstile, alphabetische Widget-Auswahl mit Vorschauen,
+  verbesserte Schalterdarstellung, Solar-Kacheln und Smartphone-Querformat.
+- Gemeinsamer Logquellen-Cache mit Verwaltungsansicht; Entwicklungsstände
+  sind im Seitenkopf als solche gekennzeichnet.
+
+Releaseumfang: #144, #227, #254, #257–269. Das noch nicht nachgewiesen behobene
+Safari-Rotationsproblem (#255) und unfertige Aufgaben sind nicht enthalten.
 
 ## Neu in 1.14.0
 
@@ -195,7 +219,7 @@ ausgeben kann. `CHANGED` wird nicht als installierbare Datei geführt und
 
 ## Version
 
-Die aktuelle stabile Version ist **1.10.0**. Die installierte Version steht im Internal `VERSION` des FHEMCMS-Devices (`list <gerät>`), auch wenn die anschließende Initialisierung fehlschlägt. Die Angabe allein bestätigt keine erfolgreiche Initialisierung. Entwicklungsstände auf `dev` tragen den Suffix `-dev`; die stabile Versionsnummer wird für jeden freigegebenen `main`-Release nach SemVer erhöht.
+Die aktuelle stabile Version ist **1.15.0**. Die installierte Version steht im Internal `VERSION` des FHEMCMS-Devices (`list <gerät>`), auch wenn die anschließende Initialisierung fehlschlägt. Die Angabe allein bestätigt keine erfolgreiche Initialisierung. Entwicklungsstände auf `dev` tragen den Suffix `-dev`; die stabile Versionsnummer wird für jeden freigegebenen `main`-Release nach SemVer erhöht.
 
 ## Installation und Update in FHEM
 
