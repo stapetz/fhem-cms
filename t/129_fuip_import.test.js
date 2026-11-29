@@ -26,15 +26,15 @@ test('FUIP uses shared reviewed append-only mapping and resolves selected page l
   assert.deepEqual(source, before);
   assert.deepEqual(plan.candidate.pages[0], config.pages[0]);
   assert.equal(plan.counts.mapped, 3);
-  assert.equal(plan.counts.review, 1);
-  assert.equal(plan.counts.unsupported, 1);
+  assert.equal(plan.counts.review, 2);
+  assert.equal(plan.counts.unsupported, 0);
   assert.equal(plan.candidate.pages[1].widgets[0].reading, 'temperature');
   assert.equal(plan.candidate.pages[1].widgets[2].links[0].page, plan.candidate.pages[2].id);
   assert.match(plan.candidate.pages[2].widgets[0].html, /&lt;script&gt;/);
   assert.ok(!plan.candidate.pages[2].widgets[0].html.includes('{{Lamp'));
   const approved = buildFtuiImport(config, docs, { [`${docs[0].sourceFile}::0:1`]: { approveWrite: true } });
   assert.equal(approved.candidate.pages[1].widgets[1].command, 'on');
-  assert.equal(buildFtuiImport(config, [docs[0]]).counts.review, 2, 'missing target stays review');
+  assert.equal(buildFtuiImport(config, [docs[0]]).counts.review, 3, 'missing target stays review');
 });
 test('FUIP rejects malformed, oversized and duplicate configurations', () => {
   for (const mutate of [
@@ -49,12 +49,11 @@ test('FUIP rejects malformed, oversized and duplicate configurations', () => {
   assert.throws(() => validateFuipMigration(data(), 'Other'), /Ungültig/);
   const remote = data();
   remote.pages[0].cells[0].views[0].fields.sysid = 'remote';
-  assert.equal(buildFtuiImport(config, parseFuipMigration(remote)).counts.unsupported, 2);
+  assert.equal(buildFtuiImport(config, parseFuipMigration(remote)).counts.unsupported, 1);
   const multi = data();
   multi.pages[0].cells[0].views[0] = { class: 'FUIP::View::ReadingsList', fields: { complexFields: ['device', 'reading'] } };
   const docs = parseFuipMigration(multi);
-  assert.ok(docs[0].warnings.some(warning => warning.code === 'FUIP_MULTI_BINDING'));
-  assert.equal(buildFtuiImport(config, docs).counts.unsupported, 2);
+  assert.equal(buildFtuiImport(config, docs).counts.review, 3);
   multi.pages[0].cells[0].views[0].fields.complexFields = ['secret'];
   assert.throws(() => parseFuipMigration(multi), /Ungültig/);
 });
@@ -84,4 +83,35 @@ test('FUIP transport and original links are read-only and constrained to source 
   assert.equal((await client.ftuiSources())[0].details['index.html'].bytes, 128);
   installations[0].details['index.html'].modified = -1;
   await assert.rejects(client.ftuiSources(), /Seitenliste/);
+});
+test('FUIP tables map explicit multiple bindings, preserve corrections and enforce native limits', () => {
+  const value = data(); value.pages = [value.pages[0]];
+  value.pages[0].viewCount = 1;
+  value.pages[0].cells[0].views = [{ class: 'FUIP::View::ReadingsList',
+    fields: { devices: ['Sensor', 'Lamp'], readings: ['state', 'battery'], complexFields: ['device', 'reading'] } }];
+  const docs = parseFuipMigration(value);
+  const key = `${docs[0].sourceFile}::0:0`;
+  const plan = buildFtuiImport(config, docs, {}, { requireComplete: true });
+  assert.equal(plan.unresolved, 0);
+  assert.equal(plan.candidate.pages[1].widgets[0].type, 'fhem-table');
+  assert.deepEqual(plan.candidate.pages[1].widgets[0].rows, [
+    { device: 'Sensor', reading: 'state' }, { device: 'Sensor', reading: 'battery' },
+    { device: 'Lamp', reading: 'state' }, { device: 'Lamp', reading: 'battery' },
+  ]);
+  for (const rows of [[], Array(41).fill({ device: 'Sensor', reading: 'state' }),
+    [{ device: 'Sensor', reading: 'state', label: 'x'.repeat(33) }],
+    [{ device: 'Sensor', reading: 'state' }, { device: 'Sensor', reading: 'state' }]]) {
+    const result = buildFtuiImport(config, docs, { [key]: { rows } }, { requireComplete: true });
+    assert.equal(result.unresolved, 1); assert.equal(result.candidate.pages[1].widgets.length, 0);
+  }
+  const corrected = [{ device: 'Other', reading: 'temperature', label: 'Temperatur', unit: 'C' }];
+  assert.deepEqual(buildFtuiImport(config, docs, { [key]: { rows: corrected } }, { requireComplete: true })
+    .candidate.pages[1].widgets[0].rows, corrected);
+  docs[0].tiles[0].widgets[0].tableReview = true;
+  assert.equal(buildFtuiImport(config, docs, {}, { requireComplete: true }).unresolved, 1);
+  assert.equal(buildFtuiImport(config, docs, { [key]: { approveTable: true } }, { requireComplete: true }).unresolved, 0);
+  value.pages[0].cells[0].views[0] = { class: 'FUIP::View::ViewUnknown', fields: {} };
+  const blocked = buildFtuiImport(config, parseFuipMigration(value), {}, { requireComplete: true });
+  assert.equal(blocked.unresolved, 1);
+  assert.equal(blocked.candidate.pages[1].widgets.length, 0, 'no success-shaped text or empty HTML placeholder');
 });

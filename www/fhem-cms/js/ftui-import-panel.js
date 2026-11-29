@@ -5,10 +5,15 @@ import { parseFuipMigration } from './fuip-import-parser.js';
 import { installCloseStyles, styleCloseButton } from './close-button.js';
 import { formatDateDisplay } from './date-display.js';
 import { buildSourcePreview } from './ftui-source-preview.js';
+import { translateFtuiHtml } from './ftui-html-mapping.js';
 
 const STATUS = { mapped: 'Übernommen', review: 'Prüfung erforderlich', unsupported: 'Nicht unterstützt', skipped: 'Ausgelassen' };
 const REASONS = {
-  FUIP_MULTI_BINDING: 'Mehrere Devices/Readings: die View bleibt als Platzhalter erhalten. Einzelfelder werden nicht geraten; manuell zuordnen.',
+  HTML_REQUIRES_EDIT: 'Kein sicher übersetzbarer HTML-Inhalt. HTML manuell nacharbeiten oder Element ausdrücklich auslassen.',
+  HTML_RUNTIME_REQUIRES_REVIEW: 'Quellskripte oder Spezialfunktionen sind nicht übersetzt. HTML-Inhalt und fehlende Funktionen prüfen und freigeben.',
+  TABLE_REQUIRES_MAPPING: 'Readingtabelle benötigt 1–40 eindeutige Zeilen mit Device und Reading. Zeilenmapping bearbeiten.',
+  TABLE_SOURCE_REQUIRES_REVIEW: 'Quellfilter oder Zeitstempel können von der nativen Tabelle abweichen. Zeilen oder HTML nacharbeiten und Tabellenprüfung bestätigen.',
+  FUIP_MULTI_BINDING: 'Mehrere Devices/Readings benötigen eine passende Tabellen- oder HTML-Zuordnung. Einzelfelder werden nicht geraten.',
   FUIP_BEHAVIOR_REVIEW: 'FUIP-Styles, Defaults, Vorlagen und Zusatzfunktionen werden nicht ausgeführt. Bindings, Layout und Verhalten nach dem Import prüfen.',
   FUIP_COMPLEX_VIEW: 'Remote-System, Popup oder Zeitstempelanzeige: keine sichere automatische Übersetzung. Manuell zuordnen.',
   LAYOUT_APPROXIMATION: 'Das Raster wird angenähert; zusammengesetzte Kacheln werden in einzelne CMS-Widgets aufgeteilt.',
@@ -130,7 +135,7 @@ export class FtuiImportPanel {
         + 'Vorher CMS und FTUI sichern. Bestehende CMS-Seiten und ein vorhandener Entwurf bleiben erhalten. '
         + 'Der Import fügt nur neue Seiten hinzu, veröffentlicht nichts und führt keine Gerätebefehle aus.'),
       this.#status, discovery, controls, this.#sources, this.#results,
-      field(' Ich habe Zuordnungen, Schreibaktionen, Platzhalter und Layout geprüft.', this.#ack), footer);
+      field(' Ich habe Zuordnungen, Schreibaktionen, HTML-Bindings und Layout geprüft.', this.#ack), footer);
   }
 
   #message(message, error = false) {
@@ -138,8 +143,8 @@ export class FtuiImportPanel {
     this.#status.toggleAttribute('data-error', error);
   }
   #updateApply() {
-    this.#ack.disabled = this.#mappingDirty || !this.#plan || this.#requiresReload;
-    this.#apply.disabled = this.#busy || this.#closed || this.#requiresReload || this.#mappingDirty || !this.#plan || !this.#ack.checked;
+    this.#ack.disabled = this.#mappingDirty || !this.#plan || this.#requiresReload || this.#plan.unresolved > 0;
+    this.#apply.disabled = this.#busy || this.#closed || this.#requiresReload || this.#mappingDirty || !this.#plan || this.#plan.unresolved > 0 || !this.#ack.checked;
   }
   #invalidate() {
     ++this.#revision;
@@ -472,14 +477,18 @@ export class FtuiImportPanel {
   }
   #rebuild() {
     if (this.#closed || this.#requiresReload) return;
+    if (this.#root.querySelector('[data-ftui-field="rows"]:invalid')) {
+      this.#message('Ungültiges Tabellen-JSON korrigieren. Die vorige Zuordnung bleibt gesperrt.', true); return;
+    }
     this.#mappingDirty = false;
     this.#ack.checked = false;
     try {
-      this.#plan = buildFtuiImport(this.#config, this.#documents, this.#overrides);
+      this.#plan = buildFtuiImport(this.#config, this.#documents, this.#overrides, { requireComplete: true });
       this.#renderResults();
       const counts = this.#plan.counts;
       this.#message(`${this.#plan.pages.length} neue Seiten: ${counts.mapped} übernommen, `
-        + `${counts.review} zu prüfen, ${counts.unsupported} nicht unterstützt, ${counts.skipped} ausgelassen.`);
+        + `${counts.review} zu prüfen, ${counts.unsupported} nicht unterstützt, ${counts.skipped} ausgelassen.`
+        + (this.#plan.unresolved ? ` ${this.#plan.unresolved} Elemente benötigen Zuordnung oder ausdrückliches Auslassen; Import noch gesperrt.` : ' Alle Elemente sind zugeordnet; Prüfung bestätigen.'));
     } catch (error) {
       this.#plan = null; this.#results.replaceChildren(); this.#message(error.message, true);
     }
@@ -488,11 +497,13 @@ export class FtuiImportPanel {
   #renderResults() {
     const report = element('div'); report.className = 'cms-ftui-report';
     report.append(element('h3', 'Zuordnungen und Migrationsbericht'));
+    report.append(button('Alle Zuordnungen und Vorschau aktualisieren', () => this.#rebuild()));
     for (const row of this.#plan.rows) {
       const source = this.#documents.find(doc => doc.sourceFile === row.file).tiles[row.tile].widgets[row.widget];
       const details = element('details'); details.dataset.ftuiRow = row.key;
+      const targetLabel = FTUI_TARGETS.find(([value]) => value === row.targetType)?.[1] || row.targetType || 'Zuordnung offen';
       details.append(element('summary', `${row.file} · Kachel ${row.tile + 1}, Element ${row.widget + 1} · `
-        + `${row.sourceType} → ${row.targetType || 'Platzhalter'} · ${STATUS[row.status]}`));
+        + `${row.sourceType} → ${targetLabel} · ${STATUS[row.status]}`));
       for (const code of row.codes) details.append(element('p', REASONS[code] || `Prüfhinweis: ${code}`));
       const edit = element('div'); edit.className = 'cms-ftui-fields';
       const override = this.#overrides[row.key] || {};
@@ -507,16 +518,47 @@ export class FtuiImportPanel {
       };
       type.addEventListener('change', () => update('type', type.value));
       edit.append(field('CMS-Widget', type));
+      const explanation = element('p', `Vorschlag: ${FTUI_TARGETS.find(([value]) => value === row.targetType)?.[1] || 'Freies HTML / manuelle Zuordnung'}. Quelle: ${row.sourceType}.`);
+      edit.append(explanation);
+      const metadata = element('p');
       const defaults = {
         device: source.read.device || source.device || source.write.device, reading: source.read.reading,
         command: source.write.command, on: source.write.on, off: source.write.off,
         actual: source.fields?.temp, target: source.fields?.['desired-temp'],
       };
-      for (const [key, label] of [['device', 'Device'], ['reading', 'Reading'], ['command', 'Set-Befehl (ohne Parameter)'],
+      for (const [key, label] of [['device', 'Device'], ['reading', 'Reading'], ['command', 'Set-Befehl (Taster: auch mit Parametern)'],
+        ['pagePath', 'Zielseite (vollständiger Quellpfad)', ''],
         ['on', 'Einschaltbefehl'], ['off', 'Ausschaltbefehl'], ['actual', 'Isttemperaturreading'], ['target', 'Solltemperaturreading']]) {
         const input = element('input'); input.value = override[key] ?? safeName(defaults[key]); input.dataset.ftuiField = key;
         input.addEventListener('input', () => update(key, input.value));
         edit.append(field(label, input));
+      }
+      if (typeof this.#services.importDeviceMetadata === 'function') {
+        edit.append(button('Readings und Set-Methoden dieses Devices ermitteln', async () => {
+          const device = edit.querySelector('[data-ftui-field="device"]').value;
+          if (!safeName(device) || ['.', '..'].includes(device)) { metadata.textContent = 'Zuerst ein gültiges Device eintragen.'; return; }
+          metadata.textContent = 'Lese verfügbare Readings und Set-Methoden …';
+          try {
+            const devices = await this.#services.importDeviceMetadata(device);
+            if (this.#closed || !edit.isConnected) return;
+            if (edit.querySelector('[data-ftui-field="device"]').value !== device) {
+              metadata.textContent = 'Device wurde inzwischen geändert. Optionen für das neue Device erneut ermitteln.'; return;
+            }
+            const found = devices.find(entry => entry.name === device);
+            if (!found) throw new Error('Device fehlt oder Zugriff ist nicht erlaubt');
+            const readings = Object.keys(found.readings || {}).filter(safeName);
+            const commands = String(found.sets || '').split(/\s+/).map(value => value.split(':')[0]).filter(safeName);
+            for (const key of ['reading', 'actual', 'target', 'command', 'on', 'off']) {
+              const list = element('datalist'); list.id = `ftui-options-${this.#plan.rows.indexOf(row)}-${key}`;
+              for (const value of key === 'reading' || key === 'actual' || key === 'target' ? readings : commands) {
+                const option = element('option'); option.value = value; list.append(option);
+              }
+              const input = edit.querySelector(`[data-ftui-field="${key}"]`);
+              edit.querySelector(`#${list.id}`)?.remove(); edit.append(list); input.setAttribute('list', list.id);
+            }
+            metadata.textContent = `${readings.length} Readings und ${commands.length} Set-Methoden gefunden. Felder bleiben frei bearbeitbar; vorhandene Zuordnungen wurden nicht überschrieben.`;
+          } catch (error) { if (!this.#closed) metadata.textContent = `Ermittlung fehlgeschlagen: ${error.message}`; }
+        }), metadata);
       }
       for (const [key, label, fallback] of [
         ['title', 'Titel', ''], ['unit', 'Einheit', source.fields?.unit || ''],
@@ -532,7 +574,39 @@ export class FtuiImportPanel {
       const approved = element('input'); approved.type = 'checkbox'; approved.checked = override.approveWrite === true;
       approved.dataset.ftuiApproveWrite = '';
       approved.addEventListener('change', () => update('approveWrite', approved.checked));
+      const html = element('textarea'); html.rows = 8; html.dataset.ftuiField = 'html';
+      if (override.html !== undefined) html.value = override.html;
+      else if (source.htmlSource) {
+        try { html.value = translateFtuiHtml(source.htmlSource).html; }
+        catch (error) { html.placeholder = error.message; }
+      }
+      html.addEventListener('input', () => {
+        type.value = 'fhem-html'; update('type', 'fhem-html'); update('html', html.value);
+      });
+      const htmlApproved = element('input'); htmlApproved.type = 'checkbox'; htmlApproved.checked = override.approveHtml === true;
+      htmlApproved.dataset.ftuiApproveHtml = '';
+      htmlApproved.addEventListener('change', () => update('approveHtml', htmlApproved.checked));
+      const htmlFields = element('details'); htmlFields.append(element('summary', 'Freies-HTML-Fallback bearbeiten'),
+        field('Übersetztes HTML (CMS-Platzhalter und geprüfte Set-Aktionen)', html),
+        field(' HTML-Übersetzung und fehlende Quellfunktionen geprüft', htmlApproved));
+      const rows = element('textarea'); rows.rows = 6; rows.dataset.ftuiField = 'rows';
+      rows.value = JSON.stringify(override.rows ?? source.rows ?? [], null, 2);
+      rows.addEventListener('input', () => {
+        try {
+          update('rows', JSON.parse(rows.value)); rows.setCustomValidity('');
+        } catch (error) {
+          rows.setCustomValidity('Zeilenmapping muss gültiges JSON sein');
+          this.#mappingDirty = true; this.#ack.checked = false; this.#updateApply();
+          this.#message('Zeilenmapping ist kein gültiges JSON. Korrigieren, bevor Zuordnungen aktualisiert werden.', true);
+        }
+      });
+      const tableFields = element('details'); tableFields.append(element('summary', 'Tabellen-Readings bearbeiten'),
+        field('Zeilenmapping: [{"device":"Sensor","reading":"temperature","label":"Temperatur"}]', rows));
+      const tableApproved = element('input'); tableApproved.type = 'checkbox'; tableApproved.checked = override.approveTable === true;
+      tableApproved.addEventListener('change', () => update('approveTable', tableApproved.checked));
+      tableFields.append(field(' Quellfilter und abweichende Tabellendarstellung geprüft / manuell nachgearbeitet', tableApproved));
       details.append(edit, field(' Schreibaktion geprüft und freigegeben', approved),
+        htmlFields, tableFields,
         button('Zuordnung und Vorschau aktualisieren', () => this.#rebuild()));
       if (source.rawType === 'image' && typeof this.#services.pickAsset === 'function') {
         details.append(button('Bild separat im Assetmanager zuordnen', async () => {
@@ -583,7 +657,7 @@ export class FtuiImportPanel {
   async #save() {
     if (this.#apply.disabled || this.#busy || this.#closed || this.#requiresReload || !this.#plan) return;
     if (!this.#browser.confirm(`${this.#plan.pages.length} neue Seiten als Entwurf hinzufügen? `
-      + 'Bestehende Seiten bleiben erhalten. Nicht zugeordnete Elemente bleiben sichtbare Platzhalter. Es wird nichts veröffentlicht.')) return;
+      + 'Bestehende Seiten bleiben erhalten. Alle Elemente sind zugeordnet oder ausdrücklich ausgelassen. Es wird nichts veröffentlicht.')) return;
     this.#busy = true; this.#close.disabled = true; this.#root.querySelectorAll('input,textarea,select,button')
       .forEach(node => { node.disabled = true; });
     try {

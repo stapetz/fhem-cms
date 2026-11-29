@@ -156,11 +156,14 @@ print JSON::PP->new->utf8->canonical->encode({ result=>$result, error=>$error })
     const current = controller.snapshot();
     const docs = [document([source('label'), source('push', { write: { command: 'toggle' } }),
       source('clock'), source('symbol', { fields: { states: '["on","off"]', icons: '["on.svg","off.svg"]',
-        colors: '["#ff0000","#000000"]' } }), source('chart')],
+        colors: '["#ff0000","#000000"]' } }), source('chart'),
+      source('table', { rows: [{ device: 'Sensor', reading: 'battery', label: 'Batterie' }] })],
     ), document([source('link', { pageReference: 'index.html' })], 'second.html')];
     const result = buildFtuiImport(current.draft, docs, {
       [key(1)]: { approveWrite: true }, [key(4)]: { type: 'fhem-chart' },
     });
+    result.candidate.pages[1].widgets.push({ id: 'html-mapping-test', type: 'fhem-html', devices: ['Sensor'],
+      html: '<span>{{Sensor:temperature}}</span>', grid: { col: 1, row: 20, w: 4, h: 3 } });
     await controller.saveDraft(result.candidate, current.token);
     const reloaded = await controller.reload();
     assert.deepEqual(reloaded.draft, result.candidate);

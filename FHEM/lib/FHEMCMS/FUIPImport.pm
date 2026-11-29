@@ -2,7 +2,7 @@ package main;
 
 use strict;
 use warnings;
-use Scalar::Util qw(reftype blessed);
+use Scalar::Util qw(reftype blessed refaddr);
 use JSON::PP ();
 
 sub FHEMCMS_FuipHash {
@@ -29,6 +29,16 @@ sub FHEMCMS_FuipFields {
             && $key =~ /\A(?:device|reading|temperature|humidity|desiredTemp|measuredTemp)\z/) {
             die "Zu viele FUIP-Mehrfachbindungen ($key)\n" if (@$value > 200);
             push @complex, $key;
+            if ($key eq 'device' || $key eq 'reading') {
+                my @names;
+                for my $entry (@$value) {
+                    my $text = FHEMCMS_FuipText($entry, 128, $key);
+                    die "Ungueltige FUIP-Mehrfachbindung ($key)\n"
+                        if (!defined($text) || $text !~ /\A[A-Za-z0-9_.-]{1,128}\z/);
+                    push @names, $text;
+                }
+                $fields{$key eq 'device' ? 'devices' : 'readings'} = \@names;
+            }
             next;
         }
         if (FHEMCMS_FuipHash($value) && $key =~ /\A(?:reading|temperature|humidity|desiredTemp|measuredTemp)\z/) {
@@ -48,6 +58,16 @@ sub FHEMCMS_FuipFields {
         $fields{content} = $object->{content};
     }
     $fields{complexFields} = \@complex if (@complex);
+    if (($object->{class} // blessed($object) // '') eq 'FUIP::View::ReadingsList') {
+        $fields{tableReview} = JSON::PP::true if (defined($object->{value}) && (ref($object->{value}) || $object->{value} ne '')
+            || (ref($object->{detail}) eq 'ARRAY' && grep { !ref($_) && $_ eq 'timestamp' } @{$object->{detail}}));
+    }
+    if (exists($object->{html})) {
+        my $html = $object->{html};
+        die "Ungueltiger FUIP-HTML-Quelltext\n" if (!defined($html) || ref($html)
+            || length($html) > 50000 || $html =~ /[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/);
+        $fields{html} = $html;
+    }
     $fields{hasPopup} = JSON::PP::true if (ref($object->{popup}));
     return \%fields;
 }
@@ -73,6 +93,8 @@ sub FHEMCMS_FuipMigration {
         $default = (sort keys %systems)[0] if (!defined($default) || ref($default) || !exists($systems{$default}));
         my @pages;
         my $bytes = 0;
+        my $viewBytes = 0;
+        my $batterySources;
         my @ids = sort keys %{$hash->{pages}};
         die "Maximal 50 FUIP-Seiten\n" if (@ids > 50);
         for my $id (@ids) {
@@ -86,13 +108,16 @@ sub FHEMCMS_FuipMigration {
                 die "Ungueltige FUIP-Kachel\n" if (!FHEMCMS_FuipHash($cell)
                     || ref($cell->{views}) ne 'ARRAY' || @{$cell->{views}} > 200);
                 my @views;
-                for my $view (@{$cell->{views}}) {
+                my @pending = map { [$_, [], {}] } @{$cell->{views}};
+                while (@pending) {
+                    my ($view, $ancestors, $overrides) = @{shift @pending};
                     die "Maximal 200 FUIP-Views pro Seite\n" if (++$count > 200);
                     die "Ungueltige FUIP-View\n" if (!FHEMCMS_FuipHash($view));
                     my $class = blessed($view) // $view->{class} // '';
                     die "Ungueltiger FUIP-Viewtyp\n" if (ref($class)
                         || $class !~ /\AFUIP::(?:View::)?[A-Za-z0-9_]{1,64}\z/);
                     my $fields = FHEMCMS_FuipFields($view);
+                    $fields->{$_} = $overrides->{$_} for keys %$overrides;
                     my $system = $default;
                     for my $object ($view, $cell, $page) {
                         my $id = FHEMCMS_FuipText($object->{sysid}, 128);
@@ -103,7 +128,84 @@ sub FHEMCMS_FuipMigration {
                     } else {
                         $fields->{sysid} = 'remote';
                     }
-                    push @views, { class => $class, fields => $fields };
+                    if ($class eq 'FUIP::ViewTemplInstance' && !$fields->{sysid}) {
+                        my $template = $view->{viewtemplate};
+                        if (FHEMCMS_FuipHash($template) && ref($template->{views}) eq 'ARRAY'
+                            && (!defined($template->{sysid}) || (!ref($template->{sysid})
+                                && $template->{sysid} =~ /\A(?:|local|<inherit>)\z/))
+                            && ref($template->{variables}) eq 'ARRAY' && @{$template->{variables}} <= 200) {
+                            my $address = refaddr($template);
+                            die "Zyklische FUIP-Vorlage\n" if (grep { $_ == $address } @$ancestors);
+                            die "Zu grosse FUIP-Vorlage\n" if (@{$template->{views}} > 200 || @$ancestors >= 10);
+                            my @patches = map { {} } @{$template->{views}};
+                            my $supported = 1;
+                            for my $variable (@{$template->{variables}}) {
+                                if (!FHEMCMS_FuipHash($variable) || ref($variable->{fields}) ne 'ARRAY'
+                                    || @{$variable->{fields}} > 200 || !defined($variable->{name})
+                                    || ref($variable->{name}) || $variable->{name} !~ /\A[A-Za-z0-9_.-]{1,128}\z/
+                                    || !exists($view->{$variable->{name}}) || ref($view->{$variable->{name}})) {
+                                    $supported = 0; last;
+                                }
+                                for my $path (@{$variable->{fields}}) {
+                                    if (ref($path) || !defined($path) || $path !~ /\Aviews-([0-9]{1,3})-(title|label|text|device|reading|temperature|humidity|desiredTemp|measuredTemp|set|option|desiredSet|unit)(?:-(device|reading))?\z/
+                                        || $1 >= @patches) { $supported = 0; last; }
+                                    my ($index, $key, $binding) = ($1, $2, $3);
+                                    if ($binding) {
+                                        my $original = $patches[$index]{$key} // $template->{views}[$index]{$key} // {};
+                                        if (!FHEMCMS_FuipHash($original)) { $supported = 0; last; }
+                                        $patches[$index]{$key} = { %$original, $binding => $view->{$variable->{name}} };
+                                    } else {
+                                        $patches[$index]{$key} = $view->{$variable->{name}};
+                                    }
+                                }
+                                last if (!$supported);
+                            }
+                            if ($supported) {
+                                unshift @pending, map { [$template->{views}[$_], [@$ancestors, $address],
+                                    FHEMCMS_FuipFields($patches[$_])] } 0 .. $#patches;
+                                $count--;
+                                next;
+                            }
+                        }
+                    }
+                    if ($class eq 'FUIP::View::Batteries' && !$fields->{sysid}) {
+                        my $excluded = $view->{exclude} // [];
+                        die "Ungueltige FUIP-Batterieauswahl\n" if (ref($excluded) ne 'ARRAY' || @$excluded > 200);
+                        die "Ungueltiger FUIP-Batterieausschluss\n" if (grep { ref($_) || !FHEMCMS_ValidName($_) } @$excluded);
+                        my %excluded = map { ($_ => 1) } @$excluded;
+                        my @rows;
+                        my $filter = FHEMCMS_FuipText($view->{deviceFilter}, 128) // 'all';
+                        die "Ungueltiger FUIP-Batteriefilter\n" if ($filter !~ /\A(?:all|battery)\z/);
+                        if (!defined($batterySources)) {
+                            $batterySources = [];
+                            my $visited = 0;
+                            for my $device (sort keys %main::defs) {
+                                die "Zu viele Devices fuer FUIP-Batterieanalyse\n" if (++$visited > 3000);
+                                next if (!FHEMCMS_ValidName($device)
+                                    || (defined($main::FW_chash) && !Authorized($main::FW_chash, 'devicename', $device)));
+                                my $definition = $main::defs{$device};
+                                next if (ref($definition) ne 'HASH' || ref($definition->{READINGS}) ne 'HASH');
+                                my $attributes = $main::attr{$device};
+                                next if (ref($attributes) eq 'HASH' && ($attributes->{ignore} // '0') ne '0');
+                                my @readings = grep { exists($definition->{READINGS}{$_}) } qw(battery batteryLevel batVoltage batteryPercent);
+                                my $hasBattery = @readings ? 1 : 0;
+                                push @readings, 'Activity' if (exists($definition->{READINGS}{Activity}));
+                                push @$batterySources, { device => $device, readings => \@readings, battery => $hasBattery } if (@readings);
+                            }
+                        }
+                        for my $source (@$batterySources) {
+                            next if ($excluded{$source->{device}} || ($filter eq 'battery' && !$source->{battery}));
+                            for my $reading (@{$source->{readings}}) {
+                                push @rows, { device => $source->{device}, reading => $reading };
+                                die "Zu viele FUIP-Batteriereadings\n" if (@rows > 200);
+                            }
+                        }
+                        $fields->{rows} = \@rows;
+                    }
+                    my $projected = { class => $class, fields => $fields };
+                    $viewBytes += length(JSON::PP->new->utf8->encode($projected));
+                    die "FUIP-Importdaten ueberschreiten 1 MiB\n" if ($viewBytes > 1048576);
+                    push @views, $projected;
                 }
                 my $entry = { fields => FHEMCMS_FuipFields($cell), views => \@views };
                 $bytes += length(JSON::PP->new->utf8->encode($entry));

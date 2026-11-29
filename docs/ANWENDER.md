@@ -105,8 +105,10 @@ bestehenden Installation.
    statt eine leere Vorschau als Erfolg anzuzeigen.
    **Originalseite öffnen** ist als Button gestaltet und öffnet nach
    Warnbestätigung einen separaten Tab: dort können echte Geräteaktionen
-   stattfinden. Mehrfachbindings wie FUIP-ReadingsList-Arrays blockieren nicht
-   mehr die gesamte Migration, sondern bleiben gekennzeichnete Platzhalter.
+   stattfinden. FUIP-Readinglisten und lokale Batterieanzeigen werden als
+   native Readingtabellen vorgeschlagen. Zeilen und Quellfilter müssen
+   geprüft werden; eine native Tabelle übernimmt nicht alle FUIP-Symbole
+   und Zeitstempeldarstellungen.
    Nicht unterstützte Pfade und symbolische Links werden ebenfalls
    gekennzeichnet; die Device-Auswahl beachtet FHEMWEB-Geräteberechtigungen.
    Alternativ mit **In FHEM suchen** nach HTML-Seiten in den
@@ -136,6 +138,18 @@ bestehenden Installation.
 4. **Zuordnen:** Öffnen Sie den jeweiligen Berichtseintrag. Sie können das
    Zielwidget auswählen, Device und Reading korrigieren, Titel und Einheit
    angeben oder ein Element mit **Nicht übernehmen** auslassen.
+   **Readings und Set-Methoden dieses Devices ermitteln** liest die verfügbaren
+   Optionen des eingetragenen Devices, ohne Zuordnungen zu überschreiben.
+   Alle Felder bleiben manuell bearbeitbar. Unter **Tabellen-Readings bearbeiten**
+   können Sie die Zeilen als JSON korrigieren (höchstens 40 eindeutige
+   Device-/Readingpaare; Bezeichner höchstens 32 Zeichen).
+   Gibt es kein passendes natives Widget, wählen Sie **Freies HTML** und
+   bearbeiten den übersetzten Code unter **Freies-HTML-Fallback bearbeiten**.
+   Einfache FTUI-Labels werden zu `{{Device:reading}}`, einfache Taster zu
+   geprüften CMS-Set-Aktionen. Beliebige Quellskripte, FUIP-Flexfields und
+   Spezialfunktionen werden nicht automatisch übersetzt: fehlendes Verhalten
+   manuell nacharbeiten und ausdrücklich prüfen oder das Element auslassen.
+   Der Assistent erzeugt keine generischen Textplatzhalter mehr.
    Für Statussymbole tragen Sie passende JSON-Listen ein, beispielsweise
    Statuswerte `["on","off"]`, Statusicons `["light_on.svg","light_off.svg"]`
    und Statusfarben `["#ffb13b","#808080"]`.
@@ -147,6 +161,10 @@ bestehenden Installation.
 6. **Vorschau aktualisieren:** Nach jeder Korrektur **Zuordnung und Vorschau
    aktualisieren** wählen. Erst die aktualisierte Vorschau kann bestätigt werden.
    Sie zeigt das angenäherte Layout ohne Livewerte und ohne Geräteaktionen.
+   **Alle Zuordnungen und Vorschau aktualisieren** übernimmt alle Korrekturen
+   gemeinsam. Solange Elemente ungeklärt sind oder Tabellen-JSON ungültig ist,
+   bleiben Prüfcheckbox und Import gesperrt. Ein erneutes **Analysieren**
+   beginnt dagegen eine neue Analyse und verwirft die bisherigen Zuordnungen.
 7. **Übernehmen:** Den Prüfhinweis bestätigen und **Als neue Seiten zum Entwurf
    hinzufügen** wählen. Eine abschließende Sicherheitsabfrage bestätigt die
    Übernahme. **Abbrechen** übernimmt keine Seiten.

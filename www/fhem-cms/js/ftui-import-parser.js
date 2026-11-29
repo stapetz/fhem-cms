@@ -127,7 +127,7 @@ export function parseFtui2Html(html, sourceFile = 'pasted-page.html') {
       if ([...element.attributes].some(attribute => !KNOWN_ATTRIBUTES.has(attribute.name)
         && attribute.name.startsWith('data-'))) warn('UNMAPPED_ATTRIBUTES', tileIndex, widgetIndex);
       return {
-        rawType, device, pageReference,
+        rawType, device, pageReference, htmlSource: captureFtuiHtml(element),
         parentWidget: widgetElements.indexOf(element.parentElement?.closest('[data-type]')),
         read: { device: readingDevice, reading, implicit: get === undefined },
         write: { command: fields.set ?? null, on: fields['set-on'] ?? null, off: fields['set-off'] ?? null },
@@ -152,3 +152,4 @@ export function parseFtui2Html(html, sourceFile = 'pasted-page.html') {
     },
     types: Object.fromEntries(types), warnings };
 }
+import { captureFtuiHtml } from './ftui-html-mapping.js';

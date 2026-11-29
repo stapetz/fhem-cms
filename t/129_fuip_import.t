@@ -110,4 +110,40 @@ like($get->('missing'), qr/Kein FUIP/, 'unknown device explicit error');
     is(JSON::PP->new->utf8->decode($get->('iPad'))->{pages}[0]{cells}[0]{views}[0]{fields}{content},
         'timestamp', 'content marker exported for scalar bindings too');
 }
+{
+    local $cell->{views} = [bless { html => "<p>{{Sensor:temperature}}</p>\n<script>notExecuted()</script>" }, 'FUIP::View::Html'];
+    my $fields = JSON::PP->new->utf8->decode($get->('iPad'))->{pages}[0]{cells}[0]{views}[0]{fields};
+    like($fields->{html}, qr/\{\{Sensor:temperature\}\}/, 'bounded HTML source preserved for explicit translation');
+    local $cell->{views}[0]{html} = 'x' x 50001;
+    like($get->('iPad'), qr/HTML/, 'oversized HTML rejected explicitly');
+}
+{
+    my $templateView = bless { reading => { device => 'Original', reading => 'temperature' } }, 'FUIP::View::Reading';
+    my $template = bless { variables => [{ name => 'sensor', fields => ['views-0-reading-device'] }],
+        views => [$templateView] }, 'FUIP::ViewTemplate';
+    my $instance = bless { viewtemplate => $template, sensor => 'Sensor' }, 'FUIP::ViewTemplInstance';
+    local $cell->{views} = [$instance, $instance];
+    my $page = JSON::PP->new->utf8->decode($get->('iPad'))->{pages}[0];
+    is($page->{viewCount}, 2, 'only expanded leaf views counted; repeated templates permitted');
+    is($page->{cells}[0]{views}[0]{fields}{reading}{device}, 'Sensor', 'explicit template variable substituted structurally');
+    is($templateView->{reading}{device}, 'Original', 'template remains unchanged');
+    local $template->{variables} = [];
+    local $template->{views} = [$instance];
+    like($get->('iPad'), qr/Zyklische/, 'template cycle explicitly rejected without rendering or eval');
+}
+{
+    local $defs{BatterySensor} = { READINGS => { batteryPercent => { VAL => 75 }, Activity => { VAL => 'alive' } } };
+    local $defs{IgnoredSensor} = { READINGS => { battery => { VAL => 'ok' } } };
+    local $main::attr{IgnoredSensor} = { ignore => 1 };
+    local $cell->{views} = [bless { exclude => [] }, 'FUIP::View::Batteries'];
+    my $rows = JSON::PP->new->utf8->decode($get->('iPad'))->{pages}[0]{cells}[0]{views}[0]{fields}{rows};
+    is_deeply($rows, [{ device => 'BatterySensor', reading => 'batteryPercent' },
+        { device => 'BatterySensor', reading => 'Activity' }], 'battery table derives existing local readings and respects ignore');
+    unlike($get->('iPad'), qr/"VAL"|"alive"/, 'battery reading values not exported');
+    local $cell->{views}[0]{exclude} = ['BatterySensor'];
+    is_deeply(JSON::PP->new->utf8->decode($get->('iPad'))->{pages}[0]{cells}[0]{views}[0]{fields}{rows},
+        [], 'explicit battery exclusions preserved');
+    local $cell->{views}[0]{exclude} = ["invalid\n"];
+    like($get->('iPad'), qr/Batterieausschluss/, 'invalid exclusions not silently ignored');
+}
 done_testing();

@@ -3062,16 +3062,37 @@ geladenen FUIP-Objekte unter `defs.<device>.pages`. Es werden weder CFG-Dateien
 ausgewertet noch FUIP-Methoden (Rendering, Default-Auflösung, Template-Auflösung)
 aufgerufen. Dadurch sind Dateispeicherung und configDB gleichermaßen abgedeckt,
 einschließlich noch nicht gespeicherter, bereits geladener Änderungen.
-Whitelist-Projektion entfernt Eltern-/FUIP-Referenzen, HTML-Code und fremde
+Whitelist-Projektion entfernt Eltern-/FUIP-Referenzen und fremde
 Felder; Berechtigungen werden vor Zugriff geprüft. Höchstens 50 Seiten,
 200 Kacheln und 200 Views je Seite sowie 1 MiB Ausgabe; Fehler sind explizit.
 `FUIPImport.pm` erzeugt begrenztes JSON, `fuip-import-parser.js` validiert es
 und übersetzt explizite Bindings in denselben Intermediate-/Append-Vertrag wie
 FTUI. Unbekannte Views, Remote-Systeme, Popups und komplexe Readinganzeigen
-bleiben Platzhalter, fehlende Defaults bleiben unaufgelöst. Parameterisierte
+benötigen manuelle Zuordnung oder ausdrückliches Auslassen; fehlende Defaults bleiben unaufgelöst. Parameterisierte
 Taster/Schalter benötigen manuelle Befehlszuordnung; nichts wird automatisch
 veröffentlicht. Layout und FUIP-Zusatzverhalten müssen nachgeprüft werden.
 Quellenauswahl zeigt Aliase, IDs, Kachel-/Viewzahlen und HTML-Dateimetadaten.
+Seit 1.50.0-dev nutzt der Dialog `buildFtuiImport` mit `requireComplete: true`:
+offene Elemente erzeugen keine generischen Textwidgets und sperren Import
+und Prüfcheckbox. Native Readingtabellen übernehmen explizite Mehrfachbindungen
+bis zur CMS-Grenze von 40 eindeutigen Zeilen. Batterieanzeigen ermitteln nur
+existierende lokale Readingnamen (ohne Werte), beachten Berechtigungen, ignore
+und exclude; höchstens 3000 Devices und 200 Zeilen werden untersucht.
+Geladene Vorlagen werden strukturell und ohne Mutation expandiert: höchstens
+zehn Verschachtelungen, Zyklusprüfung und einfache explizite Variablenpfade
+`views-<index>-<field>[-device|-reading]`. Unaufgelöste/komplexe Variablen und
+Remote-Systeme bleiben manuell zu prüfen; keine Default-/Renderingmethoden.
+FUIP-HTML wird auf 50000 Zeichen begrenzt exportiert. `ftui-html-mapping.js`
+übersetzt passive Inhalte und einfache FTUI-Labels/Taster in den bestehenden
+Freies-HTML-Vertrag. Quellskripte, komplexe Aktionen und nicht übersetzbares
+Verhalten werden entfernt und als Nacharbeit gemeldet, nicht ausgeführt.
+Manuelles HTML wird strikt mit `checkSource` geprüft; Set-Aktionen brauchen
+weiterhin einzelne Freigabe. Tabellen-JSON, HTML, Zielseiten und einfache
+Reading-/Set-Bindings sind editierbar. Ein gezielter `jsonlist2`-Abruf liefert
+Reading-/Set-Auswahlwerte, ohne Zuordnungen automatisch zu überschreiben.
+Die Dialogfixture prüft mindestens 96 Fälle je Desktop-/Mobilansicht; Backend-
+Vorlagen/Arrays/Batterien, native Tabellenlimits und echte Perl-Speicherung
+von Tabellen und Freiem HTML werden offline geprüft.
 HTML wird für Details nur auf Klick abgerufen und inert geparst. Device-/Seiten-
 Tabellen stellen Quellen und Aktionen nebeneinander dar. Details und Vorschau
 sind getrennte Aktionen; Originalseitenlinks sind als Buttons gestaltet und

@@ -831,6 +831,10 @@ export class Schema5Editor {
           ftuiSources: (root, device) => this.#client.ftuiSources(root, device),
           ftuiPage: (root, path, route) => this.#client.ftuiPage(root, path, route),
           fuipMigration: device => this.#client.fuipMigration(device),
+          importDeviceMetadata: device => {
+            if (!/^[A-Za-z0-9_.-]{1,128}$/.test(device) || ['.', '..'].includes(device)) throw new Error('Ungültiges Mapping-Device');
+            return this.#client.jsonlist(device);
+          },
           ftuiPagePreview: (root, path, route) => this.#client.ftuiPagePreview(root, path, route),
           fuipPagePreview: (route, page) => this.#client.fuipPagePreview(route, page),
           ftuiSourceUrl: (route, path) => this.#client.ftuiSourceUrl(route, path),

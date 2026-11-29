@@ -3,10 +3,14 @@ const text = value => typeof value === 'string' && value.length <= 256 && !/[\x0
 const object = value => value && typeof value === 'object' && !Array.isArray(value);
 const bindings = new Set(['reading', 'temperature', 'humidity', 'desiredTemp', 'measuredTemp']);
 const fields = new Set(['title', 'label', 'text', 'device', ...bindings, 'set', 'option', 'desiredSet',
-  'unit', 'content', 'pageid', 'linkType', 'posX', 'posY', 'width', 'height', 'sysid', 'hasPopup', 'complexFields']);
+  'unit', 'content', 'pageid', 'linkType', 'posX', 'posY', 'width', 'height', 'sysid', 'hasPopup', 'complexFields', 'devices', 'readings', 'html', 'rows', 'tableReview']);
 function validFields(value) {
   return object(value) && Object.entries(value).every(([key, entry]) => fields.has(key)
-    && (key === 'complexFields' ? Array.isArray(entry) && entry.length <= 6
+    && (key === 'tableReview' ? typeof entry === 'boolean'
+      : key === 'rows' ? Array.isArray(entry) && entry.length <= 200 && entry.every(row => object(row) && text(row.device) && NAME.test(row.device) && text(row.reading) && NAME.test(row.reading))
+      : key === 'html' ? typeof entry === 'string' && entry.length <= 50000 && !/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/.test(entry)
+      : ['devices', 'readings'].includes(key) ? Array.isArray(entry) && entry.length <= 200 && entry.every(value => text(value) && NAME.test(value))
+      : key === 'complexFields' ? Array.isArray(entry) && entry.length <= 6
       && entry.every(part => ['device', ...bindings].includes(part))
       : key === 'hasPopup' ? typeof entry === 'boolean'
       : bindings.has(key) && object(entry)
@@ -63,6 +67,8 @@ export function parseFuipMigration(value) {
           ['LabelHumidity', 'label'], ['Title', 'label'], ['SimpleSwitch', 'switch'],
           ['Push', 'push'], ['MenuItem', 'link'], ['Clock', 'clock'], ['7SegmentClock', 'clock'],
           ['Thermostat', 'thermostat'], ['ThermostatFuip', 'thermostat'],
+          ['Html', 'html'], ['ReadingsList', 'table'],
+          ['Batteries', 'table'],
         ]).get(kind) || view.class;
         let read = { device: binding.device || f.device, reading: binding.reading, implicit: !binding.reading };
         const write = { device: f.device, command: f.set, on: f.option };
@@ -82,11 +88,16 @@ export function parseFuipMigration(value) {
           rawType = view.class;
           warnings.push({ tile, widget, code: 'FUIP_COMPLEX_VIEW' });
         }
-        if (f.complexFields?.length) {
+        if (f.complexFields?.length && kind !== 'ReadingsList') {
           rawType = view.class;
           warnings.push({ tile, widget, code: 'FUIP_MULTI_BINDING' });
         }
+        const rows = kind === 'Batteries' ? f.rows : kind === 'ReadingsList'
+          ? (f.devices || (f.device ? [f.device] : [])).flatMap(device =>
+            (f.readings || (typeof f.reading === 'string' ? [f.reading] : [])).map(reading => ({ device, reading })))
+          : undefined;
         return { rawType, sourceType: view.class, device: read.device, read, write, fields: targetFields,
+          htmlSource: f.html, rows, tableReview: f.tableReview, requiresManual: !!(f.sysid || f.hasPopup),
           text: f.text || f.label || f.title || '', pageReference: targets.get(f.pageid) };
       }),
     }));

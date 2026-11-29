@@ -1,0 +1,11 @@
+{
+  "date": "2026-11-29",
+  "version": "1.50.0-dev",
+  "title": "Native Widgetzuordnung und bearbeitbarer HTML-Fallback",
+  "changes": [
+    "Der Migrationsdialog zeigt Widgetvorschlaege und editierbare Reading-/Set-Zuordnungen. Offene Elemente sperren den Import, statt Textplatzhalter anzulegen; ausdrueckliches Auslassen bleibt moeglich.",
+    "FUIP-Readinglisten und lokale Batterieanzeigen werden als native Tabellen vorgeschlagen. Begrenzte Vorlagen mit expliziten einfachen Variablen werden ohne eval oder FUIP-Methoden strukturell aufgeloest.",
+    "Freies HTML uebernimmt passive Inhalte, einfache FTUI-Readinglabels und gepruefte Tasteraktionen. Quellskripte und nicht uebersetzbare Funktionen erfordern manuelle Nacharbeit und Freigabe. HTML und Tabellenbindungen bleiben editierbar.",
+    "Readings und Set-Methoden eines Mapping-Devices lassen sich lesend ermitteln. Das Aktualisieren der Vorschau erhaelt manuelle Korrekturen; bestehende Seiten und Entwuerfe bleiben unveraendert."
+  ]
+}

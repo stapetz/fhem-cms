@@ -326,6 +326,7 @@ export function parseFtui3Html(html, sourceFile = 'pasted-page.html') {
       }
       return {
         rawType,
+        htmlSource: captureFtuiHtml(element),
         device,
         pageReference,
         parentWidget: parentWidgetIndex(element, widgetElements),
@@ -375,3 +376,4 @@ export function parseFtui3Html(html, sourceFile = 'pasted-page.html') {
     warnings,
   };
 }
+import { captureFtuiHtml } from './ftui-html-mapping.js';

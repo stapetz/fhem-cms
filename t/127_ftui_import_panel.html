@@ -13,6 +13,8 @@ import { FtuiImportPanel } from '../www/fhem-cms/js/ftui-import-panel.js';
 import { Schema5DraftController } from '../www/fhem-cms/js/fcui-schema5-draft.js';
 import { Schema5Editor } from '../www/fhem-cms/js/fcui-schema5-editor.js';
 import { GridStack } from '../www/fhem-cms/js/fcui-runtime.js';
+import { buildFtuiImport } from '../www/fhem-cms/js/ftui-import-mapping.js';
+import { translateFtuiHtml, captureFtuiHtml } from '../www/fhem-cms/js/ftui-html-mapping.js';
 let checks = 0;
 const check = (value, message) => { if (!value) throw new Error(message); checks++; };
 const wait = () => new Promise(resolve => setTimeout(resolve, 50));
@@ -85,6 +87,8 @@ try {
   const mount = () => new FtuiImportPanel({ root, controller, token: controller.snapshot().token,
     browser: { confirm: message => { confirmation = message; return confirm; } },
     services: {
+      importDeviceMetadata: async device => [{ name: device, readings: { temperature: '21', humidity: '50' },
+        sets: 'on:noArg off:noArg mode:eco,comfort' }],
       setCommand: () => { throw new Error('Never send commands'); },
       pickAsset: async () => ({ href: `media/${'b'.repeat(32)}.png` }),
       ftuiDevices: async () => {
@@ -141,7 +145,7 @@ try {
   root.querySelectorAll('[data-ftui-path]')[1].value = 'rooms/detail.html';
   analyse();
   check(root.querySelectorAll('[data-ftui-row]').length === 5, 'all source widgets appear in report');
-  check(root.textContent.includes('Nicht unterstützt') && root.textContent.includes('Prüfung erforderlich'), 'unsupported and review states visible');
+  check(root.textContent.includes('Import noch gesperrt') && root.textContent.includes('Prüfung erforderlich'), 'unresolved review states visible');
   check(root.querySelector('[data-ftui-preview]').textContent.includes('Aktionsfreie'), 'separate passive preview');
   check(root.scrollWidth <= root.clientWidth + 1, 'import report and fields fit the available width');
   check(!root.querySelector('[data-ftui-preview] img, [data-ftui-preview] iframe, [data-ftui-preview] button'), 'preview has no active widgets/resources');
@@ -154,8 +158,13 @@ try {
   switchRow.querySelector('[data-ftui-approve-write]').dispatchEvent(new Event('change'));
   ack().checked = true; ack().dispatchEvent(new Event('change'));
   check(apply().disabled && ack().disabled, 'mapping changes cannot save the stale preview');
-  switchRow.querySelector('button').click();
+  [...switchRow.querySelectorAll('button')].find(button => button.textContent === 'Zuordnung und Vorschau aktualisieren').click();
   check(root.textContent.includes('4 übernommen'), 'approved explicit write mapping becomes supported');
+  check(ack().disabled && apply().disabled, 'unresolved sources block acknowledgement instead of creating placeholders');
+  const unresolved = [...root.querySelectorAll('[data-ftui-row]')].find(row => row.textContent.includes('fuip_popup →'));
+  const unresolvedType = unresolved.querySelector('select');
+  unresolvedType.value = 'skip'; unresolvedType.dispatchEvent(new Event('change'));
+  [...unresolved.querySelectorAll('button')].find(button => button.textContent === 'Zuordnung und Vorschau aktualisieren').click();
   ack().checked = true; ack().dispatchEvent(new Event('change'));
   check(!apply().disabled, 'review acknowledgement enables draft import');
   apply().click();
@@ -168,8 +177,8 @@ try {
     'existing draft retained, new pages appended');
   check(JSON.stringify(state.live) === JSON.stringify(original), 'live bytes unchanged');
   check(state.draft.pages[1].widgets[1].type === 'fhem-switch', 'reviewed action stored');
-  check(state.draft.pages[1].widgets[2].type === 'text', 'unsupported source stored as safe visible placeholder');
-  check(state.draft.pages[1].widgets[3].links[0].page === state.draft.pages[2].id, 'relative page link resolved');
+  check(state.draft.pages[1].widgets.length === 3, 'unsupported source omitted only after explicit skip');
+  check(state.draft.pages[1].widgets[2].links[0].page === state.draft.pages[2].id, 'relative page link resolved');
   panel = mount();
   addPaste(wrap('<div data-type="label"></div>'));
   root.querySelector('.cms-panel-close').click();
@@ -309,6 +318,47 @@ try {
   check(root.querySelectorAll('[data-ftui-row]').length === 2 && root.textContent.includes('2 übernommen'), 'FUIP follows normal mapping report');
   check(root.querySelector('[data-ftui-preview]') && writes === 1, 'FUIP mapping keeps draft unchanged until approval');
   check(root.scrollWidth <= root.clientWidth + 1, 'FUIP discovery and review fit mobile width');
+  panel.close();
+  const htmlSource = '<p data-type="label" data-device="Sensor" data-get="temperature"></p>'
+    + '<button data-type="push" data-device="Lamp" data-set="on">Licht</button>';
+  const translated = translateFtuiHtml(htmlSource);
+  check(translated.html.includes('{{Sensor:temperature}}'), 'HTML fallback translates readings into actual CMS placeholders');
+  check(translated.html.includes('set-device="Lamp"') && translated.html.includes('set-cmd="on"'), 'HTML fallback translates safe push actions');
+  const runtime = translateFtuiHtml('<p>Anzeige</p><script>window.ftuiUnexpected=true;<\/script>');
+  check(runtime.warnings.includes('HTML_RUNTIME_REQUIRES_REVIEW') && !runtime.html.includes('<script'), 'untranslatable runtime is removed and requires explicit review');
+  const complexAction = document.createElement('div');
+  complexAction.innerHTML = '<div data-type="push" data-device="Lamp" data-set="mode" data-set-on="eco">Eco</div>';
+  const capturedAction = translateFtuiHtml(captureFtuiHtml(complexAction.firstElementChild));
+  check(capturedAction.warnings.includes('HTML_RUNTIME_REQUIRES_REVIEW') && !capturedAction.html.includes('set-cmd'),
+    'unsupported parameters never become a different no-argument action');
+  const translatedDocument = { sourceFile: 'translated.html', version: 'FUIP', pageName: 'Übersetzung', grid: { columns: 4, rows: 3 }, warnings: [],
+    tiles: [{ col: 1, row: 1, width: 4, height: 3, widgets: [{
+      rawType: 'html', htmlSource, read: {}, write: {}, fields: {},
+    }] }] };
+  const key = 'translated.html::0:0';
+  const nativeDocument = structuredClone(translatedDocument);
+  nativeDocument.tiles[0].widgets[0].htmlSource = '<span data-type="label" data-device="Sensor" data-get="temperature"></span>';
+  check(buildFtuiImport(original, [nativeDocument], {}, { requireComplete: true }).candidate.pages[1].widgets[0]?.type === 'fhem-value',
+    'single recognized HTML widget prefers matching native widget over HTML fallback');
+  const plan = overrides => buildFtuiImport(original, [translatedDocument], overrides, { requireComplete: true });
+  check(plan({}).unresolved === 1 && plan({}).candidate.pages[1].widgets.length === 0, 'HTML actions do not create fallback placeholders without approval');
+  const approvedHtml = plan({ [key]: { approveWrite: true } });
+  check(approvedHtml.unresolved === 0 && approvedHtml.candidate.pages[1].widgets[0].type === 'fhem-html', 'approved source becomes functional Free HTML, never text widget');
+  check(approvedHtml.candidate.pages[1].widgets[0].devices.includes('Sensor'), 'Free HTML subscribes to inferred reading devices');
+  const correctedHtml = buildFtuiImport(original, [nativeDocument], { [key]: { html: '<p>{{Other:state}}</p>' } }, { requireComplete: true });
+  check(correctedHtml.candidate.pages[1].widgets[0].devices[0] === 'Other', 'manual HTML and bindings replace inferred mapping');
+  check(plan({ [key]: { html: '<script>alert(1)<\/script>' } }).unresolved === 1, 'manual unsafe HTML is blocked, not silently sanitized into success');
+  panel = mount();
+  addPaste(wrap('<span data-type="label" data-device="Sensor" data-get="temperature"></span>'));
+  analyse();
+  [...root.querySelectorAll('button')].find(button => button.textContent === 'Readings und Set-Methoden dieses Devices ermitteln').click();
+  await wait();
+  check(root.querySelector('option[value="humidity"]') && root.querySelector('option[value="mode"]'), 'metadata gives editable reading and set choices');
+  const reading = root.querySelector('[data-ftui-field="reading"]');
+  reading.value = 'humidity'; reading.dispatchEvent(new Event('input'));
+  [...root.querySelectorAll('button')].find(button => button.textContent === 'Alle Zuordnungen und Vorschau aktualisieren').click();
+  check(root.querySelector('[data-ftui-field="reading"]').value === 'humidity', 'manual reading correction survives global refresh');
+  check(!ack().disabled && writes === 1, 'metadata and preview never execute or save device actions');
   panel.close();
   const output = document.querySelector('#result');
   output.dataset.result = 'pass'; output.textContent = JSON.stringify({ checks });
