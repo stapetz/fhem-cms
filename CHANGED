@@ -42,6 +42,13 @@ Widget-Gruppen
 - Freigegebener Umfang: Issues #144, #227, #254 und #257 bis #269.
   Safari-Rotationsproblem #255 bleibt ohne nachgewiesenen Fix offen.
 
+2026-11-29 - 1.46.0-dev: FTUI-Seiten direkt aus FHEM auswaehlen
+- Der FTUI-Import findet HTML-Seiten in den ueblichen FTUI-Verzeichnissen oder
+  einem angegebenen www-Unterverzeichnis und laedt ausgewaehlte Seiten ueber
+  FHEMWEB.
+- Die Suche bleibt lesend und begrenzt; Datei- und Paste-Import sowie die
+  gepruefte Uebernahme ausschliesslich als Entwurf bleiben erhalten.
+
 2026-11-28 - 1.43.0-dev: Systemstatus mit Kennzahlen, Netzwerk und
 Speicherbalken
 - CPU-Auslastung wird aus cpu_usage als kompakter Prozentwert angezeigt;
