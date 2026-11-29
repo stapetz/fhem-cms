@@ -1265,6 +1265,24 @@ und vergleicht Kachelpositionen/-maße zwischen Editor und Ansicht.
 
 ## Repositorystruktur
 
+### Bestätigtes Löschen belegter Seiten (#256)
+
+Die Schema-5/6-Seitenverwaltung entfernt belegte Seiten erst nach einem Hinweis
+auf Widgetverlust und die Möglichkeit, Widgets vorher zu verschieben.
+Löschung und Navigationseinträge werden zusammen als Entwurf gespeichert.
+Abbrechen, letzte Seite, Livebestand und serverseitige Linkvalidierung bleiben
+geschützt; Medien werden nicht gelöscht.
+
+```sh
+node --test t/23_schema5_navigation.test.js t/17_schema5_draft.test.js
+node --test --test-name-pattern='Navigation deletes populated' t/35_schema5_scaling.test.js
+```
+
+Erwartet: 18 Browserprüfungen je Desktop-/Mobilfall, einschließlich sichtbarer
+Speicherfehler und Neuladesperre; der Node-Test prüft
+zusätzlich die tatsächliche Perl-Persistenz ohne verwaiste Widgets und ohne
+Änderung der Live-Datei.
+
 | Pfad | Zweck |
 |---|---|
 | `FHEM/` | FHEM-Modul und Integration |

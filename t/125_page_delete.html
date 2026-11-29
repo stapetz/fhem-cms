@@ -1,0 +1,93 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Confirmed page deletion regression</title>
+<link rel="stylesheet" href="../www/fhem-cms/css/fhem-cms.css">
+<section id="panel"></section>
+<pre id="result">RUNNING</pre>
+<script type="module">
+import { Schema5NavigationPanel } from '../www/fhem-cms/js/fcui-schema5-navigation.js';
+import { Schema5DraftController } from '../www/fhem-cms/js/fcui-schema5-draft.js';
+let checks = 0;
+const check = (value, message) => { if (!value) throw new Error(message); checks++; };
+try {
+  const live = {
+    schemaVersion: 5, theme: 'dark', settings: { layoutMode: 'grid', gridColumns: 12 },
+    navigation: { orientation: 'horizontal', grid: { col: 1, row: 1, w: 12, h: 1 },
+      items: [{ page: 'room', label: 'Raum' }] },
+    pages: [
+      { id: 'start', title: 'Start', widgets: [] },
+      { id: 'room', title: 'Raum', widgets: [
+        { id: 'text', type: 'text', html: '<p>Status</p>', grid: { col: 1, row: 2, w: 4, h: 2 } },
+      ] },
+    ],
+  };
+  let state = { live: structuredClone(live), draft: null, token: 'a'.repeat(64) };
+  let writes = 0, confirmed = false, prompt = '', rejectSave = false;
+  const controller = new Schema5DraftController({
+    read: async () => structuredClone(state),
+    save: async (draft, token) => {
+      check(token === state.token, 'deletion uses current state token');
+      if (rejectSave) throw new Error('Speicherfehler');
+      writes++;
+      state = { live: state.live, draft: structuredClone(draft), token: 'b'.repeat(64) };
+    },
+    publish: async () => { throw new Error('Unexpected publish'); },
+    discard: async () => { throw new Error('Unexpected discard'); },
+  });
+  await controller.reload();
+  const root = document.querySelector('#panel');
+  const mount = () => new Schema5NavigationPanel({
+    root, controller, token: state.token,
+    browser: { confirm: message => { prompt = message; return confirmed; } }, onClose: () => {},
+  });
+  let panel = mount();
+  const buttons = () => [...root.querySelectorAll('.cms-navedit-remove')];
+  check(!buttons()[1].disabled, 'populated page deletion enabled');
+  buttons()[1].click();
+  check(buttons().length === 2 && writes === 0, 'declining keeps page and widgets without writes');
+  check(prompt.includes('1 Widgets') && prompt.includes('Verschiebe') && prompt.includes('Liveansicht'),
+    'confirmation explains widget loss, moving first and live behavior');
+  confirmed = true;
+  buttons()[1].click();
+  check(buttons().length === 1 && buttons()[0].disabled, 'last page protected after local deletion');
+  buttons()[0].dispatchEvent(new MouseEvent('click'));
+  check(buttons().length === 1, 'programmatic event cannot delete final page');
+  check(writes === 0 && controller.snapshot().draft === null, 'deletion pending until save');
+  root.querySelector('.cms-panel-close').click();
+  check(root.children.length === 0 && state.draft === null, 'cancel discards local deletion');
+  panel = mount();
+  buttons()[1].click();
+  root.querySelector('.cms-panel-save').click();
+  for (let i = 0; i < 100 && root.children.length; i++) {
+    await new Promise(resolve => setTimeout(resolve, 10));
+  }
+  check(root.children.length === 0 && writes === 1, 'confirmed deletion saved once');
+  check(state.draft.pages.length === 1 && state.draft.pages[0].id === 'start', 'page removed from draft');
+  check(state.draft.pages.flatMap(page => page.widgets).length === 0, 'no orphan widgets');
+  check(!state.draft.navigation.items, 'deleted navigation entry removed');
+  check(JSON.stringify(state.live) === JSON.stringify(live), 'live page and widgets unchanged');
+  panel.close();
+  state = { live: structuredClone(live), draft: null, token: 'c'.repeat(64) };
+  await controller.reload();
+  rejectSave = true;
+  panel = mount();
+  buttons()[1].click();
+  root.querySelector('.cms-panel-save').click();
+  for (let i = 0; i < 100 && !root.querySelector('form').inert; i++) {
+    await new Promise(resolve => setTimeout(resolve, 10));
+  }
+  await new Promise(resolve => setTimeout(resolve, 20));
+  check(root.textContent.includes('Speicherfehler') && root.textContent.includes('erneut laden'),
+    'failed deletion reports error and requires reload');
+  check(state.draft === null && writes === 1, 'failed save does not pretend deletion succeeded');
+  check(root.querySelector('.cms-panel-save').disabled, 'uncertain state cannot be saved again');
+  check(JSON.stringify(state.live) === JSON.stringify(live), 'failed save leaves live intact');
+  panel.close();
+  document.querySelector('#result').textContent = JSON.stringify({ checks });
+  document.querySelector('#result').dataset.result = 'pass';
+} catch (error) {
+  document.querySelector('#result').textContent = error.stack || String(error);
+  document.querySelector('#result').dataset.result = 'fail';
+}
+</script>

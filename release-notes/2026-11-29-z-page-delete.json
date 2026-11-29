@@ -1,0 +1,9 @@
+{
+  "date": "2026-11-29",
+  "version": "1.45.5-dev",
+  "title": "Belegte Seiten nach Bestaetigung loeschen",
+  "changes": [
+    "In der Seitenverwaltung koennen auch Seiten mit Widgets geloescht werden; der Hinweis erklaert den Widgetverlust und das vorherige Verschieben auf eine andere Seite.",
+    "Seite, Widgets und Navigationseintrag werden gemeinsam im Entwurf entfernt. Abbrechen verwirft die Aenderung, die letzte Seite bleibt geschuetzt und die Liveansicht unveraendert."
+  ]
+}
