@@ -34,6 +34,10 @@ function toBase64(text) {
 // Dünner Client für FHEMWEB. Anmeldung, Rechte und CSRF-Schutz bleiben bei FHEMWEB.
 export const BACKUP_NAME = /^config\.json\.\d{8}-\d{6}(?:-\d+)?\.bak(?![\s\S])/;
 const STATE_TOKEN = /^[0-9a-f]{64}(?![\s\S])/;
+const ftuiRootValid = value => typeof value === 'string' && value.length <= 256
+  && /^[A-Za-z0-9_-][A-Za-z0-9_.-]{0,127}(?:\/[A-Za-z0-9_-][A-Za-z0-9_.-]{0,127}){0,3}(?![\s\S])/.test(value)
+  && !/^(?:fhem-cms|fhem-cms-data)(?:\/|$)/i.test(value);
+const ftuiRouteValid = value => ftuiRootValid(value) && !value.includes('/');
 
 export class FhemClient {
   constructor(cmsDevice, baseUrl = new URL('../../', window.location.href)) {
@@ -86,17 +90,36 @@ export class FhemClient {
     return text.trim();
   }
 
-  async ftuiSources(root = '') {
-    if (typeof root !== 'string' || (root && (!/^[A-Za-z0-9_-][A-Za-z0-9_.-]{0,127}$/.test(root)
-      || ['fhem-cms', 'fhem-cms-data'].includes(root.toLowerCase())))) {
+  async ftuiDevices() {
+    const result = await this.parseJsonResult(
+      await this.command(`get ${this.cmsDevice} ftuidevices`), 'FTUI-Device-Suche fehlgeschlagen');
+    if (!result || !Array.isArray(result.devices) || result.devices.length > 100
+      || result.devices.some(item => !item || !isValidName(item.name)
+        || !['HTTPSRV', 'FUIP'].includes(item.type)
+        || !['available', 'unsupported'].includes(item.status)
+        || (item.status === 'available'
+          ? item.type !== 'HTTPSRV' || !ftuiRootValid(item.root) || !ftuiRouteValid(item.route)
+          : item.reason !== (item.type === 'FUIP' ? 'FUIP_NOT_SUPPORTED' : 'UNSAFE_DEVICE_SOURCE')))) {
+      throw new Error('FHEM lieferte eine ungültige FTUI-Device-Liste');
+    }
+    return result.devices;
+  }
+
+  async ftuiSources(root = '', device = '') {
+    if (typeof root !== 'string' || (root && !ftuiRouteValid(root))) {
       throw new Error('Ungültiges FTUI-Verzeichnis');
     }
-    const text = await this.command(`get ${this.cmsDevice} ftuisources${root ? ` ${root}` : ''}`);
+    if (typeof device !== 'string' || (device && (!isValidName(device) || root))) {
+      throw new Error('Ungültige FTUI-Device-Auswahl');
+    }
+    const text = await this.command(`get ${this.cmsDevice} ftuisources${device ? ` device ${device}` : root ? ` ${root}` : ''}`);
     const result = await this.parseJsonResult(text, 'FTUI-Suche fehlgeschlagen');
     if (!result || !Array.isArray(result.installations) || result.installations.length > 2
+      || (device && result.installations.length !== 1)
       || result.installations.some(item => !item || typeof item.root !== 'string'
-        || !/^[A-Za-z0-9_-][A-Za-z0-9_.-]{0,127}$/.test(item.root)
-        || ['fhem-cms', 'fhem-cms-data'].includes(item.root.toLowerCase())
+        || !ftuiRootValid(item.root)
+        || (device ? item.device !== device || !ftuiRouteValid(item.route)
+          : item.root.includes('/') || item.route !== undefined || item.device !== undefined)
         || !Array.isArray(item.pages) || item.pages.length > 500
         || item.pages.some(path => !validFtuiPath(path)))) {
       throw new Error('FHEM lieferte eine ungültige FTUI-Seitenliste');
@@ -104,13 +127,12 @@ export class FhemClient {
     return result.installations;
   }
 
-  async ftuiPage(root, path) {
-    if (typeof root !== 'string' || !/^[A-Za-z0-9_-][A-Za-z0-9_.-]{0,127}$/.test(root)
-      || ['fhem-cms', 'fhem-cms-data'].includes(root.toLowerCase()) || !validFtuiPath(path)) {
+  async ftuiPage(root, path, route = root) {
+    if (!ftuiRootValid(root) || !ftuiRouteValid(route) || !validFtuiPath(path)) {
       throw new Error('Ungültiger FTUI-Seitenpfad');
     }
     const url = new URL(this.endpoint);
-    url.pathname = `${url.pathname}/${[root, ...path.split('/')].map(encodeURIComponent).join('/')}`;
+    url.pathname = `${url.pathname}/${[route, ...path.split('/')].map(encodeURIComponent).join('/')}`;
     const response = await fetch(url, { credentials: 'same-origin', cache: 'no-store', redirect: 'error' });
     if (!response.ok) throw new Error(`FTUI-Seite konnte nicht gelesen werden (HTTP ${response.status})`);
     const size = Number(response.headers.get('content-length'));

@@ -3040,6 +3040,23 @@ Gesamtgrenze und der unveränderte Prüf-/Entwurfsprozess gelten weiterhin.
 Die Suche ist keine FTUI-Versionserkennung; nicht gefundene oder anders
 installierte Seiten bleiben über Datei/Paste zugänglich.
 
+Ergänzung #295: `get <CMS> ftuidevices` listet bis zu 100 zugreifbare
+HTTPSRV-/FUIP-Devices. HTTPSRV verwendet die geladenen `fhem.directory`- und
+`fhem.infix`-Felder und den registrierten FWEXT-Device-Namen. Nur vorhandene
+Verzeichnisse innerhalb von `www`, ohne symbolische Links, mit validierten
+Pfadsegmenten und einteiligem URL-Praefix werden freigegeben. Sichere
+Unterverzeichnisse sind auf vier Pfadsegmente begrenzt. Ungueltige Quellen
+erscheinen ohne Rohpfade mit `UNSAFE_DEVICE_SOURCE`; FUIP erscheint mit
+`FUIP_NOT_SUPPORTED`, ohne HTML-Importaktion.
+`get <CMS> ftuisources device <name>` prueft Berechtigung und Zuordnung erneut,
+scannt nur das zugeordnete Verzeichnis und liefert `device`, `root`, `route`
+sowie relative `pages`. Der Browser laedt ueber `route`, nicht ueber den
+Dateiverzeichnisnamen. Es werden keine Devices angelegt, Readings geschrieben
+oder Quellskripte ausgefuehrt. Die bisherige Datei-/Verzeichnisauswahl bleibt.
+Die Offline-Pruefungen decken URL-Aliase, sichere Unterverzeichnisse, FUIP,
+Berechtigungen, inaktive Routen und Fehler ab. Die Dialogfixture erwartet
+mindestens 60 Browserpruefungen pro Desktop-/Mobilfall.
+
 Prüfung: `node --test --test-name-pattern='FTUI import parser' t/35_schema5_scaling.test.js`.
 Erwartet wird `124_ftui_import_parser.html: 44 browser checks` oder mehr.
 Die Fixture prüft unter anderem unabhängige Schreibbefehle, geerbte Devices,

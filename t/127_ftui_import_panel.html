@@ -33,7 +33,11 @@ root.style.width = `${Math.min(window.innerWidth, Number(new URL(location.href).
 let state = { live: structuredClone(original), draft: structuredClone(original), token: 'a'.repeat(64) };
 state.draft.pages[0].title = 'Vorhandener Entwurf';
 let writes = 0, failSave = false, confirm = false, confirmation = '', closed;
-let editor, panel, scanCalls = [], pageCalls = [], pageFailure = false;
+let editor, panel, scanCalls = [], pageCalls = [], pageFailure = false, deviceScans = 0, deviceFailure = false;
+const sourceDevices = [
+  { name: 'Tablet', type: 'HTTPSRV', status: 'available', root: 'tablet', route: 'ftui' },
+  { name: 'iPad', type: 'FUIP', status: 'unsupported', reason: 'FUIP_NOT_SUPPORTED' },
+];
 try {
   const controller = new Schema5DraftController({
     read: async () => structuredClone(state),
@@ -50,6 +54,7 @@ try {
     GridStack, root: document.querySelector('#editor'), controller,
     client: { endpoint: new URL('http://localhost/fhem'), cmsDevice: 'CMS',
       jsonlist: async () => { reads++; return []; }, subscribe: () => { subscriptions++; }, unsubscribe: () => { subscriptions--; },
+      ftuiDevices: async () => { deviceScans++; return sourceDevices; },
       ftuiSources: async value => { scanCalls.push(value); return [{ root: 'ftui', pages: ['index.html'] }]; },
       ftuiPage: async () => wrap('<span data-type="label">Test</span>') },
     services: {}, browser: window,
@@ -68,6 +73,9 @@ try {
   check(scanCalls.at(-1) === '', 'editor wires FHEM discovery into the importer');
   check(document.querySelector('#editor [data-ftui-found-path]').dataset.ftuiFoundRoot === 'ftui',
     'editor displays discovery results');
+  [...document.querySelectorAll('#editor button')].find(button => button.textContent === 'FTUI-Devices suchen').click();
+  await waitFor(() => document.querySelector('#editor [data-ftui-device]'));
+  check(deviceScans === 1, 'editor wires the device discovery service');
   document.querySelector('#editor .cms-panel-close').click();
   await wait();
   check(document.querySelector('#editor .cms-schema5-workspace'), 'cancel returns to editor');
@@ -78,12 +86,18 @@ try {
     services: {
       setCommand: () => { throw new Error('Never send commands'); },
       pickAsset: async () => ({ href: `media/${'b'.repeat(32)}.png` }),
-      ftuiSources: async root => {
-        scanCalls.push(root);
+      ftuiDevices: async () => {
+        deviceScans++;
+        if (deviceFailure) throw new Error('Device-Suche verweigert');
+        return sourceDevices;
+      },
+      ftuiSources: async (root, device) => {
+        scanCalls.push(device ? `device:${device}` : root);
+        if (device) return [{ root: 'tablet', route: 'ftui', device, pages: ['index.html', 'rooms/light.html'] }];
         return [{ root: root || 'tablet', pages: ['index.html', 'rooms/light.html'] }];
       },
-      ftuiPage: async (root, path) => {
-        pageCalls.push(`${root}/${path}`);
+      ftuiPage: async (root, path, route = root) => {
+        pageCalls.push(`${route}/${path}`);
         if (pageFailure) throw new Error('FHEMWEB verweigert Zugriff');
         return wrap('<span data-type="label" data-device="Sensor" data-get="temperature"></span>');
       },
@@ -211,6 +225,34 @@ try {
   await wait();
   check(root.textContent.includes('FHEMWEB verweigert Zugriff'), 'FHEMWEB read error displayed');
   check(root.querySelectorAll('[data-ftui-html]').length === 1 && writes === 1, 'failed read changes no sources or draft');
+  panel.close();
+  panel = mount();
+  pageFailure = false;
+  const readsBeforeDevices = pageCalls.length;
+  [...root.querySelectorAll('button')].find(button => button.textContent === 'FTUI-Devices suchen').click();
+  await waitFor(() => root.querySelectorAll('[data-ftui-device]').length === 2);
+  check(root.querySelectorAll('[data-ftui-device]').length === 2, 'HTTPSRV and FUIP devices listed');
+  const fuip = root.querySelector('[data-ftui-device="iPad"]');
+  check(fuip.textContent.includes('FUIP-Migration wird noch nicht unterstützt') && !fuip.querySelector('button'),
+    'FUIP explicitly reported without directory-import action');
+  check(pageCalls.length === readsBeforeDevices, 'device discovery does not load source HTML');
+  root.querySelector('[data-ftui-root]').value = 'incorrect-manual-root';
+  root.querySelector('[data-ftui-device="Tablet"] button').click();
+  await waitFor(() => root.querySelector('[data-ftui-found-path]'));
+  check(scanCalls.at(-1) === 'device:Tablet', 'device choice overrides manual root and requests device-specific pages');
+  check(root.querySelector('legend').textContent.includes('/ftui/ → www/tablet'), 'actual route and directory are both visible');
+  root.querySelector('[data-ftui-found-path]').checked = true;
+  [...root.querySelectorAll('button')].find(button => button.textContent === 'Ausgewählte Seiten laden').click();
+  await waitFor(() => root.querySelector('[data-ftui-html]'));
+  check(pageCalls.at(-1) === 'ftui/index.html', 'device page uses registered URL alias instead of physical directory');
+  analyse();
+  check(root.querySelector('[data-ftui-preview]') && writes === 1, 'device source reaches passive preview without save');
+  check(root.scrollWidth <= root.clientWidth + 1, 'device results fit desktop and mobile widths');
+  deviceFailure = true;
+  [...root.querySelectorAll('button')].find(button => button.textContent === 'FTUI-Devices suchen').click();
+  await waitFor(() => root.querySelector('[role=status]').textContent.includes('Device-Suche verweigert'));
+  check(root.querySelector('[role=status]').hasAttribute('data-error'), 'device-discovery errors displayed explicitly');
+  check(root.querySelectorAll('[data-ftui-html]').length === 1, 'device-discovery failure preserves entered sources');
   panel.close();
   const output = document.querySelector('#result');
   output.dataset.result = 'pass'; output.textContent = JSON.stringify({ checks });

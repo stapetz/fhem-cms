@@ -28,6 +28,12 @@ test('FTUI discovery validates responses and reads only selected pages through F
     assert.equal(request.url, 'http://localhost/fhem/tablet/rooms/light%20page.html');
     assert.equal(request.options.credentials, 'same-origin');
     assert.equal(request.options.redirect, 'error');
+    await client.ftuiPage('tablet', 'rooms/light.html', 'ftui');
+    assert.equal(request.url, 'http://localhost/fhem/ftui/rooms/light.html', 'uses HTTPSRV URL, not physical root');
+    await client.ftuiPage('screens/panel', 'index.html', 'display');
+    assert.equal(request.url, 'http://localhost/fhem/display/index.html', 'nested physical roots stay out of URL');
+    await assert.rejects(client.ftuiPage('tablet', 'index.html', '../evil'), /Seitenpfad/);
+    await assert.rejects(client.ftuiPage('tablet', 'index.html', 'bad\n'), /Seitenpfad/);
     await assert.rejects(client.ftuiPage('tablet', '../private.html'), /Seitenpfad/);
     await assert.rejects(client.ftuiPage('FHEM-CMS', 'index.html'), /Seitenpfad/);
     globalThis.fetch = async () => new Response('', { status: 403 });
@@ -39,4 +45,31 @@ test('FTUI discovery validates responses and reads only selected pages through F
   } finally {
     globalThis.fetch = oldFetch;
   }
+});
+
+test('FTUI device transport validates metadata, selection and permission errors', async () => {
+  const client = new FhemClient('CMS', 'http://localhost/fhem');
+  let command;
+  const devices = [
+    {name: 'Tablet', type: 'HTTPSRV', status: 'available', root: 'tablet', route: 'ftui'},
+    {name: 'iPad', type: 'FUIP', status: 'unsupported', reason: 'FUIP_NOT_SUPPORTED'},
+  ];
+  client.command = async value => { command = value; return JSON.stringify({devices}); };
+  assert.deepEqual(await client.ftuiDevices(), devices);
+  assert.equal(command, 'get CMS ftuidevices');
+  client.command = async value => {
+    command = value;
+    return JSON.stringify({installations: [{root: 'tablet', route: 'ftui', device: 'Tablet', pages: ['index.html']}]});
+  };
+  assert.equal((await client.ftuiSources('', 'Tablet'))[0].route, 'ftui');
+  assert.equal(command, 'get CMS ftuisources device Tablet');
+  await assert.rejects(client.ftuiSources('tablet', 'Tablet'), /Device-Auswahl/);
+  await assert.rejects(client.ftuiSources('', 'bad;cmd'), /Device-Auswahl/);
+  await assert.rejects(client.ftuiSources('', 'Other'), /Seitenliste/);
+  client.command = async () => 'Zugriff auf FTUI-Device verweigert';
+  await assert.rejects(client.ftuiSources('', 'Tablet'), /Zugriff/);
+  client.command = async () => JSON.stringify({devices: [{...devices[0], route: '../evil'}]});
+  await assert.rejects(client.ftuiDevices(), /Device-Liste/);
+  client.command = async () => JSON.stringify({devices: [{...devices[1], status: 'available', root: 'ipad', route: 'ipad'}]});
+  await assert.rejects(client.ftuiDevices(), /Device-Liste/);
 });

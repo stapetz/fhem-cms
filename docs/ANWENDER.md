@@ -71,7 +71,19 @@ bestehenden Installation.
 
 1. **Sichern:** FTUI-Dateien und CMS-Konfiguration sichern. Lassen Sie FTUI
    während des Umstiegs parallel in Betrieb.
-2. **Quellen auswählen:** Mit **In FHEM suchen** nach HTML-Seiten in den
+2. **Quellen auswählen:** Mit **FTUI-Devices suchen** vorhandene HTTPSRV- und
+   FUIP-Devices anzeigen. Bei einem HTTPSRV-Einstieg **Seiten dieses Devices
+   anzeigen** wählen. Der Dialog zeigt den Device-Namen, den URL-Pfad und das
+   tatsächliche Dateiverzeichnis: Beispielsweise kann `/ftui/` Dateien aus
+   `www/tablet` liefern. Der Abruf verwendet den registrierten URL-Pfad.
+   Auch sichere Unterverzeichnisse innerhalb von `www` können so ausgewählt
+   werden. HTTPSRV-Einstiege sind HTML-Kandidaten, nicht zwingend FTUI.
+   **FUIP wird derzeit nicht migriert:** Seine Oberfläche entsteht dynamisch;
+   ein Menüpfad wie `/ipad/` bezeichnet nicht automatisch ein Verzeichnis
+   `www/ipad`. FUIP-Devices erscheinen mit einem Hinweis ohne Importaktion.
+   Nicht unterstützte Pfade und symbolische Links werden ebenfalls
+   gekennzeichnet; die Device-Auswahl beachtet FHEMWEB-Geräteberechtigungen.
+   Alternativ mit **In FHEM suchen** nach HTML-Seiten in den
    üblichen Verzeichnissen `www/tablet` und `www/ftui` suchen. Optional den
    Namen eines anderen Verzeichnisses direkt unter `www` angeben. Gewünschte
    Seiten markieren und mit **Ausgewählte Seiten laden** über FHEMWEB lesen.

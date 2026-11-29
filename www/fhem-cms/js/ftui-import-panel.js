@@ -57,7 +57,7 @@ const safeName = value => typeof value === 'string' && /^[A-Za-z0-9_.-]{1,128}$/
 
 export class FtuiImportPanel {
   #root; #controller; #browser; #services; #onClose; #token; #config;
-  #sources; #results; #status; #apply; #close; #analyse; #ack; #fhemList; #fhemRoot;
+  #sources; #results; #status; #apply; #close; #analyse; #ack; #fhemList; #fhemRoot; #deviceList;
   #documents = []; #overrides = {}; #plan = null; #busy = false; #closed = false; #requiresReload = false;
   #revision = 0;
   #mappingDirty = false;
@@ -90,8 +90,13 @@ export class FtuiImportPanel {
     this.#fhemRoot.placeholder = 'z. B. tablet oder ftui';
     this.#fhemRoot.dataset.ftuiRoot = '';
     this.#fhemList = element('div'); this.#fhemList.dataset.ftuiFound = '';
+    this.#deviceList = element('div'); this.#deviceList.dataset.ftuiDevices = '';
     const discovery = element('div');
     discovery.append(element('h3', 'FTUI-Seiten in FHEM auswählen'),
+      element('p', 'Vorhandene HTTPSRV-Einstiege auswählen: URL und Dateiverzeichnis können unterschiedlich heißen. '
+        + 'FUIP-Devices werden angezeigt, können aber noch nicht migriert werden. '
+        + 'HTTPSRV liefert HTML-Kandidaten, nicht zwingend FTUI-Seiten.'),
+      button('FTUI-Devices suchen', () => this.#discoverDevices()), this.#deviceList,
       element('p', 'Suche unter www/tablet und www/ftui oder gib ein anderes Verzeichnis direkt unter www an. '
         + 'Ressourcenverzeichnisse und symbolische Links werden nicht durchsucht; maximal drei Unterverzeichnisebenen. '
         + 'Gefundene HTML-Dateien sind Seitenkandidaten; ihre FTUI-Version wird erst bei der Analyse geprüft.'),
@@ -135,24 +140,61 @@ export class FtuiImportPanel {
       button('Quelle entfernen', () => { if (this.#busy || this.#requiresReload) return; box.remove(); this.#invalidate(); }));
     this.#sources.append(box);
   }
-  async #discover() {
+  async #discoverDevices() {
+    if (this.#busy || this.#closed || this.#requiresReload) return;
+    this.#busy = true;
+    this.#root.querySelectorAll('input,textarea,select,button').forEach(node => { node.disabled = true; });
+    this.#message('FTUI-Einstiege werden in FHEM gesucht …');
+    try {
+      if (typeof this.#services.ftuiDevices !== 'function') throw new Error('FTUI-Device-Suche ist nicht verfügbar');
+      const devices = await this.#services.ftuiDevices();
+      if (this.#closed) return;
+      this.#deviceList.replaceChildren();
+      for (const device of devices) {
+        const entry = element('div'); entry.dataset.ftuiDevice = device.name;
+        entry.append(element('p', `${device.name} · ${device.type}`));
+        if (device.status === 'available') {
+          entry.append(element('p', `/${device.route}/ → www/${device.root}`),
+            button('Seiten dieses Devices anzeigen', () => this.#discover(device.name)));
+        } else {
+          entry.append(element('p', device.reason === 'FUIP_NOT_SUPPORTED'
+            ? 'FUIP erzeugt seine Oberfläche dynamisch. FUIP-Migration wird noch nicht unterstützt; kein HTML-Verzeichnisimport.'
+            : 'Kein unterstütztes, sicheres Verzeichnis unter www oder URL-Präfix. Verzeichnis/Paste separat prüfen.'));
+        }
+        this.#deviceList.append(entry);
+      }
+      this.#message(devices.length ? `${devices.length} Einstiege gefunden. HTTPSRV-Device auswählen.`
+        : 'Keine zugreifbaren HTTPSRV- oder FUIP-Devices gefunden. Verzeichnissuche bleibt verfügbar.');
+    } catch (error) {
+      if (!this.#closed) { this.#deviceList.replaceChildren(); this.#message(error.message, true); }
+    } finally {
+      this.#busy = false;
+      if (!this.#closed) {
+        this.#root.querySelectorAll('input,textarea,select,button').forEach(node => { node.disabled = false; });
+        this.#updateApply();
+      }
+    }
+  }
+  async #discover(device = '') {
     if (this.#busy || this.#closed || this.#requiresReload) return;
     this.#busy = true;
     this.#root.querySelectorAll('input,textarea,select,button').forEach(node => { node.disabled = true; });
     this.#message('FTUI-Seiten werden in FHEM gesucht …');
     try {
       if (typeof this.#services.ftuiSources !== 'function') throw new Error('FTUI-Suche ist nicht verfügbar');
-      const installations = await this.#services.ftuiSources(this.#fhemRoot.value.trim());
+      const installations = await this.#services.ftuiSources(device ? '' : this.#fhemRoot.value.trim(), device);
       if (this.#closed) return;
       this.#fhemList.replaceChildren();
       let count = 0;
       for (const installation of installations) {
         const group = element('fieldset');
-        group.append(element('legend', `www/${installation.root}`));
+        group.append(element('legend', installation.device
+          ? `${installation.device} · /${installation.route}/ → www/${installation.root}` : `www/${installation.root}`));
         if (!installation.pages.length) group.append(element('p', 'Keine HTML-Seiten gefunden.'));
         for (const path of installation.pages) {
           const checkbox = element('input'); checkbox.type = 'checkbox';
           checkbox.dataset.ftuiFoundRoot = installation.root; checkbox.dataset.ftuiFoundPath = path;
+          checkbox.dataset.ftuiFoundRoute = installation.route || installation.root;
           group.append(field(path, checkbox));
           count++;
         }
@@ -195,7 +237,7 @@ export class FtuiImportPanel {
       const sources = [];
       for (const node of selected) {
         const path = node.dataset.ftuiFoundPath;
-        const html = await this.#services.ftuiPage(node.dataset.ftuiFoundRoot, path);
+        const html = await this.#services.ftuiPage(node.dataset.ftuiFoundRoot, path, node.dataset.ftuiFoundRoute);
         bytes += new TextEncoder().encode(html).length;
         if (bytes > 1048576) throw new Error('Alle Quelltexte zusammen dürfen maximal 1 MiB umfassen');
         sources.push({ path, html });

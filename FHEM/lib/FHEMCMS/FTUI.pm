@@ -6,17 +6,97 @@ use Cwd qw(abs_path);
 use File::Spec;
 use JSON::PP ();
 
-sub FHEMCMS_FtuiSources {
-    my ($custom) = @_;
+sub FHEMCMS_FtuiRootValid {
+    my ($root) = @_;
+    return defined($root) && !ref($root) && length($root) <= 256
+        && $root =~ m{\A[A-Za-z0-9_-][A-Za-z0-9_.-]{0,127}(?:/[A-Za-z0-9_-][A-Za-z0-9_.-]{0,127}){0,3}\z}
+        && $root !~ m{\A(?:fhem-cms|fhem-cms-data)(?:/|\z)}i;
+}
+
+sub FHEMCMS_FtuiDevice {
+    my ($name, $www) = @_;
+    my $hash = $main::defs{$name};
+    my $type = $hash->{TYPE};
+    return { name => $name, type => $type, status => 'unsupported', reason => 'FUIP_NOT_SUPPORTED' }
+        if ($type eq 'FUIP');
+    my $result = { name => $name, type => $type, status => 'unsupported', reason => 'UNSAFE_DEVICE_SOURCE' };
+    my $settings = $hash->{fhem};
+    return $result if (ref($settings) ne 'HASH');
+    my ($directory, $route) = @{$settings}{qw(directory infix)};
+    return $result if (!defined($directory) || ref($directory) || length($directory) > 1024
+        || $directory =~ /[\x00-\x1f\x7f]/ || !defined($route) || ref($route));
+    $route =~ s{\A/}{};
+    $route =~ s{/\z}{};
+    return $result if (!FHEMCMS_FtuiRootValid($route) || $route =~ m{/});
+    my $extension = $main::data{FWEXT}{"/$route"};
+    return $result if (ref($extension) ne 'HASH' || ($extension->{deviceName} // '') ne $name);
+    my $real = abs_path($directory);
+    return $result if (!defined($real) || !-d $real || !FHEMCMS_IsChildPath($real, $www));
+    my $root = File::Spec->abs2rel($real, $www);
+    return $result if (!FHEMCMS_FtuiRootValid($root));
+    # Reject aliases through symlinks as well as symlinked children of www.
+    my $lexicalWww = File::Spec->rel2abs(File::Spec->catdir($main::attr{global}{modpath}, 'www'));
+    my $absolute = File::Spec->rel2abs($directory);
+    my $lexical = File::Spec->abs2rel($absolute, $lexicalWww);
+    if (grep { $_ eq '..' } File::Spec->splitdir($lexical)) {
+        $lexicalWww = $www;
+        $lexical = File::Spec->abs2rel($absolute, $lexicalWww);
+    }
+    my @parts = File::Spec->splitdir($lexical);
+    return $result if (grep { $_ eq '..' } @parts);
+    my $path = $lexicalWww;
+    for my $part (@parts) {
+        $path = File::Spec->catdir($path, $part);
+        return $result if (-l $path);
+    }
+    return { name => $name, type => $type, status => 'available', root => $root, route => $route };
+}
+
+sub FHEMCMS_FtuiDevices {
+    return 'Device-Berechtigungen konnten nicht geprueft werden'
+        if (defined($main::FW_chash) && !defined(&Authorized));
     my $modpath = $main::attr{global}{modpath};
     return 'FHEM-Verzeichnis ist nicht verfuegbar' if (!defined($modpath) || $modpath eq '');
     my $www = abs_path(File::Spec->catdir($modpath, 'www'));
     return 'FHEM-www-Verzeichnis ist nicht verfuegbar' if (!defined($www) || !-d $www);
+    my @devices;
+    for my $name (sort keys %main::defs) {
+        next if (!FHEMCMS_ValidName($name) || ref($main::defs{$name}) ne 'HASH'
+            || ($main::defs{$name}{TYPE} // '') !~ /\A(?:HTTPSRV|FUIP)\z/);
+        next if (defined($main::FW_chash) && !Authorized($main::FW_chash, 'devicename', $name));
+        push @devices, FHEMCMS_FtuiDevice($name, $www);
+        return 'Zu viele FTUI-Einstiege' if (@devices > 100);
+    }
+    return JSON::PP->new->utf8->canonical->encode({ devices => \@devices });
+}
+
+sub FHEMCMS_FtuiSources {
+    my ($custom, $deviceName) = @_;
+    my $modpath = $main::attr{global}{modpath};
+    return 'FHEM-Verzeichnis ist nicht verfuegbar' if (!defined($modpath) || $modpath eq '');
+    my $www = abs_path(File::Spec->catdir($modpath, 'www'));
+    return 'FHEM-www-Verzeichnis ist nicht verfuegbar' if (!defined($www) || !-d $www);
+    my $device;
+    if (defined($deviceName)) {
+        return 'Ungueltiges FTUI-Device' if ($custom ne 'device' || !FHEMCMS_ValidName($deviceName));
+        return 'Device-Berechtigungen konnten nicht geprueft werden'
+            if (defined($main::FW_chash) && !defined(&Authorized));
+        return 'Zugriff auf FTUI-Device verweigert'
+            if (defined($main::FW_chash) && !Authorized($main::FW_chash, 'devicename', $deviceName));
+        my $hash = $main::defs{$deviceName};
+        return 'Kein unterstuetzter FTUI-Einstieg' if (ref($hash) ne 'HASH'
+            || ($hash->{TYPE} // '') !~ /\A(?:HTTPSRV|FUIP)\z/);
+        $device = FHEMCMS_FtuiDevice($deviceName, $www);
+        return 'FUIP-Migration wird noch nicht unterstuetzt' if ($device->{type} eq 'FUIP');
+        return 'FTUI-Device hat kein sicheres Verzeichnis unter www'
+            if ($device->{status} ne 'available');
+        $custom = $device->{root};
+    }
     my @roots = defined($custom) ? ($custom) : ('tablet', 'ftui');
     for my $root (@roots) {
         return 'Ungueltiges FTUI-Verzeichnis'
-            if ($root !~ /\A[A-Za-z0-9_-][A-Za-z0-9_.-]{0,127}\z/
-                || lc($root) eq 'fhem-cms' || lc($root) eq 'fhem-cms-data');
+            if (!FHEMCMS_FtuiRootValid($root)
+                || (!defined($deviceName) && $root =~ m{/}));
     }
 
     my @installations;
@@ -64,7 +144,8 @@ sub FHEMCMS_FtuiSources {
             }
             closedir($dh) or return 'FTUI-Verzeichnis konnte nicht geschlossen werden';
         }
-        push @installations, { root => $root, pages => [sort @pages] };
+        push @installations, { root => $root, pages => [sort @pages],
+            ($device ? (device => $device->{name}, route => $device->{route}) : ()) };
     }
     return JSON::PP->new->utf8->canonical->encode({ installations => \@installations });
 }
