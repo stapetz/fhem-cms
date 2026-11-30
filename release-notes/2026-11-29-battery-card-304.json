@@ -1,0 +1,10 @@
+{
+  "date": "2026-11-29",
+  "version": "1.51.0-dev",
+  "title": "Lesende Batterie- und Geraetestatus-Karten",
+  "changes": [
+    "Die neue Batterie-Karte zeigt bekannte Batteriestatus und eindeutig erkennbare Prozentwerte. Niedrige und unbekannte Werte sowie veraltete Daten werden gekennzeichnet; mehrdeutige Spannungen werden nicht als Prozent geraten.",
+    "Die Geraetestatus-Karte zeigt eindeutig erkannte Erreichbarkeitswerte aus einem Reading, ohne eine eigene Verfuegbarkeitspruefung vorzutaeuschen.",
+    "Vorschau, Live-Karte und Pin verwenden dieselbe Uebersetzung und senden keine Geraetebefehle."
+  ]
+}
