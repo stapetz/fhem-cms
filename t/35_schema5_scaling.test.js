@@ -547,7 +547,7 @@ for (const [name, fixtures] of [
       const interactive = fixture === '110_pin_editor.html' || fixture === '104_pin_badges.html?input=1' || fixture === '108_pin_interactions.html?input=1' || [
         '49_link_widget.html', '51_asset_manager.html', '61_asset_image.html', '62_page_modal.html',
         '63_responsive_edges.html', '65_widget_dialogs.html', '88_volvoconnect.html',
-        '89_volvoconnect_order.html', '96_popup_scroll.html', '119_eventmonitor.html',
+        '89_volvoconnect_order.html', '95_weather.html', '96_popup_scroll.html', '111_close_buttons.html', '119_eventmonitor.html',
         '122_freeform_groups.html','123_floorplan_groups.html'].includes(fixture.split('?')[0]);
       const interact = !interactive ? undefined : async command => {
         const evaluate = async expression => {
@@ -563,6 +563,54 @@ for (const [name, fixtures] of [
         const failure = await evaluate(`document.querySelector('#result').dataset.result === 'fail'
           ? document.querySelector('#result').textContent : null`);
         assert.equal(failure, null, failure);
+        if (fixture.startsWith('95_weather.html')) {
+          const escape = async () => {
+            await command('Input.dispatchKeyEvent',{type:'keyDown',key:'Escape',code:'Escape',windowsVirtualKeyCode:27});
+            await command('Input.dispatchKeyEvent',{type:'keyUp',key:'Escape',code:'Escape',windowsVirtualKeyCode:27});
+          };
+          await evaluate("document.querySelector('#wide').openDetails()");
+          assert.equal(await evaluate("document.querySelector('#wide').shadowRoot.querySelector('[data-modal]').open"), true);
+          await escape();
+          assert.equal(await evaluate("document.querySelector('#wide').shadowRoot.querySelector('[data-modal]').open"), false,
+            'Escape closes the actual weather details');
+          await evaluate("document.querySelector('#editor').openConfig()");
+          await evaluate(`document.querySelector('#editor').shadowRoot.querySelector('[name=customTitle]').value='Unsaved'`);
+          await escape();
+          assert.equal(await evaluate("document.querySelector('#editor').shadowRoot.querySelector('[data-dialog]').open"), false,
+            'Escape closes the actual weather configuration');
+          assert.notEqual(await evaluate("document.querySelector('#editor').config.config.customTitle"), 'Unsaved',
+            'Escape discards the weather form without saving');
+          return;
+        }
+        if (fixture === '111_close_buttons.html') {
+          const escape = async () => {
+            await command('Input.dispatchKeyEvent',{type:'keyDown',key:'Escape',code:'Escape',windowsVirtualKeyCode:27});
+            await command('Input.dispatchKeyEvent',{type:'keyUp',key:'Escape',code:'Escape',windowsVirtualKeyCode:27});
+          };
+          await evaluate(`(async () => {
+            const {showCmsModal} = await import('/www/fhem-cms/js/modal-dialog.js');
+            const outer=document.createElement('dialog'), inner=document.createElement('dialog');
+            outer.id='escape-outer'; inner.id='escape-inner';
+            outer.innerHTML='<button autofocus>outer</button>'; inner.innerHTML='<button autofocus>inner</button>';
+            outer.append(inner); document.body.append(outer);
+            showCmsModal(outer); showCmsModal(inner);
+          })()`);
+          await escape();
+          assert.equal(await evaluate("document.querySelector('#escape-inner').open"), false, 'Escape closes inner modal');
+          assert.equal(await evaluate("document.querySelector('#escape-outer').open"), true, 'Escape leaves outer modal open');
+          await evaluate(`(async () => {
+            const inner=document.querySelector('#escape-inner');
+            const {showCmsModal}=await import('/www/fhem-cms/js/modal-dialog.js');
+            window.cancelAttempts=0;
+            inner.addEventListener('cancel', event => {window.cancelAttempts++; event.preventDefault();});
+            showCmsModal(inner);
+          })()`);
+          await escape();
+          assert.equal(await evaluate('window.cancelAttempts'), 1, 'Escape dispatches one cancel event');
+          assert.equal(await evaluate("document.querySelector('#escape-inner').open"), true,
+            'Escape respects a prevented cancel');
+          return;
+        }
         if (fixture.startsWith('123_floorplan_groups.html')) {
           const point = async id => evaluate(`(() => {
             const bounds=window.floorplanGroups.move(${JSON.stringify(id)}).getBoundingClientRect();
@@ -614,6 +662,20 @@ for (const [name, fixtures] of [
           await mouseClick('a');
           await mouseClick('b',4);
           assert.equal(await evaluate('window.freeformGroups.selected()'),'a,b','real Meta-click selects both');
+          await evaluate(`(async () => {
+            const {showCmsModal} = await import('/www/fhem-cms/js/modal-dialog.js');
+            const host = window.freeformGroups.card('a').querySelector('cms-text');
+            const dialog = document.createElement('dialog');
+            dialog.innerHTML = '<input autofocus>';
+            dialog.id = 'escape-regression';
+            host.shadowRoot.append(dialog);
+            showCmsModal(dialog);
+          })()`);
+          await command('Input.dispatchKeyEvent',{type:'keyDown',key:'Escape',code:'Escape',windowsVirtualKeyCode:27});
+          await command('Input.dispatchKeyEvent',{type:'keyUp',key:'Escape',code:'Escape',windowsVirtualKeyCode:27});
+          assert.equal(await evaluate(`window.freeformGroups.card('a').querySelector('cms-text')
+            .shadowRoot.querySelector('#escape-regression').open`), false, 'Escape closes a modal inside a selected widget');
+          assert.equal(await evaluate('window.freeformGroups.selected()'),'a,b', 'Escape in a modal preserves widget selection');
           const before = await evaluate('window.freeformGroups.saves.length');
           const start = await point('b');
           const scale = await evaluate('window.freeformGroups.card("a").getBoundingClientRect().width / 100');
