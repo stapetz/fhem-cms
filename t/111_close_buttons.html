@@ -69,7 +69,9 @@ try {
     for (const [index, item] of buttons.entries()) {
       check(properties[index][0] === 48 && properties[index][1] === 48, `${theme}: 48px button`);
       check(item.getAttribute('aria-label') && item.title, `${theme}: accessible label and title`);
-      check(item.querySelector('svg path')?.getAttribute('d') === 'M6 6l12 12M18 6L6 18', `${theme}: shared SVG`);
+      check(item.querySelector('svg path')?.getAttribute('d') === 'M4 4l16 16M20 4L4 20', `${theme}: shared SVG`);
+      const icon = item.querySelector('svg').getBoundingClientRect();
+      check(icon.width === 40 && icon.height === 40, `${theme}: visible X fills the close button`);
       check(JSON.stringify(properties[index].slice(2)) === JSON.stringify(properties[0].slice(2)), `${theme}: identical styling`);
     }
     widgetClose.blur();

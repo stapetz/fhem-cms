@@ -1,4 +1,4 @@
-export const closeButtonSvg = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18"/></svg>';
+export const closeButtonSvg = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 4l16 16M20 4L4 20"/></svg>';
 
 export const closeButtonCss = `
   .cms-close-button.cms-close-button {
@@ -11,7 +11,7 @@ export const closeButtonCss = `
   .cms-close-button.cms-close-button:hover { background: var(--cms-surface-hover, var(--cms-surface, #202e27)); }
   .cms-close-button.cms-close-button:focus { outline: 2px solid var(--cms-accent, #8fd0a8); outline-offset: 2px; }
   .cms-close-button.cms-close-button:disabled { opacity: .5; cursor: default; }
-  .cms-close-button.cms-close-button svg { display: block; width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+  .cms-close-button.cms-close-button svg { display: block; width: 40px; height: 40px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
   dialog > .cms-close-button { position: absolute; top: .75rem; right: .75rem; z-index: 2; }
   dialog > h1:first-of-type, dialog > h2:first-of-type, dialog > h3:first-of-type,
   dialog > form > h1:first-of-type, dialog > form > h2:first-of-type, dialog > form > h3:first-of-type {
@@ -50,6 +50,11 @@ export function requestWindowClose(browser, notify) {
   }, 100);
 }
 
+export function requestDialogClose(dialog) {
+  const event = new Event('cancel', { cancelable: true });
+  if (dialog.dispatchEvent(event) && dialog.open) dialog.close();
+}
+
 export function installCloseButton(dialog) {
   const document = dialog.ownerDocument;
   if (!document || typeof document.createElement !== 'function' || !dialog.append) return;
@@ -63,10 +68,7 @@ export function installCloseButton(dialog) {
     if (!dialog.querySelector('.cms-close-button')) {
       const button = styleCloseButton(document.createElement('button'));
       button.type = 'button';
-      button.addEventListener('click', () => {
-        const event = new Event('cancel', { cancelable: true });
-        if (dialog.dispatchEvent(event) && dialog.open) dialog.close();
-      });
+      button.addEventListener('click', () => requestDialogClose(dialog));
       dialog.append(button);
     }
   };
