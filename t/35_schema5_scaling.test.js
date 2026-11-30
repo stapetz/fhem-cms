@@ -1436,7 +1436,7 @@ for (const [name, fixtures] of [
             });
             await command('Emulation.setTouchEmulationEnabled', {enabled:true});
           }
-          : fixture.startsWith('114_widget_previews.html')
+          : fixture.startsWith('114_widget_previews.html') || fixture.startsWith('134_dialog_previews.html')
           ? command => command('Emulation.setDeviceMetricsOverride', {
             width:Number(new URLSearchParams(fixture.split('?')[1]).get('width') || 1440),
             height:1000,deviceScaleFactor:1,mobile:false,
