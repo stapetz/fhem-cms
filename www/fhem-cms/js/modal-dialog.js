@@ -3,8 +3,9 @@ import { installCloseButton, requestDialogClose } from './close-button.js';
 const guarded = new WeakSet();
 const escapeGuarded = new WeakSet();
 
-export function isEventInPopup(event) {
-  return event.composedPath().some(node => node.matches?.('dialog, .cms-menu-items, :popover-open'));
+export function isEventInPopup(event, ownPopup) {
+  const popup = event.composedPath().find(node => node.matches?.('dialog, .cms-menu-items, :popover-open'));
+  return Boolean(popup && popup !== ownPopup);
 }
 
 function canScroll(event, popup, delta, axis) {

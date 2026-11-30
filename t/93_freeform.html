@@ -139,6 +139,16 @@
     x.value = 60;
     properties.querySelector('[aria-label="Ebene um eins erhöhen"]').click();
     check(level.value === '2' && !saved, 'layer changes locally by one');
+    const nested = document.createElement('div');
+    nested.popover = 'manual';
+    const nestedInput = document.createElement('input');
+    nested.append(nestedInput);
+    properties.append(nested);
+    nested.showPopover();
+    nestedInput.dispatchEvent(new KeyboardEvent('keydown', {key:'Escape', bubbles:true, cancelable:true}));
+    check(properties.matches(':popover-open'), 'ESC in a nested popup keeps geometry open');
+    nested.hidePopover();
+    nested.remove();
     x.dispatchEvent(new KeyboardEvent('keydown', {key:'Escape', bubbles:true, cancelable:true}));
     check(!properties.matches(':popover-open') && document.activeElement === geometry && !saved, 'ESC cancels and returns focus');
     geometry.click();
