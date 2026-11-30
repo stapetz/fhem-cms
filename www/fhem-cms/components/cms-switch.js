@@ -4,6 +4,7 @@ import { formatDateDisplay } from '../js/date-display.js';
 import { openIconPicker } from '../js/icon-picker.js';
 import { fittedContentCss, fitWidgetContent } from '../js/widget-content-fit.js';
 import { actionIconUrl, actionPresentationFields, collectActionPresentation } from '../js/action-presentation.js';
+import { automaticWidgetIcon } from '../js/automatic-widget-icon.js';
 import { dialogGroupStyles, titleVisibilityField } from '../js/dialog-groups.js';
 import { createManualFieldTracker, suggestedReading } from '../js/device-suggestions.js';
 
@@ -321,7 +322,8 @@ class FHEMCMSSwitch extends HTMLElement {
     source.hidden = !source.textContent;
     const name = state === 'off' && this.widgetConfig.iconOff ? this.widgetConfig.iconOff : this.widgetConfig.icon;
     toggle.toggleAttribute('data-custom-icon', Boolean(name));
-    const url = actionIconUrl(name, state || 'unknown', this.services);
+    const url = name ? actionIconUrl(name, state || 'unknown', this.services)
+      : automaticWidgetIcon(this.widgetConfig, state === 'on' ? this.widgetConfig.on : state === 'off' ? this.widgetConfig.off : null);
     const icon = this.shadowRoot.querySelector('[data-icon]');
     icon.hidden = !url;
     this.setIconSrc(icon, url);
