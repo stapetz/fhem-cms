@@ -92,7 +92,10 @@ function pinReadingValue(widget, field, snapshots) {
       const factor = (widget.type === 'fhem-solarflow' ? widget.unit : widget.powerUnit) === 'kW' ? 1000 : 1;
       const power = number * factor;
       if (!Number.isFinite(power)) return {value: '–', unit: ''};
-      const value = /^readings\.(pv|home)$/.test(field.key) ? Math.max(0, power) : power;
+      const inverted = widget.type === 'fhem-solar-energy'
+        && (field.key === 'readings.grid' && widget.gridSign === 'import-positive'
+          || field.key === 'readings.battery' && widget.batterySign === 'discharge-positive');
+      const value = /^readings\.(pv|home)$/.test(field.key) ? Math.max(0, power) : inverted ? -power || 0 : power;
       const digits = widget.type === 'fhem-solar-energy' && /^readings\.(pv|home)$/.test(field.key) ? 1 : 0;
       return {value: value.toFixed(digits), unit: 'W'};
     }
