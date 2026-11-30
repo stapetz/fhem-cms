@@ -212,7 +212,7 @@ leeren CMS-Konfiguration einmal angeboten. Er lässt sich im Editor jederzeit
 er automatisch erneut. Die manuelle Auswahl zeigt vor dem Speichern eine Vorschau; **Magic -
 auf gut Glück** erstellt direkt einen Entwurf, veröffentlicht ihn aber nicht.
 Magic berücksichtigt höchstens acht Räume mit je acht Widgets und nur
-die Gerätetypen `CUL_HM`, `MAX`, `LaCrosse`, `Shelly`, `IT`, `MQTT2_DEVICE`,
+die Gerätetypen `CUL_HM`, `MAX`, `HMCCUCHN`, `HMCCUDEV`, `LaCrosse`, `Shelly`, `IT`, `MQTT2_DEVICE`,
 `MQTT_DEVICE` und `SolaxModbus`. Technische Typen wie `notify` und `at` sowie andere Typen
 werden ausgelassen; Räume mit bekannten technischen Namen wie `CUL_HM` ebenfalls.
 Homematic-Thermostate werden anhand des zugehörigen steuerbaren Kanals erkannt.
