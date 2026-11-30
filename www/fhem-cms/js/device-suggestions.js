@@ -1,5 +1,5 @@
 export const READING_PRESETS = [
-  { names: ['temperature', 'measured-temp', 'measuredTemperature', 'temp'], label: 'Temperatur', unit: '°C' },
+  { names: ['temperature', 'measured-temp', 'measuredTemperature', 'temp', 'ACTUAL_TEMPERATURE', 'actualTemperature'], label: 'Temperatur', unit: '°C' },
   { names: ['humidity', 'relativeHumidity'], label: 'Luftfeuchtigkeit', unit: '%' },
   { names: ['power', 'powerActual'], label: 'Leistung', unit: '' },
   { names: ['energy', 'energyCounter'], label: 'Energie', unit: '' },
@@ -14,17 +14,36 @@ const READING_PREFERENCES = {
   'fhem-switch': READING_PRESETS[5].names,
   'fhem-table': READING_PRESETS.flatMap(({ names }) => names),
   'fhem-slider': ['pct', 'position', 'valveposition', 'level', 'desiredTemperature', 'desired-temp'],
-  'thermostat.actual': ['temperature', 'measured-temp'],
-  'thermostat.target': ['desiredTemperature', 'desired-temp'],
-  'thermostat.valve': ['valveposition', 'ValvePosition'],
-  'thermostat.mode': ['mode', 'R-controlMode', 'controlMode'],
-  'thermostat.battery': ['batteryPercent', 'battery', 'batteryState', 'batteryLevel'],
+  'thermostat.actual': ['temperature', 'measured-temp', 'measuredTemperature', 'actualTemperature', 'ACTUAL_TEMPERATURE'],
+  'thermostat.target': ['desiredTemperature', 'desired-temp', 'SET_TEMPERATURE', 'desired'],
+  'thermostat.valve': ['valveposition', 'ValvePosition', 'VALVE_STATE'],
+  'thermostat.mode': ['mode', 'R-controlMode', 'controlMode', 'CONTROL_MODE'],
+  'thermostat.battery': ['batteryPercent', 'battery', 'batteryState', 'batteryLevel', 'BATTERY_STATE'],
 };
+
+export function thermostatTargetCommand(device, target) {
+  if (!device || !['HMCCUCHN', 'HMCCUDEV'].includes(device.type) || target !== 'SET_TEMPERATURE') return target;
+  const commands = typeof device.sets === 'string' ? device.sets.split(/\s+/) : [];
+  return commands.some(entry => {
+    if (entry === 'desired-temp') return true;
+    if (!entry.startsWith('desired-temp:')) return false;
+    const options = entry.slice('desired-temp:'.length).split(',');
+    return !options.includes('noArg')
+      && options.some(value => /^-?\d+(?:\.\d+)?$/.test(value));
+  })
+    ? 'desired-temp' : '';
+}
 
 export function suggestedReading(readings, role) {
   if (!readings || typeof readings !== 'object') return '';
   const available = new Set(Array.isArray(readings) ? readings : Object.keys(readings));
-  return READING_PREFERENCES[role]?.find((name) => available.has(name)) || '';
+  const preferred = READING_PREFERENCES[role]?.find((name) => available.has(name));
+  if (preferred) return preferred;
+  if (role === 'thermostat.actual') {
+    const candidates = [...available].filter(name => /^e_[A-Za-z0-9_.-]+_temperature$/.test(name));
+    if (candidates.length === 1) return candidates[0];
+  }
+  return '';
 }
 
 export function suggestedChoice(choices, preferred = []) {

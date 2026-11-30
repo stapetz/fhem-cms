@@ -1,9 +1,9 @@
 import { isValidName } from './fhem-client.js';
 import { arrangeSchema5Widgets } from './fcui-schema5-layout.js';
 import { syncSharedFreeformSize } from './fcui-freeform-layout.js';
-import { READING_PRESETS, suggestedReading } from './device-suggestions.js';
+import { READING_PRESETS, suggestedReading, thermostatTargetCommand } from './device-suggestions.js';
 import { solarPowerReadings, suggestedSolarSource } from './solar-energy-suggestions.js';
-const MAGIC_DEVICE_TYPES = new Set(['CUL_HM', 'MAX', 'LaCrosse', 'Shelly', 'IT', 'MQTT2_DEVICE', 'MQTT_DEVICE', 'SolaxModbus', 'VolvoConnect']);
+const MAGIC_DEVICE_TYPES = new Set(['CUL_HM', 'MAX', 'HMCCUCHN', 'HMCCUDEV', 'LaCrosse', 'Shelly', 'IT', 'MQTT2_DEVICE', 'MQTT_DEVICE', 'SolaxModbus', 'VolvoConnect']);
 const MAGIC_MAX_ROOMS = 8;
 const MAGIC_MAX_WIDGETS = 8;
 const MAGIC_TECHNICAL_ROOMS = new Set([
@@ -108,16 +108,26 @@ function schema5BaseWidgetSuggestions(device) {
       label: 'SolarFlow', readings: fields, deriveHome: false }];
   }
   const commands = typeof device.sets === 'string' ? device.sets.split(/\s+/) : [];
-  const hasTemperatureCommand = (name) => commands.some((entry) =>
-    entry.startsWith(`${name}:`) && entry.slice(name.length + 1).split(',')
-      .some((value) => /^-?\d+(?:\.\d+)?$/.test(value)));
+  const hasTemperatureCommand = (name) => commands.some((entry) => {
+    if (!name || !entry.startsWith(`${name}:`)) return false;
+    const options = entry.slice(name.length + 1).split(',');
+    const numeric = (value) => /^-?\d{1,3}(?:\.\d)?$/.test(value);
+    if (options[0] === 'slider') {
+      return options.length === 4 && options.slice(1).every(numeric)
+        && Number(options[2]) > 0 && Number(options[1]) <= Number(options[3]);
+    }
+    return options.some(numeric) && options.every(value => numeric(value) || /^(?:on|off)$/i.test(value));
+  });
   const hasNoArg = (name) => commands.some((entry) => entry === name || entry === `${name}:noArg`);
   const alias = typeof device.alias === 'string' && device.alias.trim()
     && !/[\x00-\x1f\x7f]/.test(device.alias) ? device.alias.trim() : device.name;
   const title = alias.slice(0, 64);
   const actual = suggestedReading(temperatureReadings(readings), 'thermostat.actual');
   const target = suggestedReading(readings, 'thermostat.target');
-  if (actual && target && hasTemperatureCommand(target)) {
+  const targetCommand = thermostatTargetCommand(device, target);
+  const knownHmccuCommand = targetCommand === 'desired-temp' && target === 'SET_TEMPERATURE';
+  if (actual && target && (hasTemperatureCommand(targetCommand) || (knownHmccuCommand
+    && commands.includes(targetCommand)))) {
     const fields = { actual, target };
     for (const field of ['valve', 'mode', 'battery']) {
       const name = suggestedReading(readings, `thermostat.${field}`);
