@@ -59,6 +59,22 @@ try {
     'Thermometer does not offer incompatible controls');
   check(choices.some(button => button.textContent === 'Textbaustein')
     && choices.some(button => button.textContent === 'Freies HTML'), 'Text and HTML always available');
+  const all = root.querySelector('.cms-device-first-all');
+  all.click();
+  check(all.getAttribute('aria-pressed') === 'true'
+    && [...root.querySelectorAll('.cms-widget-choice')].some(button => button.textContent === 'Thermostat'),
+  'Unfiltered widget selection offers thermostat even without automatic recognition');
+  [...root.querySelectorAll('.cms-widget-choice')].find(button => button.textContent === 'Thermostat').click();
+  await until(() => root.querySelector('.cms-widget-dialog-host cms-thermostat')?.shadowRoot.querySelector('[data-dialog]').open);
+  const manual = root.querySelector('.cms-widget-dialog-host cms-thermostat');
+  check(manual.shadowRoot.querySelector('[name="device"]').value === 'Thermometer',
+    'Manual thermostat starts with the selected device');
+  manual.shadowRoot.querySelector('[data-cancel]').click();
+  await until(() => !root.querySelector('.cms-widget-dialog-host cms-thermostat'));
+  all.click();
+  check(all.getAttribute('aria-pressed') === 'false'
+    && ![...root.querySelectorAll('.cms-widget-choice')].some(button => button.textContent === 'Thermostat'),
+  'Returning to filtered suggestions removes incompatible automatic choices');
   choices.find(button => button.textContent === 'Wert-Anzeige').click();
   await until(() => root.querySelector('.cms-widget-dialog-host cms-value')?.shadowRoot.querySelector('[data-dialog]').open);
   const widget = root.querySelector('.cms-widget-dialog-host cms-value');
