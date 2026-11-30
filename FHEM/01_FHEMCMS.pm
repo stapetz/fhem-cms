@@ -1250,7 +1250,7 @@ sub FHEMCMS_ValidateConfig {
                 $err = $widgetExact->($widget, 'Widget', ['id', 'type', 'device', 'command', 'reading', 'mode', 'grid'],
                     ['title', 'showTitle', 'labels']);
             } else {
-                $err = $widgetExact->($widget, 'Widget', ['id', 'type', 'device', 'grid', 'readings'], ['title', 'showTitle']);
+                $err = $widgetExact->($widget, 'Widget', ['id', 'type', 'device', 'grid', 'readings'], ['title', 'showTitle', 'targetCommand']);
             }
             return $err if ($err);
 
@@ -1743,6 +1743,8 @@ sub FHEMCMS_ValidateConfig {
                     if (exists($widget->{title})
                         && (ref($widget->{title}) || !defined($widget->{title})
                             || length($widget->{title}) > 64 || $widget->{title} =~ /[\x00-\x1f\x7f]/));
+                return 'Ungueltiger Solltemperatur-Befehl'
+                    if (exists($widget->{targetCommand}) && !$isName->($widget->{targetCommand}));
                 $err = $exact->($widget->{readings}, 'readings', ['actual', 'target'],
                     ['valve', 'mode', 'battery']);
                 return $err if ($err);

@@ -3,7 +3,7 @@ import { isValidName } from '../js/fhem-client.js';
 import { formatDateDisplay } from '../js/date-display.js';
 import { widgetDesignCss, detailCardCss } from '../js/widget-design.js';
 import { dialogGroupStyles, titleVisibilityField } from '../js/dialog-groups.js';
-import { createManualFieldTracker, suggestedReading } from '../js/device-suggestions.js';
+import { createManualFieldTracker, suggestedReading, thermostatTargetCommand } from '../js/device-suggestions.js';
 
 const TARGET_MIN = 5;
 const TARGET_MAX = 30;
@@ -63,22 +63,43 @@ function hasCommand(usage, command) {
 }
 
 // Wie im Thermostat-Dashboard: Befehle und Wertebereich ergeben sich aus den möglichen Set-Befehlen des Geräts.
-function thermostatControl(group, targetReading) {
+function thermostatControl(group, targetReading, selectedCommand) {
   const device = (Array.isArray(group) ? group : []).find((item) => item.readings[targetReading] !== undefined) || null;
   const usage = device ? device.sets : '';
   const isMax = Boolean(device) && device.type === 'MAX';
-  const result = { device: device ? device.name : '', min: TARGET_MIN, max: TARGET_MAX, modes: [], modeCommand: '', modeDevice: '' };
+  const result = { device: device ? device.name : '', command: '', min: TARGET_MIN, max: TARGET_MAX, step: TARGET_STEP,
+    values: [], targetError: '', modes: [], modeCommand: '', modeDevice: '' };
   if (!device) {
     return result;
   }
-  if (!isMax) {
-    const list = new RegExp(`\\b${escapeRegExp(targetReading)}:([A-Za-z0-9.,|+-]+)`).exec(usage);
+  const command = selectedCommand || thermostatTargetCommand(device, targetReading);
+  result.command = command;
+  {
+    const list = command ? new RegExp(`(?:^|\\s)${escapeRegExp(command)}:([^\\s]+)`).exec(usage) : null;
     const range = new RegExp(`\\b${escapeRegExp(targetReading)}\\s+\\([^)]*?([-+]?\\d+(?:\\.\\d+)?)\\.\\.([-+]?\\d+(?:\\.\\d+)?)`).exec(usage);
     const numbers = list ? list[1].split(/[|,]/).map(toNumber).filter((n) => n !== null) : [];
-    if (numbers.length > 0) {
+    if (list && list[1].startsWith('slider,')) {
+      const parts = list[1].split(',');
+      const [min, step, max] = parts.slice(1).map(toNumber);
+      if (parts.length !== 4 || [min, step, max].some(value => value === null
+        || value < -999 || value > 999 || Math.abs(value * 10 - Math.round(value * 10)) > 1e-8)
+        || step <= 0 || max < min) {
+        result.targetError = 'Der angebotene Sollwertbereich wird nicht unterstützt';
+      } else {
+        Object.assign(result, {min, max, step});
+      }
+    } else if (list) {
+      if (!numbers.length || list[1].split(/[|,]/).some(value => toNumber(value) === null && !/^(?:on|off)$/i.test(value))
+        || numbers.some(n => n < -999 || n > 999 || Math.abs(n * 10 - Math.round(n * 10)) > 1e-8)) {
+        result.targetError = 'Die angebotenen Sollwerte werden nicht unterstützt';
+      } else {
+        result.values = [...new Set(numbers)].sort((a, b) => a - b);
+      }
+    }
+    if (result.values.length) {
       result.min = Math.min(...numbers);
       result.max = Math.max(...numbers);
-    } else if (range) {
+    } else if (!isMax && !list && range) {
       result.min = Number.parseFloat(range[1]);
       result.max = Number.parseFloat(range[2]);
     }
@@ -282,6 +303,9 @@ class FHEMCMSThermostat extends HTMLElement {
               </label>
               <span class="hint" data-device-alias></span>
               <fieldset data-readings><legend>Readings</legend></fieldset>
+              <label>Set-Befehl für Solltemperatur
+                <select name="targetCommand"><option value="">Automatisch anhand des Soll-Readings</option></select>
+              </label>
             </div>
           </details>
           <p class="error" role="alert" data-dialog-error></p>
@@ -312,6 +336,7 @@ class FHEMCMSThermostat extends HTMLElement {
     `;
 
     this.buildDialogFields();
+    this.shadowRoot.querySelector('[name="reading-target"]').addEventListener('change', () => this.fillTargetCommands());
     this.suggestionTracker = createManualFieldTracker(this.shadowRoot.querySelector('[data-form]'));
     this.shadowRoot.querySelector('[data-open-config]').addEventListener('click', () => this.openConfig());
     this.shadowRoot.querySelector('[data-slider]').addEventListener('input', () => this.onSliderInput());
@@ -404,25 +429,29 @@ class FHEMCMSThermostat extends HTMLElement {
     const unit = root.querySelector('[data-target-unit]');
     const targetRaw = read(config.readings.target);
     const target = toNumber(targetRaw);
-    const control = thermostatControl(group, config.readings.target);
+    const control = thermostatControl(group, config.readings.target, config.targetCommand);
     this.control = control;
-    slider.min = String(control.min);
-    slider.max = String(control.max);
-    slider.disabled = !this.services || !this.snapshot || target === null || Boolean(this.staleSince);
+    slider.min = String(control.values.length ? 0 : control.min);
+    slider.max = String(control.values.length ? control.values.length - 1 : control.max);
+    slider.step = String(control.values.length ? 1 : control.step);
+    slider.disabled = !this.services || !this.snapshot || target === null || Boolean(this.staleSince) || Boolean(control.targetError);
     if (this.sent && (target === this.sent.value || Date.now() > this.sent.until)) {
       this.sent = null;
       this.setStatus('');
     }
     if (!this.pending) {
       if (this.sent) {
-        slider.value = String(this.sent.value);
+        slider.value = String(control.values.length ? control.values.indexOf(this.sent.value) : this.sent.value);
         output.textContent = this.sent.value.toFixed(1);
         unit.textContent = '°C';
       } else if (target === null) {
         output.textContent = targetRaw !== undefined && targetRaw !== '' ? targetRaw : '–';
         unit.textContent = '';
       } else {
-        slider.value = String(Math.min(control.max, Math.max(control.min, target)));
+        slider.value = String(control.values.length
+          ? control.values.reduce((best, value, index) =>
+            Math.abs(value - target) < Math.abs(control.values[best] - target) ? index : best, 0)
+          : Math.min(control.max, Math.max(control.min, target)));
         output.textContent = target.toFixed(1);
         unit.textContent = '°C';
       }
@@ -475,7 +504,9 @@ class FHEMCMSThermostat extends HTMLElement {
       root.querySelector('[data-valve-marker]').style.left = `calc(${percent}% - ${percent / 100 * 0.2}em)`;
     }
 
-    if (this.staleSince && !this.pending) {
+    if (control.targetError && !this.pending) {
+      this.setStatus(control.targetError, true);
+    } else if (this.staleSince && !this.pending) {
       this.setStatus(`Veraltet seit ${new Date(this.staleSince).toLocaleTimeString('de-DE')}`, true);
     } else if (this.snapshot === null && !this.pending) {
       this.setStatus('Keine Daten für dieses Device', true);
@@ -504,9 +535,11 @@ class FHEMCMSThermostat extends HTMLElement {
 
   onSliderInput() {
     const slider = this.shadowRoot.querySelector('[data-slider]');
+    const value = this.control.values.length ? this.control.values[Number(slider.value)] : Number(slider.value);
+    this.pendingTarget = {value, device: this.control.device, command: this.control.command};
     this.pending = true;
     this.paintSlider(slider);
-    this.shadowRoot.querySelector('[data-target-out]').textContent = Number.parseFloat(slider.value).toFixed(1);
+    this.shadowRoot.querySelector('[data-target-out]').textContent = value.toFixed(1);
     this.shadowRoot.querySelector('[data-target-unit]').textContent = '°C';
     this.setStatus('Wird gleich gesendet …');
     window.clearTimeout(this.sendTimer);
@@ -538,10 +571,32 @@ class FHEMCMSThermostat extends HTMLElement {
 
   async sendTarget() {
     const slider = this.shadowRoot.querySelector('[data-slider]');
-    const value = Number.parseFloat(slider.value).toFixed(1);
+    const pending = this.pendingTarget;
+    this.pendingTarget = null;
+    const selected = pending ? pending.value
+      : this.control.values.length ? this.control.values[Number(slider.value)] : Number(slider.value);
+    const value = Number.isFinite(selected) ? selected.toFixed(1) : '';
     try {
       const found = lookupReading(this.snapshot, this.widgetConfig.readings.target);
-      await this.services.setTarget(this.widgetConfig, value, found ? found.device : this.widgetConfig.device);
+      const source = this.snapshot?.find(item => item.name === found?.device);
+      const command = this.widgetConfig.targetCommand || thermostatTargetCommand(source, this.widgetConfig.readings.target);
+      if (!command) throw new Error('Kein passender Solltemperatur-Befehl verfügbar');
+      if (pending && (pending.device !== source?.name || pending.command !== command)) {
+        throw new Error('Gerät oder Solltemperatur-Befehl hat sich geändert');
+      }
+      if (!hasCommand(source?.sets, command) || (source.sets || '').split(/\s+/).includes(`${command}:noArg`)) {
+        throw new Error('Kein passender Solltemperatur-Befehl verfügbar');
+      }
+      if (this.control.targetError || !value || (this.control.values.length && !this.control.values.includes(Number(value)))) {
+        throw new Error('Ungültiger Solltemperaturwert');
+      }
+      if (this.staleSince || !this.snapshot) throw new Error('Keine aktuellen Gerätedaten verfügbar');
+      if (!this.control.values.length && (selected < this.control.min || selected > this.control.max
+        || Math.abs((selected - this.control.min) / this.control.step
+          - Math.round((selected - this.control.min) / this.control.step)) > 1e-7)) {
+        throw new Error('Sollwert liegt außerhalb des erlaubten Bereichs');
+      }
+      await this.services.setTarget(this.widgetConfig, value, found ? found.device : this.widgetConfig.device, command);
       this.pending = false;
       this.sent = { value: Number.parseFloat(value), until: Date.now() + CONFIRM_WAIT_MS };
       this.setStatus('Wert gesendet, wartet auf Bestätigung des Geräts');
@@ -575,13 +630,14 @@ class FHEMCMSThermostat extends HTMLElement {
 
     if (this.services) {
       try {
-        this.devices = await this.services.listDevices();
+        this.devices = await (this.services.listAllDevices || this.services.listDevices)();
       } catch (error) {
         this.setDialogError(error.message || 'Geräteliste konnte nicht geladen werden');
       }
     }
     this.showAlias();
     this.fillReadingOptions(this.groupFor(form.elements.device.value), config.readings);
+    this.fillTargetCommands(config.targetCommand || '');
   }
 
   showAlias() {
@@ -620,7 +676,7 @@ class FHEMCMSThermostat extends HTMLElement {
     if (this.devices.length === 0 && this.services) {
       this.setPickerInfo('Geräteliste wird geladen …');
       try {
-        this.devices = await this.services.listDevices();
+        this.devices = await (this.services.listAllDevices || this.services.listDevices)();
       } catch (error) {
         this.setPickerInfo(error.message || 'Geräteliste konnte nicht geladen werden');
         return;
@@ -639,7 +695,8 @@ class FHEMCMSThermostat extends HTMLElement {
     const matches = this.devices.filter((device) => {
       const haystack = PICKER_COLUMNS.map((column) => device[column.key]).join(' ').toLowerCase();
       return terms.every((term) => haystack.includes(term))
-        && filters.every((filter) => filter.terms.every((term) => device[filter.key].toLowerCase().includes(term)));
+        && filters.every((filter) => filter.terms.every((term) =>
+          String(device[filter.key] || '').toLowerCase().includes(term)));
     });
     const shown = matches.slice(0, PICKER_MAX_ROWS);
     this.shadowRoot.querySelector('[data-picker-rows]').replaceChildren(...shown.map((device) => {
@@ -703,9 +760,26 @@ class FHEMCMSThermostat extends HTMLElement {
       }
     }
     this.fillReadingOptions(group, selected);
+    this.fillTargetCommands();
     this.setDialogError(group || !form.elements.device.value.trim()
       ? ''
       : 'Dieses Device wurde nicht gefunden');
+  }
+
+  fillTargetCommands(selected = '') {
+    const form = this.shadowRoot.querySelector('[data-form]');
+    const select = form.elements.targetCommand;
+    const group = this.groupFor(form.elements.device.value.trim());
+    const target = form.elements['reading-target'].value;
+    const source = group?.find(device => Object.hasOwn(device.readings, target));
+    const commands = (source?.sets || '').split(/\s+/).map(entry => entry.split(':')[0])
+      .filter(name => isValidName(name));
+    const options = [new Option('Automatisch anhand des Soll-Readings', '')];
+    for (const command of [...new Set([...commands, ...(selected ? [selected] : [])])].sort()) {
+      options.push(new Option(command, command));
+    }
+    select.replaceChildren(...options);
+    select.value = selected;
   }
 
   fillReadingOptions(group, selected) {
@@ -783,6 +857,10 @@ class FHEMCMSThermostat extends HTMLElement {
     }
 
     const widget = { id: this.widgetConfig.id, type: 'thermostat', device, readings, grid };
+    if (form.elements.targetCommand.value) {
+      if (!isValidName(form.elements.targetCommand.value)) throw new Error('Ungültiger Solltemperatur-Befehl');
+      widget.targetCommand = form.elements.targetCommand.value;
+    }
     if (title) {
       widget.title = title;
     }
