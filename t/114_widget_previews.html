@@ -325,6 +325,52 @@ try {
   host.closeDialog(false);
   check(calls === 0 && writes === 0, 'sensor configuration and data updates issue no commands');
   host.remove();
+  const contact = {id:'contact',type:'smart-card',variant:'contact',device:'Demo',reading:'contact',
+    title:'Fenster',grid:{col:1,row:2,w:4,h:3}};
+  const contactDevices = [{name:'Demo',readings:{contact:'open'}}];
+  const contactHost = createWidgetElement(contact, {...sensorServices,listAllDevices:async () => contactDevices},
+    new Map([['Demo', contactDevices]]), false);
+  document.body.append(contactHost);
+  const c = selector => contactHost.shadowRoot.querySelector(selector);
+  check(c('[data-value]').textContent === 'Offen' && !c('[data-sensor-badge]').hidden,
+    'contact card displays open with an icon');
+  const openIcon = c('[data-icon]').style.getPropertyValue('--icon-url');
+  contactHost.data = [{name:'Demo',readings:{contact:'CLOSED'}}];
+  check(c('[data-value]').textContent === 'Geschlossen'
+    && c('[data-icon]').style.getPropertyValue('--icon-url') !== openIcon,
+    'contact card recognizes closed and updates icon');
+  contactHost.data = [{name:'Demo',readings:{contact:'off'}}];
+  check(c('[data-value]').textContent === 'Unbekannt', 'unmapped switch state is unknown');
+  contactHost.stale = '2026-01-01';
+  check(!c('[data-sensor-stale]').hidden, 'contact marks stale data');
+  contactDevices[0].readings.contact = 'off';
+  await contactHost.openConfig();
+  check(getComputedStyle(c('[name="unit"]').closest('label')).display === 'none' && !c('[data-contact-mapping]').hidden,
+    'contact configuration offers mappings instead of units');
+  c('[name="openValue"]').value = 'off';
+  c('[name="closedValue"]').value = 'on';
+  c('[name="openValue"]').dispatchEvent(new Event('input',{bubbles:true}));
+  check(c('[data-sensor-preview-card]').shadowRoot.querySelector('[data-value]').textContent === 'Offen',
+    'configuration preview applies unsaved mapping to current data');
+  c('[name="showStatusText"]').checked = false;
+  c('[name="showStatusText"]').dispatchEvent(new Event('change',{bubbles:true}));
+  const contactPreview = c('[data-sensor-preview-card]').shadowRoot;
+  check(contactPreview.querySelector('[data-value]').hidden
+    && contactPreview.querySelector('[data-tile]').getAttribute('aria-label').includes('Offen'),
+    'preview hides optional status text but keeps it accessible');
+  check(contactPreview.querySelector('[data-icon]').style.getPropertyValue('--icon-url') === openIcon,
+    'preview uses the same open icon as the page for the same state');
+  await contactHost.onSave();
+  check(saved.variant === 'contact' && saved.openValue === 'off' && saved.closedValue === 'on'
+    && saved.showStatusText === false && !Object.hasOwn(saved, 'unit'), 'contact mapping and text option are saved');
+  contactHost.config = saved;
+  await contactHost.openConfig();
+  c('[name="closedValue"]').value = 'OFF';
+  await contactHost.onSave();
+  check(c('[data-dialog]').open && c('[data-dialog-error]').textContent.includes('verschieden'),
+    'ambiguous mapping is rejected visibly');
+  contactHost.closeDialog(false);
+  contactHost.remove();
   panel.close();
   root.close();
   check(!errors.length, `no browser errors: ${errors.join('; ')}`);
