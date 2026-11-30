@@ -95,6 +95,15 @@ ok(defined(FHEMCMS_ValidateConfig($light, 5)), 'light card rejects unsafe comman
 $light->{pages}[0]{widgets}[0]{off} = 'off';
 $light->{pages}[0]{widgets}[0]{variant} = 'other';
 ok(defined(FHEMCMS_ValidateConfig($light, 5)), 'rejects unknown switch variant');
+my $climate = $json->decode($json->encode($battery));
+$climate->{pages}[0]{widgets}[0]{variant} = 'climate';
+delete $climate->{pages}[0]{widgets}[0]{showStatusText};
+$climate->{pages}[0]{widgets}[0]{humidityReading} = 'humidity';
+is(FHEMCMS_ValidateConfig($climate, 5), undef, 'accepts climate card');
+$climate->{pages}[0]{widgets}[0]{humidityReading} = 'temperature';
+ok(defined(FHEMCMS_ValidateConfig($climate, 5)), 'rejects duplicate climate readings');
+$climate->{pages}[0]{widgets}[0]{humidityReading} = "bad\nreading";
+ok(defined(FHEMCMS_ValidateConfig($climate, 5)), 'rejects unsafe humidity reading');
 for my $case (
     ['same mapped values', sub { $_[0]{closedValue} = 'ON' }],
     ['control characters', sub { $_[0]{openValue} = "on\n" }],
@@ -157,6 +166,13 @@ $pin->{showStatusText} = JSON::PP::false;
 $pin->{openValue} = 'on';
 $pin->{closedValue} = 'off';
 is(FHEMCMS_ValidateConfig($freeform, 6), undef, 'accepts contact with pin in schema 6');
+$pin->{variant} = 'climate';
+delete @{$pin}{qw(openValue closedValue showStatusText)};
+$pin->{humidityReading} = 'humidity';
+$pin->{showOnPin}{humidityReading} = JSON::PP::true;
+is(FHEMCMS_ValidateConfig($freeform, 6), undef, 'accepts climate with pin in schema 6');
+$pin->{showOnPin}{command} = JSON::PP::true;
+like(FHEMCMS_ValidateConfig($freeform, 6), qr/showOnPin/, 'rejects pin choice for unconfigured command');
 my ($before_free_text) = FHEMCMS_ReadVersion5State($dataDir, 1);
 my $free_text_draft = $json->decode($json->encode($before_free_text->{draft}));
 $free_text_draft->{schemaVersion} = 6;
