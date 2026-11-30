@@ -403,6 +403,8 @@ try {
   check(statusValue() === 'Offen', 'device card displays opened without treating it as connectivity');
   statusHost.data = statusDevices;
   await statusHost.openConfig();
+  check(getComputedStyle(statusHost.shadowRoot.querySelector('[data-climate-field]')).display === 'none',
+    'climate fields are not visible in device status configuration');
   check(statusHost.shadowRoot.querySelector('[data-sensor-preview-card]').shadowRoot.querySelector('[data-value]').textContent
     === statusValue(), 'device status preview matches card');
   await statusHost.onSave();
@@ -463,6 +465,38 @@ try {
   check(commandCalls.length === 0 && l('[data-msg]').textContent.includes('geändert'),
     'fresh device state inconsistent with display blocks the command');
   lightHost.remove();
+  const climate = {...contact,id:'climate',variant:'climate',reading:'temperature',humidityReading:'humidity'};
+  const climateDevices = [{name:'Demo',readings:{temperature:'21.5',humidity:'48'}}];
+  const climateHost = createWidgetElement(climate,{...sensorServices,listAllDevices:async () => climateDevices},
+    new Map([['Demo',climateDevices]]),false);
+  document.body.append(climateHost);
+  const r = selector => climateHost.shadowRoot.querySelector(selector);
+  check(r('[data-value]').textContent === '21.5' && r('[data-unit]').textContent === '°C'
+    && r('[data-climate-humidity]').textContent === 'Luftfeuchtigkeit: 48 %', 'climate card displays both readings');
+  climateHost.data = [{name:'Demo',readings:{temperature:'bad',humidity:'101'}}];
+  check(r('[data-value]').textContent === '–' && r('[data-climate-humidity]').textContent.endsWith('–'),
+    'invalid climate values are not interpreted as measurements');
+  await climateHost.openConfig();
+  check(getComputedStyle(r('[data-climate-field]')).display !== 'none',
+    'climate configuration displays humidity selection');
+  const climatePreview = r('[data-sensor-preview-card]');
+  check(climatePreview.shadowRoot.querySelector('[data-climate-humidity]').textContent
+    === r('[data-climate-humidity]').textContent, 'climate preview matches page values');
+  await climateHost.onSave();
+  check(saved.variant === 'climate' && saved.humidityReading === 'humidity' && !Object.hasOwn(saved,'unit'),
+    'climate configuration saves both sources');
+  climateHost.remove();
+  const compact = createWidgetElement({...climate,subtitle:'Innen'}, sensorServices,
+    new Map([['Demo',climateDevices]]), true);
+  compact.style.cssText = 'display:block;width:240px;height:140px';
+  document.body.append(compact);
+  await settle();
+  const compactTile = compact.shadowRoot.querySelector('[data-tile]');
+  const compactHumidity = compact.shadowRoot.querySelector('[data-climate-humidity]');
+  check(compactTile.scrollHeight <= compactTile.clientHeight + 1
+    && compactHumidity.getBoundingClientRect().bottom <= compactTile.getBoundingClientRect().bottom,
+    'default size fits climate values and subtitle without a scrollbar');
+  compact.remove();
   panel.close();
   root.close();
   check(!errors.length, `no browser errors: ${errors.join('; ')}`);
