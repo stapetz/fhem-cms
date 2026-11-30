@@ -50,6 +50,15 @@ try {
   widget.config = structuredClone(original);
   document.body.append(widget);
   const root = widget.shadowRoot;
+  widget.data = [devices[0]];
+  const battery = root.querySelector('[data-battery]');
+  const fullIcon = battery.querySelector('.battery-icon').style.getPropertyValue('--icon-url');
+  widget.data = [{...devices[0],readings:{...devices[0].readings,battery:'low'}}];
+  check(battery.querySelector('.battery-icon').style.getPropertyValue('--icon-url') !== fullIcon
+    && battery.title.includes('niedrig'), 'Thermostat battery icon follows status');
+  widget.data = [{...devices[0],readings:{...devices[0].readings,battery:'2.7'}}];
+  check(battery.title.includes('Unbekannt') && battery.textContent.includes('2.7'),
+    'Ambiguous battery voltage stays visible without inventing a charge');
   const form = root.querySelector('[data-form]');
   const field = (key) => form.elements[`reading-${key}`];
   const choose = async (name, keyboard = false) => {
