@@ -595,6 +595,20 @@ customElements.define('fcui-nav-widget', FcuiNavWidget);
 
 Ein kompromisslos stabiles und ergonomisches Dashboard basiert auf strikten Gestaltungsregeln.
 
+Schließen-Flächen in Dialogen, Popups und sonstigen überlagerten Ansichten
+verwenden den gemeinsamen Vertrag aus `js/close-button.js`: klassisches, gut
+sichtbares SVG-X, 48 × 48 CSS-Pixel, Theme-Farben, sichtbarer Fokus sowie
+passendes `aria-label` und `title`. Das X steht oben rechts. Native Dialoge
+erhalten es über `showCmsModal`; vorhandene Schließen-Buttons können mit
+`styleCloseButton` gestaltet werden. In Shadow DOM muss `closeButtonCss` im
+jeweiligen Baum verfügbar sein; für globale Flächen stellt `installCloseStyles`
+die Styles bereit. Das X nutzt den vorhandenen Cancel-/Schließenpfad
+einschließlich Dirty- und Busy-Schutz, niemals einen direkten Discard.
+Verschachtelte Dialoge schließen nur die oberste Ebene. Escape verwendet
+denselben Cancel-Pfad und darf nicht die Auswahl hinter einem Shadow-DOM-Dialog
+aufheben. Browserregression:
+`node --test --test-name-pattern='shared close buttons|Freeform groups support|DWD weather renders' t/35_schema5_scaling.test.js`.
+
 **Kontakt-Karte (Refs #303):** `smart-card` mit Variante `contact` nutzt die
 gleiche Komponente und echte Vorschau wie die Sensor-Karte. `contact-status.js`
 übersetzt ausschließlich eindeutige oder ausdrücklich konfigurierte Werte;
