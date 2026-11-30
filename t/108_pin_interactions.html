@@ -83,7 +83,7 @@ try {
     };
     result.dataset.ready = 'input';
   } else {
-    const blocked = params.get('mode') === 'preview';
+    const blocked = params.get('cms-page-settings-preview') === '1';
     await tap('switch');
     check(writes.length === (blocked ? 0 : 1), 'short switch tap sends exactly one configured action only live');
     check(!root.querySelector('dialog'), 'short tap has no popup');
