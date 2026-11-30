@@ -2463,7 +2463,7 @@ body:has(> .cms-shell .cms-freeform-landscape-full) {
   scrollbar-gutter: stable;
 }
 .cms-shared-grid-pane .cms-shared-navigation-placeholder { visibility: hidden; pointer-events: none; }
-.cms-freeform-stack .cms-shared-grid-pane { position: static; overflow: visible; }
+.cms-freeform-stack .cms-shared-grid-pane { position: static; overflow: visible; flex: 0 0 100%; }
 .cms-freeform-stack .cms-shared-grid-pane .cms-shared-navigation-placeholder { display: none; }
 .cms-freeform-compact-navigation { position: relative; z-index: 1; min-height: 44px; margin-bottom: .5rem; }
 .cms-freeform-compact-navigation .cms-nav {
@@ -2644,7 +2644,8 @@ body:has(> .cms-shell .cms-freeform-landscape-full) {
 .cms-freeform-stack .cms-freeform-canvas {
   position: relative;
   display: flex;
-  flex-direction: column;
+  flex-flow: row wrap;
+  align-items: flex-start;
   gap: 12px;
 }
 .cms-freeform-stack .cms-freeform-widget {
@@ -2658,6 +2659,17 @@ body:has(> .cms-shell .cms-freeform-landscape-full) {
 }
 .cms-freeform-stack .cms-freeform-widget[hidden] { display: none; }
 .cms-freeform-stack .cms-freeform-widget > :first-child { height: auto; max-width: 100%; }
+@container cms-page (width >= 360px) {
+  .cms-freeform-stack .cms-freeform-widget:has(> :is(cms-sensor-card, cms-light-card, cms-switch, cms-button, cms-value, cms-icon)) {
+    width: calc((100% - 12px) / 2) !important;
+  }
+}
+@container cms-page (width >= 360px) and (width <= 1100px) {
+  .cms-schema5-grid[data-responsive][data-mobile-layout] > .grid-stack-item:not(.cms-responsive-navigation):has(
+    > .grid-stack-item-content > :is(cms-sensor-card, cms-light-card, cms-switch, cms-button, cms-value, cms-icon)) {
+    flex-basis: calc((100% - var(--cms-view-gap)) / 2);
+  }
+}
 .cms-freeform-overlay { position: absolute; inset: 0; z-index: 10002; pointer-events: none; }
 .cms-toolbar.cms-freeform-selection-tools {
   background: color-mix(in srgb, var(--cms-toolbar) 90%, var(--cms-accent) 10%);
