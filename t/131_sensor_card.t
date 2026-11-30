@@ -15,6 +15,24 @@ my $widget = {id => 'sensor', type => 'smart-card', variant => 'sensor',
 my $config = {schemaVersion => 5, theme => 'liquid-glass', settings => {layoutMode => 'grid', gridColumns => 12},
     navigation => {orientation => 'horizontal', grid => {col => 1, row => 1, w => 12, h => 1}},
     pages => [{id => 'start', title => 'Start', widgets => [$widget]}]};
+my $text_config = $json->decode($json->encode($config));
+$text_config->{pages}[0]{widgets}[0] = {id => 'text', type => 'text', html => 'Text',
+    subtitle => 'Wohnzimmer', grid => {col => 1, row => 2, w => 4, h => 3}};
+is(FHEMCMS_ValidateConfig($text_config, 5), undef, 'accepts generic subtitle in schema 5');
+is(FHEMCMS_ValidateBlueprints([{name => 'Text', widget => $text_config->{pages}[0]{widgets}[0]}]), undef,
+    'accepts generic subtitle in blueprint');
+for my $invalid ('', "bad\nsubtitle", 'x' x 65, 123, undef, [], JSON::PP::true) {
+    my $copy = $json->decode($json->encode($text_config));
+    $copy->{pages}[0]{widgets}[0]{subtitle} = $invalid;
+    like(FHEMCMS_ValidateConfig($copy, 5), qr/Untertitel/, 'rejects invalid generic subtitle');
+}
+my $free_text = $json->decode($json->encode($text_config));
+$free_text->{schemaVersion} = 6;
+$free_text->{pages}[0]{layoutMode} = 'freeform';
+$free_text->{pages}[0]{canvas} = {width => 800, height => 600};
+delete $free_text->{pages}[0]{widgets}[0]{grid};
+$free_text->{pages}[0]{widgets}[0]{rect} = {x => 20, y => 20, w => 200, h => 100};
+is(FHEMCMS_ValidateConfig($free_text, 6), undef, 'accepts generic subtitle in schema 6');
 is(FHEMCMS_ValidateConfig($config, 5), undef, 'accepts read-only sensor');
 is(FHEMCMS_ValidateBlueprints([{name => 'Sensor', widget => $widget}]), undef, 'accepts sensor blueprint');
 my $root = tempdir(CLEANUP => 1);
@@ -55,4 +73,15 @@ $pin->{rect} = {x => 20, y => 20, w => 200, h => 100};
 $pin->{showOnPin} = {reading => JSON::PP::true};
 $pin->{subtitle} = 'Innen';
 is(FHEMCMS_ValidateConfig($freeform, 6), undef, 'accepts sensor with pin in schema 6');
+my ($before_free_text) = FHEMCMS_ReadVersion5State($dataDir, 1);
+my $free_text_draft = $json->decode($json->encode($before_free_text->{draft}));
+$free_text_draft->{schemaVersion} = 6;
+$free_text_draft->{pages}[0]{layoutMode} = 'freeform';
+$free_text_draft->{pages}[0]{canvas} = $free_text->{pages}[0]{canvas};
+$free_text_draft->{pages}[0]{widgets} = $free_text->{pages}[0]{widgets};
+is(FHEMCMS_WriteVersion5Draft($dataDir, $free_text_draft, $before_free_text->{token}, 1), undef,
+    'saves generic subtitle in schema 6 draft');
+my ($stored_free_text) = FHEMCMS_ReadVersion5State($dataDir, 1);
+is_deeply($stored_free_text->{draft}{pages}[0]{widgets}[0], $free_text->{pages}[0]{widgets}[0],
+    'generic subtitle survives schema 6 draft reload');
 done_testing();
