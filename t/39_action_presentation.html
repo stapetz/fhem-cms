@@ -45,18 +45,25 @@ try {
   check(pinPresentation(pin, false, snapshots('on'), pinServices).switchColor === 'on'
     && pinPresentation(pin, false, snapshots('off'), pinServices).switchColor === 'off',
   'pin single icon projects the correct state colours');
+  check(pinPresentation({...pin, iconOff:'off.svg'}, false, snapshots('off'), pinServices).switchColor === 'off'
+    && !pinPresentation(pin, false, snapshots('unknown'), pinServices).switchColor,
+  'distinct pin icons use state colors, unknown remains unclassified');
   check(pinPresentation(pin, false, snapshots('on'), pinServices).values.length === 0,
     'icon-only pin suppresses even a previously selected state');
   check(pinPresentation({...pin,showLabel:true}, false, snapshots('on'), pinServices).values.length === 1,
     'pin state choice returns when symbol and label are selected');
   const badge = document.createElement('cms-pin-badge');
   fixture.append(badge);
-  for (const [state, color] of [['on','rgb(255, 177, 59)'],['off','rgb(128, 128, 128)']]) {
+  for (const [state, color] of [['on','rgb(255, 177, 59)'],['off','rgb(143, 208, 168)']]) {
     badge.presentation = pinPresentation(pin, false, snapshots(state), pinServices);
     check(getComputedStyle(badge.shadowRoot.querySelector('.icon')).color === color,
       `pin single icon renders ${state} colour`);
     check(badge.shadowRoot.querySelectorAll('.value').length === 0, `pin ${state} renders no state text`);
   }
+  badge.style.setProperty('--cms-accent', '#65d8ff');
+  badge.presentation = pinPresentation(pin, false, snapshots('off'), pinServices);
+  check(getComputedStyle(badge.shadowRoot.querySelector('.icon')).color === 'rgb(101, 216, 255)',
+    'off pin follows the current theme accent');
   badge.remove();
   for (const type of ['fhem-button', 'fhem-switch']) {
     const config = { type, id: 'test', title: 'Licht', label: 'Umschalten', device: 'Lamp',
@@ -125,13 +132,22 @@ try {
       host.data = snapshots('on').get('Lamp');
       host.data = snapshots('off').get('Lamp');
       check(icon.style.getPropertyValue('--icon-url').includes(defaultActionIcon('press')), 'Off inherits custom on icon');
-      check(getComputedStyle(icon).backgroundColor === 'rgb(128, 128, 128)', 'single off icon is grey');
+      check(getComputedStyle(icon).backgroundColor === 'rgb(143, 208, 168)', 'single off icon uses the theme accent');
       host.data = snapshots('on').get('Lamp');
       check(getComputedStyle(icon).backgroundColor === 'rgb(255, 177, 59)', 'single on icon is light orange');
       host.data = snapshots('off').get('Lamp');
       host.config = { ...saved, iconOff: 'off.svg' };
       check(icon.style.getPropertyValue('--icon-url').includes(defaultActionIcon('off')), 'Own off icon overrides inheritance');
-      check(!control.hasAttribute('data-shared-icon'), 'existing distinct icon pair is preserved');
+      check(control.hasAttribute('data-custom-icon')
+        && getComputedStyle(icon).backgroundColor === 'rgb(143, 208, 168)', 'distinct off icon uses theme accent');
+      host.style.setProperty('--cms-accent', '#65d8ff');
+      check(getComputedStyle(icon).backgroundColor === 'rgb(101, 216, 255)', 'off icon follows theme changes');
+      host.data = snapshots('on').get('Lamp');
+      check(getComputedStyle(icon).backgroundColor === 'rgb(255, 177, 59)', 'distinct on icon is orange');
+      host.data = snapshots('unknown').get('Lamp');
+      check(!control.hasAttribute('aria-checked') && control.hasAttribute('data-unknown'),
+        'unknown state remains explicitly unknown');
+      host.data = snapshots('off').get('Lamp');
       host.config = saved;
       await host.openConfig();
       host.services = {...services,listIcons:async () => ['lamp_on.svg','lamp_off.svg','custom.svg']};
