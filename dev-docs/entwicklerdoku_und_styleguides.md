@@ -1157,11 +1157,13 @@ mit Rohwert und ohne Statusfarbe.
 
 Schließen-Flächen in Dialogen, Popups und sonstigen überlagerten Ansichten
 verwenden den gemeinsamen Vertrag aus `js/close-button.js`: klassisches SVG-X,
-48 × 48 CSS-Pixel, Theme-Farben, sichtbarer Fokus sowie passendes `aria-label`
+48 × 48 CSS-Pixel, einem gut sichtbaren, grossen SVG-X, Theme-Farben, sichtbarer Fokus sowie passendes `aria-label`
 und `title`. Das X steht oben rechts. Native Dialoge erhalten es über
 `showCmsModal`; vorhandene Schließen-Buttons können mit `styleCloseButton`
 gestaltet werden. In Shadow DOM muss `closeButtonCss` im jeweiligen Baum
 verfügbar sein; für globale Flächen stellt `installCloseStyles` die Styles bereit.
 Das X nutzt den vorhandenen Cancel-/Schließenpfad einschließlich Dirty- und
 Busy-Schutz, niemals einen direkten Discard. Verschachtelte Dialoge schließen
-nur die oberste Ebene. Browserregression: `node --test --test-name-pattern='shared close buttons' t/35_schema5_scaling.test.js`.
+nur die oberste Ebene. Escape verwendet denselben Cancel-Pfad und darf nicht
+die Auswahl hinter einem Shadow-DOM-Dialog aufheben. Browserregression:
+`node --test --test-name-pattern='shared close buttons|Freeform groups support|DWD weather renders' t/35_schema5_scaling.test.js`.
