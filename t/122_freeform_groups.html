@@ -167,6 +167,14 @@ try {
     throw new Error(`Editor did not finish: ${root.textContent}`);
   };
   await editor.start();
+  const previousCanvas = root.querySelector('.cms-freeform-canvas');
+  [...root.querySelectorAll('button')].find(button => button.textContent === 'Widget hinzufügen').click();
+  check(root.contains(previousCanvas) && previousCanvas.closest('.cms-schema5-grid').inert,
+    'widget panel retains and locks the visible page behind the dialog');
+  check(writes === 0, 'opening the widget panel does not save');
+  root.querySelector('.cms-panel-close').click();
+  await wait(() => root.querySelector('.cms-freeform-canvas') && !root.querySelector('.cms-schema5-grid')?.inert);
+  check(writes === 0, 'closing the widget panel does not save');
   const toolbarRow = root.querySelector('.cms-editor-toolbar-row');
   const menuBox = toolbarRow.querySelector('.cms-toolbar:not(.cms-freeform-selection-tools)');
   const groupBox = toolbarRow.querySelector('.cms-freeform-selection-tools');

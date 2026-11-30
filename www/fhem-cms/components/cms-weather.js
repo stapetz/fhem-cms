@@ -398,7 +398,7 @@ class FHEMCMSWeather extends HTMLElement {
         dialog::backdrop { background:var(--cms-backdrop,rgb(0 0 0 / .65)); }
         dialog[data-modal][open] { display:flex; flex-direction:column; overflow:hidden; }
         .modal-head { flex:none; display:flex; gap:.5rem; align-items:center; padding:.35rem 0 .7rem; }
-        .modal-head h2 { margin:0; min-width:0; overflow-wrap:anywhere; font-size:1.25rem; }
+        .modal-head h2 { flex:1; margin:0; min-width:0; overflow-wrap:anywhere; font-size:1.25rem; }
         [data-modal-content] { min-height:0; overflow-y:auto; }
         .modal-close { margin-left:auto; min-width:44px; min-height:44px; }
         .modal-section { margin:1rem 0; }
