@@ -1,4 +1,5 @@
 import { bindPinGesture } from '../js/pin-gesture.js';
+import { isAutomaticIconUrl } from '../js/automatic-widget-icon.js';
 
 class CmsPinBadge extends HTMLElement {
   #button;
@@ -90,7 +91,8 @@ class CmsPinBadge extends HTMLElement {
     if (!value || typeof value.label !== 'string' || !value.label.trim()
       || typeof value.icon !== 'string'
       || (value.iconUrl !== undefined && (typeof value.iconUrl !== 'string'
-        || (value.iconUrl && !/^\/(?:[A-Za-z0-9_%.-]+\/)*icons\/[A-Za-z0-9_%./-]+$/.test(value.iconUrl))))
+        || (value.iconUrl && !isAutomaticIconUrl(value.iconUrl)
+          && !/^\/(?:[A-Za-z0-9_%.-]+\/)*icons\/[A-Za-z0-9_%./-]+$/.test(value.iconUrl))))
       || !Array.isArray(value.values) || value.values.some(item => !item
         || typeof item.value !== 'string' || typeof item.unit !== 'string')
       || !['normal', 'active', 'alarm'].includes(value.state)
