@@ -15,7 +15,11 @@ function readingControls(dialog, type) {
     ({control: dialog.querySelector(`[name="reading-${key}"]`), key: `readings.${key}`,
       selected: type === 'thermostat' && key === 'actual'}));
   if (['fhem-value', 'smart-card', 'fhem-switch', 'fhem-icon', 'fhem-slider', 'fhem-select'].includes(type)) {
-    return [{control: dialog.querySelector('[name="reading"]'), key: 'reading', selected: type === 'fhem-value' || type === 'smart-card'}];
+    const fields = [{control: dialog.querySelector('[name="reading"]'), key: 'reading', selected: type === 'fhem-value' || type === 'smart-card'}];
+    if (type === 'smart-card' && dialog.querySelector('[name="humidityReading"]')?.closest('label')?.hidden === false) {
+      fields.push({control:dialog.querySelector('[name="humidityReading"]'), key:'humidityReading', selected:true});
+    }
+    return fields;
   }
   return [];
 }
