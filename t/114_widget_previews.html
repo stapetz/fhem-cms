@@ -408,6 +408,61 @@ try {
   await statusHost.onSave();
   check(saved.variant === 'device-status' && !Object.hasOwn(saved,'unit'), 'device status variant saves');
   statusHost.remove();
+  const light = {id:'light',type:'fhem-switch',variant:'light',device:'Demo',reading:'state',
+    on:'on',off:'off',showLabel:true,title:'Lampe',grid:{col:1,row:2,w:4,h:3}};
+  let commandCalls = [];
+  let lightDevices = [{name:'Demo',readings:{state:'off'},sets:'on:noArg off:noArg'}];
+  const lightServices = {...sensorServices, listAllDevices:async () => lightDevices,
+    setCommand:async (device, command) => commandCalls.push([device,command])};
+  const lightHost = createWidgetElement(light,lightServices,new Map([['Demo',lightDevices]]), true);
+  document.body.append(lightHost);
+  const l = selector => lightHost.shadowRoot.querySelector(selector);
+  check(l('[data-state]').textContent === 'Aus', 'light card renders the current state');
+  check(l('[data-state]').hidden && l('[data-label]').textContent === 'Aus',
+    'switch state is displayed only once without custom caption');
+  await lightHost.openConfig();
+  check([...l('[name="on"]').options].every(option => !option.value || option.value === 'on')
+    && [...l('[name="off"]').options].every(option => !option.value || option.value === 'off'),
+    'light configuration offers only on and off');
+  const lightPreview = l('[data-light-preview-card]');
+  check(lightPreview.inert && lightPreview.shadowRoot.querySelector('[data-state]').textContent === 'Aus',
+    'light configuration uses the real inactive preview');
+  l('[name="title"]').value = 'Testlicht';
+  l('[name="title"]').dispatchEvent(new Event('input',{bubbles:true}));
+  l('[name="subtitle"]').value = 'Schreibtisch';
+  l('[name="subtitle"]').dispatchEvent(new Event('input',{bubbles:true}));
+  check(lightPreview.shadowRoot.querySelector('[data-title]').textContent === 'Testlicht',
+    'light preview follows unsaved changes');
+  check(lightPreview.shadowRoot.querySelector('[data-switch-source]').textContent === 'Schreibtisch',
+    'light preview displays unsaved subtitle');
+  await lightHost.onSave();
+  check(saved.variant === 'light' && saved.type === 'fhem-switch' && saved.subtitle === 'Schreibtisch'
+    && commandCalls.length === 0,
+    'light configuration saves variant without commands');
+  await lightHost.toggle();
+  check(JSON.stringify(commandCalls) === JSON.stringify([['Demo','on']]), 'confirmed available command sent to stub');
+  lightHost.clearPending();
+  commandCalls = [];
+  lightDevices = [{name:'Demo',readings:{state:'off'},sets:'off:noArg'}];
+  await lightHost.toggle();
+  check(commandCalls.length === 0 && l('[data-msg]').textContent.includes('nicht verfügbar'),
+    'missing possible set blocks the command');
+  lightHost.data = [{name:'Demo',readings:{state:'unknown'}}];
+  lightDevices = [{name:'Demo',readings:{state:'unknown'},sets:'on:noArg off:noArg'}];
+  await lightHost.toggle();
+  check(commandCalls.length === 0 && l('[data-msg]').textContent.includes('unbekannt'),
+    'unknown state blocks the command');
+  lightHost.data = [{name:'Demo',readings:{state:'off'}}];
+  lightHost.stale = '2026-01-01';
+  await lightHost.toggle();
+  check(commandCalls.length === 0 && l('[data-msg]').textContent.includes('veraltet'),
+    'stale state blocks the command');
+  lightHost.stale = null;
+  lightDevices = [{name:'Demo',readings:{state:'on'},sets:'on:noArg off:noArg'}];
+  await lightHost.toggle();
+  check(commandCalls.length === 0 && l('[data-msg]').textContent.includes('geändert'),
+    'fresh device state inconsistent with display blocks the command');
+  lightHost.remove();
   panel.close();
   root.close();
   check(!errors.length, `no browser errors: ${errors.join('; ')}`);
