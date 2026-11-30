@@ -1,4 +1,5 @@
 import { formatDateDisplay } from './date-display.js';
+import { contactStatus } from './contact-status.js';
 
 export const PIN_READING_FIELDS = Object.freeze({
   thermostat: ['actual', 'target', 'valve', 'mode', 'battery'],
@@ -58,6 +59,10 @@ export function pinReadingRaw(field, snapshots, mainOnly = false) {
 
 function pinReadingValue(widget, field, snapshots) {
   const raw = pinReadingRaw(field, snapshots, widget.type === 'fhem-select');
+  if (widget.type === 'smart-card' && widget.variant === 'contact') {
+    return {value: {open: 'Offen', closed: 'Geschlossen', unknown: 'Unbekannt'}[
+      contactStatus(raw, widget.openValue, widget.closedValue)], unit: ''};
+  }
   if (raw === null || raw === '') return {value: '–', unit: ''};
   const text = raw.replace(/[\u0000-\u001f\u007f]/g, '').slice(0, 256);
   if (!text) return {value: '–', unit: ''};
