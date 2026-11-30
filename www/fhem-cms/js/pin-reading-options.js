@@ -14,8 +14,8 @@ function readingControls(dialog, type) {
   if (PIN_READING_FIELDS[type]) return PIN_READING_FIELDS[type].map(key =>
     ({control: dialog.querySelector(`[name="reading-${key}"]`), key: `readings.${key}`,
       selected: type === 'thermostat' && key === 'actual'}));
-  if (['fhem-value', 'fhem-switch', 'fhem-icon', 'fhem-slider', 'fhem-select'].includes(type)) {
-    return [{control: dialog.querySelector('[name="reading"]'), key: 'reading', selected: type === 'fhem-value'}];
+  if (['fhem-value', 'smart-card', 'fhem-switch', 'fhem-icon', 'fhem-slider', 'fhem-select'].includes(type)) {
+    return [{control: dialog.querySelector('[name="reading"]'), key: 'reading', selected: type === 'fhem-value' || type === 'smart-card'}];
   }
   return [];
 }
