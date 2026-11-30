@@ -7,6 +7,7 @@ import { dialogGroupStyles, titleVisibilityField } from '../js/dialog-groups.js'
 import { createManualFieldTracker, suggestedReading } from '../js/device-suggestions.js';
 import { contactReading, contactStatus } from '../js/contact-status.js';
 import { batteryReading, batteryStatus } from '../js/battery-status.js';
+import { climateReadings, climateValue } from '../js/climate-values.js';
 import { deviceStatus, deviceStatusReading } from '../js/device-status.js';
 import { automaticWidgetIcon } from '../js/automatic-widget-icon.js';
 const ICON_PAGE = 120;
@@ -337,7 +338,10 @@ class FHEMCMSValue extends HTMLElement {
     const device = (this.devices || []).find((item) => item.name === form.elements.device.value.trim());
     const names = new Set(Object.keys(device?.readings || {}));
     const proposed = wanted === undefined
-      ? this.widgetConfig?.variant === 'contact' ? contactReading(device?.readings) : this.widgetConfig?.variant === 'battery' ? batteryReading(device?.readings) : this.widgetConfig?.variant === 'device-status' ? deviceStatusReading(device?.readings) : suggestedReading(device?.readings, 'fhem-value')
+      ? this.widgetConfig?.variant === 'contact' ? contactReading(device?.readings)
+        : this.widgetConfig?.variant === 'battery' ? batteryReading(device?.readings)
+          : this.widgetConfig?.variant === 'device-status' ? deviceStatusReading(device?.readings)
+          : this.widgetConfig?.variant === 'climate' ? climateReadings(device?.readings).temperature : suggestedReading(device?.readings, 'fhem-value')
       : wanted;
     if (proposed) {
       names.add(proposed);
@@ -431,7 +435,10 @@ class FHEMCMSValue extends HTMLElement {
     const form = this.shadowRoot.querySelector('[data-form]');
     const reading = this.suggestionTracker.value(
       form.elements.reading,
-      this.widgetConfig?.variant === 'contact' ? contactReading(device.readings) : this.widgetConfig?.variant === 'battery' ? batteryReading(device.readings) : this.widgetConfig?.variant === 'device-status' ? deviceStatusReading(device.readings) : suggestedReading(device.readings, 'fhem-value')
+      this.widgetConfig?.variant === 'contact' ? contactReading(device.readings)
+        : this.widgetConfig?.variant === 'battery' ? batteryReading(device.readings)
+          : this.widgetConfig?.variant === 'device-status' ? deviceStatusReading(device.readings)
+          : this.widgetConfig?.variant === 'climate' ? climateReadings(device.readings).temperature : suggestedReading(device.readings, 'fhem-value')
     );
     form.elements.device.value = device.name;
     this.showAlias(device);
@@ -614,6 +621,9 @@ class FHEMCMSSensorCard extends FHEMCMSValue {
       .sensor-preview-stage cms-sensor-card { display: block; transform-origin: top left; }
       [data-contact-mapping] { display: grid; gap: .5rem; }
       [data-contact-mapping][hidden] { display: none; }
+      [data-climate-humidity] { font-size: clamp(.75rem, 3cqi, 1rem); line-height: 1.2; flex: none; text-align: center;
+        overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      [data-climate-humidity][hidden] { display: none; }
       label[hidden] { display: none; }
       [data-status-option] { display: flex; align-items: center; gap: .5rem; }
       [data-status-option] input { width: auto; }
@@ -631,7 +641,9 @@ class FHEMCMSSensorCard extends FHEMCMSValue {
     const stale = document.createElement('div');
     stale.dataset.sensorStale = '';
     stale.textContent = 'Daten möglicherweise veraltet';
-    tile.append(source, stale);
+    const humidity = document.createElement('div');
+    humidity.dataset.climateHumidity = '';
+    tile.append(humidity, source, stale);
     const label = document.createElement('label');
     label.textContent = 'Untertitel (optional)';
     const subtitle = document.createElement('input');
@@ -669,6 +681,16 @@ class FHEMCMSSensorCard extends FHEMCMSValue {
     mappingHint.textContent = 'Leer lassen für automatische Erkennung. Unbekannte Werte werden nicht als geschlossen angezeigt.';
     mapping.append(mappingHint);
     form.elements.reading.closest('label').after(mapping);
+    const climate = this.widgetConfig?.variant === 'climate';
+    const humidityField = document.createElement('label');
+    humidityField.dataset.climateField = '';
+    humidityField.hidden = !climate;
+    humidityField.textContent = 'Reading für Luftfeuchtigkeit (optional)';
+    const humiditySelect = document.createElement('select');
+    humiditySelect.name = 'humidityReading';
+    humidityField.append(humiditySelect);
+    mapping.after(humidityField);
+    if (climate) form.elements.reading.closest('label').firstChild.textContent = 'Reading für Temperatur (°C)';
     if (this.widgetConfig?.variant !== 'sensor') {
       form.elements.unit.closest('label').hidden = true;
       this.shadowRoot.querySelector('[data-unit-choices]').hidden = true;
@@ -689,7 +711,10 @@ class FHEMCMSSensorCard extends FHEMCMSValue {
     form.after(preview);
     form.addEventListener('input', () => this.updateSensorPreview());
     form.addEventListener('change', () => this.updateSensorPreview());
-    const cardName = contact ? 'Fenster-/Türkontakt-Karte' : this.widgetConfig?.variant === 'battery' ? 'Batterie-Karte' : this.widgetConfig?.variant === 'device-status' ? 'Gerätestatus-Karte' : 'Sensor-Karte';
+    const cardName = contact ? 'Fenster-/Türkontakt-Karte'
+      : this.widgetConfig?.variant === 'battery' ? 'Batterie-Karte'
+        : this.widgetConfig?.variant === 'device-status' ? 'Gerätestatus-Karte'
+        : climate ? 'Raumklima-Karte' : 'Sensor-Karte';
     this.shadowRoot.querySelector('#value-dialog-title').textContent = `${cardName} konfigurieren`;
     this.shadowRoot.querySelector('[data-open-config]').setAttribute('aria-label', `${cardName} konfigurieren`);
     this.render();
@@ -704,6 +729,9 @@ class FHEMCMSSensorCard extends FHEMCMSValue {
       source.hidden = !source.textContent;
       this.shadowRoot.querySelector('[data-sensor-badge]').hidden = this.shadowRoot.querySelector('[data-icon]').hidden;
       const contact = this.widgetConfig.variant === 'contact';
+      const climate = this.widgetConfig.variant === 'climate';
+      const humidity = this.shadowRoot.querySelector('[data-climate-humidity]');
+      humidity.hidden = !climate || !this.widgetConfig.humidityReading;
       if (contact) {
         const status = contactStatus(this.readingValue(), this.widgetConfig.openValue, this.widgetConfig.closedValue);
         this.shadowRoot.querySelector('[data-value]').textContent = {open:'Offen', closed:'Geschlossen', unknown:'Unbekannt'}[status];
@@ -715,6 +743,14 @@ class FHEMCMSSensorCard extends FHEMCMSValue {
       } else if (this.widgetConfig.variant === 'device-status') {
         this.shadowRoot.querySelector('[data-value]').textContent = deviceStatus(this.readingValue());
         this.shadowRoot.querySelector('[data-unit]').textContent = '';
+      } else if (climate) {
+        const temperature = climateValue(this.readingValue(), 'temperature');
+        this.shadowRoot.querySelector('[data-value]').textContent = temperature;
+        this.shadowRoot.querySelector('[data-unit]').textContent = temperature === '–' ? '' : '°C';
+        const entry = Array.isArray(this.snapshot)
+          ? this.snapshot.find(item => Object.hasOwn(item.readings || {}, this.widgetConfig.humidityReading)) : null;
+        const value = climateValue(entry?.readings?.[this.widgetConfig.humidityReading], 'humidity');
+        humidity.textContent = `Luftfeuchtigkeit: ${value}${value === '–' ? '' : ' %'}`;
       }
       const value = this.shadowRoot.querySelector('[data-value]');
       const text = value.textContent;
@@ -745,6 +781,20 @@ class FHEMCMSSensorCard extends FHEMCMSValue {
 
   fillReadings(wanted) {
     super.fillReadings(wanted);
+    const select = this.shadowRoot.querySelector('[name="humidityReading"]');
+    if (select && this.widgetConfig?.variant === 'climate') {
+      const form = this.shadowRoot.querySelector('[data-form]');
+      const name = form.elements.device.value.trim();
+      const device = (this.devices || []).find(item => item.name === name);
+      const previous = this.climateDevice === name ? select.value
+        : name === this.widgetConfig.device ? this.widgetConfig.humidityReading || '' : climateReadings(device?.readings).humidity || '';
+      this.climateDevice = name;
+      const names = new Set(Object.keys(device?.readings || {}));
+      if (previous) names.add(previous);
+      select.replaceChildren(new Option('Keine Luftfeuchtigkeit', ''), ...[...names]
+        .sort((a,b) => a.localeCompare(b)).map(reading => new Option(reading, reading)));
+      select.value = previous;
+    }
     this.updateSensorPreview();
   }
 
@@ -754,6 +804,7 @@ class FHEMCMSSensorCard extends FHEMCMSValue {
   }
 
   async openConfig(options = {}) {
+    this.climateDevice = null;
     this.shadowRoot.querySelector('[name="showStatusText"]').checked = this.widgetConfig.showStatusText !== false;
     this.shadowRoot.querySelector('[name="subtitle"]').value = this.widgetConfig.subtitle || '';
     this.shadowRoot.querySelector('[name="openValue"]').value = this.widgetConfig.openValue || '';
@@ -811,7 +862,7 @@ class FHEMCMSSensorCard extends FHEMCMSValue {
       title: form.elements.title.value.trim(), subtitle: form.elements.subtitle.value.trim(),
       unit: form.elements.unit.value.trim(), showTitle: form.elements.showTitle.checked, icon: this.icon,
       openValue: form.elements.openValue.value.trim(), closedValue: form.elements.closedValue.value.trim(),
-      showStatusText: form.elements.showStatusText.checked };
+      humidityReading: form.elements.humidityReading.value, showStatusText: form.elements.showStatusText.checked };
     const source = this.services.sensorPreviewPresentation?.source;
     const snapshot = Array.isArray(this.snapshot) ? this.snapshot : source?.snapshot;
     const live = device === this.widgetConfig.device && Array.isArray(snapshot);
@@ -845,6 +896,16 @@ class FHEMCMSSensorCard extends FHEMCMSValue {
     if (['contact', 'battery', 'device-status'].includes(widget.variant)
       && !this.shadowRoot.querySelector('[name="showStatusText"]').checked) widget.showStatusText = false;
     if (widget.variant !== 'sensor') delete widget.unit;
+    if (widget.variant === 'climate') {
+      delete widget.unit;
+      const humidity = this.shadowRoot.querySelector('[name="humidityReading"]').value;
+      if (humidity) {
+        if (!NAME_PATTERN.test(humidity) || humidity === widget.reading) {
+          throw new Error('Bitte ein anderes gültiges Luftfeuchtigkeits-Reading wählen');
+        }
+        widget.humidityReading = humidity;
+      }
+    }
     if (widget.variant === 'contact') {
       delete widget.unit;
       for (const name of ['openValue', 'closedValue']) {
