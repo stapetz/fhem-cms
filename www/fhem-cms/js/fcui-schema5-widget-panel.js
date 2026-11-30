@@ -20,6 +20,8 @@ const WIDGET_TYPES = [
   ['thermostat', 'Thermostat', 't', 4, 2, { device: '', readings: { actual: '', target: '' } }],
   ['fhem-value', 'Wert-Anzeige', 'v', 3, 2, { device: '', reading: '' }],
   ['fhem-switch', 'Schalter', 's', 3, 2, { device: '', reading: 'state', on: 'on', off: 'off' }],
+  ['light-card', 'Licht-/Schalter-Karte', 'light', 4, 3,
+    { variant: 'light', device: '', reading: 'state', on: 'on', off: 'off', showLabel: true }],
   ['fhem-button', 'Taster', 'b', 3, 2, { device: '', command: '' }],
   ['fhem-html', 'Freies HTML', 'h', 4, 3, { html: '', devices: [] }],
   ['fhem-clock', 'Uhr / Datum', 'c', 3, 4, { style: 'digital', showSeconds: false, showDate: false, showWeekday: false }],
@@ -292,7 +294,7 @@ export class Schema5WidgetPanel {
     const row = Math.max(Number(config.navigation.grid.row) + Number(config.navigation.grid.h),
       ...page.widgets.filter(widget => widget.grid).map((widget) => Number(widget.grid.row) + Number(widget.grid.h)));
     const scale = Number(config.settings.gridColumns) / 12;
-    const widget = { id: `${prefix}${number}`, type, ...structuredClone(fields),
+    const widget = { id: `${prefix}${number}`, type: type === 'light-card' ? 'fhem-switch' : type, ...structuredClone(fields),
       ...(this.#deviceFirst && this.#selectedDevice && type === 'thermostat'
         ? {device: this.#selectedDevice.name} : {}),
       ...(this.#deviceFirst && this.#suggestions.has(type) ? structuredClone(this.#suggestions.get(type)) : {}),
