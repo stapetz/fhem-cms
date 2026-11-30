@@ -163,18 +163,25 @@
   background-attachment: fixed;
 }
 
-:root[data-cms-theme="liquid-glass"] .cms-schema5-grid > .grid-stack-item > .grid-stack-item-content {
+:root[data-cms-theme="liquid-glass"] .cms-schema5-grid > .grid-stack-item > .grid-stack-item-content,
+:root[data-cms-theme="liquid-glass"] .cms-freeform-widget:not(.cms-freeform-pin) {
   --cms-surface: rgb(19 34 52 / var(--cms-liquid-opacity, 0.88));
 }
 
-:root[data-cms-theme="liquid-glass"] .cms-schema5-grid > .grid-stack-item > .grid-stack-item-content {
+:root[data-cms-theme="liquid-glass"] .cms-schema5-grid > .grid-stack-item > .grid-stack-item-content,
+:root[data-cms-theme="liquid-glass"] .cms-freeform-widget:not(.cms-freeform-pin) {
   -webkit-backdrop-filter: blur(var(--cms-liquid-blur, 14.1px));
   backdrop-filter: blur(var(--cms-liquid-blur, 14.1px));
-  box-shadow: inset 0 1px 3px rgb(255 255 255 / var(--cms-liquid-gloss, 0.094));
   border-radius: 1.4rem;
 }
 
-:root[data-cms-theme="liquid-glass"] .cms-schema5-grid > .grid-stack-item > .grid-stack-item-content::after {
+:root[data-cms-theme="liquid-glass"] .cms-schema5-grid > .grid-stack-item > .grid-stack-item-content,
+:root[data-cms-theme="liquid-glass"] .cms-freeform-widget:not(.cms-freeform-pin):not(.cms-widget-multi-selected) {
+  box-shadow: inset 0 1px 3px rgb(255 255 255 / var(--cms-liquid-gloss, 0.094));
+}
+
+:root[data-cms-theme="liquid-glass"] .cms-schema5-grid > .grid-stack-item > .grid-stack-item-content::after,
+:root[data-cms-theme="liquid-glass"] .cms-freeform-widget:not(.cms-freeform-pin)::after {
   content: "";
   position: absolute;
   inset: 0;

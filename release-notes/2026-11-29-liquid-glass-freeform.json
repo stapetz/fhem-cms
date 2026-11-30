@@ -1,0 +1,8 @@
+{
+  "date": "2026-11-29",
+  "version": "1.51.0-dev",
+  "title": "Liquid Glass im freien Layout",
+  "changes": [
+    "Transparenz, Unschaerfe und Glanz wirken auch auf Widget-Karten im freien Layout und deren Vorschau. Pins behalten ihre eigene Darstellung."
+  ]
+}
