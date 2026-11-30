@@ -52,6 +52,34 @@ test('thermostat channels and PV readings reuse existing wizard capability recog
   assert.equal(solar.deriveHome, false);
 });
 
+test('HMCCU and other thermostat readings are recognized only with a usable temperature command', () => {
+  const hmccu = { name:'Heating', type:'HMCCUCHN', readings: {
+    ACTUAL_TEMPERATURE:'20', SET_TEMPERATURE:'21', VALVE_STATE:'3', CONTROL_MODE:'MANU-MODE', BATTERY_STATE:'2.9',
+  }, sets:'off:noArg on:noArg desired-temp boost:off,on auto:noArg manu' };
+  assert.deepEqual(deviceWidgetSuggestions(hmccu).get('thermostat').readings, {
+    actual:'ACTUAL_TEMPERATURE', target:'SET_TEMPERATURE', valve:'VALVE_STATE', mode:'CONTROL_MODE', battery:'BATTERY_STATE',
+  });
+  assert.equal(deviceWidgetSuggestions({...hmccu, sets:'desired-temp:noArg'}).has('thermostat'), false);
+  assert.equal(deviceWidgetSuggestions({...hmccu, sets:'desired-temp:noArg,5'}).has('thermostat'), false);
+  assert.equal(deviceWidgetSuggestions({...hmccu, sets:'desired-temp:on,off'}).has('thermostat'), false);
+  assert.equal(deviceWidgetSuggestions({...hmccu, type:'Unknown'}).has('thermostat'), false);
+  const generic = { name:'Other', readings:{measuredTemperature:'19',desiredTemperature:'20'},
+    sets:'desiredTemperature:slider,5,0.5,30' };
+  assert.equal(deviceWidgetSuggestions(generic).get('thermostat').readings.actual, 'measuredTemperature');
+});
+
+test('DOIF thermostat detection uses an unambiguous measured temperature and numeric command', () => {
+  const device = {name:'Heat', type:'DOIF', readings:{e_Room_temperature:'20.7', desired:'21'},
+    sets:'desired:17,18,19,20,20.5,21,21.5,22,22.5,23'};
+  assert.deepEqual(deviceWidgetSuggestions(device).get('thermostat').readings,
+    {actual:'e_Room_temperature', target:'desired'});
+  assert.equal(deviceWidgetSuggestions({...device, readings:{...device.readings, e_Hall_temperature:'18'}})
+    .has('thermostat'), false);
+  assert.equal(deviceWidgetSuggestions({...device, sets:'desired:noArg'}).has('thermostat'), false);
+  assert.equal(deviceWidgetSuggestions({...device, sets:'desired:noArg,20'}).has('thermostat'), false);
+  assert.equal(deviceWidgetSuggestions({...device, sets:'desired:17,20.25,23'}).has('thermostat'), false);
+});
+
 test('shared slider detection preserves signed ranges and rejects malformed or unsafe commands', () => {
   assert.deepEqual(sliderCommands('level:slider,-5,0.5,5'), [{ command: 'level', min: -5, step: 0.5, max: 5 }]);
   for (const sets of [null, 'bad;cmd:slider,0,1,100', 'level:slider,0,0,100', 'level:slider,0,1,10001']) {
