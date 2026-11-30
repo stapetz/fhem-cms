@@ -29,11 +29,13 @@ test('commands, logged numeric readings and specific device capabilities seed st
   const choices = deviceWidgetSuggestions(device, [], { source: 'dblog', readings: ['temperature', 'state'] });
   assert.equal(choices.get('fhem-button').command, 'toggle');
   assert.equal(choices.get('fhem-switch').on, 'on');
+  assert.equal(choices.get('light-card').variant, 'light');
   assert.equal(choices.get('fhem-slider').command, 'pct');
   assert.equal(choices.get('fhem-slider').reading, 'pct');
   assert.equal(choices.get('fhem-chart').reading, 'temperature');
   assert.equal(choices.get('fhem-chart').source, 'dblog');
   assert.equal(deviceWidgetSuggestions(device, [], { source: 'filelog', readings: ['state'] }).has('fhem-chart'), false);
+  assert.equal(deviceWidgetSuggestions({...device, sets:'on:noArg'}).has('light-card'), false);
   assert.equal(deviceWidgetSuggestions({ name: 'Calls', type: 'FB_CALLLIST' }).has('fhem-calllist'), true);
   assert.equal(deviceWidgetSuggestions({ name: 'Other', type: 'notify' }).has('fhem-calllist'), false);
 });
