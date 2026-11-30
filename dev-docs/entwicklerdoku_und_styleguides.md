@@ -1062,7 +1062,9 @@ Hintergründe. Ein einzelner Screenshot im Standard-Glass-Theme reicht nicht.
   als Inlinewerte einfrieren. CSS-Variablen müssen während der Anzeige weiter
   vererbt werden, damit Themewechsel ohne Neuaufbau wirken.
 - Liquid Glass übernimmt die **aktuellen** Werte für Transparenz, Blur und Glanz
-  aus dem vorhandenen Appearance-/Rastermechanismus. Keine eigenen festen
+  sowohl im Raster als auch im freien Layout und in den jeweiligen Vorschauen.
+  Pins bleiben von der Kartenfläche ausgenommen; Karten auf Grundrissseiten
+  verwenden die Einstellungen. Keine eigenen festen
   Opazitäten für die Außenfläche und keine zweite deckende Oberfläche darüber.
   Dialoge behalten ihre separate, lesbare Theme-Fläche.
 - Innere Flächen nur dezent (`rgba(128,128,128,.08)`), Rahmen/Trenner
