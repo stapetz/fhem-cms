@@ -135,6 +135,17 @@ is(FHEMCMS_WriteVersion5Draft($dataDir, $contact_draft, $stored->{token}, 1), un
 my ($contact_stored) = FHEMCMS_ReadVersion5State($dataDir);
 is_deeply($contact_stored->{draft}{pages}[0]{widgets}[0], $contact->{pages}[0]{widgets}[0], 'contact mapping survives draft reload');
 is_deeply($contact_stored->{live}, $initial->{live}, 'contact draft does not alter live configuration');
+my $current = $contact_stored;
+for my $entry (['battery', $battery->{pages}[0]{widgets}[0]], ['status', $device_status->{pages}[0]{widgets}[0]]) {
+    my ($name, $card) = @{$entry};
+    my $next = $json->decode($json->encode($current->{draft}));
+    $next->{pages}[0]{widgets} = [$card];
+    is(FHEMCMS_WriteVersion5Draft($dataDir, $next, $current->{token}, 1), undef, "$name draft saves");
+    ($current) = FHEMCMS_ReadVersion5State($dataDir);
+    is_deeply($current->{draft}{pages}[0]{widgets}[0], $card, "$name draft survives reload");
+    is_deeply($current->{live}, $initial->{live}, "$name draft leaves live untouched");
+    is(FHEMCMS_ValidateBlueprints([{name => ucfirst($name), widget => $card}]), undef, "$name blueprint validates");
+}
 for my $case (
     ['other variant', sub { $_[0]{variant} = 'switch' }],
     ['missing variant', sub { delete $_[0]{variant} }],
