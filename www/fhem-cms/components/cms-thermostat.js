@@ -4,6 +4,8 @@ import { formatDateDisplay } from '../js/date-display.js';
 import { widgetDesignCss, detailCardCss } from '../js/widget-design.js';
 import { dialogGroupStyles, titleVisibilityField } from '../js/dialog-groups.js';
 import { createManualFieldTracker, suggestedReading, thermostatTargetCommand } from '../js/device-suggestions.js';
+import { automaticWidgetIcon } from '../js/automatic-widget-icon.js';
+import { batteryStatus } from '../js/battery-status.js';
 
 const TARGET_MIN = 5;
 const TARGET_MAX = 30;
@@ -46,8 +48,6 @@ function toNumber(value) {
   }
   return Number.parseFloat(value);
 }
-
-const BATTERY_SVG = '<svg viewBox="0 0 24 14" aria-hidden="true"><rect x="1" y="1" width="19" height="12" rx="2" fill="none" stroke="currentColor" stroke-width="1.6"/><rect x="21" y="4.5" width="2" height="5" fill="currentColor"/><rect x="3.5" y="3.5" width="4" height="7" fill="currentColor"/><rect x="9" y="3.5" width="4" height="7" fill="currentColor"/><rect x="14.5" y="3.5" width="3.5" height="7" fill="currentColor"/></svg>';
 
 const MODE_LABELS = {
   auto: 'Auto', manual: 'Manuell', boost: 'Boost', day: 'Tag', night: 'Nacht',
@@ -191,7 +191,8 @@ class FHEMCMSThermostat extends HTMLElement {
         .valve span.pct { font-weight: 700; font-size: 0.7em; z-index: 1; }
         .marker { position: absolute; top: 0; bottom: 0; width: 0.2em; background: #fff; }
         .batt { display: inline-flex; align-items: center; gap: 0.3em; white-space: nowrap; }
-        .batt svg { width: 1.6em; height: 1em; }
+        .batt .battery-icon { width: 1.6em; height: 1.2em; background: currentColor;
+          -webkit-mask: var(--icon-url) center / contain no-repeat; mask: var(--icon-url) center / contain no-repeat; }
         .status { margin: 0; padding: 0 0.8em 0.3em; min-height: 0; font-size: 0.8em; color: var(--cms-muted, #a5c9b2); flex: none; }
         .status:empty { display: none; }
         .status[data-error] { color: var(--cms-danger, #ffb4a8); }
@@ -488,10 +489,15 @@ class FHEMCMSThermostat extends HTMLElement {
     const battery = config.readings.battery ? read(config.readings.battery) : undefined;
     const batteryBox = root.querySelector('[data-battery]');
     batteryBox.replaceChildren();
-    if (battery !== undefined && battery !== '') {
-      batteryBox.insertAdjacentHTML('beforeend', BATTERY_SVG);
-      batteryBox.append(document.createTextNode(battery));
-      batteryBox.title = `Batterie: ${battery}`;
+    if (config.readings.battery) {
+      const icon = document.createElement('span');
+      icon.className = 'battery-icon';
+      icon.setAttribute('aria-hidden', 'true');
+      const url = automaticWidgetIcon({type:'smart-card', variant:'battery', reading:config.readings.battery}, battery);
+      icon.style.setProperty('--icon-url', `url("${url}")`);
+      const status = batteryStatus(battery, config.readings.battery);
+      batteryBox.append(icon, document.createTextNode(battery === undefined || battery === '' ? 'Unbekannt' : String(battery)));
+      batteryBox.title = `Batterie: ${status}`;
     }
 
     const valveRaw = config.readings.valve ? read(config.readings.valve) : undefined;
