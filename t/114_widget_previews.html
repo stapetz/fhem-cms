@@ -511,6 +511,72 @@ try {
   iconOnly.remove();
   panel.close();
   root.close();
+  const pageSensor = {...sensor, title:'Gartenhaus', subtitle:'Temperatur'};
+  live.pages[0].widgets = [pageSensor];
+  const actual = createWidgetElement(pageSensor, sensorServices,
+    new Map([['Demo', [{name:'Demo',readings:{temperature:'14.2'}}]]]), true);
+  actual.style.cssText = 'display:block;width:360px;height:180px;--cms-widget-title-align:right;--cms-surface:rgb(23, 45, 67)';
+  document.body.append(actual);
+  const editRoot = document.createElement('dialog');
+  document.body.append(editRoot);
+  editRoot.showModal();
+  const editPanel = new Schema5WidgetPanel({root:editRoot,controller,
+    services:{...services,listAllDevices:async () => devices,iconUrl:() => ''},
+    pageId:'start',token:'test',widgetId:'sensor',onClose() {}});
+  await settle();
+  const editHost = editRoot.querySelector('cms-sensor-card');
+  check(editHost, `existing sensor dialog opens: ${editRoot.querySelector('[role="status"]').textContent}`);
+  const editPreview = editHost.shadowRoot.querySelector('[data-sensor-preview-card]');
+  const value = () => editPreview.shadowRoot.querySelector('[data-value]').textContent;
+  check(value() === '14.2', 'panel preview uses the existing page live snapshot');
+  check(editPreview.shadowRoot.querySelector('[data-title]').textContent === 'Gartenhaus'
+    && editPreview.shadowRoot.querySelector('[data-unit]').textContent === '°C'
+    && editPreview.shadowRoot.querySelector('[data-sensor-source]').textContent === 'Temperatur',
+  'panel preview displays the page title, unit and subtitle');
+  check(editPreview.offsetWidth === actual.offsetWidth && editPreview.offsetHeight === actual.offsetHeight,
+    'panel preview copies the actual page dimensions');
+  check(getComputedStyle(editPreview.shadowRoot.querySelector('[data-tile]')).backgroundColor
+    === getComputedStyle(actual.shadowRoot.querySelector('[data-tile]')).backgroundColor,
+  'panel preview preserves the actual page theme');
+  check(getComputedStyle(editPreview.shadowRoot.querySelector('[data-title]')).textAlign === 'right',
+    'panel preview preserves the actual page title alignment');
+  actual.data = [{name:'Demo',readings:{temperature:'16.4'}}];
+  actual.stale = '2026-01-01';
+  await settle();
+  check(value() === '16.4' && !editPreview.shadowRoot.querySelector('[data-sensor-stale]').hidden,
+    'panel preview follows page snapshot and stale updates');
+  actual.data = null;
+  await settle();
+  check(value() === '21.5' && editPreview.shadowRoot.querySelector('[data-sensor-stale]').hidden,
+    'panel preview falls back to loaded device list when page has no snapshot');
+  editPanel.close();
+  editRoot.close();
+  editRoot.remove();
+  actual.remove();
+  const textWidget = {id:'subtitle-text', type:'text', html:'<p>Text</p>', subtitle:'Alt',
+    grid:{col:1,row:2,w:4,h:3}};
+  live.pages[0].widgets = [textWidget];
+  let savedText;
+  const textController = {...controller, saveWidget:async (pageId, widget) => {
+    savedText = widget;
+    return {token:'test',live,draft:null};
+  }};
+  const textRoot = document.createElement('dialog');
+  document.body.append(textRoot);
+  textRoot.showModal();
+  const textPanel = new Schema5WidgetPanel({root:textRoot, controller:textController, services:{},
+    pageId:'start', token:'test', widgetId:'subtitle-text', onClose() {}});
+  await settle();
+  const textHost = textRoot.querySelector('cms-text');
+  const subtitleInput = textHost.shadowRoot.querySelector('[name="subtitle"]');
+  check(subtitleInput?.value === 'Alt', 'real widget dialog restores generic subtitle');
+  subtitleInput.value = 'Neu';
+  await textHost.onSave();
+  await settle();
+  check(savedText?.subtitle === 'Neu', 'real widget dialog saves generic subtitle');
+  textPanel.close();
+  textRoot.close();
+  textRoot.remove();
   check(!errors.length, `no browser errors: ${errors.join('; ')}`);
   output.dataset.result = 'pass'; output.textContent = JSON.stringify({checks});
 } catch (error) {
