@@ -1,0 +1,58 @@
+use strict;
+use warnings;
+use File::Temp qw(tempdir);
+use File::Path qw(make_path);
+use Test::More;
+use JSON::PP ();
+our %attr;
+sub Log3 { return; }
+require './FHEM/01_FHEMCMS.pm';
+
+my $json = JSON::PP->new->canonical;
+my $widget = {id => 'sensor', type => 'smart-card', variant => 'sensor',
+    device => 'Demo', reading => 'temperature', unit => 'C', title => 'Room',
+    grid => {col => 1, row => 2, w => 4, h => 3}};
+my $config = {schemaVersion => 5, theme => 'liquid-glass', settings => {layoutMode => 'grid', gridColumns => 12},
+    navigation => {orientation => 'horizontal', grid => {col => 1, row => 1, w => 12, h => 1}},
+    pages => [{id => 'start', title => 'Start', widgets => [$widget]}]};
+is(FHEMCMS_ValidateConfig($config, 5), undef, 'accepts read-only sensor');
+is(FHEMCMS_ValidateBlueprints([{name => 'Sensor', widget => $widget}]), undef, 'accepts sensor blueprint');
+my $root = tempdir(CLEANUP => 1);
+make_path("$root/www/fhem-cms/CMS/media");
+$attr{global}{modpath} = $root;
+my ($createError, $dataDir, $created) = FHEMCMS_CreateDataDir('CMS');
+is($createError, undef, 'creates isolated CMS data directory');
+is(FHEMCMS_EnsureConfig('CMS', $dataDir, $created), undef, 'initializes isolated CMS');
+my ($initial) = FHEMCMS_ReadVersion5State($dataDir);
+my $draft = $json->decode($json->encode($initial->{live}));
+$draft->{pages}[0]{widgets} = [$widget];
+is(FHEMCMS_WriteVersion5Draft($dataDir, $draft, $initial->{token}, 1), undef, 'saves sensor to draft');
+my ($stored) = FHEMCMS_ReadVersion5State($dataDir);
+is_deeply($stored->{draft}{pages}[0]{widgets}[0], $widget, 'sensor survives draft reload');
+is_deeply($stored->{live}, $initial->{live}, 'draft save does not alter live configuration');
+for my $case (
+    ['other variant', sub { $_[0]{variant} = 'switch' }],
+    ['missing variant', sub { delete $_[0]{variant} }],
+    ['command', sub { $_[0]{command} = 'on' }],
+    ['unsafe reading', sub { $_[0]{reading} = "bad\nreading" }],
+    ['invalid unit', sub { $_[0]{unit} = "bad\nunit" }],
+    ['invalid icon', sub { $_[0]{icon} = '../bad' }],
+    ['invalid subtitle', sub { $_[0]{subtitle} = "bad\nsubtitle" }],
+) {
+    my ($name, $change) = @{$case};
+    my $copy = $json->decode($json->encode($config));
+    $change->($copy->{pages}[0]{widgets}[0]);
+    ok(defined(FHEMCMS_ValidateConfig($copy, 5)), "rejects $name");
+}
+my $freeform = $json->decode($json->encode($config));
+$freeform->{schemaVersion} = 6;
+$freeform->{pages}[0]{layoutMode} = 'freeform';
+$freeform->{pages}[0]{canvas} = {width => 800, height => 600};
+$freeform->{pages}[0]{renderAsPins} = JSON::PP::true;
+my $pin = $freeform->{pages}[0]{widgets}[0];
+delete $pin->{grid};
+$pin->{rect} = {x => 20, y => 20, w => 200, h => 100};
+$pin->{showOnPin} = {reading => JSON::PP::true};
+$pin->{subtitle} = 'Innen';
+is(FHEMCMS_ValidateConfig($freeform, 6), undef, 'accepts sensor with pin in schema 6');
+done_testing();
