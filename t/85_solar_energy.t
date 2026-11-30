@@ -33,6 +33,8 @@ for my $case (
     ['too many sections', sub { $_[0]{sections} = [map { {label => 'Roof', readings => {day => {device => 'PV', reading => 'day'}}} } 1..9]; }],
     ['bad energy unit', sub { $_[0]{energyUnit} = 'MW'; }],
     ['bad power unit', sub { $_[0]{powerUnit} = 'Wh'; }],
+    ['bad grid convention', sub { $_[0]{gridSign} = 'other'; }],
+    ['bad battery convention', sub { $_[0]{batterySign} = JSON::PP::true; }],
     ['negative threshold', sub { $_[0]{threshold} = -1; }],
     ['fractional threshold', sub { $_[0]{threshold} = 2.5; }],
     ['invalid derive flag', sub { $_[0]{deriveHome} = 'yes'; }],
@@ -43,6 +45,10 @@ for my $case (
     $change->($copy->{pages}[0]{widgets}[0]);
     ok(defined(FHEMCMS_ValidateConfig($copy, 5)), "rejects $label");
 }
+my $signed = $json->decode($json->encode($config));
+$signed->{pages}[0]{widgets}[0]{gridSign} = 'import-positive';
+$signed->{pages}[0]{widgets}[0]{batterySign} = 'discharge-positive';
+is(FHEMCMS_ValidateConfig($signed, 5), undef, 'accepts explicit source sign conventions');
 my $copy = $json->decode($json->encode($config));
 $copy->{pages}[0]{widgets}[0]{sections} = [map {
     my $i = $_;

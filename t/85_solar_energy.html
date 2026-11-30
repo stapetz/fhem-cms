@@ -253,12 +253,21 @@ try {
     'configuration contains every reading from original design');
   check(host.shadowRoot.querySelector('[data-source-key="pv"] [data-device]').value === 'PV',
     'per-field device restored');
+  check($('[name="gridSign"]').value === 'export-positive' && $('[name="batterySign"]').value === 'charge-positive',
+    'legacy source conventions are shown as defaults');
+  $('[name="gridSign"]').value = 'import-positive';
+  $('[name="batterySign"]').value = 'discharge-positive';
   await host.saveConfig();
   check(writes === 1 && saved.sections.length === 3 && saved.readings.grid.device === 'Grid',
     'complete cross-device configuration saves');
   check(JSON.stringify(saved.sections) === JSON.stringify(sections), 'yield sources round-trip exactly');
+  check(saved.gridSign === 'import-positive' && saved.batterySign === 'discharge-positive',
+    'source sign choices are persisted with the widget');
+  host.config = saved;
   await host.openConfig();
   const form = $('[data-form]');
+  check(form.elements.gridSign.value === 'import-positive' && form.elements.batterySign.value === 'discharge-positive',
+    'source sign choices reopen unchanged');
   const pvRow = $('[data-sources] [data-source-key="pv"]');
   pvRow.querySelector('[data-reading]').value = '';
   await host.saveConfig();
