@@ -595,6 +595,30 @@ customElements.define('fcui-nav-widget', FcuiNavWidget);
 
 Ein kompromisslos stabiles und ergonomisches Dashboard basiert auf strikten Gestaltungsregeln.
 
+Für alle bestehenden und künftigen Widgets muss die Vorschau bei gleicher
+Konfiguration, gleichen Daten, gleichem Theme und gleichen logischen
+Widget-Abmessungen der Darstellung auf der Seite entsprechen. Eine kleinere
+Vorschau skaliert die echte Komponente proportional statt ihr ein anderes
+Layout aufzuzwingen. Unterschiede durch Beispieldaten oder veraltete Daten
+müssen kenntlich sein. Bei Änderungen sind Darstellung und Vorschau im
+Browser einschließlich Größe, Inhalt, Theme und Zuschnitt zu vergleichen.
+Konfigurationsdialoge zeigen eine inaktive Vorschau der echten Komponente mit
+dem gültigen Formularentwurf. Die nebenwirkungsfreie Konfigurationssammlung
+wird von Vorschau und Speichern gemeinsam genutzt; unvollständige Eingaben und
+nicht verfügbare Daten werden sichtbar erklärt. Geräteaktionen und das Speichern
+sind aus der Dialogvorschau ausgeschlossen.
+
+Widgetkonfigurationen in Schema 5 und 6 unterstützen einen optionalen
+Untertitel (1–64 Zeichen, keine Steuerzeichen). Er bleibt beim Bearbeiten,
+in Blueprints und in der tatsächlichen Kachel erhalten und erscheint auch
+ohne Titel. Native Smart-Card- und Schalteranzeigen dürfen nicht um eine zweite
+Anzeige ergänzt werden. Pins behalten ihre sichtbare Informationsauswahl und
+übernehmen den Untertitel in Hinweistext und barrierefreie Beschriftung.
+Vergleichbare Smart Cards, Wert- und Statussymbolwidgets sowie beschriftete
+Schalter und Taster verwenden dieselbe responsive Symbolgröße. Reine
+Symbolschalter und -taster dürfen den verfügbaren Platz ausfüllen;
+Spezialwidgets bewahren ihre inhaltsspezifische Darstellung.
+
 Schließen-Flächen in Dialogen, Popups und sonstigen überlagerten Ansichten
 verwenden den gemeinsamen Vertrag aus `js/close-button.js`: klassisches, gut
 sichtbares SVG-X, 48 × 48 CSS-Pixel, Theme-Farben, sichtbarer Fokus sowie
