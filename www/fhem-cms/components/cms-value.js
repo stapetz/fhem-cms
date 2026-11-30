@@ -333,7 +333,9 @@ class FHEMCMSValue extends HTMLElement {
     const form = this.shadowRoot.querySelector('[data-form]');
     const device = (this.devices || []).find((item) => item.name === form.elements.device.value.trim());
     const names = new Set(Object.keys(device?.readings || {}));
-    const proposed = wanted === undefined ? suggestedReading(device?.readings, 'fhem-value') : wanted;
+    const proposed = wanted === undefined
+      ? suggestedReading(device?.readings, 'fhem-value')
+      : wanted;
     if (proposed) {
       names.add(proposed);
     }
@@ -569,4 +571,213 @@ class FHEMCMSValue extends HTMLElement {
 
 if (!customElements.get('cms-value')) {
   customElements.define('cms-value', FHEMCMSValue);
+}
+
+class FHEMCMSSensorCard extends FHEMCMSValue {
+  disconnectedCallback() {
+    this.disposeSensorPreview();
+    super.disconnectedCallback();
+  }
+
+  connectedCallback() {
+    super.connectedCallback();
+    if (this.shadowRoot.querySelector('[data-sensor-style]')) return;
+    const style = document.createElement('style');
+    style.dataset.sensorStyle = '';
+    style.textContent = `
+      .tile { padding: .5rem; gap: .25rem; }
+      header { position: static; padding: 0 2.5rem 0 0; font-size: 1rem; }
+      h3 { font-weight: 600; color: var(--cms-text, #edf4ef); }
+      .tile header h3[data-title] { font-size: clamp(1rem, 3cqw, 1.25rem); line-height: 1.2; }
+      .tile .main { justify-content: safe center; min-height: var(--cms-widget-main-height, 0px);
+        flex: 1 1 var(--cms-widget-main-basis, 0px); }
+      .fit-row { gap: .35em; }
+      .sensor-badge { display: inline-flex; align-items: center; justify-content: center;
+        width: calc(1.12 * var(--cms-card-status-icon-size)); height: calc(1.12 * var(--cms-card-status-icon-size));
+        border-radius: 50%; background: var(--cms-surface-raised, #2a3b32); }
+      .sensor-badge[hidden] { display: none; }
+      .tile .icon { width: var(--cms-card-status-icon-size); height: var(--cms-card-status-icon-size); }
+      .value:has([data-value][hidden]) { display: none; }
+      [data-sensor-source], [data-sensor-stale] { font-size: .75rem; color: var(--cms-muted, #a5c9b2);
+        overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: none; text-align: center; }
+      [data-sensor-source][hidden] { display: none; }
+      [data-sensor-stale] { color: var(--cms-warning, #e6ad48); }
+      .gear { min-width: 48px; min-height: 48px; }
+      dialog[data-dialog] { scroll-padding-bottom: calc(110px + 5rem); }
+      dialog[data-dialog] > form { padding-bottom: .5rem; }
+      .sensor-preview { position: sticky; bottom: 0; z-index: 3; display: grid; justify-items: start; gap: .2rem;
+        min-width: 0; padding: .35rem 0 .5rem; background: var(--cms-bg, #17211d); }
+      .sensor-preview-stage { width: min(100%, 220px); overflow: hidden; }
+      .sensor-preview-stage cms-sensor-card { display: block; transform-origin: top left; }
+    `;
+    this.shadowRoot.append(style);
+    const tile = this.shadowRoot.querySelector('[data-tile]');
+    const icon = this.shadowRoot.querySelector('[data-icon]');
+    const badge = document.createElement('span');
+    badge.className = 'sensor-badge';
+    badge.dataset.sensorBadge = '';
+    icon.before(badge);
+    badge.append(icon);
+    const source = document.createElement('div');
+    source.dataset.sensorSource = '';
+    const stale = document.createElement('div');
+    stale.dataset.sensorStale = '';
+    stale.textContent = 'Daten möglicherweise veraltet';
+    tile.append(source, stale);
+    const label = document.createElement('label');
+    label.textContent = 'Untertitel (optional)';
+    const subtitle = document.createElement('input');
+    subtitle.name = 'subtitle';
+    subtitle.maxLength = 64;
+    subtitle.autocomplete = 'off';
+    label.append(subtitle);
+    this.shadowRoot.querySelector('[name="title"]').closest('label').after(label);
+    const form = this.shadowRoot.querySelector('[data-form]');
+    const preview = document.createElement('section');
+    preview.className = 'sensor-preview';
+    preview.dataset.sensorPreview = '';
+    preview.setAttribute('aria-label', 'Widget-Vorschau');
+    const heading = document.createElement('strong');
+    heading.textContent = 'Vorschau';
+    const hint = document.createElement('p');
+    hint.className = 'hint';
+    hint.textContent = 'Werte aus der geladenen Geräteliste, falls keine Live-Daten vorliegen.';
+    const stage = document.createElement('div');
+    stage.className = 'sensor-preview-stage';
+    stage.dataset.sensorPreviewStage = '';
+    preview.append(heading, hint, stage);
+    form.after(preview);
+    form.addEventListener('input', () => this.updateSensorPreview());
+    form.addEventListener('change', () => this.updateSensorPreview());
+    const cardName = 'Sensor-Karte';
+    this.shadowRoot.querySelector('#value-dialog-title').textContent = `${cardName} konfigurieren`;
+    this.shadowRoot.querySelector('[data-open-config]').setAttribute('aria-label', `${cardName} konfigurieren`);
+    this.render();
+    this.stale = this.staleSince;
+  }
+
+  render() {
+    super.render();
+    const source = this.shadowRoot.querySelector('[data-sensor-source]');
+    if (source && this.widgetConfig) {
+      source.textContent = this.widgetConfig.subtitle || '';
+      source.hidden = !source.textContent;
+      this.shadowRoot.querySelector('[data-sensor-badge]').hidden = this.shadowRoot.querySelector('[data-icon]').hidden;
+    }
+  }
+
+  set stale(since) {
+    super.stale = since;
+    const indicator = this.shadowRoot.querySelector('[data-sensor-stale]');
+    if (indicator) indicator.hidden = !this.staleSince;
+    this.render();
+    this.updateSensorPreview();
+  }
+
+  set data(value) {
+    super.data = value;
+    this.updateSensorPreview();
+  }
+
+  fillReadings(wanted) {
+    super.fillReadings(wanted);
+    this.updateSensorPreview();
+  }
+
+  setIcon(name) {
+    super.setIcon(name);
+    this.updateSensorPreview();
+  }
+
+  async openConfig(options = {}) {
+    this.shadowRoot.querySelector('[name="subtitle"]').value = this.widgetConfig.subtitle || '';
+    const opening = super.openConfig(options);
+    const container = this.shadowRoot.querySelector('[data-sensor-preview-stage]');
+    container.querySelector('[data-sensor-preview-card]')?.remove();
+    this.disposeSensorPreview();
+    const preview = document.createElement('cms-sensor-card');
+    preview.dataset.sensorPreviewCard = '';
+    preview.setAttribute('view-only', '');
+    preview.inert = true;
+    preview.services = { iconUrl: name => this.services.iconUrl(name) };
+    const presentation = this.services.sensorPreviewPresentation;
+    const width = presentation?.width || 400;
+    const height = presentation?.height || 220;
+    preview.style.width = `${width}px`;
+    preview.style.height = `${height}px`;
+    for (const [name, value] of Object.entries(presentation?.variables || {})) {
+      preview.style.setProperty(name, value);
+    }
+    container.append(preview);
+    let lastWidth = -1;
+    this.previewResize = new ResizeObserver(entries => {
+      const availableWidth = entries[0].contentRect.width;
+      if (availableWidth === lastWidth) return;
+      lastWidth = availableWidth;
+      cancelAnimationFrame(this.previewFrame);
+      this.previewFrame = requestAnimationFrame(() => {
+        const scale = Math.min(1, availableWidth / width, 110 / height);
+        container.style.height = `${height * scale}px`;
+        preview.style.transform = `scale(${scale})`;
+      });
+    });
+    this.previewResize.observe(container);
+    if (presentation?.source?.shadowRoot) {
+      this.previewSourceObserver = new MutationObserver(() => this.updateSensorPreview());
+      this.previewSourceObserver.observe(presentation.source.shadowRoot.querySelector('[data-tile]'), {
+        subtree: true, childList: true, characterData: true,
+        attributes: true, attributeFilter: ['data-stale', 'hidden'],
+      });
+    }
+    this.updateSensorPreview();
+    await opening;
+    this.updateSensorPreview();
+  }
+
+  updateSensorPreview() {
+    const preview = this.shadowRoot.querySelector('[data-sensor-preview-card]');
+    if (!preview) return;
+    const form = this.shadowRoot.querySelector('[data-form]');
+    const device = form.elements.device.value.trim();
+    const reading = form.elements.reading.value;
+    preview.config = { type: 'smart-card', variant: this.widgetConfig.variant, device, reading,
+      title: form.elements.title.value.trim(), subtitle: form.elements.subtitle.value.trim(),
+      unit: form.elements.unit.value.trim(), showTitle: form.elements.showTitle.checked, icon: this.icon };
+    const source = this.services.sensorPreviewPresentation?.source;
+    const snapshot = Array.isArray(this.snapshot) ? this.snapshot : source?.snapshot;
+    const live = device === this.widgetConfig.device && Array.isArray(snapshot);
+    preview.data = live ? snapshot : (this.devices || []).filter(item => item.name === device);
+    preview.stale = live ? (Array.isArray(this.snapshot) ? this.staleSince : source.staleSince) : null;
+  }
+
+  disposeSensorPreview() {
+    this.previewResize?.disconnect();
+    this.previewResize = null;
+    this.previewSourceObserver?.disconnect();
+    this.previewSourceObserver = null;
+    cancelAnimationFrame(this.previewFrame);
+    this.previewFrame = 0;
+  }
+
+  closeDialog(cancelled) {
+    this.disposeSensorPreview();
+    this.shadowRoot.querySelector('[data-sensor-preview-card]')?.remove();
+    super.closeDialog(cancelled);
+  }
+
+  collectWidget() {
+    const widget = super.collectWidget();
+    const subtitle = this.shadowRoot.querySelector('[name="subtitle"]').value.trim();
+    if (subtitle.length > 64 || /[\u0000-\u001f\u007f]/.test(subtitle)) {
+      throw new Error('Der Untertitel ist ungültig (max. 64 Zeichen, keine Steuerzeichen)');
+    }
+    widget.type = 'smart-card';
+    widget.variant = this.widgetConfig.variant;
+    if (subtitle) widget.subtitle = subtitle;
+    return widget;
+  }
+}
+
+if (!customElements.get('cms-sensor-card')) {
+  customElements.define('cms-sensor-card', FHEMCMSSensorCard);
 }
