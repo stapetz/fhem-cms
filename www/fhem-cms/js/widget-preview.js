@@ -13,6 +13,8 @@ export const WIDGET_PREVIEWS = {
     {device:'Vorschau',reading:'temperature',unit:'°C'}],
   'smart-card': ['Zeigt einen Sensorwert und seine Quelle; die Karte führt keine Gerätebefehle aus.',
     {variant:'sensor',device:'Vorschau',reading:'temperature',unit:'°C',icon:'demo'}],
+  'contact-card': ['Zeigt, ob ein Fenster oder eine Tür offen oder geschlossen ist; rein lesend.',
+    {variant:'contact',device:'Vorschau',reading:'contact'}],
   'fhem-switch': ['Schaltet ein Gerät und zeigt seinen Zustand.',
     {device:'Vorschau',reading:'state',on:'on',off:'off',showLabel:true,label:'Licht'}],
   'light-card': ['Zeigt und schaltet ein geeignetes Licht oder Gerät.',
@@ -57,7 +59,7 @@ export const WIDGET_PREVIEWS = {
       showText:true,target:'self',grid:{col:1,row:1,w:6,h:3}}]}],
 };
 
-const readings = {state:'on',temperature:'21.5',desiredTemperature:'22',humidity:'48',pct:'40',mode:'eco',
+const readings = {state:'on',contact:'open',temperature:'21.5',desiredTemperature:'22',humidity:'48',pct:'40',mode:'eco',
   pv:'2500',home:'1000',grid:'1000',battery:'500',soc:'65',status:'OK',
   hour:'1.2',day:'12',month:'120',year:'1200',total:'12345',state_batteryChargeLevel:'83',
   state_electricRange:'320',state_chargingStatus:'DONE',vehicle_descriptions_model:'Volvo EX40'};
@@ -95,7 +97,8 @@ export function createWidgetPreview(type, title) {
   const preview = WIDGET_PREVIEWS[type];
   if (!preview) throw new Error(`Widget-Vorschau fehlt: ${type}`);
   const [description, fields] = preview;
-  const config = {id:'preview',type:type === 'light-card' ? 'fhem-switch' : type,title,...structuredClone(fields)};
+  const storedType = ['contact-card'].includes(type) ? 'smart-card' : type === 'light-card' ? 'fhem-switch' : type;
+  const config = {id:'preview',type:storedType,title,...structuredClone(fields)};
   const element = createWidgetElement(config, services, snapshots, true);
   element.inert = true;
   element.setAttribute('aria-hidden', 'true');
