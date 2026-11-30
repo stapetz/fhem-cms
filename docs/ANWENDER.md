@@ -872,7 +872,8 @@ auch wenn das Bild von der Startseite geerbt wird. Ohne Bild hat er keinen
 sichtbaren Effekt. Die Vorschau folgt unmittelbar; erst **Speichern**
 übernimmt die Änderung in den Entwurf, **Abbrechen** verwirft sie.
 Bei Liquid Glass gelten die Regler **Liquid-Effekt** (Unschärfe und Glanz) und **Transparenz**
-für alle Seiten. Die Seitenvorschau im Dialog aktualisiert sich beim Verschieben
+für alle Seiten und Widget-Karten im Raster und im freien Layout. Pins behalten
+ihre eigene Darstellung. Die Seitenvorschau im Dialog aktualisiert sich beim Verschieben
 und verwendet das wirksame Seitenbild. Erst
 **Speichern** übernimmt die Werte in den Entwurf; **Abbrechen** verwirft sie.
 Hohe Transparenz kann die Lesbarkeit je nach Hintergrundbild verringern.
