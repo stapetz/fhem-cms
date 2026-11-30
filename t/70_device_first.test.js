@@ -4,8 +4,17 @@ import { deviceWidgetSuggestions } from '../www/fhem-cms/js/device-widget-sugges
 import { sliderCommands } from '../www/fhem-cms/js/slider-commands.js';
 import { contactStatus } from '../www/fhem-cms/js/contact-status.js';
 import { batteryStatus } from '../www/fhem-cms/js/battery-status.js';
-import { deviceStatus } from '../www/fhem-cms/js/device-status.js';
 import { climateValue } from '../www/fhem-cms/js/climate-values.js';
+import { deviceStatus } from '../www/fhem-cms/js/device-status.js';
+
+test('device status uses only explicit availability readings and unambiguous values', () => {
+  for (const value of ['alive','ONLINE','connected','reachable']) assert.equal(deviceStatus(value), 'Erreichbar');
+  for (const value of ['dead','OFFLINE','disconnected','unreachable']) assert.equal(deviceStatus(value), 'Nicht erreichbar');
+  for (const value of ['on','off','ok','1',null]) assert.equal(deviceStatus(value), 'Unbekannt');
+  assert.equal(deviceWidgetSuggestions({name:'Demo',readings:{Activity:'alive'}})
+    .get('device-status-card').reading, 'Activity');
+  assert.equal(deviceWidgetSuggestions({name:'Demo',readings:{state:'online'}}).has('device-status-card'), false);
+});
 
 test('climate suggestions require temperature and humidity readings and validate values', () => {
   const choice = deviceWidgetSuggestions({name:'Room', readings:{temperature:'21.2', humidity:'48'}}).get('climate-card');
@@ -17,15 +26,6 @@ test('climate suggestions require temperature and humidity readings and validate
   for (const [value, kind, expected] of [['-3.5','temperature','-3.5'],['0','humidity','0'],
     ['100','humidity','100'], ['101','humidity','–'], ['-1','humidity','–'],
     ['20 C','temperature','–'], [null,'temperature','–']]) assert.equal(climateValue(value, kind), expected);
-});
-
-test('device status uses only explicit availability readings and unambiguous values', () => {
-  for (const value of ['alive','ONLINE','connected','reachable']) assert.equal(deviceStatus(value), 'Erreichbar');
-  for (const value of ['dead','OFFLINE','disconnected','unreachable']) assert.equal(deviceStatus(value), 'Nicht erreichbar');
-  for (const value of ['on','off','ok','1',null]) assert.equal(deviceStatus(value), 'Unbekannt');
-  assert.equal(deviceWidgetSuggestions({name:'Demo',readings:{Activity:'alive'}})
-    .get('device-status-card').reading, 'Activity');
-  assert.equal(deviceWidgetSuggestions({name:'Demo',readings:{state:'online'}}).has('device-status-card'), false);
 });
 
 test('battery states avoid treating ambiguous voltages as percentages', () => {
