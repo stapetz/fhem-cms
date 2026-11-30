@@ -1,6 +1,7 @@
 import { formatDateDisplay } from './date-display.js';
 import { contactStatus } from './contact-status.js';
 import { batteryStatus } from './battery-status.js';
+import { climateValue } from './climate-values.js';
 import { deviceStatus } from './device-status.js';
 
 export const PIN_READING_FIELDS = Object.freeze({
@@ -13,8 +14,14 @@ const SINGLE = new Set(['fhem-value', 'smart-card', 'fhem-switch', 'fhem-icon', 
 
 export function pinReadingFields(widget) {
   const {type} = widget;
-  if (SINGLE.has(type)) return widget.reading ? [{key: 'reading', device: widget.device,
-    reading: widget.reading, unit: widget.unit || '', selected: type === 'fhem-value' || type === 'smart-card'}] : [];
+  if (SINGLE.has(type)) {
+    const fields = widget.reading ? [{key: 'reading', device: widget.device,
+      reading: widget.reading, unit: widget.unit || '', selected: type === 'fhem-value' || type === 'smart-card'}] : [];
+    if (type === 'smart-card' && widget.variant === 'climate' && widget.humidityReading) {
+      fields.push({key:'humidityReading', device:widget.device, reading:widget.humidityReading, unit:'', selected:true});
+    }
+    return fields;
+  }
   if (type === 'fhem-table') return (widget.rows || []).map((row, index) =>
     ({...row, key: `rows.${index}`, selected: false}));
   const fields = PIN_READING_FIELDS[type];
@@ -70,6 +77,11 @@ function pinReadingValue(widget, field, snapshots) {
   }
   if (widget.type === 'smart-card' && widget.variant === 'device-status') {
     return {value:deviceStatus(raw), unit:''};
+  }
+  if (widget.type === 'smart-card' && widget.variant === 'climate') {
+    const humidity = field.key === 'humidityReading';
+    const value = climateValue(raw, humidity ? 'humidity' : 'temperature');
+    return {value, unit:value === '–' ? '' : humidity ? '%' : '°C'};
   }
   if (raw === null || raw === '') return {value: '–', unit: ''};
   const text = raw.replace(/[\u0000-\u001f\u007f]/g, '').slice(0, 256);
