@@ -899,6 +899,17 @@ weiterhin prüfen. Dialogfunktionen und vorhandene Benutzerfarben bleiben
 erhalten. Jede Umstellung prüft Phone-, Tablet- und Desktop-Kachelgrößen,
 beide Themes, Liveupdates und unveränderte gespeicherte Konfigurationen.
 
+**Kontakt-Karte (Refs #303):** `smart-card` mit Variante `contact` nutzt die
+gleiche Komponente und echte Vorschau wie die Sensor-Karte. `contact-status.js`
+übersetzt ausschließlich eindeutige oder ausdrücklich konfigurierte Werte;
+unbekannte Werte dürfen nicht als geschlossen erscheinen. Pins verwenden
+dieselbe Übersetzung. Die Backend-Allowlist validiert die optionalen
+Zuordnungen; eine Kontakt-Karte darf keine Einheit oder Gerätebefehle speichern.
+Prüfung: `prove t/131_sensor_card.t`, `node --test t/70_device_first.test.js
+t/105_pin_readings.test.js` und `node --test --test-name-pattern='widget selection sorts'
+t/35_schema5_scaling.test.js` müssen bestehen; der Browsertest deckt Desktop
+und Mobilbreite sowie Vorschau, Zuordnung und Abbruch ab.
+
 **Mobile Ausnahme (Refs #203):** Auf Touchgeraeten und in der mobilen Vorschau
 bestimmt der Inhalt die Kachelhoehe, nicht das Desktop-Seitenverhaeltnis.
 Nur die Breite wird begrenzt (`container-type: inline-size`), Titel und
