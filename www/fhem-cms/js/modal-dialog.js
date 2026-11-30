@@ -1,6 +1,11 @@
-import { installCloseButton } from './close-button.js';
+import { installCloseButton, requestDialogClose } from './close-button.js';
 
 const guarded = new WeakSet();
+const escapeGuarded = new WeakSet();
+
+export function isEventInPopup(event) {
+  return event.composedPath().some(node => node.matches?.('dialog, .cms-menu-items, :popover-open'));
+}
 
 function canScroll(event, popup, delta, axis) {
   for (const node of event.composedPath()) {
@@ -44,6 +49,17 @@ export function containPopupScroll(popup) {
 
 export function showCmsModal(dialog) {
   installCloseButton(dialog);
+  if (!escapeGuarded.has(dialog)) {
+    escapeGuarded.add(dialog);
+    dialog.addEventListener('keydown', event => {
+      if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing || event.repeat) return;
+      const path = event.composedPath();
+      if (path.some(node => node.matches?.(':popover-open'))
+        || path.find(node => node.matches?.('dialog:modal')) !== dialog) return;
+      event.preventDefault();
+      requestDialogClose(dialog);
+    });
+  }
   // The dialog is the last scroll container, including when its content fits.
   dialog.style.overscrollBehavior = 'contain';
   containPopupScroll(dialog);
