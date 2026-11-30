@@ -10,6 +10,7 @@ import { PIN_BEHAVIOR, pinCommand } from './pin-behavior.js';
 import { mountPinEditor } from './pin-editor.js';
 import { evaluateCondition } from './condition.js';
 import { lookupValue } from './freehtml.js';
+import { isEventInPopup } from './modal-dialog.js';
 
 export function mountSchema5Widgets(GridStack, root, config, pageId, navigation, services, snapshots, editing) {
   if (!navigation || !services || typeof services !== 'object' || !(snapshots instanceof Map)) {
