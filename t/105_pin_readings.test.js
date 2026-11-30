@@ -14,6 +14,15 @@ const value = {id: 'value', type: 'fhem-value', device: 'Demo', reading: 'temper
 const thermostat = {id: 'heat', type: 'thermostat', device: 'Demo',
   readings: {actual: 'temperature', target: 'target', valve: 'valve'}};
 
+test('contact pin displays mapped status and never guesses unknown values', () => {
+  const contact = {...value, type:'smart-card', variant:'contact', reading:'state'};
+  assert.deepEqual(pinReadingValues(contact, snapshots({state:'open'})), [{value:'Offen', unit:''}]);
+  assert.deepEqual(pinReadingValues(contact, snapshots({state:'closed'})), [{value:'Geschlossen', unit:''}]);
+  assert.deepEqual(pinReadingValues(contact, snapshots({state:'off'})), [{value:'Unbekannt', unit:''}]);
+  assert.deepEqual(pinReadingValues({...contact,openValue:'off'}, snapshots({state:'off'})), [{value:'Offen', unit:''}]);
+  assert.deepEqual(pinReadingValues(contact, new Map()), [{value:'Unbekannt', unit:''}]);
+});
+
 test('Pins use only configured icons and explicit units, including live icon mappings', () => {
   const services = {iconUrl: name => `/fhem/icons/${name}`};
   for (const type of Object.keys(PIN_TYPES)) {
