@@ -1066,7 +1066,9 @@ Hintergründe. Ein einzelner Screenshot im Standard-Glass-Theme reicht nicht.
   Pins bleiben von der Kartenfläche ausgenommen; Karten auf Grundrissseiten
   verwenden die Einstellungen. Keine eigenen festen
   Opazitäten für die Außenfläche und keine zweite deckende Oberfläche darüber.
-  Dialoge behalten ihre separate, lesbare Theme-Fläche.
+  Dialoge übernehmen die eingestellte Transparenz des Seitenthemes dynamisch;
+  die Seite bleibt hinter Widgetdialogen sichtbar und gesperrt. Verschachtelte
+  Editorhüllen dürfen den Hintergrund nicht mehrfach abdunkeln.
 - Innere Flächen nur dezent (`rgba(128,128,128,.08)`), Rahmen/Trenner
   entsprechend Grundprompt. Keine zusätzliche `--cms-surface`-Ebene etwa in
   Tabellenköpfen oder SVG-Stationen. Semantische Akzentfarben sind erlaubt,
