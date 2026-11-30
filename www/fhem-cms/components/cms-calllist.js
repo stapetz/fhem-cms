@@ -260,21 +260,28 @@ class FHEMCMSCallList extends HTMLElement {
     }
   }
 
-  async saveConfig() {
+  collectWidget() {
     const form = this.shadowRoot.querySelector('[data-form]');
     const title = form.elements.title.value.trim();
     const device = form.elements.device.value.trim();
     const rawLimit = form.elements.limit.value;
     const limit = Number(rawLimit);
     const columns = [...form.querySelectorAll('[data-column]:checked')].map(input => input.value);
-    const error = this.shadowRoot.querySelector('[data-error]');
-    if (!isValidName(device)) { error.textContent = 'Bitte ein gültiges FB_CALLLIST-Device auswählen.'; return; }
-    if (!/^(?:[1-9]|1[0-9]|20)$/.test(rawLimit)) { error.textContent = 'Die Anzahl muss zwischen 1 und 20 liegen.'; return; }
-    if (!columns.length) { error.textContent = 'Bitte mindestens eine Spalte auswählen.'; return; }
-    if (title.length > 64 || /[\u0000-\u001f\u007f]/.test(title)) { error.textContent = 'Der Titel ist ungültig.'; return; }
+    if (!isValidName(device)) throw new Error('Bitte ein gültiges FB_CALLLIST-Device auswählen.');
+    if (!/^(?:[1-9]|1[0-9]|20)$/.test(rawLimit)) throw new Error('Die Anzahl muss zwischen 1 und 20 liegen.');
+    if (!columns.length) throw new Error('Bitte mindestens eine Spalte auswählen.');
+    if (title.length > 64 || /[\u0000-\u001f\u007f]/.test(title)) throw new Error('Der Titel ist ungültig.');
     const next = { id: this.widgetConfig.id, type: 'fhem-calllist', device, limit, columns, grid: { ...this.widgetConfig.grid } };
     if (title) next.title = title;
     if (!form.elements.showTitle.checked) next.showTitle = false;
+    return next;
+  }
+
+  async saveConfig() {
+    const error = this.shadowRoot.querySelector('[data-error]');
+    let next;
+    try { next = this.collectWidget(); }
+    catch (failure) { error.textContent = failure.message; return; }
     try { await this.services.saveWidget(next); this.closeConfig(true); }
     catch (failure) { error.textContent = `Speichern fehlgeschlagen: ${failure.message}`; }
   }

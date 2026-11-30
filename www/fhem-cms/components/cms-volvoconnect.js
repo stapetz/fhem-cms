@@ -1309,14 +1309,12 @@ shutdown restart</pre>
     }
   }
 
-  async saveConfig() {
-    if (this.configBusy) return;
+  collectWidget() {
     const form = this.$('[data-form]');
     const title = form.elements.title.value.trim();
     const device = form.elements.device.value.trim();
     if (!isValidName(device) || title.length > 64 || /[\u0000-\u001f\u007f]/.test(title)) {
-      this.$('[data-error]').textContent = 'Bitte ein gültiges VolvoConnect-Device und einen gültigen Titel auswählen.';
-      return;
+      throw new Error('Bitte ein gültiges VolvoConnect-Device und einen gültigen Titel auswählen.');
     }
     const next = { id: this.widgetConfig.id, type: 'fhem-volvoconnect', device,
       showDetails: form.elements.showDetails.checked,
@@ -1328,9 +1326,18 @@ shutdown restart</pre>
       ...(this.widgetConfig.cardGrid ? {cardGrid:{...this.widgetConfig.cardGrid}} : {}),
       hiddenReadings: [...(this.widgetConfig.hiddenReadings || [])] };
     const groupError = validateVolvoGroups(next);
-    if (groupError) { this.$('[data-error]').textContent = groupError; return; }
+    if (groupError) throw new Error(groupError);
     if (title) next.title = title;
     if (!form.elements.showTitle.checked) next.showTitle = false;
+    return next;
+  }
+
+  async saveConfig() {
+    if (this.configBusy) return;
+    const form = this.$('[data-form]');
+    let next;
+    try { next = this.collectWidget(); }
+    catch (error) { this.$('[data-error]').textContent = error.message; return; }
     this.configBusy = true;
     form.inert = true;
     try { await this.services.saveWidget(next); this.closeConfig(true); }

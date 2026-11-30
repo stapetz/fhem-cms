@@ -558,11 +558,16 @@ class FHEMCMSSystemMonitor extends HTMLElement {
   }
 
   captureMetricSelection() {
-    for (const input of this.shadowRoot.querySelectorAll('[data-visible]')) {
-      if (input.checked) this.metricSelection.delete(input.value);
-      else this.metricSelection.add(input.value);
-    }
+    this.metricSelection = this.readMetricSelection();
+  }
 
+  readMetricSelection() {
+    const selection = new Set(this.metricSelection);
+    for (const input of this.shadowRoot.querySelectorAll('[data-visible]')) {
+      if (input.checked) selection.delete(input.value);
+      else selection.add(input.value);
+    }
+    return selection;
   }
 
   showMissingConfigSource(missing) {
@@ -697,7 +702,11 @@ class FHEMCMSSystemMonitor extends HTMLElement {
   }
 
   captureMappings() {
-    this.mappingDraft = [...this.shadowRoot.querySelectorAll('[data-mapping-row]')]
+    this.mappingDraft = this.readMappings();
+  }
+
+  readMappings() {
+    return [...this.shadowRoot.querySelectorAll('[data-mapping-row]')]
       .filter(row => row.dataset.automatic !== 'true')
       .map(row => ({key:row.dataset.mappingRow,...Object.fromEntries(
         [...row.querySelectorAll('[data-field]')].map(field => [field.dataset.field,field.value.trim()])),
@@ -706,23 +715,29 @@ class FHEMCMSSystemMonitor extends HTMLElement {
       }));
   }
 
-  async saveConfig() {
-    if (this.busy) return;
+  collectWidget() {
     const form = this.shadowRoot.querySelector('[data-form]');
     const next = {...this.widgetConfig, systemDevice: form.elements.systemDevice.value};
-    this.captureMappings();
-    try { validateSystemMetricMappings(this.mappingDraft); }
-    catch (error) { this.shadowRoot.querySelector('[data-config-error]').textContent = error.message; return; }
-    if (this.mappingDraft.length) next.metricMappings = structuredClone(this.mappingDraft);
+    const mappings = this.readMappings();
+    validateSystemMetricMappings(mappings);
+    if (mappings.length) next.metricMappings = mappings;
     else delete next.metricMappings;
-    this.captureMetricSelection();
-    if (this.metricSelection.size) next.hiddenMetrics = [...this.metricSelection];
+    const selection = this.readMetricSelection();
+    if (selection.size) next.hiddenMetrics = [...selection];
     else delete next.hiddenMetrics;
     if (form.elements.showTitle.checked) delete next.showTitle;
     else next.showTitle = false;
     const title = form.elements.title.value.trim();
     if (title) next.title = title;
     else delete next.title;
+    return next;
+  }
+
+  async saveConfig() {
+    if (this.busy) return;
+    let next;
+    try { next = this.collectWidget(); }
+    catch (error) { this.shadowRoot.querySelector('[data-config-error]').textContent = error.message; return; }
     this.setBusy(true);
     try {
       await this.services.saveWidget(next);

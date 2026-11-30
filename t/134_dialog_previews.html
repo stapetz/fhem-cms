@@ -1,0 +1,131 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Widget dialog preview regression</title>
+<link rel="stylesheet" href="../www/fhem-cms/css/fhem-cms.css">
+<pre id="result">RUNNING</pre>
+<script type="module">
+import { Schema5WidgetPanel } from '../www/fhem-cms/js/fcui-schema5-widget-panel.js';
+import { WIDGET_PREVIEWS } from '../www/fhem-cms/js/widget-preview.js';
+import { createWidgetElement } from '../www/fhem-cms/js/widget-factory.js';
+const root = document.createElement('div');
+document.body.append(root);
+const output = document.querySelector('#result');
+const checks = [];
+const check = (condition, text) => { if (!condition) throw new Error(text); checks.push(text); };
+const until = async predicate => {
+  for (let i = 0; i < 250; i++) {
+    if (predicate()) return;
+    await new Promise(resolve => setTimeout(resolve, 10));
+  }
+  throw new Error('Timed out waiting for widget dialog');
+};
+const live = {schemaVersion:5, settings:{layoutMode:'grid',gridColumns:12},
+  navigation:{grid:{col:1,row:1,w:12,h:1}}, pages:[{id:'start',title:'Start',widgets:[]}]};
+let writes = 0;
+const controller = {snapshot:() => ({token:'test',live,draft:null}),
+  saveWidget:async () => { writes++; throw new Error('Unexpected save'); },
+  deleteWidget:async () => { writes++; throw new Error('Unexpected delete'); }};
+const services = {
+  listAllDevices:async () => [], listDevices:async () => [], listIcons:async () => [],
+  iconUrl:() => '', logReadings:async () => ({source:'dblog',readings:[]}),
+  history:async () => ({points:[],summary:{}}),
+  systemMonitorDevices:async () => [], systemLogSizes:async () => ({items:[]}),
+  weather:async () => { throw new Error('No weather fixture'); },
+  setCommand:async () => { writes++; throw new Error('Unexpected device command'); },
+};
+let panel;
+try {
+  const openPanel = () => new Schema5WidgetPanel({root,controller,services,pageId:'start',token:'test',onClose() {}});
+  panel = openPanel();
+  const names = [...root.querySelectorAll('.cms-widget-choice')].map(button => button.textContent);
+  check(names.length === 26, 'All 26 widget choices are covered');
+  panel.close();
+  for (const name of names) {
+    panel = openPanel();
+    const choice = [...root.querySelectorAll('.cms-widget-choice')].find(button => button.textContent === name);
+    choice.click();
+    await until(() => root.hasAttribute('data-widget-open') || root.querySelector('[role=alert]'));
+    const host = root.querySelector('.cms-widget-dialog-host > *');
+    const dialog = host?.shadowRoot?.querySelector('[data-dialog]');
+    check(dialog?.open, `${name}: configuration remains open`);
+    const section = dialog.querySelector('.cms-dialog-widget-preview, .sensor-preview, .light-preview');
+    check(Boolean(section), `${name}: configuration has a preview`);
+    const stage = section.querySelector('.cms-dialog-widget-preview-stage, .sensor-preview-stage, .light-preview-stage');
+    await until(() => {
+      const bounds = stage?.getBoundingClientRect();
+      return bounds && bounds.width > 0 && bounds.width <= 221 && bounds.height > 0 && bounds.height <= 111;
+    });
+    const bounds = stage.getBoundingClientRect();
+    check(bounds.width <= 221 && bounds.height <= 111,
+      `${name}: preview fits its compact area`);
+    check(!dialog.querySelector('[role=alert]')?.textContent.includes('Vorschau konnte nicht'),
+      `${name}: preview initialized without an error`);
+    panel.close();
+    await until(() => !root.childElementCount);
+  }
+  const device = {name:'Vorschau',type:'FB_CALLLIST',readings:{state:'on',temperature:'21.5',
+    humidity:'48',pv:'2500',home:'1000',grid:'1000',battery:'500',soc:'65',status:'OK',
+    hour:'1',day:'2',month:'3',year:'4',total:'5'},sets:'on:noArg off:noArg pct:slider,0,1,100'};
+  for (const type of ['fhem-clock','fhem-icon','fhem-table','fhem-solarflow','fhem-solar-energy',
+    'fhem-calllist','fhem-volvoconnect','weather','system-monitor','text','fhem-link']) {
+    const config = {id:'existing',type,title:'Vorher',grid:{col:1,row:2,w:6,h:8},
+      ...structuredClone(WIDGET_PREVIEWS[type][1])};
+    live.pages[0].widgets = [config];
+    const editServices = {...services,listAllDevices:async () => [
+      {...device,type:type === 'weather' ? 'DWD_OpenData' : device.type},
+    ]};
+    panel = new Schema5WidgetPanel({root,controller,services:editServices,pageId:'start',token:'test',
+      widgetId:'existing',onClose() {}});
+    await until(() => root.hasAttribute('data-widget-open'));
+    const host = root.querySelector('.cms-widget-dialog-host > *');
+    const dialog = host.shadowRoot.querySelector('[data-dialog]');
+    const preview = dialog.querySelector('.cms-dialog-widget-preview-stage > *');
+    const field = dialog.querySelector(type === 'weather' ? '[name=customTitle]' : '[name=title]');
+    check(Boolean(preview && field), `${type}: editable preview and title field exist`);
+    field.value = 'Entwurf';
+    field.dispatchEvent(new Event('input',{bubbles:true}));
+    try {
+      await until(() => type === 'weather' ? preview.config?.config?.customTitle === 'Entwurf'
+        : preview.config?.title === 'Entwurf');
+    } catch (error) {
+      throw new Error(`${type}: ${dialog.querySelector('.cms-dialog-widget-preview [role=status]')?.textContent || error.message}`);
+    }
+    check(preview.inert, `${type}: unsaved title appears in an inactive preview`);
+    panel.close();
+    await until(() => !root.childElementCount);
+  }
+  const config = {id:'existing',type:'fhem-value',title:'Temperatur',device:'Vorschau',
+    reading:'temperature',grid:{col:1,row:2,w:3,h:2}};
+  live.pages[0].widgets = [config];
+  const pageContainer = document.createElement('div');
+  pageContainer.className = 'cms-freeform-widget';
+  document.body.append(pageContainer);
+  const source = createWidgetElement(config, services, new Map([['Vorschau',[device]]]), true);
+  source.style.cssText = 'width:260px;height:160px;--cms-accent:rgb(12, 34, 56)';
+  pageContainer.append(source);
+  panel = new Schema5WidgetPanel({root,controller,services:{...services,listAllDevices:async () => [device]},
+    pageId:'start',token:'test',widgetId:'existing',onClose() {}});
+  await until(() => root.hasAttribute('data-widget-open'));
+  const preview = root.querySelector('.cms-widget-dialog-host cms-value').shadowRoot
+    .querySelector('.cms-dialog-widget-preview-stage cms-value');
+  check(preview.style.width === '260px' && preview.style.height === '160px'
+    && preview.style.getPropertyValue('--cms-accent').trim() === 'rgb(12, 34, 56)',
+  'Preview keeps the page widget dimensions and theme variables');
+  source.data = [{...device,readings:{...device.readings,temperature:'23.7'}}];
+  await until(() => preview.shadowRoot.querySelector('[data-value]').textContent === '23.7');
+  check(true, 'Existing preview receives later live reading updates');
+  panel.close();
+  await until(() => !root.childElementCount);
+  pageContainer.remove();
+  live.pages[0].widgets = [];
+  check(writes === 0, 'Opening and closing previews performs no writes');
+  output.dataset.result = 'pass';
+  output.textContent = JSON.stringify({status:'pass',checks:checks.length});
+} catch (error) {
+  output.dataset.result = 'fail';
+  output.textContent = JSON.stringify({status:'fail',error:error.stack,checks});
+} finally {
+  panel?.close();
+}
+</script>

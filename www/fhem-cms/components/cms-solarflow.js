@@ -412,7 +412,7 @@ class FHEMCMSSolarFlow extends HTMLElement {
     }
   }
 
-  async saveConfig() {
+  collectWidget() {
     const form = this.shadowRoot.querySelector('[data-form]');
     const title = form.elements.title.value.trim();
     const multi = form.elements.mode.value === 'multi';
@@ -427,12 +427,10 @@ class FHEMCMSSolarFlow extends HTMLElement {
     }
     const threshold = Number.parseInt(form.elements.threshold.value, 10);
     if (!readings.pv) {
-      this.shadowRoot.querySelector('[data-error]').textContent = multi ? 'Device und Reading für die PV-Leistung sind erforderlich.' : 'Device und Reading für die PV-Leistung sind erforderlich (Device oben wählen).';
-      return;
+      throw new Error(multi ? 'Device und Reading für die PV-Leistung sind erforderlich.' : 'Device und Reading für die PV-Leistung sind erforderlich (Device oben wählen).');
     }
     if (!Number.isInteger(threshold) || threshold < 0 || threshold > 1000) {
-      this.shadowRoot.querySelector('[data-error]').textContent = 'Der Schwellwert muss zwischen 0 und 1000 liegen.';
-      return;
+      throw new Error('Der Schwellwert muss zwischen 0 und 1000 liegen.');
     }
     const next = {
       id: this.widgetConfig.id,
@@ -450,6 +448,13 @@ class FHEMCMSSolarFlow extends HTMLElement {
       next.showTitle = false;
     }
     next.deriveHome = false;
+    return next;
+  }
+
+  async saveConfig() {
+    let next;
+    try { next = this.collectWidget(); }
+    catch (error) { this.shadowRoot.querySelector('[data-error]').textContent = error.message; return; }
     try {
       await this.services.saveWidget(next);
       this.closeConfig(true);
