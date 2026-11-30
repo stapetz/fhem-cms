@@ -455,6 +455,7 @@ for (const [name, fixtures] of [
   ['image variants crop, resize and select without changing original',
     [['61_asset_image.html', 75], ['61_asset_image.html?touch=1', 75]]],
   ['modal page preserves the main page and closes by keyboard and backdrop', [['62_page_modal.html', 35]]],
+  ['thermostat picker and target commands follow device capabilities', [['34_thermostat_device.html', 18]]],
   ['themes use and restore page backgrounds', [['55_liquid_glass.html', 63]]],
   ['page settings preview shows the real phone page without saving', [['57_settings_preview.html', 25]]],
   ['Pin editor supports physical tools, mouse, touch and keyboard without device commands', [['110_pin_editor.html', 65]]],
