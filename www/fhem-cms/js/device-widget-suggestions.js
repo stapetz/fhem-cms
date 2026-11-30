@@ -22,8 +22,8 @@ export function deviceWidgetSuggestions(device, devices = [], logInfo = null) {
     .filter(([name]) => /contact|window|door|fenster|tuer|tür/i.test(name)));
   const contact = contactReading(contactReadings)
     || (/contact|window|door|fenster|tuer|tür/i.test(device.type || '') ? contactReading(readings) : '');
-  if (reading) {
   if (contact) add('contact-card', { device: device.name, reading: contact, variant: 'contact' });
+  if (reading) {
     add('fhem-value', { device: device.name, reading });
     add('fhem-icon', { device: device.name, reading: names.includes('state') ? 'state' : reading });
     add('fhem-table', { rows: names.slice(0, 20).map((name) => ({ device: device.name, reading: name })) });
