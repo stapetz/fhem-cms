@@ -3,6 +3,7 @@ import { schema5GridItems } from './fcui-schema5-layout.js';
 import { freeformStartRect, isFreeform } from './fcui-freeform-layout.js';
 import { centerNewPin } from './pin-layout.js';
 import { centeredFreeformRect, centeredGridPlacement } from './widget-placement.js';
+import { usesNativeSubtitle } from './widget-subtitle.js';
 import { createWidgetElement } from './widget-factory.js';
 import { openDevicePicker } from './device-picker.js';
 import { deviceWidgetSuggestions } from './device-widget-suggestions.js';
@@ -13,6 +14,7 @@ import { mountPinReadingOptions } from './pin-reading-options.js';
 import { createWidgetPreview } from './widget-preview.js';
 import { showCmsModal } from './modal-dialog.js';
 import { openConditionWizard } from './condition-wizard.js';
+import { mountWidgetDialogPreview } from './widget-dialog-preview.js';
 
 const WIDGET_TYPES = [
   ['thermostat', 'Thermostat', 't', 4, 2, { device: '', readings: { actual: '', target: '' } }],
@@ -332,6 +334,8 @@ export class Schema5WidgetPanel {
       services.pages = (this.#state.draft || this.#state.live).pages.map(({ id, title }) => ({ id, title }));
       let forceCard;
       let pinReadings;
+      let subtitleInput;
+      let disposePreview;
       let visibility = widget.visibility ? structuredClone(widget.visibility) : null;
       let conditionPending = false;
       const conditionAbort = new AbortController();
@@ -339,6 +343,14 @@ export class Schema5WidgetPanel {
         if (this.#closed || this.#busy || conditionPending) throw new Error('Widget-Bearbeitung ist nicht mehr aktiv');
         if (['previewWidget', 'saveWidget'].includes(name)) {
           args[0] = {...args[0]};
+          if (subtitleInput) {
+            const subtitle = subtitleInput.value.trim();
+            if (subtitle.length > 64 || /[\u0000-\u001f\u007f]/.test(subtitle)) {
+              throw new Error('Der Untertitel ist ungültig (max. 64 Zeichen, keine Steuerzeichen)');
+            }
+            if (subtitle) args[0].subtitle = subtitle;
+            else delete args[0].subtitle;
+          }
           if (visibility) args[0].visibility = structuredClone(visibility);
           else delete args[0].visibility;
         }
@@ -382,6 +394,7 @@ export class Schema5WidgetPanel {
       });
       session.completion.then((outcome) => {
         conditionAbort.abort();
+        disposePreview?.();
         pinReadings?.destroy();
         this.#finish(session, outcome);
       });
@@ -394,6 +407,28 @@ export class Schema5WidgetPanel {
         return;
       }
       if (!dialog.open) throw new Error('Widgetdialog wurde nicht geöffnet');
+      if (!usesNativeSubtitle(widget.type)) {
+        const form = dialog.querySelector('form');
+        const label = element('label', 'Untertitel (optional)');
+        subtitleInput = element('input');
+        subtitleInput.name = 'subtitle';
+        subtitleInput.maxLength = 64;
+        subtitleInput.autocomplete = 'off';
+        subtitleInput.value = widget.subtitle || '';
+        label.append(subtitleInput);
+        const title = form.querySelector('[name="title"]')?.closest('label');
+        if (title) title.after(label);
+        else (form.querySelector('.config-group-fields') || form).prepend(label);
+      }
+      if (widget.type !== 'smart-card' && !(widget.type === 'fhem-switch' && widget.variant === 'light')) {
+        try {
+          disposePreview = mountWidgetDialogPreview(item, widget, services, subtitleInput);
+        } catch (error) {
+          const warning = element('p', `Vorschau konnte nicht geöffnet werden: ${error.message || String(error)}`);
+          warning.setAttribute('role', 'alert');
+          dialog.append(warning);
+        }
+      }
       const conditionRow = element('div');
       conditionRow.style.display = 'flex';
       conditionRow.style.flexWrap = 'wrap';

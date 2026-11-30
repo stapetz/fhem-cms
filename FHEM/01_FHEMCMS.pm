@@ -1148,7 +1148,7 @@ sub FHEMCMS_ValidateConfig {
         my @targetGrids = $fcui ? ($config->{navigation}{grid}) : ();
         my $widgetExact = sub {
             my ($widget, $where, $required, $optional) = @_;
-            $optional = [@{$optional}, 'showOnPin', 'visibility'] if ($fcui);
+            $optional = [@{$optional}, 'showOnPin', 'visibility', 'subtitle'] if ($fcui);
             return $exact->($widget, $where, $required, $optional) if (!$freeform);
             return $exact->($widget, $where, ['rect', grep { $_ ne 'grid' } @{$required}],
                 [@{$optional}, 'grid', 'hideOnMobile', 'forceCard', 'position', 'groupId']);
@@ -1253,6 +1253,13 @@ sub FHEMCMS_ValidateConfig {
                 $err = $widgetExact->($widget, 'Widget', ['id', 'type', 'device', 'grid', 'readings'], ['title', 'showTitle', 'targetCommand']);
             }
             return $err if ($err);
+
+            return 'Ungueltiger Untertitel'
+                if (exists($widget->{subtitle})
+                    && (!defined($widget->{subtitle}) || ref($widget->{subtitle})
+                        || $scalarJson->encode($widget->{subtitle}) !~ /\A"/
+                        || length($widget->{subtitle}) < 1 || length($widget->{subtitle}) > 64
+                        || $widget->{subtitle} =~ /[\x00-\x1f\x7f]/));
 
             return 'Ungueltige Widget-ID'
                 if (ref($widget->{id}) || !defined($widget->{id}) || $widget->{id} !~ $id);
