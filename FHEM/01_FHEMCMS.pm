@@ -1192,7 +1192,7 @@ sub FHEMCMS_ValidateConfig {
             } elsif ($widget->{type} eq 'fhem-value') {
                 $err = $widgetExact->($widget, 'Widget', ['id', 'type', 'device', 'reading', 'grid'], ['title', 'showTitle', 'unit', 'icon']);
             } elsif ($widget->{type} eq 'smart-card') {
-                $err = $widgetExact->($widget, 'Widget', ['id', 'type', 'variant', 'device', 'reading', 'grid'], ['title', 'subtitle', 'showTitle', 'unit', 'icon']);
+                $err = $widgetExact->($widget, 'Widget', ['id', 'type', 'variant', 'device', 'reading', 'grid'], ['title', 'subtitle', 'showTitle', 'showStatusText', 'unit', 'icon', 'openValue', 'closedValue']);
             } elsif ($widget->{type} eq 'fhem-switch') {
                 $err = $widgetExact->($widget, 'Widget', ['id', 'type', 'device', 'reading', 'on', 'off', 'grid'],
                     ['title', 'subtitle', 'showTitle', 'icon', 'iconOff', 'label', 'showLabel', 'variant']);
@@ -1390,7 +1390,24 @@ sub FHEMCMS_ValidateConfig {
             } elsif ($widget->{type} eq 'fhem-value' || $widget->{type} eq 'smart-card') {
                 return 'Ungueltige Smart-Card-Variante'
                     if ($widget->{type} eq 'smart-card' && (!defined($widget->{variant}) || ref($widget->{variant})
-                        || $widget->{variant} ne 'sensor'));
+                        || $widget->{variant} !~ /\A(?:sensor|contact)\z/));
+                return 'Ungueltiger Wert fuer showStatusText'
+                    if (exists($widget->{showStatusText}) && ($widget->{type} ne 'smart-card'
+                        || $widget->{variant} ne 'contact' || !$isBool->($widget->{showStatusText})));
+                for my $field ('openValue', 'closedValue') {
+                    return 'Ungueltige Kontaktzuordnung'
+                        if (exists($widget->{$field})
+                            && ($widget->{type} ne 'smart-card' || $widget->{variant} ne 'contact'
+                                || !defined($widget->{$field}) || ref($widget->{$field})
+                                || length($widget->{$field}) < 1 || length($widget->{$field}) > 64
+                                || $widget->{$field} =~ /[\x00-\x1f\x7f]/));
+                }
+                return 'Kontaktzuordnungen muessen verschieden sein'
+                    if ($widget->{type} eq 'smart-card' && $widget->{variant} eq 'contact'
+                        && exists($widget->{openValue}) && exists($widget->{closedValue})
+                        && lc($widget->{openValue}) eq lc($widget->{closedValue}));
+                return 'Diese Karte erlaubt keine Einheit'
+                    if ($widget->{type} eq 'smart-card' && $widget->{variant} ne 'sensor' && exists($widget->{unit}));
                 return 'Ungueltiger Wert fuer reading' if (!$isName->($widget->{reading}));
                 return 'Ungueltige Einheit'
                     if (exists($widget->{unit})
