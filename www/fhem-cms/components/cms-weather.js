@@ -1079,26 +1079,23 @@ class FHEMCMSWeather extends HTMLElement {
     }
   }
 
-  async saveConfig() {
+  collectWidget() {
     const form = this.shadowRoot.querySelector('[data-form]');
-    const error = this.shadowRoot.querySelector('[data-error]');
     const current = weatherConfig(this.widgetConfig);
     const dataSource = form.elements.dataSource.value;
     const customTitle = form.elements.customTitle.value.trim();
     const rawDays = form.elements.forecastDays.value;
-    if (!['brightsky', 'fhem_dwd'].includes(dataSource)) { error.textContent = 'Bitte eine Datenquelle auswählen.'; return; }
-    if (customTitle.length > 64 || /[\u0000-\u001f\u007f]/.test(customTitle)) { error.textContent = 'Der Anzeigename ist ungültig.'; return; }
-    if (!/^[0-8]$/.test(rawDays)) { error.textContent = 'Die Vorhersagetage müssen zwischen 0 und 8 liegen.'; return; }
+    if (!['brightsky', 'fhem_dwd'].includes(dataSource)) throw new Error('Bitte eine Datenquelle auswählen.');
+    if (customTitle.length > 64 || /[\u0000-\u001f\u007f]/.test(customTitle)) throw new Error('Der Anzeigename ist ungültig.');
+    if (!/^[0-8]$/.test(rawDays)) throw new Error('Die Vorhersagetage müssen zwischen 0 und 8 liegen.');
     const location = this.selectedLocation || current.location;
     const device = form.elements.device.value;
     if (dataSource === 'brightsky' && (!location || location.lat === null || location.lon === null
       || !/^[A-Z]{2}$/.test(location.country) || !location.name || location.name.length > 120)) {
-      error.textContent = 'Bitte einen Ort suchen und auswählen.';
-      return;
+      throw new Error('Bitte einen Ort suchen und auswählen.');
     }
     if (dataSource === 'fhem_dwd' && !isValidName(device)) {
-      error.textContent = 'Bitte ein gültiges DWD_OpenData-Device auswählen.';
-      return;
+      throw new Error('Bitte ein gültiges DWD_OpenData-Device auswählen.');
     }
     const config = {
       dataSource,
@@ -1113,26 +1110,31 @@ class FHEMCMSWeather extends HTMLElement {
       const { temperatureMode, temperatureStation, temperatureDevice, temperatureReading,
         temperatureLabelMode, temperatureLabelText } = form.elements;
       if (temperatureMode.value === 'station') {
-        if (!STATION_ID.test(temperatureStation.value)) { error.textContent = 'Bitte eine DWD-Messstation auswählen.'; return; }
+        if (!STATION_ID.test(temperatureStation.value)) throw new Error('Bitte eine DWD-Messstation auswählen.');
         config.temperatureSource = { mode: 'station', station: temperatureStation.value };
       } else if (temperatureMode.value === 'sensor') {
         if (!isValidName(temperatureDevice.value) || !READING.test(temperatureReading.value)) {
-          error.textContent = 'Bitte ein Thermometer und ein Temperatur-Reading auswählen.';
-          return;
+          throw new Error('Bitte ein Thermometer und ein Temperatur-Reading auswählen.');
         }
         config.temperatureSource = { mode: 'sensor', device: temperatureDevice.value, reading: temperatureReading.value };
         if (temperatureLabelMode.value !== 'device') config.temperatureSource.labelMode = temperatureLabelMode.value;
         if (temperatureLabelMode.value === 'custom') {
           const label = temperatureLabelText.value.trim();
           if (!label || label.length > 64 || /[\u0000-\u001f\u007f]/.test(label)) {
-            error.textContent = 'Bitte einen gültigen Anzeigenamen (1–64 Zeichen) eingeben.';
-            return;
+            throw new Error('Bitte einen gültigen Anzeigenamen (1–64 Zeichen) eingeben.');
           }
           config.temperatureSource.labelText = label;
         }
       }
     } else config.device = device;
-    const next = { ...structuredClone(this.widgetConfig), type: 'weather', config };
+    return { ...structuredClone(this.widgetConfig), type: 'weather', config };
+  }
+
+  async saveConfig() {
+    const error = this.shadowRoot.querySelector('[data-error]');
+    let next;
+    try { next = this.collectWidget(); }
+    catch (failure) { error.textContent = failure.message; return; }
     try {
       await this.services.saveWidget(next);
       this.config = next;

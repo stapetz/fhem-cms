@@ -276,6 +276,7 @@ class FHEMCMSLink extends HTMLElement {
         try {
           this.syncGrid();
           this.message('');
+          this.$('[data-form]').dispatchEvent(new Event('cms-widget-preview-change', {bubbles:true}));
         }
         catch (error) { this.message(error.message); }
       });
@@ -321,15 +322,20 @@ class FHEMCMSLink extends HTMLElement {
     this.grid.makeWidget(wrapper, { id: link.id, x: link.grid.col - 1, y: link.grid.row - 1, w: link.grid.w, h: link.grid.h });
   }
 
-  syncGrid() {
+  gridLinks() {
     if (!this.grid) throw new Error('Linkraster ist nicht verfügbar');
     const positions = new Map(this.grid.save(false).map(item => [item.id, item]));
     if (positions.size !== this.links.length) throw new Error('Linkraster ist unvollständig');
-    for (const link of this.links) {
+    return this.links.map(link => {
       const item = positions.get(link.id);
       if (!item) throw new Error('Link fehlt im Raster');
-      link.grid = { col: (item.x ?? 0) + 1, row: (item.y ?? 0) + 1, w: item.w ?? 1, h: item.h ?? 1 };
-    }
+      return {...link, grid: { col: (item.x ?? 0) + 1, row: (item.y ?? 0) + 1, w: item.w ?? 1, h: item.h ?? 1 }};
+    });
+  }
+
+  syncGrid() {
+    const links = this.gridLinks();
+    for (let index = 0; index < links.length; index++) this.links[index].grid = links[index].grid;
   }
 
   addLink() {
@@ -472,15 +478,19 @@ class FHEMCMSLink extends HTMLElement {
     });
   }
 
+  collectWidget() {
+    const links = this.gridLinks();
+    validateLinkItems(links, this.pages);
+    const title = this.$('[name=title]').value;
+    if (title.length > 64 || /[\x00-\x1f\x7f]/.test(title)) throw new Error('Ungültiger Widgettitel');
+    return { ...this.config, title, showTitle: this.$('[name=showTitle]').checked,
+      links: structuredClone(links) };
+  }
+
   async save() {
     if (this.busy || this.layoutPending) return;
     await this.operation(async () => {
-      this.syncGrid();
-      validateLinkItems(this.links, this.pages);
-      const title = this.$('[name=title]').value;
-      if (title.length > 64 || /[\x00-\x1f\x7f]/.test(title)) throw new Error('Ungültiger Widgettitel');
-      const value = { ...this.config, title, showTitle: this.$('[name=showTitle]').checked,
-        links: structuredClone(this.links) };
+      const value = this.collectWidget();
       if (typeof this.services.previewWidget === 'function') {
         const preview = await this.services.previewWidget(value);
         if (preview.moved.length) {

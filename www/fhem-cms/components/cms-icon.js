@@ -47,6 +47,7 @@ class FHEMCMSIcon extends HTMLElement {
         ${fittedContentCss}
         .glyph { display: block; width: 1em; height: 1em; background-color: var(--state-color, var(--cms-accent, #8fd0a8));
           -webkit-mask: var(--icon-url) center / contain no-repeat; mask: var(--icon-url) center / contain no-repeat; }
+        .tile .glyph { width: var(--cms-card-status-icon-size); height: var(--cms-card-status-icon-size); }
         .glyph[hidden] { display: none; }
         .state { color: inherit; font-size: 0.75em; white-space: nowrap; text-align: center; line-height: 1.1; }
         .state:empty { display: none; }
@@ -297,7 +298,7 @@ class FHEMCMSIcon extends HTMLElement {
     container.append(row);
   }
 
-  async saveConfig() {
+  collectWidget() {
     const form = this.shadowRoot.querySelector('[data-form]');
     const title = form.elements.title.value.trim();
     const device = form.elements.device.value.trim();
@@ -308,12 +309,10 @@ class FHEMCMSIcon extends HTMLElement {
       color: row.querySelector('input[type="color"]').value
     }));
     if (!device || !reading || states.length === 0 || states.some((item) => !item.value || !item.icon)) {
-      this.shadowRoot.querySelector('[data-error]').textContent = 'Device, Reading und vollständige Zuordnungen sind erforderlich.';
-      return;
+      throw new Error('Device, Reading und vollständige Zuordnungen sind erforderlich.');
     }
     if (new Set(states.map((item) => item.value)).size !== states.length) {
-      this.shadowRoot.querySelector('[data-error]').textContent = 'Jeder Reading-Wert darf nur einmal zugeordnet sein.';
-      return;
+      throw new Error('Jeder Reading-Wert darf nur einmal zugeordnet sein.');
     }
     const next = { id: this.widgetConfig.id, type: 'fhem-icon', device, reading, states, grid: { ...this.widgetConfig.grid } };
     if (title) {
@@ -322,6 +321,13 @@ class FHEMCMSIcon extends HTMLElement {
     if (!form.elements.showTitle.checked) {
       next.showTitle = false;
     }
+    return next;
+  }
+
+  async saveConfig() {
+    let next;
+    try { next = this.collectWidget(); }
+    catch (error) { this.shadowRoot.querySelector('[data-error]').textContent = error.message; return; }
     try {
       await this.services.saveWidget(next);
       this.closeConfig(true);
