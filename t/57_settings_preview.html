@@ -197,6 +197,22 @@ if (child) {
     mode.dispatchEvent(new Event('change', {bubbles: true}));
     await until(() => frameDocument().querySelector('.cms-freeform-canvas')
       && navigation()?.dataset.navStyle === 'cards', 'navigation style is retained when switching to Freeform');
+    const freeformCard = () => frameDocument().querySelector('cms-text');
+    const freeformTile = () => freeformCard().shadowRoot.querySelector('.tile');
+    const freeformWrapper = () => freeformCard().closest('.cms-freeform-widget');
+    for (const [percent, alpha] of [[0, 1], [60, 0.4], [100, 0]]) {
+      transparency.value = String(percent);
+      transparency.dispatchEvent(new Event('input'));
+      await until(() => frameDocument().documentElement.style.getPropertyValue('--cms-liquid-opacity') === String(alpha),
+        `freeform transparency ${percent}% did not update`);
+      check(frame.contentWindow.getComputedStyle(freeformTile()).backgroundColor
+        === (alpha === 1 ? 'rgb(19, 34, 52)' : `rgba(19, 34, 52, ${alpha})`),
+      `freeform widget surface follows transparency ${percent}%`);
+    }
+    check(frame.contentWindow.getComputedStyle(freeformWrapper()).backdropFilter === 'blur(30px)',
+      'freeform widget blur follows intensity');
+    check(frame.contentWindow.getComputedStyle(freeformWrapper(), '::after').backgroundImage.includes('0.2'),
+      'freeform widget gloss follows intensity');
     check(!dialog.querySelector('.cms-freeform-preset'), 'non-Start layout mode has no size preset');
     const dim = dialog.querySelector('[data-background-dim]');
     check(!dim.parentElement.hidden && dim.min === '0' && dim.max === '50',
@@ -234,6 +250,12 @@ if (child) {
     check(!frameDocument().querySelector('.cms-pin-image-status').hidden, 'Pin preview reports missing image fallback');
     check(frameDocument().querySelector('cms-text'), 'text remains a normal card by default');
     check(!frameDocument().querySelector('cms-value'), 'real preview replaces eligible full widget with a lazy Pin');
+    check(frame.contentWindow.getComputedStyle(freeformTile()).backgroundColor === 'rgba(19, 34, 52, 0)',
+      'normal cards on a pin page retain glass transparency');
+    const pin = frameDocument().querySelector('.cms-freeform-pin');
+    check(frame.contentWindow.getComputedStyle(pin).backdropFilter === 'none'
+      && frame.contentWindow.getComputedStyle(pin, '::after').content === 'none',
+    'pins do not receive a full-card glass effect');
     choose.click();
     await until(() => frameDocument().querySelector('.cms-pin-image-status')?.hidden,
       'loaded image did not clear the fallback warning in Pin preview');
