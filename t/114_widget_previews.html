@@ -371,6 +371,43 @@ try {
     'ambiguous mapping is rejected visibly');
   contactHost.closeDialog(false);
   contactHost.remove();
+  const battery = {...contact,id:'battery',variant:'battery',reading:'batteryPercent'};
+  const batteryDevices = [{name:'Demo',readings:{batteryPercent:'19'}}];
+  const batteryHost = createWidgetElement(battery, {...sensorServices,listAllDevices:async () => batteryDevices},
+    new Map([['Demo', batteryDevices]]), false);
+  document.body.append(batteryHost);
+  const b = selector => batteryHost.shadowRoot.querySelector(selector);
+  check(b('[data-value]').textContent === '19 % · Batterie niedrig', 'battery card displays low percent');
+  await batteryHost.openConfig();
+  check(b('[data-sensor-preview-card]').shadowRoot.querySelector('[data-value]').textContent
+    === b('[data-value]').textContent, 'battery preview matches card');
+  b('[name="showStatusText"]').checked = false;
+  b('[name="showStatusText"]').dispatchEvent(new Event('change',{bubbles:true}));
+  const batteryPreview = b('[data-sensor-preview-card]').shadowRoot;
+  check(batteryPreview.querySelector('[data-value]').textContent === '19 %'
+    && batteryPreview.querySelector('[data-tile]').getAttribute('aria-label').includes('Batterie niedrig'),
+  'battery percent remains visible while status text is hidden accessibly');
+  check(batteryPreview.querySelector('[data-icon]').style.getPropertyValue('--icon-url')
+    === b('[data-icon]').style.getPropertyValue('--icon-url'), 'battery preview and page use identical icons');
+  await batteryHost.onSave();
+  check(saved.variant === 'battery' && !Object.hasOwn(saved, 'unit'), 'battery card saves correct variant');
+  batteryHost.remove();
+  const statusCard = {...contact,id:'status',variant:'device-status',reading:'Activity'};
+  const statusDevices = [{name:'Demo',readings:{Activity:'dead'}}];
+  const statusHost = createWidgetElement(statusCard,{...sensorServices,listAllDevices:async () => statusDevices},
+    new Map([['Demo',statusDevices]]),false);
+  document.body.append(statusHost);
+  const statusValue = () => statusHost.shadowRoot.querySelector('[data-value]').textContent;
+  check(statusValue() === 'Nicht erreichbar', 'device card displays explicit unavailable state');
+  statusHost.data = [{name:'Demo',readings:{Activity:'opened'}}];
+  check(statusValue() === 'Offen', 'device card displays opened without treating it as connectivity');
+  statusHost.data = statusDevices;
+  await statusHost.openConfig();
+  check(statusHost.shadowRoot.querySelector('[data-sensor-preview-card]').shadowRoot.querySelector('[data-value]').textContent
+    === statusValue(), 'device status preview matches card');
+  await statusHost.onSave();
+  check(saved.variant === 'device-status' && !Object.hasOwn(saved,'unit'), 'device status variant saves');
+  statusHost.remove();
   panel.close();
   root.close();
   check(!errors.length, `no browser errors: ${errors.join('; ')}`);
