@@ -1,0 +1,9 @@
+{
+  "date": "2026-11-29",
+  "version": "1.51.0-dev",
+  "title": "Lesende Fenster- und Tuerkontakt-Karte",
+  "changes": [
+    "Die neue Kontakt-Karte erkennt gaengige Offen- und Geschlossen-Werte und erlaubt eigene Zuordnungen. Unbekannte oder veraltete Werte werden kenntlich gemacht; Geraetebefehle werden nicht gesendet.",
+    "Vorschau, Live-Karte und Pin zeigen dieselbe Zustandsuebersetzung. Konservativ erkannte Kontakt-Readings werden bei der Geraeteauswahl vorgeschlagen."
+  ]
+}
