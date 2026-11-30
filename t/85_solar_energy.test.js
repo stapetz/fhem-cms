@@ -19,6 +19,37 @@ test('solar energy validates and subscribes to all cross-device sources includin
   assert.throws(() => validateSolarEnergy({ ...config, sections: Array(9).fill(config.sections[0]) }), /8/);
   assert.throws(() => validateSolarEnergy({ ...config, sections: [{ label: 'Blank', readings: {} }] }), /mindestens/);
   assert.throws(() => validateSolarEnergy({ ...config, threshold: 1.5 }), /Schwellwert/);
+  assert.throws(() => validateSolarEnergy({ ...config, gridSign: 'bad' }), /Vorzeichen/);
+  assert.throws(() => validateSolarEnergy({ ...config, batterySign: true }), /Vorzeichen/);
+});
+test('explicit source sign conventions normalize flow while preserving legacy and missing values', () => {
+  const snapshot = data({ PV: { power: '0' }, Home: { load: '1000' },
+    Grid: { power: '800' }, Battery: { power: '200', soc: '65' } });
+  const changed = { ...config, gridSign: 'import-positive', batterySign: 'discharge-positive' };
+  validateSolarEnergy(changed);
+  assert.deepEqual(solarEnergyModel(changed, snapshot).flows, { 'bat>home': 200, 'grid>home': 800 });
+  assert.deepEqual(solarEnergyModel(config, snapshot).values, { pv: 0, home: 1000, grid: 800, bat: 200 });
+  snapshot.get('Grid')[0].readings.power = '0';
+  snapshot.delete('Battery');
+  const model = solarEnergyModel(changed, snapshot);
+  assert.equal(model.values.grid, 0);
+  assert.equal(model.values.bat, null);
+  assert.deepEqual(model.flows, {});
+});
+test('grid and battery conventions are independent for positive, negative, zero and kW readings', () => {
+  for (const gridSign of ['export-positive', 'import-positive']) {
+    for (const batterySign of ['charge-positive', 'discharge-positive']) {
+      for (const power of [-1.25, 0, 1.25]) {
+        const candidate = {...config, powerUnit: 'kW', gridSign, batterySign};
+        const snapshot = data({PV: {power: '0'}, Home: {load: '1'},
+          Grid: {power: String(power)}, Battery: {power: String(power)}});
+        const values = solarEnergyModel(candidate, snapshot).values;
+        const scaled = power * 1000;
+        assert.equal(values.grid, gridSign === 'import-positive' ? -scaled || 0 : scaled);
+        assert.equal(values.bat, batterySign === 'discharge-positive' ? -scaled || 0 : scaled);
+      }
+    }
+  }
 });
 test('solar energy uses real power directions and never invents activity for missing or malformed readings', () => {
   const snapshot = data({ PV: { power: '2500' }, Home: { load: '1000' },

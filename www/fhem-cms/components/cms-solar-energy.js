@@ -186,8 +186,13 @@ class FHEMCMSSolarEnergy extends HTMLElement {
           </div></details>
           <details class="config-group" open><summary>Datenquellen</summary><div class="config-group-fields">
             <p class="hint">Jede Zuordnung darf ein anderes Device verwenden (höchstens 20).
-              Netz: + Einspeisung / − Bezug. Speicher: + Laden / − Entladen.
               Fehlende Werte bleiben unbekannt. Das Widget sendet keine FHEM-Befehle.</p>
+            <label>Netz: positiver Readingwert bedeutet
+              <select name="gridSign"><option value="export-positive">Einspeisung</option><option value="import-positive">Bezug</option></select>
+            </label>
+            <label>Speicher: positiver Readingwert bedeutet
+              <select name="batterySign"><option value="charge-positive">Laden</option><option value="discharge-positive">Entladen</option></select>
+            </label>
             <button type="button" data-shared-device>Gemeinsames Device für alle Felder wählen …</button>
             <button type="button" data-detect>Freie Felder automatisch zuordnen</button>
             <p class="hint" data-detection role="status"></p>
@@ -455,6 +460,8 @@ class FHEMCMSSolarEnergy extends HTMLElement {
     form.elements.showTitle.checked = config.showTitle !== false;
     form.elements.powerUnit.value = config.powerUnit || 'W';
     form.elements.energyUnit.value = config.energyUnit || 'kWh';
+    form.elements.gridSign.value = config.gridSign || 'export-positive';
+    form.elements.batterySign.value = config.batterySign || 'charge-positive';
     form.elements.threshold.value = config.threshold ?? 10;
     this.$('[data-delete]').hidden = isNew;
     this.error('');
@@ -495,6 +502,7 @@ class FHEMCMSSolarEnergy extends HTMLElement {
         label: section.querySelector('[data-section-label]').value.trim(), readings: collect(section),
       })),
       powerUnit: form.elements.powerUnit.value, energyUnit: form.elements.energyUnit.value,
+      gridSign: form.elements.gridSign.value, batterySign: form.elements.batterySign.value,
       threshold: Number(form.elements.threshold.value), deriveHome: false,
     };
     const title = form.elements.title.value.trim();

@@ -1,0 +1,8 @@
+{
+  "date": "2026-11-29",
+  "version": "1.51.0-dev",
+  "title": "Energiefluss: Vorzeichen je Quelle",
+  "changes": [
+    "Im Widget Solar und Energiefluss koennen Netz- und Speicher-Readings getrennte Vorzeichenkonventionen verwenden. Bestehende Einstellungen bleiben unveraendert."
+  ]
+}

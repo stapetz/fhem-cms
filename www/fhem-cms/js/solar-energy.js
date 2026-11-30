@@ -3,8 +3,8 @@ import { computeFlows } from '../components/cms-solarflow.js';
 
 export const solarEnergyFields = [
   ['pv', 'PV-Leistung'], ['home', 'Hausverbrauch'],
-  ['grid', 'Netzleistung (+ Einspeisung / - Bezug)'],
-  ['battery', 'Speicherleistung (+ Laden / - Entladen)'], ['soc', 'Ladestand (%)'],
+  ['grid', 'Netzleistung'],
+  ['battery', 'Speicherleistung'], ['soc', 'Ladestand (%)'],
   ['status', 'Systemstatus'], ['hour', 'PV-Ertrag Stunde'], ['day', 'Ertrag heute gesamt'],
   ['month', 'Ertrag Monat gesamt'], ['year', 'Ertrag Jahr gesamt'], ['total', 'Ertrag seit Start'],
 ];
@@ -48,6 +48,10 @@ export function validateSolarEnergy(config) {
   for (const [key, values] of [['powerUnit', ['W', 'kW']], ['energyUnit', ['Wh', 'kWh', 'MWh']]]) {
     if (config[key] !== undefined && !values.includes(config[key])) throw new Error('Ungültige Reading-Einheit.');
   }
+  for (const [key, values] of [['gridSign', ['export-positive', 'import-positive']],
+    ['batterySign', ['charge-positive', 'discharge-positive']]]) {
+    if (config[key] !== undefined && !values.includes(config[key])) throw new Error('Ungültige Vorzeichenkonvention.');
+  }
   if (config.threshold !== undefined && (!Number.isInteger(config.threshold) || config.threshold < 0 || config.threshold > 1000)) {
     throw new Error('Der Schwellwert muss zwischen 0 und 1000 Watt liegen.');
   }
@@ -73,6 +77,8 @@ export function solarEnergyModel(config, snapshots) {
   const scale = config.powerUnit === 'kW' ? 1000 : 1;
   const power = key => { const n = read(key); return n === null || !Number.isFinite(n * scale) ? null : n * scale; };
   const values = { pv: power('pv'), home: power('home'), grid: power('grid'), bat: power('battery') };
+  if (values.grid !== null && config.gridSign === 'import-positive') values.grid = -values.grid || 0;
+  if (values.bat !== null && config.batterySign === 'discharge-positive') values.bat = -values.bat || 0;
   if (values.pv !== null) values.pv = Math.max(0, values.pv);
   const missingSupply = [['grid', 'grid'], ['battery', 'bat']]
     .some(([key, value]) => config.readings?.[key] && values[value] === null);
