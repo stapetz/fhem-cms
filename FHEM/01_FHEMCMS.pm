@@ -1407,10 +1407,11 @@ sub FHEMCMS_ValidateConfig {
             } elsif ($widget->{type} eq 'fhem-value' || $widget->{type} eq 'smart-card') {
                 return 'Ungueltige Smart-Card-Variante'
                     if ($widget->{type} eq 'smart-card' && (!defined($widget->{variant}) || ref($widget->{variant})
-                        || $widget->{variant} !~ /\A(?:sensor|contact)\z/));
+                        || $widget->{variant} !~ /\A(?:sensor|contact|battery|device-status)\z/));
                 return 'Ungueltiger Wert fuer showStatusText'
                     if (exists($widget->{showStatusText}) && ($widget->{type} ne 'smart-card'
-                        || $widget->{variant} ne 'contact' || !$isBool->($widget->{showStatusText})));
+                        || $widget->{variant} !~ /\A(?:contact|battery|device-status)\z/
+                        || !$isBool->($widget->{showStatusText})));
                 for my $field ('openValue', 'closedValue') {
                     return 'Ungueltige Kontaktzuordnung'
                         if (exists($widget->{$field})
