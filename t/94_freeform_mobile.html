@@ -54,6 +54,8 @@ const specs = [
       Object.fromEntries(['total', 'hour', 'day', 'month', 'previousMonth', 'year'].map(key => [key, source(key)])) })) },
   { type: 'fhem-volvoconnect', device: 'Demo', showGallery: true },
   { type: 'text', html: '<p>Nur Desktop</p>', hideOnMobile: true },
+  { type: 'smart-card', variant: 'sensor', device: 'Demo', reading: 'temperature' },
+  { type: 'smart-card', variant: 'climate', device: 'Demo', reading: 'temperature', humidityReading: 'soc' },
 ];
 const page = { canvas: { width: 1280, height: 1600, scaling: 'width', mobileBehavior: 'stack' },
   widgets: specs.map((spec, i) => ({ ...spec, id: `w${i}`, title: `Widget ${spec.type}`,
@@ -97,7 +99,7 @@ try {
     check(root.scrollWidth <= root.clientWidth + 1, `${width}: no horizontal page overflow`);
     const viewport = root.querySelector('.cms-freeform-viewport');
     check(viewport.scrollWidth <= viewport.clientWidth + 1, `${width}: no horizontal viewport overflow`);
-    let bottom = root.querySelector('.cms-freeform-navigation').getBoundingClientRect().bottom;
+    const placed = [];
     for (const [id, wrapper] of view.wrappers) {
       if (page.widgets.find(widget => widget.id === id).hideOnMobile) {
         check(wrapper.getBoundingClientRect().height === 0, `${width}/${id}: mobile visibility`);
@@ -107,8 +109,9 @@ try {
       const tile = host.shadowRoot.querySelector('.tile');
       const label = `${width}/${id}/${host.localName}`;
       const rect = wrapper.getBoundingClientRect();
-      check(rect.top >= bottom - 1, `${label}: no overlap with preceding widget/navigation`);
-      bottom = rect.bottom;
+      check(placed.every(other => rect.right <= other.left + 1 || rect.left >= other.right - 1
+        || rect.bottom <= other.top + 1 || rect.top >= other.bottom - 1), `${label}: no widget overlap`);
+      placed.push(rect);
       check(tile.clientHeight > 16, `${label}: tile is not collapsed by size containment (${tile.clientHeight}px)`);
       check(getComputedStyle(tile).containerType !== 'size', `${label}: block size follows content`);
       check(tile.scrollHeight <= tile.clientHeight + 1, `${label}: no vertical tile overflow ${tile.scrollHeight}/${tile.clientHeight}`);
@@ -131,6 +134,17 @@ try {
     }
     const html = view.wrappers.get('w2').firstElementChild.shadowRoot.querySelector('#intentional-scroll');
     check(html.scrollHeight > html.clientHeight, `${width}: explicit user HTML scroll area is preserved`);
+    const first = view.wrappers.get('w19').getBoundingClientRect();
+    const second = view.wrappers.get('w20').getBoundingClientRect();
+    if (width >= 360) {
+      check(Math.abs(first.top - second.top) < 1 && first.right <= second.left,
+        `${width}: two smart cards fit side by side`);
+      check(first.width >= 150 && Math.abs(first.width - second.width) < 1, `${width}: cards have usable equal widths`);
+    } else {
+      check(second.top >= first.bottom, `${width}: narrow phones keep cards readable`);
+    }
+    check(view.wrappers.get('w10').getBoundingClientRect().width >= first.width,
+      `${width}: chart keeps full responsive width`);
     if (width === 393 || width === 820) heights.push({ width, heights: ['w0', 'w1', 'w2', 'w3'].map(id =>
       view.wrappers.get(id).firstElementChild.shadowRoot.querySelector('.tile').clientHeight) });
   }
@@ -144,6 +158,33 @@ try {
   burger.click();
   check(root.querySelector('.cms-nav-link').getClientRects().length && burger.getAttribute('aria-expanded') === 'true',
     'burger opens navigation on the stacked page');
+  const grid = document.createElement('div');
+  grid.className = 'cms-schema5-grid';
+  grid.dataset.responsive = '';
+  grid.dataset.mobileLayout = '';
+  for (const spec of [specs[19], specs[20], specs[10]]) {
+    const item = document.createElement('div');
+    item.className = 'grid-stack-item';
+    item.style.setProperty('--cms-widget-fraction', '1');
+    const content = document.createElement('div');
+    content.className = 'grid-stack-item-content';
+    content.append(createWidgetElement({...spec, id:`grid-${grid.children.length}`, title:'Karte'},
+      services, snapshots, true));
+    item.append(content);
+    grid.append(item);
+  }
+  shell.append(grid);
+  for (const width of [343, 390, 820]) {
+    shell.style.width = `${width}px`;
+    await paint();
+    const [first, second, chart] = [...grid.children].map(node => node.getBoundingClientRect());
+    check(width < 360 ? second.top >= first.bottom - 1
+      : Math.abs(first.top - second.top) < 1 && first.right <= second.left,
+    `${width}: grid cards use the correct responsive columns`);
+    check(chart.width > first.width || width < 360, `${width}: grid chart keeps full width`);
+    check(grid.scrollWidth <= grid.clientWidth + 1, `${width}: grid does not overflow horizontally`);
+  }
+  grid.remove();
   } else {
   for (const scenario of [
     { width: 343, options: { phone: true }, canvas: { ...page.canvas, mobileBehavior: 'scale' }, name: 'explicit mobile scale' },
