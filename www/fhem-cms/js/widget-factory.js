@@ -23,6 +23,7 @@ import { extractDevices } from './freehtml.js';
 import { isValidName } from './fhem-client.js';
 import { conditionDevices } from './condition.js';
 import { markupConditionDevices } from './condition-markup.js';
+import { mountWidgetSubtitle } from './widget-subtitle.js';
 export { groupSnapshots } from './condition-snapshots.js';
 
 const tags = new Map([
@@ -85,6 +86,7 @@ export function createWidgetElement(widget, services, snapshots, viewOnly) {
   if (tag) {
     element.services = services;
     element.config = widget;
+    mountWidgetSubtitle(element, widget);
     if (!withoutSnapshots.has(widget.type)) element.data = dataFor(widget, snapshots);
   } else {
     element.className = 'cms-unsupported';
