@@ -6,6 +6,8 @@ import { unitInputCss, unitSuggestions } from '../js/unit-input.js';
 import { dialogGroupStyles, titleVisibilityField } from '../js/dialog-groups.js';
 import { createManualFieldTracker, suggestedReading } from '../js/device-suggestions.js';
 import { contactReading, contactStatus } from '../js/contact-status.js';
+import { batteryReading, batteryStatus } from '../js/battery-status.js';
+import { deviceStatus, deviceStatusReading } from '../js/device-status.js';
 import { automaticWidgetIcon } from '../js/automatic-widget-icon.js';
 const ICON_PAGE = 120;
 const PICKER_MAX_ROWS = 200;
@@ -335,7 +337,7 @@ class FHEMCMSValue extends HTMLElement {
     const device = (this.devices || []).find((item) => item.name === form.elements.device.value.trim());
     const names = new Set(Object.keys(device?.readings || {}));
     const proposed = wanted === undefined
-      ? this.widgetConfig?.variant === 'contact' ? contactReading(device?.readings) : suggestedReading(device?.readings, 'fhem-value')
+      ? this.widgetConfig?.variant === 'contact' ? contactReading(device?.readings) : this.widgetConfig?.variant === 'battery' ? batteryReading(device?.readings) : this.widgetConfig?.variant === 'device-status' ? deviceStatusReading(device?.readings) : suggestedReading(device?.readings, 'fhem-value')
       : wanted;
     if (proposed) {
       names.add(proposed);
@@ -429,7 +431,7 @@ class FHEMCMSValue extends HTMLElement {
     const form = this.shadowRoot.querySelector('[data-form]');
     const reading = this.suggestionTracker.value(
       form.elements.reading,
-      this.widgetConfig?.variant === 'contact' ? contactReading(device.readings) : suggestedReading(device.readings, 'fhem-value')
+      this.widgetConfig?.variant === 'contact' ? contactReading(device.readings) : this.widgetConfig?.variant === 'battery' ? batteryReading(device.readings) : this.widgetConfig?.variant === 'device-status' ? deviceStatusReading(device.readings) : suggestedReading(device.readings, 'fhem-value')
     );
     form.elements.device.value = device.name;
     this.showAlias(device);
@@ -642,7 +644,7 @@ class FHEMCMSSensorCard extends FHEMCMSValue {
     const contact = this.widgetConfig?.variant === 'contact';
     const statusOption = document.createElement('label');
     statusOption.dataset.statusOption = '';
-    statusOption.hidden = this.widgetConfig?.variant !== 'contact';
+    statusOption.hidden = !['contact', 'battery', 'device-status'].includes(this.widgetConfig?.variant);
     const statusCheckbox = document.createElement('input');
     statusCheckbox.type = 'checkbox';
     statusCheckbox.name = 'showStatusText';
@@ -687,7 +689,7 @@ class FHEMCMSSensorCard extends FHEMCMSValue {
     form.after(preview);
     form.addEventListener('input', () => this.updateSensorPreview());
     form.addEventListener('change', () => this.updateSensorPreview());
-    const cardName = contact ? 'Fenster-/Türkontakt-Karte' : 'Sensor-Karte';
+    const cardName = contact ? 'Fenster-/Türkontakt-Karte' : this.widgetConfig?.variant === 'battery' ? 'Batterie-Karte' : this.widgetConfig?.variant === 'device-status' ? 'Gerätestatus-Karte' : 'Sensor-Karte';
     this.shadowRoot.querySelector('#value-dialog-title').textContent = `${cardName} konfigurieren`;
     this.shadowRoot.querySelector('[data-open-config]').setAttribute('aria-label', `${cardName} konfigurieren`);
     this.render();
@@ -707,12 +709,21 @@ class FHEMCMSSensorCard extends FHEMCMSValue {
         this.shadowRoot.querySelector('[data-value]').textContent = {open:'Offen', closed:'Geschlossen', unknown:'Unbekannt'}[status];
         this.shadowRoot.querySelector('[data-unit]').textContent = '';
         this.shadowRoot.querySelector('[data-tile]').dataset.contactStatus = status;
+      } else if (this.widgetConfig.variant === 'battery') {
+        this.shadowRoot.querySelector('[data-value]').textContent = batteryStatus(this.readingValue(), this.widgetConfig.reading);
+        this.shadowRoot.querySelector('[data-unit]').textContent = '';
+      } else if (this.widgetConfig.variant === 'device-status') {
+        this.shadowRoot.querySelector('[data-value]').textContent = deviceStatus(this.readingValue());
+        this.shadowRoot.querySelector('[data-unit]').textContent = '';
       }
       const value = this.shadowRoot.querySelector('[data-value]');
       const text = value.textContent;
       const hide = this.widgetConfig.showStatusText === false
-        && ['contact'].includes(this.widgetConfig.variant)
+        && ['contact', 'battery', 'device-status'].includes(this.widgetConfig.variant)
         && text !== 'Unbekannt' && !/^\d/.test(text);
+      if (this.widgetConfig.variant === 'battery' && this.widgetConfig.showStatusText === false) {
+        value.textContent = text.replace(/ · Batterie niedrig$/, '');
+      }
       value.hidden = hide;
       this.shadowRoot.querySelector('[data-tile]').setAttribute('aria-label',
         [this.widgetConfig.title || this.widgetConfig.device, text, this.staleSince ? 'Daten möglicherweise veraltet' : ''].filter(Boolean).join(': '));
@@ -831,7 +842,7 @@ class FHEMCMSSensorCard extends FHEMCMSValue {
     }
     widget.type = 'smart-card';
     widget.variant = this.widgetConfig.variant;
-    if (widget.variant === 'contact'
+    if (['contact', 'battery', 'device-status'].includes(widget.variant)
       && !this.shadowRoot.querySelector('[name="showStatusText"]').checked) widget.showStatusText = false;
     if (widget.variant !== 'sensor') delete widget.unit;
     if (widget.variant === 'contact') {
