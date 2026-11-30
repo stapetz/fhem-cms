@@ -599,8 +599,10 @@ Liquid Glass übernimmt die aktuellen Werte für Transparenz, Blur und Glanz
 sowohl im Raster als auch im freien Layout und in den jeweiligen Vorschauen.
 Pins bleiben von der Kartenfläche ausgenommen; Karten auf Grundrissseiten
 verwenden die Einstellungen. Keine eigenen festen Opazitäten für die Außenfläche
-und keine zweite deckende Oberfläche darüber. Dialoge behalten ihre separate,
-lesbare Theme-Fläche.
+und keine zweite deckende Oberfläche darüber. Dialoge übernehmen die eingestellte
+Transparenz des Seitenthemes dynamisch; die Seite bleibt hinter Widgetdialogen
+sichtbar und gesperrt. Verschachtelte Editorhüllen dürfen den Hintergrund nicht
+mehrfach abdunkeln.
 
 Für alle bestehenden und künftigen Widgets muss die Vorschau bei gleicher
 Konfiguration, gleichen Daten, gleichem Theme und gleichen logischen
