@@ -59,7 +59,9 @@ Daten nicht neu angelegt: In diesem Fall die Sicherung prüfen und wiederherstel
 
 ## Von FTUI nach fhem-cms umsteigen
 
-Im Bearbeitungsmodus öffnen Sie **Datei → FTUI importieren …**.
+**Zurückgestellt:** Der FTUI-/FUIP-Migrationsassistent wird derzeit überarbeitet
+und ist im Datei-Menü nicht verfügbar. Die folgende Beschreibung dokumentiert
+den bisherigen Stand und ist keine Anleitung für den aktuell sichtbaren Editor.
 Der Assistent übernimmt FTUI-2- und FTUI-3-HTML in **neue CMS-Seiten**.
 Er steht im aktuellen CMS-Layoutformat Schema 5/6 zur Verfügung.
 Ihre vorhandenen CMS-Seiten und ein bereits begonnener Entwurf bleiben erhalten.
