@@ -3,6 +3,19 @@ import { test } from 'node:test';
 import { deviceWidgetSuggestions } from '../www/fhem-cms/js/device-widget-suggestions.js';
 import { sliderCommands } from '../www/fhem-cms/js/slider-commands.js';
 import { contactStatus } from '../www/fhem-cms/js/contact-status.js';
+import { batteryStatus } from '../www/fhem-cms/js/battery-status.js';
+
+test('battery states avoid treating ambiguous voltages as percentages', () => {
+  for (const [value, reading, expected] of [
+    ['ok', 'battery', 'Batterie in Ordnung'], ['LOW', 'batteryState', 'Batterie niedrig'],
+    ['19', 'batteryPercent', '19 % · Batterie niedrig'], ['75%', 'battery', '75 %'],
+    ['2.8', 'battery', 'Unbekannt'], ['2.8', 'batteryLevel', 'Unbekannt'],
+    ['101', 'batteryPercent', 'Unbekannt'], ['-1%', 'batteryPercent', 'Unbekannt'],
+    [null, 'battery', 'Unbekannt'], ['1e2', 'batteryPercent', 'Unbekannt'],
+  ]) assert.equal(batteryStatus(value, reading), expected);
+  assert.equal(deviceWidgetSuggestions({name:'Contact', readings:{battery:'ok'}}).get('battery-card').reading, 'battery');
+  assert.equal(deviceWidgetSuggestions({name:'Contact', readings:{battery:'2.8'}}).has('battery-card'), false);
+});
 
 test('contact recognition is read-only and conservative for ambiguous values and devices', () => {
   for (const value of ['open', 'OPENED', 'offen', 'Geöffnet', 'auf']) assert.equal(contactStatus(value), 'open');
