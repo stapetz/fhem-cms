@@ -516,7 +516,7 @@ class FHEMCMSLink extends HTMLElement {
 
   showLayoutPreview(value, preview) {
     const height = Math.max(...preview.before.concat(preview.after).map(entry => Number(entry.grid.row) - 1 + Number(entry.grid.h)));
-    const names = { thermostat: 'Thermostat', 'fhem-value': 'Wert-Anzeige', 'fhem-switch': 'Schalter',
+    const names = { thermostat: 'Thermostat', 'fhem-value': 'Wert-Anzeige', 'smart-card': 'Sensor-Karte', 'fhem-switch': 'Schalter',
       'fhem-button': 'Taster', 'fhem-html': 'Freies HTML', 'fhem-clock': 'Uhr / Datum',
       'fhem-icon': 'Status-Symbol', 'fhem-table': 'Tabelle', 'fhem-slider': 'Schieberegler',
       'fhem-chart': 'Diagramm', 'fhem-graph': 'Graph', 'fhem-calllist': 'Anrufliste', 'fhem-solarflow': 'SolarFlow',
