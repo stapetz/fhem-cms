@@ -166,7 +166,7 @@ export class Schema5Editor {
     this.#previewToggle.title = 'In der Seitenvorschau wirken Geräteaktionen wie in der Live-Ansicht.';
     this.#previewToggle.className = 'cms-button cms-grid-toggle';
     this.#previewToggle.setAttribute('aria-pressed', 'false');
-    const fileActions = [this.#publish, this.#discard, this.#backup, this.#assets, this.#ftuiImport];
+    const fileActions = [this.#publish, this.#discard, this.#backup, this.#assets];
     this.#menu('Datei', fileActions);
     this.#menu('Bearbeiten', [this.#page, ...createCmsAdminMenuLinks({ adminMenuEnabled })]);
     this.#menu('Einfügen', [this.#widgets, this.#addDevice, this.#setup]);
