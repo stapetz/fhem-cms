@@ -340,6 +340,23 @@ export class Schema5WidgetPanel {
       this.#status.textContent = 'Widgetdialog wird geöffnet …';
       const rejectCommand = async () => { throw new Error('Geräteaktionen sind im Widgetdialog gesperrt'); };
       const services = session.services({ ...this.#services, setCommand: rejectCommand, setTarget: rejectCommand });
+      if (widget.type === 'smart-card' || widget.type === 'fhem-switch' && widget.variant === 'light') {
+        const pageCard = [...this.#root.ownerDocument.querySelectorAll('cms-sensor-card,cms-light-card')]
+          .find(element => element.config?.id === widget.id && !element.closest('dialog')
+            && element.offsetWidth && element.offsetHeight);
+        if (pageCard) {
+          const style = getComputedStyle(pageCard);
+          const variables = {};
+          for (let index = 0; index < style.length; index++) {
+            const name = style[index];
+            if (name.startsWith('--cms-')) variables[name] = style.getPropertyValue(name);
+          }
+          services.sensorPreviewPresentation = {
+            width: pageCard.offsetWidth, height: pageCard.offsetHeight,
+            variables, source: pageCard,
+          };
+        }
+      }
       services.pages = (this.#state.draft || this.#state.live).pages.map(({ id, title }) => ({ id, title }));
       let forceCard;
       let pinReadings;
