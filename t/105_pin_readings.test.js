@@ -153,6 +153,12 @@ test('Pin source normalization covers table, both solar contracts, sections, sli
   assert.equal(pinReadingFields(solar).length, 3);
   assert.deepEqual(pinReadingValues(solar, snapshots({power: '1.234', yield: '3.456', month: '50.23'})),
     [{value: '1234.0', unit: 'W'}, {value: '3.46', unit: 'kWh'}, {value: '50.2', unit: 'kWh'}]);
+  const signed = {type: 'fhem-solar-energy', powerUnit: 'kW', gridSign: 'import-positive',
+    batterySign: 'discharge-positive', readings: {grid: {device: 'Demo', reading: 'grid'},
+      battery: {device: 'Demo', reading: 'battery'}},
+    showOnPin: {'readings.grid': true, 'readings.battery': true}};
+  assert.deepEqual(pinReadingValues(signed, snapshots({grid: '1', battery: '-0.5'})),
+    [{value: '-1000', unit: 'W'}, {value: '500', unit: 'W'}]);
   assert.deepEqual(pinReadingValues({...value, type: 'fhem-slider', showOnPin: {reading: true}},
     snapshots({temperature: '52,0%'})), [{value: '52', unit: ''}]);
   assert.deepEqual(pinReadingValues({...value, type: 'fhem-select', labels: {on: 'Eingeschaltet'},
