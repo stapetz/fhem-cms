@@ -383,7 +383,7 @@ export function mountFreeformEditor(root, page, view, editing, navigation, editN
   view.canvas.addEventListener('pointercancel', event => end(event, false), options);
   view.canvas.addEventListener('lostpointercapture', event => end(event, false), options);
   doc.addEventListener('keydown', event => {
-    if (event.key !== 'Escape' || event.defaultPrevented || root.inert || isEventInPopup(event)) return;
+    if (event.key !== 'Escape' || event.defaultPrevented || root.inert || isEventInPopup(event, controls)) return;
     if (controls.matches(':popover-open')) {
       event.preventDefault();
       event.stopPropagation();
