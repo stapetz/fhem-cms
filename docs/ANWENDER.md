@@ -531,7 +531,15 @@ Wartungsbefehle wie Batteriewechsel, Aufwecken oder Werksreset begründen
 keinen Tastervorschlag. Schalter benötigen angebotene An-/Aus-Befehle und
 einen passenden `on`-/`off`-Status; Slider und Auswahllisten zusätzlich
 ein zuordenbares Statusreading. Die automatische Auswahl ist bewusst
-zurückhaltend; andere Konfigurationen bleiben über **Widget hinzufügen** möglich.
+zurückhaltend; mit **Alle Widget-Typen anzeigen** lässt sich der Filter für
+die manuelle Konfiguration abschalten und anschließend wieder einschalten.
+Beim Thermostat wird das ausgewählte Gerät übernommen. Ist- und Soll-Reading
+sowie bei Bedarf ein abweichender Set-Befehl lassen sich im Dialog zuordnen.
+Ein einzelnes eindeutiges DOIF-Temperaturreading kann vorgeschlagen werden;
+bei mehreren muss die passende Quelle manuell gewählt werden. Bietet das Gerät
+eine diskrete Sollwertliste an, lässt der Regler nur diese Werte zu.
+Nicht unterstützte Wertelisten oder Bereiche werden als Fehler angezeigt,
+statt einen geratenen Wert zu senden.
 Thermostatkanäle werden berücksichtigt. **Textbaustein** und **Freies HTML**
 stehen immer bereit; **Diagramm** nur bei einem nachgewiesenen geloggten
 numerischen Reading. Fehler dieser Prüfung werden angezeigt und verhindern
