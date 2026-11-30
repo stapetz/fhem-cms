@@ -19,6 +19,8 @@ export const WIDGET_PREVIEWS = {
     {variant:'battery',device:'Vorschau',reading:'batteryPercent'}],
   'device-status-card': ['Zeigt die bekannte Erreichbarkeit eines Geräts; rein lesend.',
     {variant:'device-status',device:'Vorschau',reading:'Activity'}],
+  'climate-card': ['Zeigt Temperatur und Luftfeuchtigkeit eines Geräts; rein lesend.',
+    {variant:'climate',device:'Vorschau',reading:'temperature',humidityReading:'humidity'}],
   'fhem-switch': ['Schaltet ein Gerät und zeigt seinen Zustand.',
     {device:'Vorschau',reading:'state',on:'on',off:'off',showLabel:true,label:'Licht'}],
   'light-card': ['Zeigt und schaltet ein geeignetes Licht oder Gerät.',
@@ -101,7 +103,8 @@ export function createWidgetPreview(type, title) {
   const preview = WIDGET_PREVIEWS[type];
   if (!preview) throw new Error(`Widget-Vorschau fehlt: ${type}`);
   const [description, fields] = preview;
-  const storedType = ['contact-card', 'battery-card', 'device-status-card'].includes(type) ? 'smart-card' : type === 'light-card' ? 'fhem-switch' : type;
+  const storedType = ['contact-card', 'battery-card', 'device-status-card', 'climate-card'].includes(type)
+    ? 'smart-card' : type === 'light-card' ? 'fhem-switch' : type;
   const config = {id:'preview',type:storedType,title,...structuredClone(fields)};
   const element = createWidgetElement(config, services, snapshots, true);
   element.inert = true;
