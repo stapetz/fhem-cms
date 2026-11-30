@@ -1,0 +1,9 @@
+{
+  "date": "2026-11-29",
+  "version": "1.51.0-dev",
+  "title": "Karten und interaktive Seitenvorschau",
+  "changes": [
+    "Statuskarten zeigen opened und closed als Offen und Geschlossen. Symbole ohne Text und Raumklimakarten passen besser in die Standardgroesse; Schalter zeigen ihren Zustand nicht doppelt und erlauben einen Untertitel.",
+    "Seiten- und Geraetevorschau erlauben Geraeteaktionen wie die Live-Ansicht. Neue Widgets erscheinen im freien Layout mittig und im Raster moeglichst mittig auf einem freien Platz."
+  ]
+}
