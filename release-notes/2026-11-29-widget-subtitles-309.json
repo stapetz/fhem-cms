@@ -1,0 +1,11 @@
+{
+  "date": "2026-11-29",
+  "version": "1.51.0-dev",
+  "title": "Untertitel fuer Widgets",
+  "changes": [
+    "Widgettypen unterstuetzen einen optionalen Untertitel, auch ohne sichtbaren Titel. Schema 5, Schema 6 und Blueprints validieren den gemeinsamen Vertrag.",
+    "Smart Cards und vergleichbare Wert-, Status- und beschriftete Aktionswidgets verwenden einheitliche Symbole; Titel und Werte der Smart Cards passen in die Standardkarte. Pins stellen Untertitel barrierefrei bereit.",
+    "Leere Untertitel zeigen keine Datenquelle. Karteninhalte sind zentriert; eigene Schalter-Icons sind ausgeschaltet in der Theme-Akzentfarbe und eingeschaltet orange. Im mobilen Hochformat stehen einfache Karten ab 360 px paarweise nebeneinander.",
+    "Alle Widget-Konfigurationsdialoge zeigen eine kleine, inaktive Vorschau mit den gueltigen ungespeicherten Eingaben. Unvollstaendige Angaben werden erklaert; die Vorschau sendet keine Geraetebefehle."
+  ]
+}
