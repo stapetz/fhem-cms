@@ -66,7 +66,10 @@ try {
   mount();
   const testBadge = document.createElement('cms-pin-badge');
   const contact = {id:'contact', type:'smart-card', variant:'contact', device:'Demo', reading:'state', showStatusText:false};
-  testBadge.presentation = pinPresentation(contact, false, snapshots('open'));
+  testBadge.presentation = pinPresentation({...contact, subtitle:'Garten'}, false, snapshots('open'));
+  check(testBadge.shadowRoot.querySelector('button').getAttribute('aria-label').includes('Garten')
+    && testBadge.shadowRoot.querySelector('button').title.includes('Garten'),
+  'pin subtitle is accessible without altering displayed readings');
   document.body.append(testBadge);
   check(!testBadge.shadowRoot.querySelector('.icon').hidden
     && testBadge.shadowRoot.querySelector('button').getAttribute('aria-label').includes('Offen')
