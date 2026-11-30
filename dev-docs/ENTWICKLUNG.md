@@ -2994,6 +2994,10 @@ und vergleicht Kachelpositionen/-maße zwischen Editor und Ansicht.
 
 ### FTUI-Importer: assistierte Migration (#272–#278)
 
+**Zurückgestellt (#297):** Der Menüeinstieg ist vorerst ausgeblendet (#298).
+Der folgende Abschnitt beschreibt den erhaltenen Implementierungsstand, nicht
+eine aktuell im Editor verfügbare Funktion.
+
 Epic #272; Parser-Grundlage zu #273: `ftui-import-parser.js`
 analysiert FTUI-2-Gridster-HTML lokal in einem nicht eingebundenen
 Template. Quellskripte, Bilder und Custom Elements werden nicht aktiviert.
