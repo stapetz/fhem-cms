@@ -34,6 +34,25 @@ delete $free_text->{pages}[0]{widgets}[0]{grid};
 $free_text->{pages}[0]{widgets}[0]{rect} = {x => 20, y => 20, w => 200, h => 100};
 is(FHEMCMS_ValidateConfig($free_text, 6), undef, 'accepts generic subtitle in schema 6');
 is(FHEMCMS_ValidateConfig($config, 5), undef, 'accepts read-only sensor');
+my $thermostat = $json->decode($json->encode($config));
+$thermostat->{pages}[0]{widgets}[0] = {id => 'therm', type => 'thermostat', device => 'Demo',
+    readings => {actual => 'temperature', target => 'desired'}, targetCommand => 'setTemp',
+    grid => {col => 1, row => 2, w => 4, h => 3}};
+is(FHEMCMS_ValidateConfig($thermostat, 5), undef, 'accepts explicit thermostat command');
+is(FHEMCMS_ValidateBlueprints([{name => 'Thermostat', widget => $thermostat->{pages}[0]{widgets}[0]}]), undef,
+    'accepts thermostat command in blueprint');
+my $free_thermostat = $json->decode($json->encode($thermostat));
+$free_thermostat->{schemaVersion} = 6;
+$free_thermostat->{pages}[0]{layoutMode} = 'freeform';
+$free_thermostat->{pages}[0]{canvas} = {width => 800, height => 600};
+delete $free_thermostat->{pages}[0]{widgets}[0]{grid};
+$free_thermostat->{pages}[0]{widgets}[0]{rect} = {x => 20, y => 20, w => 200, h => 100};
+is(FHEMCMS_ValidateConfig($free_thermostat, 6), undef, 'accepts explicit thermostat command in schema 6');
+for my $invalid ('', "setTemp\non", 'x' x 129, [], undef) {
+    my $copy = $json->decode($json->encode($thermostat));
+    $copy->{pages}[0]{widgets}[0]{targetCommand} = $invalid;
+    ok(defined(FHEMCMS_ValidateConfig($copy, 5)), 'rejects invalid thermostat command');
+}
 is(FHEMCMS_ValidateBlueprints([{name => 'Sensor', widget => $widget}]), undef, 'accepts sensor blueprint');
 my $root = tempdir(CLEANUP => 1);
 make_path("$root/www/fhem-cms/CMS/media");
