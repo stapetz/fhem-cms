@@ -78,6 +78,12 @@ class FHEMCMSSwitch extends HTMLElement {
         button:hover { background: var(--cms-surface-hover, #34493e); }
         button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--cms-accent, #8fd0a8); outline-offset: 2px; }
         ${fittedContentCss}
+        .tile:has([data-switch-source]:not([hidden])) { padding: .5rem; gap: .25rem; }
+        .tile:has([data-switch-source]:not([hidden])) header h3[data-title] {
+          font-size: clamp(1rem, 3cqw, 1.25rem); line-height: 1.2;
+        }
+        .tile:has([data-switch-source]:not([hidden])) .main { min-height: var(--cms-widget-main-height, 0px);
+          flex: 1 1 var(--cms-widget-main-basis, 0px); }
         .toggle { all: unset; box-sizing: border-box; display: inline-flex; align-items: center; gap: 0.14em; padding: 0.15em; flex: none; border-radius: 0.3em;
           background: rgba(128,128,128,.08); border: 1px solid rgba(128,128,128,.18); position: relative; cursor: pointer; }
         .toggle:has(.label[hidden]) { padding: 0; line-height: 1; }
@@ -91,11 +97,16 @@ class FHEMCMSSwitch extends HTMLElement {
         .toggle:disabled { cursor: default; }
         .glyph { display: inline-block; flex: none; width: 1.1em; height: 1.1em; background-color: var(--cms-icon-color);
           -webkit-mask: var(--icon-url) center / contain no-repeat; mask: var(--icon-url) center / contain no-repeat; }
-        .toggle[data-shared-icon][aria-checked="true"] .glyph { background-color: #ffb13b; }
-        .toggle[data-shared-icon][aria-checked="false"] .glyph { background-color: #808080; }
+        .toggle:has(.label:not([hidden])) .glyph {
+          width: var(--cms-card-status-icon-size); height: var(--cms-card-status-icon-size);
+        }
+        .toggle[data-custom-icon][aria-checked="true"] .glyph { background-color: #ffb13b; }
+        .toggle[data-custom-icon][aria-checked="false"] .glyph { background-color: var(--cms-accent, #8fd0a8); }
         .glyph[hidden] { display: none; }
         .msg { position: absolute; left: 0; right: 0; bottom: 0.3em; margin: 0; text-align: center; color: var(--cms-danger, #ffb4a8);
           font-size: max(5px, min(9cqh, 3.5cqw)); }
+        [data-switch-source] { font-size: .75rem; color: var(--cms-muted, #a5c9b2);
+          overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: none; text-align: center; }
         :host([view-only]) [data-open-config] { display: none; }
         :host(:not([view-only])) .toggle { pointer-events: none; }
         @container (max-width: 6rem) { .gear { display: none; } }
@@ -131,6 +142,7 @@ class FHEMCMSSwitch extends HTMLElement {
             <span class="state" data-state></span>
           </button>
         </div>
+        <div data-switch-source hidden></div>
         <p class="msg" role="alert" data-msg></p>
       </article>
       <dialog data-dialog aria-labelledby="switch-dialog-title">
@@ -139,6 +151,7 @@ class FHEMCMSSwitch extends HTMLElement {
           <details class="config-group" open><summary>Allgemein</summary>
             <div class="config-group-fields">
               <label>Titel (optional)<input name="title" maxlength="64" autocomplete="off"></label>
+              <label>Untertitel (optional)<input name="subtitle" maxlength="64" autocomplete="off"></label>
               ${titleVisibilityField}
             </div>
           </details>
@@ -295,7 +308,7 @@ class FHEMCMSSwitch extends HTMLElement {
     caption.hidden = !showLabel;
     const stateText = this.shadowRoot.querySelector('[data-state]');
     stateText.textContent = stateLabel;
-    stateText.hidden = !showLabel;
+    stateText.hidden = !showLabel || !this.widgetConfig.label || label === stateLabel;
     const raw = this.readingValue();
     const tile = this.shadowRoot.querySelector('[data-tile]');
     tile.title = `${this.widgetConfig.device || ''}:${this.widgetConfig.reading || ''} = ${raw === null ? '–' : formatDateDisplay(raw)}`;
@@ -303,9 +316,11 @@ class FHEMCMSSwitch extends HTMLElement {
     tile.toggleAttribute('data-has-title', titleShown);
     this.shadowRoot.querySelector('[data-title]').textContent = title;
     this.shadowRoot.querySelector('[data-header]').hidden = !titleShown;
+    const source = this.shadowRoot.querySelector('[data-switch-source]');
+    source.textContent = this.widgetConfig.subtitle || '';
+    source.hidden = !source.textContent;
     const name = state === 'off' && this.widgetConfig.iconOff ? this.widgetConfig.iconOff : this.widgetConfig.icon;
-    toggle.toggleAttribute('data-shared-icon', Boolean(this.widgetConfig.icon
-      && (!this.widgetConfig.iconOff || this.widgetConfig.iconOff === this.widgetConfig.icon)));
+    toggle.toggleAttribute('data-custom-icon', Boolean(name));
     const url = actionIconUrl(name, state || 'unknown', this.services);
     const icon = this.shadowRoot.querySelector('[data-icon]');
     icon.hidden = !url;
@@ -364,6 +379,7 @@ class FHEMCMSSwitch extends HTMLElement {
     const form = this.shadowRoot.querySelector('[data-form]');
     this.suggestionTracker.reset();
     form.elements.title.value = this.widgetConfig.title || '';
+    form.elements.subtitle.value = this.widgetConfig.subtitle || '';
     form.elements.showTitle.checked = this.widgetConfig.showTitle !== false;
     form.elements.device.value = this.widgetConfig.device || '';
     form.elements.label.value = this.widgetConfig.label || '';
@@ -511,6 +527,12 @@ class FHEMCMSSwitch extends HTMLElement {
     }
     if (value('title')) {
       widget.title = value('title');
+    }
+    if (value('subtitle')) {
+      if (value('subtitle').length > 64 || /[\u0000-\u001f\u007f]/.test(value('subtitle'))) {
+        throw new Error('Der Untertitel ist ungültig');
+      }
+      widget.subtitle = value('subtitle');
     }
     if (!form.elements.showTitle.checked) {
       widget.showTitle = false;
