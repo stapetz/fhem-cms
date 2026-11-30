@@ -1,0 +1,9 @@
+{
+  "date": "2026-11-29",
+  "version": "1.51.0-dev",
+  "title": "Lesende Raumklima-Karte",
+  "changes": [
+    "Die neue Raumklima-Karte zeigt Temperatur und optional Luftfeuchtigkeit eines Devices. Fehlende oder ungueltige Werte bleiben unbekannt; veraltete Daten werden markiert.",
+    "Die echte Vorschau und Pins nutzen dieselben Werte. Die Karte sendet keine Geraetebefehle."
+  ]
+}
