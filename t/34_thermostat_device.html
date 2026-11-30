@@ -26,6 +26,12 @@ try {
     { name: 'OtherClimate', parent: 'Old', alias: 'Other climate channel', type: 'CUL_HM',
       readings: { 'measured-temp': '17', 'desired-temp': '18' },
       sets: 'desired-temp:6,18,28' },
+    { name: 'HMCCU', parent: '', alias: 'HMCCU', type: 'HMCCUCHN',
+      readings: { ACTUAL_TEMPERATURE: '20', SET_TEMPERATURE: '21', VALVE_STATE: '3' },
+      sets: 'off:noArg on:noArg desired-temp boost:off,on auto:noArg manu' },
+    { name: 'DOIFHeat', parent: '', alias: 'Heizung', type: 'DOIF',
+      readings: { e_Temp_Wohnzimmer_temperature:'20.7', desired:'21.0' },
+      sets: 'desired:17,18,19,20,20.5,21,21.5,22,22.5,23' },
   ].map((device) => ({ room: 'Test', ...device }));
   const original = {
     id: 't1', type: 'thermostat', device: 'Old', title: 'Test',
@@ -33,10 +39,13 @@ try {
     grid: { col: 1, row: 1, w: 4, h: 2 },
   };
   const saved = [];
+  const commands = [];
   const widget = document.createElement('cms-thermostat');
   widget.services = {
-    listDevices: async () => devices,
+    listDevices: async () => devices.filter(device => device.type !== 'HMCCUCHN'),
+    listAllDevices: async () => devices,
     saveWidget: async (value) => saved.push(structuredClone(value)),
+    setTarget: async (...args) => commands.push(args),
   };
   widget.config = structuredClone(original);
   document.body.append(widget);
@@ -100,9 +109,83 @@ try {
     'Selecting a main device retains its own readings');
   check([...field('actual').options].some((option) => option.value === 'temperature'),
     'Main device selection still includes channel readings');
+  await choose('HMCCU');
+  check(field('actual').value === 'ACTUAL_TEMPERATURE' && field('target').value === 'SET_TEMPERATURE',
+    'HMCCU readings are preselected');
+  await widget.onSave();
+  widget.config = saved.at(-1);
+  widget.data = [devices[4]];
+  root.querySelector('[data-slider]').value = '22';
+  await widget.sendTarget();
+  check(commands.length === 1 && commands[0][2] === 'HMCCU' && commands[0][3] === 'desired-temp',
+    'HMCCU target uses its advertised desired-temp command');
+  widget.data = [{...devices[4],sets:'desired-temp:noArg'}];
+  await widget.sendTarget();
+  check(commands.length === 1 && root.querySelector('[data-status]').textContent.includes('Kein passender'),
+    'missing numeric command is reported without sending');
+  await widget.openConfig();
+  await choose('DOIFHeat');
+  field('actual').value = 'e_Temp_Wohnzimmer_temperature';
+  check(field('target').value === 'desired', 'DOIF desired reading is suggested');
+  await widget.onSave();
+  widget.config = saved.at(-1);
+  widget.data = [devices[5]];
+  const slider = root.querySelector('[data-slider]');
+  check(slider.min === '0' && slider.max === '9' && slider.step === '1', 'Discrete values use indexed slider');
+  slider.value = '4';
+  slider.dispatchEvent(new Event('input'));
+  check(root.querySelector('[data-target-out]').textContent === '20.5', 'Slider displays selected discrete temperature');
+  await widget.sendTarget();
+  check(commands.length === 2 && commands[1][1] === '20.5'
+    && commands[1][2] === 'DOIFHeat' && commands[1][3] === 'desired',
+  'Only the selected advertised DOIF value and command are sent');
+  clearTimeout(widget.sendTimer);
+  widget.data = [{...devices[5], sets:'desired:17,20.25,23'}];
+  check(slider.disabled && root.querySelector('[data-status]').textContent.includes('nicht unterstützt'),
+    'Unsupported fractional values disable control rather than rounding');
+  await widget.sendTarget();
+  check(commands.length === 2, 'Unsupported discrete values never send');
+  widget.data = [{...devices[5], sets:'desired:noArg'}];
+  await widget.sendTarget();
+  check(commands.length === 2, 'No-argument command never sends a temperature');
+  const custom = {...devices[5], sets:'setTemp:17,20.5,23'};
+  devices[5] = custom;
+  widget.config = {...saved.at(-1), targetCommand:'setTemp'};
+  widget.data = [custom];
+  await widget.openConfig();
+  check(form.elements.targetCommand.value === 'setTemp', 'Explicit set command survives reopening');
+  await widget.onSave();
+  check(saved.at(-1).targetCommand === 'setTemp', 'Explicit set command persists');
+  widget.config = saved.at(-1);
+  widget.data = [custom];
+  slider.value = '1';
+  await widget.sendTarget();
+  check(commands.length === 3 && commands[2][1] === '20.5' && commands[2][3] === 'setTemp',
+    'Explicit command uses its advertised discrete values');
+  widget.data = [{...custom, sets:'setTemp:on,off,17,20.5,23'}];
+  check(!slider.disabled && slider.max === '2', 'Mixed on/off thermostat lists retain numeric temperatures');
+  slider.value = '1';
+  await widget.sendTarget();
+  check(commands.length === 4 && commands[3][1] === '20.5', 'Mixed lists send only numeric values');
+  widget.data = [{...custom, sets:'setTemp:slider,5,0.5,30'}];
+  check(slider.min === '5' && slider.max === '30' && slider.step === '0.5',
+    'Numeric slider advertises its real minimum, step and maximum');
+  widget.data = [{...custom, sets:'setTemp:slider,5,0,30'}];
+  check(slider.disabled && root.querySelector('[data-status]').textContent.includes('nicht unterstützt'),
+    'Invalid slider ranges disable the control');
+  await widget.sendTarget();
+  check(commands.length === 4, 'Invalid slider range cannot send a command');
+  widget.data = [{...custom, sets:'setTemp:17,20.5,23'}];
+  slider.value = '1';
+  slider.dispatchEvent(new Event('input'));
+  clearTimeout(widget.sendTimer);
+  widget.data = [{...custom, sets:'setTemp:17,21,23'}];
+  await widget.sendTarget();
+  check(commands.length === 4 && root.querySelector('[data-status]').textContent.includes('Ungültiger'),
+    'A delayed action never sends a different value when the advertised list changes');
   widget.closeDialog(true);
   widget.remove();
-  result.textContent = `PASS (${checks.length} checks)\n${checks.join('\n')}`;
+  result.textContent = JSON.stringify({checks: checks.length});
   result.dataset.result = 'pass';
 } catch (error) {
   result.textContent = `FAIL: ${error.stack || error.message}`;
