@@ -9,18 +9,41 @@
 <pre id="result">RUNNING</pre>
 <script type="module">
 import { Schema5WidgetPanel } from '../www/fhem-cms/js/fcui-schema5-widget-panel.js';
-import { WIDGET_PREVIEWS } from '../www/fhem-cms/js/widget-preview.js';
+import { WIDGET_PREVIEWS, createWidgetPreview } from '../www/fhem-cms/js/widget-preview.js';
+import { createWidgetElement, devicesOf, isLiveWidget } from '../www/fhem-cms/js/widget-factory.js';
 const root = document.querySelector('#panel'), output = document.querySelector('#result');
 const errors = [];
-window.addEventListener('error', event => errors.push(event.message));
+window.addEventListener('error', event => errors.push(event.error?.stack || event.message));
 window.addEventListener('unhandledrejection', event => errors.push(String(event.reason)));
 const check = (condition, message) => { if (!condition) throw new Error(message); checks++; };
 const settle = () => new Promise(resolve => setTimeout(resolve, 100));
 let checks = 0, writes = 0, calls = 0;
+const compareSubtitleWithPage = async (widget, selector, type) => {
+  const data = widget.groups instanceof Map ? widget.groups
+    : widget.snapshot instanceof Map ? widget.snapshot
+      : new Map(widget.snapshot && widget.config.device ? [[widget.config.device, widget.snapshot]] : []);
+  const pageWidget = createWidgetElement(structuredClone(widget.config), widget.services, data, true);
+  pageWidget.style.cssText = widget.style.cssText;
+  document.body.append(pageWidget);
+  await settle();
+  const previewSubtitle = widget.shadowRoot.querySelector(selector);
+  const pageSubtitle = pageWidget.shadowRoot.querySelector(selector);
+  const previewRect = previewSubtitle.getBoundingClientRect(), pageRect = pageSubtitle.getBoundingClientRect();
+  const previewTile = widget.shadowRoot.querySelector('.tile').getBoundingClientRect();
+  const pageTile = pageWidget.shadowRoot.querySelector('.tile').getBoundingClientRect();
+  const a = getComputedStyle(previewSubtitle), b = getComputedStyle(pageSubtitle);
+  check(pageSubtitle.textContent === previewSubtitle.textContent
+    && Math.abs((previewRect.top - previewTile.top) - (pageRect.top - pageTile.top)) < 1
+    && Math.abs(previewRect.width - pageRect.width) < 1 && Math.abs(previewRect.height - pageRect.height) < 1
+    && a.fontSize === b.fontSize && a.color === b.color,
+  `${type}: preview and page render the same subtitle at equal size and theme`);
+  pageWidget.remove();
+};
 const live = {schemaVersion:5,settings:{layoutMode:'grid',gridColumns:12},
   navigation:{grid:{col:1,row:1,w:12,h:1}},pages:[{id:'start',title:'Start',widgets:[]}]};
 const controller = {snapshot:() => ({token:'test',live,draft:null}),
-  saveWidget:async () => {writes++; throw new Error('unexpected write');}};
+  saveWidget:async () => {writes++; throw new Error('unexpected write');},
+  deleteWidget:async () => {writes++; throw new Error('unexpected delete');}};
 const services = {history:async () => {calls++; throw new Error('unexpected history');},
   weather:async () => {calls++; throw new Error('unexpected weather');},
   setCommand:async () => {calls++; throw new Error('unexpected command');}};
@@ -31,7 +54,7 @@ try {
   await settle();
   const cards = [...root.querySelectorAll('.cms-widget-choice-card')];
   const names = cards.map(card => card.querySelector('.cms-widget-choice').textContent);
-  check(cards.length === Object.keys(WIDGET_PREVIEWS).length && cards.length === 20,
+  check(cards.length === Object.keys(WIDGET_PREVIEWS).length && cards.length === 26,
     'every offered type has a preview');
   check(JSON.stringify(names) === JSON.stringify([...names].sort((a,b) => a.localeCompare(b,'de'))),
     'widget names are sorted alphabetically');
@@ -60,18 +83,123 @@ try {
     await settle();
     check(!root.querySelector('.cms-widget-preview-dialog'), `${name}: close removes preview`);
   }
+  for (const type of Object.keys(WIDGET_PREVIEWS)) {
+    if (['smart-card', 'contact-card', 'battery-card', 'device-status-card', 'climate-card',
+      'fhem-switch', 'light-card'].includes(type)) continue;
+    const widget = createWidgetPreview(type, 'Titel').element;
+    const large = ['fhem-chart', 'fhem-graph', 'fhem-table', 'fhem-calllist',
+      'fhem-solarflow', 'fhem-solar-energy', 'weather', 'system-monitor'].includes(type);
+    widget.style.cssText = `display:block;width:${large ? 480 : 240}px;height:${large ? 400 : 140}px`;
+    document.body.append(widget);
+    await settle();
+    const original = widget.config;
+    widget.config = {...original, subtitle:'Untertitel'};
+    await settle();
+    let node = widget.shadowRoot.querySelector('[data-common-subtitle]');
+    check(node?.textContent === 'Untertitel' && node.getBoundingClientRect().height > 0,
+      `${type}: subtitle is visible`);
+    const tile = widget.shadowRoot.querySelector('.tile').getBoundingClientRect();
+    const subtitleBounds = node.getBoundingClientRect();
+    check(subtitleBounds.top >= tile.top && subtitleBounds.bottom <= tile.bottom,
+      `${type}: subtitle fits in the tile`);
+    if (['fhem-button', 'fhem-value', 'fhem-icon'].includes(type)) {
+      const icon = widget.shadowRoot.querySelector('[data-icon]').getBoundingClientRect();
+      check(icon.width >= 35 && icon.width <= 41 && Math.abs(icon.width - icon.height) < 1,
+        `${type}: icon uses the shared status icon size`);
+    }
+    await compareSubtitleWithPage(widget, '[data-common-subtitle]', type);
+    const header = widget.shadowRoot.querySelector('.tile header')?.getBoundingClientRect();
+    check(!header?.height || subtitleBounds.top >= header.bottom - 1,
+      `${type}: subtitle does not overlap the header`);
+    const main = widget.shadowRoot.querySelector('.tile .main')?.getBoundingClientRect();
+    check(!main?.height || subtitleBounds.bottom <= main.top + 1,
+      `${type}: subtitle does not overlap the main content`);
+    widget.config = {...widget.config, title:'', showTitle:false, subtitle:'Ohne Titel'};
+    await settle();
+    node = widget.shadowRoot.querySelector('[data-common-subtitle]');
+    check(node?.textContent === 'Ohne Titel' && node.getBoundingClientRect().height > 0,
+      `${type}: subtitle is visible without title`);
+    widget.remove();
+    document.body.append(widget);
+    await settle();
+    check(widget.shadowRoot.querySelector('[data-common-subtitle]')?.textContent === 'Ohne Titel',
+      `${type}: reconnect preserves subtitle`);
+    widget.config = {...widget.config, subtitle:''};
+    await settle();
+    check(widget.shadowRoot.querySelector('[data-common-subtitle]')?.hidden,
+      `${type}: clearing subtitle hides it`);
+    widget.remove();
+  }
+  for (const type of ['smart-card', 'contact-card', 'battery-card', 'device-status-card', 'climate-card',
+    'fhem-switch', 'light-card']) {
+    const widget = createWidgetPreview(type, 'Titel').element;
+    widget.style.cssText = 'display:block;width:240px;height:140px';
+    document.body.append(widget);
+    await settle();
+    widget.config = {...widget.config, title:'', showTitle:false, subtitle:'Untertitel'};
+    await settle();
+    const node = widget.shadowRoot.querySelector(type === 'fhem-switch' || type === 'light-card'
+      ? '[data-switch-source]' : '[data-sensor-source]');
+    check(node?.textContent === 'Untertitel' && node.getBoundingClientRect().height > 0,
+      `${type}: native subtitle is visible without title`);
+    check(!widget.shadowRoot.querySelector('[data-common-subtitle]'),
+      `${type}: native subtitle is not duplicated`);
+    await compareSubtitleWithPage(widget,
+      type === 'fhem-switch' || type === 'light-card' ? '[data-switch-source]' : '[data-sensor-source]', type);
+    const icon = widget.shadowRoot.querySelector('[data-icon]');
+    const iconBounds = icon.getBoundingClientRect();
+    check(!icon.hidden && iconBounds.width >= 35 && iconBounds.width <= 41
+      && Math.abs(iconBounds.width - iconBounds.height) < 1,
+    `${type}: status icon has consistent size at 240 by 140 (${iconBounds.width}x${iconBounds.height}, hidden=${icon.hidden})`);
+    const main = widget.shadowRoot.querySelector('.main');
+    check(main.scrollWidth <= main.clientWidth + 1 && main.scrollHeight <= main.clientHeight + 1,
+      `${type}: status content fits the card`);
+    const mainBounds = main.getBoundingClientRect();
+    const contentBounds = main.querySelector('[data-fit-content]').getBoundingClientRect();
+    check(Math.abs((mainBounds.left + mainBounds.right - contentBounds.left - contentBounds.right) / 2) < 1,
+      `${type}: icon and value group is horizontally centered`);
+    widget.config = {...widget.config, title:'Wohnzimmer', showTitle:true};
+    await settle();
+    const tile = widget.shadowRoot.querySelector('.tile');
+    check(tile.scrollHeight <= tile.clientHeight + 1
+      && main.scrollWidth <= main.clientWidth + 1 && main.scrollHeight <= main.clientHeight + 1,
+    `${type}: title, subtitle and status fit the standard card (tile ${tile.scrollHeight}/${tile.clientHeight}, main ${main.scrollWidth}/${main.clientWidth} ${main.scrollHeight}/${main.clientHeight})`);
+    if (type === 'fhem-switch' || type === 'light-card') {
+      const target = widget.shadowRoot.querySelector('[data-toggle]').getBoundingClientRect();
+      check(target.width >= 48 && target.height >= 48, `${type}: switch has a usable touch target`);
+    }
+    widget.config = {...widget.config, subtitle:''};
+    await settle();
+    check(node.hidden && !node.textContent && !node.getBoundingClientRect().height,
+      `${type}: empty subtitle does not show a device or occupy space`);
+    widget.remove();
+  }
   check(root.querySelector('cms-chart').shadowRoot.querySelector('polyline.line'),
     'diagram thumbnail uses dummy history points');
   check(root.querySelector('cms-solar-energy').shadowRoot.querySelector('[data-sections] .yield'),
     'solar thumbnail contains dummy yield card');
+  check([...root.querySelectorAll('cms-sensor-card')].find(card => card.config.variant === 'sensor')
+    .shadowRoot.querySelector('[data-value]').textContent === '21.5',
+    'sensor preview uses real component and dummy reading');
+  check([...root.querySelectorAll('cms-sensor-card')].find(card => card.config.variant === 'contact')
+    .shadowRoot.querySelector('[data-value]').textContent === 'Offen',
+    'contact preview uses the actual component and dummy reading');
+  cards.find(card => card.querySelector('.cms-widget-choice').textContent === 'Fenster-/Türkontakt-Karte')
+    .querySelector('.cms-widget-choice').click();
+  await settle();
+  const newContact = [...root.querySelectorAll('cms-sensor-card')].find(card => card.shadowRoot.querySelector('[data-dialog]')?.open);
+  check(newContact?.config.type === 'smart-card' && newContact.config.variant === 'contact',
+    'contact selection opens a new smart-card contact configuration');
+  newContact.closeDialog(true);
+  await settle();
   check(calls === 0 && writes === 0, 'preview does not use real services or save a draft');
   const search = root.querySelector('.cms-widget-search input');
   search.value = 'Solar'; search.dispatchEvent(new Event('input'));
   check([...root.querySelectorAll('.cms-widget-choice')].map(button => button.textContent).join('|')
     === 'Solar und Energiefluss|SolarFlow', 'search filters the sorted list');
-  check(!errors.length, `no browser errors: ${errors.join('; ')}`);
   panel.close();
   root.close();
+  check(!errors.length, `no browser errors: ${errors.join('; ')}`);
   output.dataset.result = 'pass'; output.textContent = JSON.stringify({checks});
 } catch (error) {
   output.dataset.result = 'fail'; output.textContent = `${error.stack}\n${errors.join('\n')}`;
