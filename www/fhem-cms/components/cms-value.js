@@ -55,6 +55,7 @@ class FHEMCMSValue extends HTMLElement {
           -webkit-mask: var(--icon-url) center / contain no-repeat; mask: var(--icon-url) center / contain no-repeat; }
         .glyph[hidden] { display: none; }
         .icon { height: 1.1em; width: 1.1em; flex: none; }
+        .tile .icon { width: var(--cms-card-status-icon-size); height: var(--cms-card-status-icon-size); }
         .icon-row .icon { width: 2rem; height: 2rem; }
         .value { font-size: inherit; line-height: 1.1; font-weight: 500; color: var(--cms-muted, #a5c9b2); white-space: nowrap; }
         .unit { margin-left: 0.12em; font-size: 0.6em; font-weight: 400; color: var(--cms-muted, #a5c9b2); }
