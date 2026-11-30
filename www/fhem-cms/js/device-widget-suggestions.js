@@ -4,6 +4,7 @@ import { suggestedReading } from './device-suggestions.js';
 import { sliderCommands } from './slider-commands.js';
 import { parseDiscreteSetCommands } from './select-commands.js';
 import { solarEnergySuggestions, solarPowerReadings } from './solar-energy-suggestions.js';
+import { contactReading } from './contact-status.js';
 
 export function deviceWidgetSuggestions(device, devices = [], logInfo = null) {
   if (!device || !isValidName(device.name) || !Array.isArray(devices)) {
@@ -17,7 +18,12 @@ export function deviceWidgetSuggestions(device, devices = [], logInfo = null) {
   const result = new Map();
   const add = (type, fields) => result.set(type, { title, ...fields });
   const reading = suggestedReading(names, 'fhem-value') || names[0];
+  const contactReadings = Object.fromEntries(Object.entries(readings)
+    .filter(([name]) => /contact|window|door|fenster|tuer|tür/i.test(name)));
+  const contact = contactReading(contactReadings)
+    || (/contact|window|door|fenster|tuer|tür/i.test(device.type || '') ? contactReading(readings) : '');
   if (reading) {
+  if (contact) add('contact-card', { device: device.name, reading: contact, variant: 'contact' });
     add('fhem-value', { device: device.name, reading });
     add('fhem-icon', { device: device.name, reading: names.includes('state') ? 'state' : reading });
     add('fhem-table', { rows: names.slice(0, 20).map((name) => ({ device: device.name, reading: name })) });
