@@ -79,9 +79,40 @@ try {
   await until(() => root.querySelector('.cms-widget-dialog-host cms-value')?.shadowRoot.querySelector('[data-dialog]').open);
   const widget = root.querySelector('.cms-widget-dialog-host cms-value');
   check(widget.shadowRoot.querySelector('[name="device"]').value === 'Thermometer', 'Standard value dialog has chosen device');
+  await until(() => widget.shadowRoot.querySelector('.cms-dialog-widget-preview-stage cms-value'));
+  const preview = widget.shadowRoot.querySelector('.cms-dialog-widget-preview-stage cms-value');
+  check(preview && preview.inert && preview.hasAttribute('view-only')
+    && preview.shadowRoot.querySelector('[data-value]').textContent === '21.5',
+  'Value configuration contains a read-only preview using the selected device snapshot');
+  const titleField = widget.shadowRoot.querySelector('[name="title"]');
+  titleField.value = 'Vorschautitel';
+  titleField.dispatchEvent(new Event('input', {bubbles:true}));
+  await until(() => preview.shadowRoot.querySelector('[data-title]').textContent === 'Vorschautitel');
+  check(preview.shadowRoot.querySelector('[data-title]').textContent === 'Vorschautitel',
+    'Configuration preview follows the unsaved title');
+  const subtitleField = widget.shadowRoot.querySelector('[name="subtitle"]');
+  subtitleField.value = 'Vorschau-Untertitel';
+  subtitleField.dispatchEvent(new Event('input', {bubbles:true}));
+  await until(() => preview.shadowRoot.querySelector('[data-common-subtitle]')?.textContent === 'Vorschau-Untertitel');
+  check(preview.shadowRoot.querySelector('[data-common-subtitle]').textContent === 'Vorschau-Untertitel',
+    'Configuration preview follows the unsaved subtitle');
+  let blocked = false;
+  try { await preview.services.setCommand('Thermometer', 'on'); }
+  catch (error) { blocked = error.message.includes('Vorschau gesperrt'); }
+  check(blocked && saved === 0, 'Preview services reject device commands and never save a draft');
+  titleField.value = 'Kitchen';
+  titleField.dispatchEvent(new Event('input', {bubbles:true}));
   check(widget.shadowRoot.querySelector('[name="reading"]').value === 'temperature', 'Standard value dialog has chosen reading');
   check(widget.shadowRoot.querySelector('[name="title"]').value === 'Kitchen', 'Standard dialog uses alias as editable title');
   check(saved === 0 && live.pages[0].widgets.length === 0, 'No draft is saved before standard dialog confirmation');
+  widget.shadowRoot.querySelector('[data-pick-device]').click();
+  await until(() => widget.shadowRoot.querySelector('[data-picker]').open);
+  const lightRow = [...widget.shadowRoot.querySelectorAll('[data-picker-rows] tr')]
+    .find(row => row.textContent.includes('Light'));
+  lightRow.click();
+  await until(() => preview.config?.device === 'Light');
+  check(preview.shadowRoot.querySelector('[data-value]').textContent === 'off',
+    'Device picker changes refresh preview configuration and selected readings');
   widget.shadowRoot.querySelector('[data-cancel]').click();
   await until(() => !root.querySelector('.cms-widget-dialog-host cms-value'));
   check(!closed, 'Cancel returns to matching suggestions without saving');
@@ -141,6 +172,13 @@ try {
       `${label}: chosen meter and power reading reach the actual standard dialog`);
     const form = solar.shadowRoot.querySelector('[data-form]');
     check(!form.elements.deriveHome, `${label}: dialog cannot enable an invented house load`);
+    await until(() => solar.shadowRoot.querySelector(`.cms-dialog-widget-preview-stage ${tag}`));
+    const solarPreview = solar.shadowRoot.querySelector(`.cms-dialog-widget-preview-stage ${tag}`);
+    form.elements.title.value = 'Entwurf Solar';
+    form.elements.title.dispatchEvent(new Event('input', {bubbles:true}));
+    await until(() => solarPreview.config?.title === 'Entwurf Solar');
+    check(solarPreview.inert && saved === (label === 'SolarFlow' ? 1 : 2),
+      `${label}: preview uses the unsaved configuration without saving`);
     const before = saved;
     form.requestSubmit();
     await until(() => saved === before + 1 && !root.querySelector(`.cms-widget-dialog-host ${tag}`));
