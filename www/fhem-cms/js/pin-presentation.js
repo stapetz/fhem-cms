@@ -1,5 +1,6 @@
 import { pinReadingRaw, pinReadingValues } from './pin-readings.js';
 import { ICON_NAME } from './fhem-client.js';
+import { automaticWidgetIcon } from './automatic-widget-icon.js';
 
 export const PIN_TYPES = Object.freeze({
   thermostat: {},
@@ -39,10 +40,20 @@ export function pinPresentation(widget, stale = false, snapshots = new Map(), se
   if (name !== undefined && (typeof name !== 'string' || (name && !ICON_NAME.test(name)))) {
     throw new Error('Ungültiges Pin-Icon');
   }
-  const iconUrl = name ? services.iconUrl?.(name) ?? '' : '';
+  const iconUrl = name ? services.iconUrl?.(name) ?? '' : automaticWidgetIcon(widget, raw);
+  const allValues = pinReadingValues(widget, snapshots);
+  const values = widget.type === 'smart-card' && widget.showStatusText === false
+    && ['contact', 'battery', 'device-status'].includes(widget.variant)
+    ? allValues.filter(item => item.value === 'Unbekannt' || /^\d/.test(item.value))
+      .map(item => ({...item, value:item.value.replace(/ · Batterie niedrig$/, '')})) : allValues;
   return {
     label: widget.title || widget.config?.customTitle || widget.device || widget.id,
-    icon: '', iconUrl, values: pinReadingValues(widget, snapshots),
+    icon: '', iconUrl, values,
+    ...(widget.type === 'fhem-switch' && !allValues.length
+      ? {accessibleValues: [{value: raw !== null && raw === widget.on ? 'An'
+        : raw !== null && raw === widget.off ? 'Aus' : 'Zustand unbekannt', unit: ''}]}
+      : values.some((item, index) => item.value !== allValues[index]?.value)
+        || values.length !== allValues.length ? {accessibleValues: allValues} : {}),
     state: widget.type === 'fhem-switch' && raw === widget.on ? 'active' : 'normal',
     ...(widget.type === 'fhem-switch' && widget.icon && (!widget.iconOff || widget.iconOff === widget.icon)
       && (raw === widget.on || raw === widget.off) ? {switchColor: raw === widget.on ? 'on' : 'off'} : {}),
