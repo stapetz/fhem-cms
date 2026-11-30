@@ -40,7 +40,7 @@ class CmsPinBadge extends HTMLElement {
         :host([data-state="active"]) .badge { border-color: var(--cms-accent); }
         :host([data-state="active"]) .icon { color: var(--cms-accent); }
         :host([data-switch-color="on"]) .icon { color: #ffb13b; }
-        :host([data-switch-color="off"]) .icon { color: #808080; }
+        :host([data-switch-color="off"]) .icon { color: var(--cms-accent, #8fd0a8); }
         :host([data-state="alarm"]) .badge { border-color: var(--cms-danger); }
         :host([data-state="alarm"]) .icon { color: var(--cms-danger); }
         :host([data-stale]) .badge { border-style: dashed; }
@@ -89,12 +89,16 @@ class CmsPinBadge extends HTMLElement {
 
   set presentation(value) {
     if (!value || typeof value.label !== 'string' || !value.label.trim()
+      || (value.subtitle !== undefined && (typeof value.subtitle !== 'string'
+        || !value.subtitle.length || Array.from(value.subtitle).length > 64 || /[\u0000-\u001f\u007f]/.test(value.subtitle)))
       || typeof value.icon !== 'string'
       || (value.iconUrl !== undefined && (typeof value.iconUrl !== 'string'
         || (value.iconUrl && !isAutomaticIconUrl(value.iconUrl)
           && !/^\/(?:[A-Za-z0-9_%.-]+\/)*icons\/[A-Za-z0-9_%./-]+$/.test(value.iconUrl))))
       || !Array.isArray(value.values) || value.values.some(item => !item
         || typeof item.value !== 'string' || typeof item.unit !== 'string')
+      || (value.accessibleValues !== undefined && (!Array.isArray(value.accessibleValues)
+        || value.accessibleValues.some(item => !item || typeof item.value !== 'string' || typeof item.unit !== 'string')))
       || !['normal', 'active', 'alarm'].includes(value.state)
       || (value.switchColor !== undefined && !['on', 'off'].includes(value.switchColor))) {
       throw new Error('Ungültige Pin-Darstellung');
@@ -123,7 +127,9 @@ class CmsPinBadge extends HTMLElement {
       this.#values.append(field);
     }
     const status = {normal: '', active: 'aktiv', alarm: 'Alarm'}[value.state];
-    const label = [value.label, ...values, status, value.stale ? 'Daten veraltet' : ''].filter(Boolean).join(', ');
+    const accessibleValues = (value.accessibleValues || value.values)
+      .map(item => `${item.value}${item.unit ? ` ${item.unit}` : ''}`);
+    const label = [value.label, value.subtitle, ...accessibleValues, status, value.stale ? 'Daten veraltet' : ''].filter(Boolean).join(', ');
     this.#label = label;
     this.#updateLabel();
   }
