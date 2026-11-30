@@ -80,6 +80,21 @@ ok(defined(FHEMCMS_ValidateConfig($bad_battery, 5)), 'battery card rejects arbit
 $bad_battery = $json->decode($json->encode($battery));
 $bad_battery->{pages}[0]{widgets}[0]{openValue} = 'low';
 ok(defined(FHEMCMS_ValidateConfig($bad_battery, 5)), 'battery card rejects contact mappings');
+my $light = $json->decode($json->encode($config));
+$light->{pages}[0]{widgets}[0] = {id => 'light', type => 'fhem-switch', variant => 'light',
+    device => 'Demo', reading => 'state', on => 'on', off => 'off',
+    grid => {col => 1, row => 2, w => 4, h => 3}};
+is(FHEMCMS_ValidateConfig($light, 5), undef, 'accepts light switch card');
+$light->{pages}[0]{widgets}[0]{subtitle} = 'Desk';
+is(FHEMCMS_ValidateConfig($light, 5), undef, 'accepts light subtitle');
+$light->{pages}[0]{widgets}[0]{subtitle} = "bad\nsubtitle";
+ok(defined(FHEMCMS_ValidateConfig($light, 5)), 'rejects unsafe light subtitle');
+delete $light->{pages}[0]{widgets}[0]{subtitle};
+$light->{pages}[0]{widgets}[0]{off} = 'reset';
+ok(defined(FHEMCMS_ValidateConfig($light, 5)), 'light card rejects unsafe commands');
+$light->{pages}[0]{widgets}[0]{off} = 'off';
+$light->{pages}[0]{widgets}[0]{variant} = 'other';
+ok(defined(FHEMCMS_ValidateConfig($light, 5)), 'rejects unknown switch variant');
 for my $case (
     ['same mapped values', sub { $_[0]{closedValue} = 'ON' }],
     ['control characters', sub { $_[0]{openValue} = "on\n" }],
