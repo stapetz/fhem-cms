@@ -197,6 +197,134 @@ try {
   search.value = 'Solar'; search.dispatchEvent(new Event('input'));
   check([...root.querySelectorAll('.cms-widget-choice')].map(button => button.textContent).join('|')
     === 'Solar und Energiefluss|SolarFlow', 'search filters the sorted list');
+  const sensor = {id:'sensor',type:'smart-card',variant:'sensor',device:'Demo',reading:'temperature',
+    title:'Wohnzimmer',unit:'°C',grid:{col:1,row:2,w:4,h:3}};
+  const devices = [{name:'Demo',readings:{temperature:'21.5',humidity:'48'}},
+    {name:'Other',readings:{temperature:'18',humidity:'60'}}];
+  let saved;
+  const sensorServices = {listAllDevices:async () => devices, iconUrl:name => name ? '/fhem/icons/test' : '',
+    sensorPreviewPresentation:{width:400,height:220,variables:{'--cms-widget-title-align':'center'}},
+    saveWidget:async value => {saved = value;}, setCommand:() => {calls++;}};
+  const host = createWidgetElement(sensor, sensorServices, new Map([['Demo', devices]]), false);
+  host.style.cssText = 'display:block;width:300px;height:160px';
+  document.body.append(host);
+  const $ = selector => host.shadowRoot.querySelector(selector);
+  await settle();
+  check(isLiveWidget(sensor) && devicesOf(sensor).join() === 'Demo', 'sensor subscribes to its device');
+  check($('[data-value]').textContent === '21.5' && $('[data-unit]').textContent === '°C',
+    'sensor renders reading and configured unit');
+  check($('[data-sensor-source]').hidden && !$('[data-sensor-source]').textContent, 'sensor has no implicit subtitle');
+  for (const theme of ['liquid-glass', 'dark', 'light', 'oled-black', 'catppuccin-mocha']) {
+    document.documentElement.dataset.cmsTheme = theme;
+    check(getComputedStyle($('[data-tile]')).backgroundColor !== 'rgba(0, 0, 0, 0)', `${theme}: themed sensor card`);
+  }
+  host.data = [{name:'Demo',readings:{temperature:'0'}}];
+  check($('[data-value]').textContent === '0', 'real zero is displayed');
+  host.data = null;
+  check($('[data-value]').textContent === '–' && $('[data-unit]').textContent === '', 'missing reading is not zero');
+  host.stale = '2026-01-01';
+  check(!$('[data-sensor-stale]').hidden && $('[data-tile]').hasAttribute('data-stale'), 'stale sensor is marked in text');
+  host.stale = null;
+  check($('[data-sensor-stale]').hidden && !$('[data-tile]').hasAttribute('data-stale'), 'fresh sensor clears stale indication');
+  await host.openConfig();
+  check($('[data-form]').elements.reading.value === 'temperature', 'sensor dialog restores reading');
+  const preview = $('[data-sensor-preview-card]');
+  const p = selector => preview.shadowRoot.querySelector(selector);
+  const form = $('[data-form]');
+  const dialog = $('[data-dialog]');
+  form.querySelector('details:nth-of-type(3)').open = true;
+  await settle();
+  dialog.scrollTop = 0;
+  await settle();
+  const topBounds = preview.getBoundingClientRect();
+  const initialDialogBounds = dialog.getBoundingClientRect();
+  check(topBounds.top >= initialDialogBounds.top && topBounds.bottom <= initialDialogBounds.bottom
+    && topBounds.width <= 220, 'small preview is visible below the form at the start');
+  dialog.scrollTop = dialog.scrollHeight;
+  await settle();
+  const dialogBounds = dialog.getBoundingClientRect();
+  const previewBounds = $('[data-sensor-preview]').getBoundingClientRect();
+  const cardBounds = preview.getBoundingClientRect();
+  check(dialog.scrollTop > 0 && previewBounds.top >= dialogBounds.top
+    && cardBounds.bottom <= dialogBounds.bottom && cardBounds.height >= 65 && cardBounds.width <= 220,
+  'preview card stays visible inside scrolled configuration dialog');
+  const saveBounds = $('[data-save]').getBoundingClientRect();
+  check(saveBounds.bottom <= previewBounds.top && saveBounds.top >= dialogBounds.top,
+    `save button remains visible and unobstructed when scrolled to bottom: save ${saveBounds.top}/${saveBounds.bottom}, preview ${previewBounds.top}, dialog ${dialogBounds.top}`);
+  form.elements.unit.scrollIntoView({block:'nearest'});
+  await settle();
+  const unitBounds = form.elements.unit.getBoundingClientRect();
+  const visiblePreviewBounds = $('[data-sensor-preview]').getBoundingClientRect();
+  check(unitBounds.bottom <= visiblePreviewBounds.top && unitBounds.top >= dialogBounds.top,
+    'unit input is not obscured after scrolling into view');
+  dialog.scrollTop = 0;
+  await settle();
+  check(preview.inert && preview.hasAttribute('view-only') && p('[data-value]').textContent === '21.5',
+    'sensor preview uses device list when there is no live snapshot');
+  const pageCard = createWidgetElement(sensor, sensorServices, new Map([['Demo', devices]]), true);
+  pageCard.style.cssText = 'display:block;width:400px;height:220px;--cms-widget-title-align:center';
+  document.body.append(pageCard);
+  await settle();
+  for (const selector of ['[data-title]', '[data-value]', '[data-unit]', '[data-sensor-source]']) {
+    const actual = pageCard.shadowRoot.querySelector(selector);
+    check(p(selector).textContent === actual.textContent, `${selector}: preview matches page content`);
+    check(getComputedStyle(p(selector)).fontSize === getComputedStyle(actual).fontSize,
+      `${selector}: preview uses page typography before proportional scaling`);
+  }
+  check(preview.offsetWidth === pageCard.offsetWidth && preview.offsetHeight === pageCard.offsetHeight,
+    'preview and page use the same logical card dimensions');
+  check(p('[data-tile]').scrollHeight <= p('[data-tile]').clientHeight + 1,
+    'matching page dimensions do not introduce a preview-only scrollbar');
+  check(getComputedStyle(p('[data-title]')).textAlign === 'center', 'preview uses page title alignment');
+  pageCard.remove();
+  form.elements.title.value = 'Arbeitszimmer';
+  form.elements.title.dispatchEvent(new Event('input', {bubbles:true}));
+  $('[name="subtitle"]').value = 'Innen';
+  $('[name="subtitle"]').dispatchEvent(new Event('input', {bubbles:true}));
+  form.elements.unit.value = 'K';
+  form.elements.unit.dispatchEvent(new Event('input', {bubbles:true}));
+  host.data = [{name:'Demo',readings:{temperature:'19',humidity:'55'}}];
+  check(p('[data-title]').textContent === 'Arbeitszimmer' && p('[data-sensor-source]').textContent === 'Innen'
+    && p('[data-value]').textContent === '19' && p('[data-unit]').textContent === 'K',
+  'preview follows unsaved text, unit and current snapshot');
+  form.elements.showTitle.checked = false;
+  form.elements.showTitle.dispatchEvent(new Event('change', {bubbles:true}));
+  check(p('[data-header]').hidden, 'preview reflects title visibility');
+  host.setIcon('test');
+  check(!p('[data-sensor-badge]').hidden, 'preview reflects icon selection');
+  host.setIcon('');
+  check(!p('[data-sensor-badge]').hidden && !p('[data-icon]').style.getPropertyValue('--icon-url').includes('/fhem/icons/test'),
+    'preview returns to automatic icon');
+  host.setIcon('test');
+  check(p('[data-icon]').style.getPropertyValue('--icon-url').includes('/fhem/icons/test'),
+    'preview restores an icon selected again');
+  form.elements.reading.value = 'humidity';
+  form.elements.reading.dispatchEvent(new Event('change', {bubbles:true}));
+  check(p('[data-value]').textContent === '55', 'preview reflects changed reading');
+  host.stale = '2026-01-01';
+  check(!p('[data-sensor-stale]').hidden, 'preview reflects stale live data');
+  host.pickDevice(devices[1]);
+  check(p('[data-value]').textContent === '60' && p('[data-sensor-stale]').hidden,
+    'preview switches to selected device snapshot without using old live values');
+  check(!saved && calls === 0, 'preview changes do not save or issue commands');
+  host.closeDialog(false);
+  check(!$('[data-sensor-preview-card]'), 'closing dialog disposes preview');
+  await host.openConfig();
+  check($('[data-form]').elements.title.value === 'Wohnzimmer' && $('[name="subtitle"]').value === '',
+    'cancelled changes do not alter saved configuration');
+  $('[name="subtitle"]').value = 'Innen';
+  await host.onSave();
+  check(saved?.type === 'smart-card' && saved.variant === 'sensor' && saved.device === 'Demo'
+    && saved.reading === 'temperature' && saved.unit === '°C' && saved.subtitle === 'Innen',
+  'sensor dialog saves explicit sensor contract');
+  host.config = saved;
+  check($('[data-sensor-source]').textContent === 'Innen', 'configured subtitle is rendered');
+  await host.openConfig();
+  check($('[data-form]').elements.reading.value === 'temperature' && $('[name="subtitle"]').value === 'Innen',
+    'saved sensor configuration reopens');
+  host.closeDialog(false);
+  check(calls === 0 && writes === 0, 'sensor configuration and data updates issue no commands');
+  host.remove();
   panel.close();
   root.close();
   check(!errors.length, `no browser errors: ${errors.join('; ')}`);
