@@ -2,6 +2,22 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { deviceWidgetSuggestions } from '../www/fhem-cms/js/device-widget-suggestions.js';
 import { sliderCommands } from '../www/fhem-cms/js/slider-commands.js';
+import { contactStatus } from '../www/fhem-cms/js/contact-status.js';
+
+test('contact recognition is read-only and conservative for ambiguous values and devices', () => {
+  for (const value of ['open', 'OPENED', 'offen', 'Geöffnet', 'auf']) assert.equal(contactStatus(value), 'open');
+  for (const value of ['closed', 'CLOSE', 'geschlossen', 'zu']) assert.equal(contactStatus(value), 'closed');
+  for (const value of ['', 'on', 'off', '0', '1', null, {}, 'tilted']) assert.equal(contactStatus(value), 'unknown');
+  assert.equal(contactStatus('on', 'on', 'off'), 'open');
+  assert.equal(contactStatus('off', 'on', 'off'), 'closed');
+  assert.equal(contactStatus('off', 'off', 'OFF'), 'unknown');
+  assert.equal(deviceWidgetSuggestions({name:'Door', readings:{contact:'closed'}}).get('contact-card').reading, 'contact');
+  assert.equal(deviceWidgetSuggestions({name:'Blind', readings:{state:'open'}}).has('contact-card'), false);
+  assert.equal(deviceWidgetSuggestions({name:'Switch', readings:{state:'off'}}).has('contact-card'), false);
+  assert.equal(deviceWidgetSuggestions({name:'Window', type:'WindowContact', readings:{state:'open'}})
+    .get('contact-card').reading, 'state');
+  assert.equal(deviceWidgetSuggestions({name:'Bad', readings:{'bad;contact':'open'}}).has('contact-card'), false);
+});
 
 test('device-first suggestions require actual capabilities rather than a device type allowlist', () => {
   const thermometer = { name: 'Sensor', type: 'Unknown', readings: { temperature: '21.5' }, sets: '' };
