@@ -207,8 +207,9 @@ Datenquellen werden durch das neue Design nicht verändert.
 ## Schema-5-Editor bedienen
 
 Der Einrichtungsassistent wird bei einer neuen,
-leeren CMS-Konfiguration einmal angeboten. Nach `purge` und Neuanlage erscheint
-er erneut. Die manuelle Auswahl zeigt vor dem Speichern eine Vorschau; **Magic -
+leeren CMS-Konfiguration einmal angeboten. Er lässt sich im Editor jederzeit
+über **Einfügen → Einrichtungsassistent** erneut öffnen. Nach `purge` und Neuanlage erscheint
+er automatisch erneut. Die manuelle Auswahl zeigt vor dem Speichern eine Vorschau; **Magic -
 auf gut Glück** erstellt direkt einen Entwurf, veröffentlicht ihn aber nicht.
 Magic berücksichtigt höchstens acht Räume mit je acht Widgets und nur
 die Gerätetypen `CUL_HM`, `MAX`, `LaCrosse`, `Shelly`, `IT`, `MQTT2_DEVICE`,
