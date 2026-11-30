@@ -220,7 +220,7 @@ sub FHEMCMS_FuipMigration {
         my %routeInfo;
         if (defined($route) && !ref($route) && $route =~ /\A([A-Za-z0-9_-][A-Za-z0-9_.-]{0,127})\/\z/) {
             my $prefix = $1;
-            my $extension = $main::data{FWEXT}{"/$route"};
+            my $extension = $main::data{FWEXT}{"/$prefix"};
             $routeInfo{route} = $prefix if (ref($extension) eq 'HASH'
                 && ($extension->{deviceName} // '') eq $name);
         }

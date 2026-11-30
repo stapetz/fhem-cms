@@ -27,6 +27,11 @@ const TYPES = new Map([
 ]);
 const name = value => typeof value === 'string' && NAME.test(value) && !['.', '..'].includes(value);
 const plain = (value, limit = 64) => String(value ?? '').replace(/[\x00-\x1f\x7f]/g, ' ').trim().slice(0, limit);
+export function ftuiDisplayName(source, tileTitle, fallback = 'Element') {
+  const value = [source.displayName, source.text, tileTitle, source.read?.device, source.device]
+    .find(item => typeof item === 'string' && item.trim() && !/[<>]/.test(item));
+  return plain((value || fallback).replace(/&nbsp;|&#160;|&#x0*a0;/gi, ' ').replace(/\s+/g, ' '));
+}
 const escape = value => plain(value, 256).replace(/\{\{/g, '{ {')
   .replace(/[&<>"]/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[char]);
 
@@ -58,7 +63,7 @@ function mappedWidget(source, override, pageIds, file, tileTitle) {
     ?? source.read.device ?? source.device;
   const reading = override.reading ?? source.read.reading;
   const command = override.command ?? source.write.command;
-  const title = plain(override.title || tileTitle || source.rawType);
+  const title = plain(override.title || ftuiDisplayName(source, tileTitle, type || 'Element'));
   const base = { type, title };
   const fail = code => { codes.push(code); return { type, codes, status: type ? 'review' : 'unsupported' }; };
   if (!type) return fail('UNSUPPORTED_WIDGET');
@@ -240,7 +245,8 @@ export function buildFtuiImport(config, documents, overrides = {}, { requireComp
           && warning.widget === widgetIndex && ['UNMAPPED_ATTRIBUTES', 'INVALID_ATTRIBUTE_VALUE'].includes(warning.code));
         const needsHtml = !TYPES.has(source.rawType) || (source.rawType === 'label' && source.read.implicit && !source.device);
         const effectiveSource = requireComplete && needsHtml && (!override.type || override.type === 'auto')
-          ? { ...source, rawType: 'html', htmlSource: source.htmlSource || (source.text ? `<p>${escape(source.text)}</p>` : undefined) } : source;
+          ? { ...source, rawType: 'html', htmlSource: source.htmlSource
+            || (source.rawType === 'label' && source.text ? `<p>${escape(source.text)}</p>` : undefined) } : source;
         let result = mappedWidget(effectiveSource, override, pageIds, document.sourceFile, tile.title);
         if (requireComplete && result.widget?.type === 'text') {
           result.widget = { ...result.widget, type: 'fhem-html', devices: extractDevices(result.widget.html) };
@@ -256,6 +262,7 @@ export function buildFtuiImport(config, documents, overrides = {}, { requireComp
         const widget = result.widget || { type: 'text', title: plain(tile.title || source.rawType),
           html: '<p>FTUI-Element: Zuordnung im Importbericht prüfen und anschließend bearbeiten.</p>' };
         widget.id = uniqueWidgetId(`ftui-widget-${tileIndex + 1}-${widgetIndex + 1}`, usedWidgets);
+        rows[rows.length - 1].widgetId = widget.id;
         const w = Math.max(1, Math.min(columns, Math.round((tile.width || 4) / sourceColumns * columns)));
         const col = Math.min(columns - w + 1, Math.max(1, Math.floor(((tile.col || 1) - 1) / sourceColumns * columns) + 1));
         const h = Math.max(3, Math.round(columns / 12 * 3));

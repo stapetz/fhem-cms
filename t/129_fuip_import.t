@@ -16,7 +16,7 @@ $defs{iPad} = { NAME => 'iPad', TYPE => 'FUIP', pages => { home => $page },
     fhem => { infix => 'ipad/' } };
 $view->{fuip} = $defs{iPad};
 $view->{parent} = $cell;
-$data{FWEXT}{'/ipad/'} = { deviceName => 'iPad' };
+$data{FWEXT}{'/ipad'} = { deviceName => 'iPad' };
 my $get = sub { FHEMCMS_Get({ NAME => 'CMS' }, 'CMS', 'fuipmigration', @_) };
 my $raw = $get->('iPad');
 my $result = JSON::PP->new->utf8->decode($raw);
@@ -51,8 +51,14 @@ like($get->('missing'), qr/Kein FUIP/, 'unknown device explicit error');
     like($get->('iPad'), qr/50/, 'page count bounded');
 }
 {
-    local $data{FWEXT}{'/ipad/'}{deviceName} = 'Other';
+    local $data{FWEXT}{'/ipad'}{deviceName} = 'Other';
     ok(!exists(JSON::PP->new->utf8->decode($get->('iPad'))->{route}), 'conflicting route not linked');
+}
+{
+    local $data{FWEXT}{'/ipad'};
+    local $data{FWEXT}{'/ipad/'} = { deviceName => 'iPad' };
+    ok(!exists(JSON::PP->new->utf8->decode($get->('iPad'))->{route}),
+        'unregistered trailing-slash key does not establish a source route');
 }
 {
     local $view->{class} = 'irrelevant';

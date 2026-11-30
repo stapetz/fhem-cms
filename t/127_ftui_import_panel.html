@@ -35,7 +35,7 @@ root.style.width = `${Math.min(window.innerWidth, Number(new URL(location.href).
 let state = { live: structuredClone(original), draft: structuredClone(original), token: 'a'.repeat(64) };
 state.draft.pages[0].title = 'Vorhandener Entwurf';
 let writes = 0, failSave = false, confirm = false, confirmation = '', closed;
-let editor, panel, scanCalls = [], pageCalls = [], pageFailure = false, deviceScans = 0, deviceFailure = false;
+let editor, panel, scanCalls = [], pageCalls = [], pageFailure = false, deviceScans = 0, deviceFailure = false, inferSwitch = false, metadataFailure = false;
 const sourceDevices = [
   { name: 'Tablet', type: 'HTTPSRV', status: 'available', root: 'tablet', route: 'ftui' },
   { name: 'iPad', type: 'FUIP', status: 'unsupported', reason: 'FUIP_NOT_SUPPORTED' },
@@ -64,31 +64,21 @@ try {
   });
   await editor.start();
   const importButton = [...document.querySelectorAll('#editor button')].find(node => node.textContent === 'FTUI importieren …');
-  check(importButton && !importButton.disabled, 'editor exposes enabled import menu item');
-  const fileMenu = importButton.closest('details');
-  check(fileMenu.querySelector('summary').textContent === 'Datei', 'import belongs to File menu');
-  importButton.click();
-  await wait();
-  check(document.querySelector('#editor [data-panel="ftui-import"]'), 'menu opens importer');
-  check(subscriptions === 0, 'live subscriptions stopped during import');
-  [...document.querySelectorAll('#editor button')].find(button => button.textContent === 'In FHEM suchen').click();
-  await waitFor(() => document.querySelector('#editor [data-ftui-found-path]'));
-  check(scanCalls.at(-1) === '', 'editor wires FHEM discovery into the importer');
-  check(document.querySelector('#editor [data-ftui-found-path]').dataset.ftuiFoundRoot === 'ftui',
-    'editor displays discovery results');
-  [...document.querySelectorAll('#editor button')].find(button => button.textContent === 'FTUI-Devices suchen').click();
-  await waitFor(() => document.querySelector('#editor [data-ftui-device]'));
-  check(deviceScans === 1, 'editor wires the device discovery service');
-  document.querySelector('#editor .cms-panel-close').click();
-  await wait();
-  check(document.querySelector('#editor .cms-schema5-workspace'), 'cancel returns to editor');
+  check(!importButton && !document.querySelector('#editor [data-panel="ftui-import"]'),
+    'postponed FTUI importer is absent from the editor and keyboard navigation');
+  const fileMenu = [...document.querySelectorAll('#editor details')].find(node => node.querySelector('summary')?.textContent === 'Datei');
+  check(fileMenu?.querySelector('button') && document.querySelector('#editor .cms-schema5-workspace'),
+    'other file actions and the editor remain available');
   editor.stop();
   const beforeReads = reads;
   const mount = () => new FtuiImportPanel({ root, controller, token: controller.snapshot().token,
     browser: { confirm: message => { confirmation = message; return confirm; } },
     services: {
-      importDeviceMetadata: async device => [{ name: device, readings: { temperature: '21', humidity: '50' },
-        sets: 'on:noArg off:noArg mode:eco,comfort' }],
+      importDeviceMetadata: async device => {
+        if (metadataFailure) throw new Error('Zugriff verweigert');
+        return [{ name: device, readings: { state: 'off', temperature: '21', humidity: '50' },
+          sets: 'on:noArg off:noArg mode:eco,comfort' }];
+      },
       setCommand: () => { throw new Error('Never send commands'); },
       pickAsset: async () => ({ href: `media/${'b'.repeat(32)}.png` }),
       ftuiDevices: async () => {
@@ -110,7 +100,11 @@ try {
       fuipPagePreview: async () => ({ html: wrap('<header>Echte FUIP-Seite</header><button onclick="window.fuipUnexpected=true">Licht</button>'), styles: [] }),
       ftuiSourceUrl: (route, path) => `${location.origin}/fhem/${route}/${path}`,
       fuipSourceUrl: (route, page) => `${location.origin}/fhem/${route}/page/${page}`,
-      fuipMigration: async device => ({ format: 'FUIP', version: 1, source: 'loaded', device, route: device.toLowerCase(), pages: [
+      fuipMigration: async device => inferSwitch ? ({ format: 'FUIP', version: 1, source: 'loaded', device, pages: [
+        { id: 'home', title: 'Schalter', viewCount: 1, cells: [{ fields: {}, views: [
+          { class: 'FUIP::View::SimpleSwitch', fields: { device: 'Lamp' } },
+        ] }] },
+      ] }) : ({ format: 'FUIP', version: 1, source: 'loaded', device, route: device.toLowerCase(), pages: [
         { id: 'home', title: 'Wohnzimmer', viewCount: 2, cells: [{ fields: { title: 'Licht', width: '2' }, views: [
           { class: 'FUIP::View::Reading', fields: { reading: { device: 'Sensor', reading: 'temperature' } } },
           { class: 'FUIP::View::Title', fields: { text: '<script>window.fuipUnexpected=true<\/script>' } },
@@ -121,18 +115,21 @@ try {
   const analyse = () => root.querySelector('[data-ftui-analyse]').click();
   const apply = () => root.querySelector('.cms-panel-save');
   const ack = () => root.querySelector('[data-ftui-acknowledge]');
-  const addPaste = html => {
-    [...root.querySelectorAll('button')].find(button => button.textContent === 'HTML einfügen').click();
-    const box = root.querySelector('[data-ftui-sources]').lastElementChild;
-    box.querySelector('textarea').value = html;
-    box.querySelector('textarea').dispatchEvent(new Event('input'));
-    return box;
+  let fileNumber = 0;
+  const addPaste = async html => {
+    const count = root.querySelector('[data-ftui-sources]').children.length;
+    const files = new DataTransfer();
+    files.items.add(new File([html], `page${++fileNumber}.html`, { type: 'text/html' }));
+    const input = root.querySelector('[data-ftui-files]');
+    input.files = files.files; input.dispatchEvent(new Event('change'));
+    await waitFor(() => root.querySelector('[data-ftui-sources]').children.length > count);
+    return root.querySelector('[data-ftui-sources]').lastElementChild;
   };
   panel = mount();
   check(apply().disabled, 'import disabled before analysis');
   const transfer = new DataTransfer();
   transfer.items.add(new File([wrap('<span data-type="label" data-device="Sensor" data-get="temperature" data-unit="°C"></span>'
-    + '<div data-type="switch" data-device="Lamp" data-get="state" data-set-on="on" data-set-off="off"></div>'
+    + '<div data-type="switch" title="Wohnzimmerlicht" data-device="Lamp" data-get="state" data-set-on="on" data-set-off="off"></div>'
     + '<div data-type="fuip_popup"></div>'
     + '<div data-type="link" data-url="rooms/detail.html"></div>'
     + '<img src="/ftui-source-must-not-fetch"><script>window.ftuiUnexpected=true;<\/script>')], 'index.html', { type: 'text/html' }));
@@ -148,23 +145,47 @@ try {
   check(root.textContent.includes('Import noch gesperrt') && root.textContent.includes('Prüfung erforderlich'), 'unresolved review states visible');
   check(root.querySelector('[data-ftui-preview]').textContent.includes('Aktionsfreie'), 'separate passive preview');
   check(root.scrollWidth <= root.clientWidth + 1, 'import report and fields fit the available width');
-  check(!root.querySelector('[data-ftui-preview] img, [data-ftui-preview] iframe, [data-ftui-preview] button'), 'preview has no active widgets/resources');
+  check(!root.querySelector('[data-ftui-preview] img, [data-ftui-preview] iframe'), 'preview has no active widgets/resources');
+  check(root.querySelector('[data-ftui-html]').hidden && !root.textContent.includes('HTML einfügen'), 'source code is not shown');
   check(window.ftuiUnexpected !== true, 'source scripts never executed');
   check(!performance.getEntriesByType('resource').some(resource => resource.name.includes('ftui-source-must-not-fetch')),
     'source images never fetched');
   check(reads === beforeReads && writes === 0, 'analysis does not read devices or save');
-  const switchRow = [...root.querySelectorAll('[data-ftui-row]')].find(row => row.textContent.includes('switch →'));
+  const switchRow = root.querySelector('[data-ftui-source-type="switch"]');
+  check(switchRow.textContent.includes('Wohnzimmerlicht') && switchRow.textContent.includes('Zuordnung bearbeiten'),
+    'widget source title and clear edit action are visible');
+  check(!switchRow.querySelector('input'), 'collapsed mappings do not instantiate input fields');
+  switchRow.parentElement.querySelector('button').click(); await wait();
+  check(switchRow.open && switchRow.querySelector('[data-ftui-field="on"]'), 'visible edit action opens the mapping form');
+  check(switchRow.querySelector('[data-ftui-field="on"]').closest('label').hidden === false
+    && switchRow.querySelector('[data-ftui-field="actual"]').closest('label').hidden,
+  'only target-specific fields are visible');
   switchRow.querySelector('[data-ftui-approve-write]').checked = true;
   switchRow.querySelector('[data-ftui-approve-write]').dispatchEvent(new Event('change'));
   ack().checked = true; ack().dispatchEvent(new Event('change'));
   check(apply().disabled && ack().disabled, 'mapping changes cannot save the stale preview');
   [...switchRow.querySelectorAll('button')].find(button => button.textContent === 'Zuordnung und Vorschau aktualisieren').click();
-  check(root.textContent.includes('4 übernommen'), 'approved explicit write mapping becomes supported');
+  check(root.textContent.includes('4 bereit'), 'approved explicit write mapping becomes supported');
   check(ack().disabled && apply().disabled, 'unresolved sources block acknowledgement instead of creating placeholders');
-  const unresolved = [...root.querySelectorAll('[data-ftui-row]')].find(row => row.textContent.includes('fuip_popup →'));
-  const unresolvedType = unresolved.querySelector('select');
+  const unresolved = root.querySelector('[data-ftui-source-type="fuip_popup"]');
+  const excludeKey = unresolved.dataset.ftuiRow;
+  root.querySelector(`[data-ftui-exclude="${excludeKey}"]`).click();
+  check(root.querySelector(`[data-ftui-exclude="${excludeKey}"]`).textContent === 'Wieder aufnehmen' && !ack().disabled,
+    'unresolved element can be excluded directly');
+  check(document.activeElement === root.querySelector(`[data-ftui-exclude="${excludeKey}"]`),
+    'exclude action keeps keyboard focus on the restore button');
+  root.querySelector(`[data-ftui-exclude="${excludeKey}"]`).click();
+  check(ack().disabled, 'excluded element can be restored and becomes unresolved again');
+  check(root.querySelector('[data-ftui-source-type="switch"]').open,
+    'excluding and restoring another element preserves the open mapping');
+  const restored = root.querySelector('[data-ftui-source-type="fuip_popup"]');
+  restored.open = true; await wait();
+  check(restored.querySelector('[data-ftui-approve-html]').closest('label').hidden
+    && restored.querySelector('[data-ftui-approve-write]').closest('label').hidden,
+  'an untranslated element does not ask for irrelevant HTML or action approval');
+  const unresolvedType = restored.querySelector('select');
   unresolvedType.value = 'skip'; unresolvedType.dispatchEvent(new Event('change'));
-  [...unresolved.querySelectorAll('button')].find(button => button.textContent === 'Zuordnung und Vorschau aktualisieren').click();
+  [...restored.querySelectorAll('button')].find(button => button.textContent === 'Zuordnung und Vorschau aktualisieren').click();
   ack().checked = true; ack().dispatchEvent(new Event('change'));
   check(!apply().disabled, 'review acknowledgement enables draft import');
   apply().click();
@@ -180,22 +201,22 @@ try {
   check(state.draft.pages[1].widgets.length === 3, 'unsupported source omitted only after explicit skip');
   check(state.draft.pages[1].widgets[2].links[0].page === state.draft.pages[2].id, 'relative page link resolved');
   panel = mount();
-  addPaste(wrap('<div data-type="label"></div>'));
+  await addPaste(wrap('<div data-type="label"></div>'));
   root.querySelector('.cms-panel-close').click();
   check(root.children.length === 0 && writes === 1, 'cancel after source entry never saves');
   panel = mount();
-  const duplicateA = addPaste(wrap('<span data-type="label">A</span>'));
-  const duplicateB = addPaste(wrap('<span data-type="label">B</span>'));
+  const duplicateA = await addPaste(wrap('<span data-type="label">A</span>'));
+  const duplicateB = await addPaste(wrap('<span data-type="label">B</span>'));
   duplicateB.querySelector('[data-ftui-path]').value = duplicateA.querySelector('[data-ftui-path]').value;
   analyse();
   check(root.querySelector('[role=status]').textContent.includes('doppelter') && apply().disabled, 'duplicate paths rejected visibly');
   panel.close();
   panel = mount();
-  addPaste('<ftui-grid><ftui-grid-tile col="1" row="1" width="4" height="3">'
+  await addPaste('<ftui-grid><ftui-grid-tile col="1" row="1" width="4" height="3">'
     + '<ftui-label [text]="Sensor:temperature | round(1)"></ftui-label>'
     + '</ftui-grid-tile></ftui-grid>');
   analyse();
-  check(root.textContent.includes('1 übernommen') && root.querySelector('[data-ftui-preview]'), 'FTUI3 pipeline reaches import preview');
+  check(root.textContent.includes('1 bereit') && root.querySelector('[data-ftui-preview]'), 'FTUI3 pipeline reaches import preview');
   ack().checked = true; ack().dispatchEvent(new Event('change'));
   failSave = true; apply().click(); await wait();
   check(root.textContent.includes('Simulierter Konflikt') && root.textContent.includes('erneut laden'), 'save conflict reported explicitly');
@@ -205,18 +226,19 @@ try {
   check(JSON.stringify(state.live) === JSON.stringify(original), 'failed import also leaves live unchanged');
   await controller.reload();
   panel = mount();
-  addPaste(wrap('<div data-type="image" data-url="https://remote/private.png"></div>'));
+  await addPaste(wrap('<div data-type="image" data-url="https://remote/private.png"></div>'));
   analyse();
+  root.querySelector('[data-ftui-row]').open = true; await wait();
   check(root.textContent.includes('Bild separat im Assetmanager zuordnen'), 'media needs separate explicit selection');
   [...root.querySelectorAll('button')].find(button => button.textContent === 'Bild separat im Assetmanager zuordnen').click();
   await wait();
-  check(root.textContent.includes('1 übernommen'), 'selected existing CMS asset enables image mapping');
+  check(root.textContent.includes('1 bereit'), 'selected existing CMS asset enables image mapping');
   check(!performance.getEntriesByType('resource').some(resource => resource.name.includes('b'.repeat(32))),
     'asset is not fetched by passive import preview');
   panel.close();
   panel = mount();
-  addPaste(wrap(`<span data-type="label">${'x'.repeat(550000)}</span>`));
-  addPaste(wrap(`<span data-type="label">${'x'.repeat(550000)}</span>`));
+  await addPaste(wrap(`<span data-type="label">${'x'.repeat(550000)}</span>`));
+  await addPaste(wrap(`<span data-type="label">${'x'.repeat(550000)}</span>`));
   analyse();
   check(root.textContent.includes('zusammen dürfen maximal 1 MiB') && apply().disabled, 'aggregate HTML size limit enforced visibly');
   panel.close();
@@ -234,7 +256,7 @@ try {
   check(pageCalls.join(',') === 'custom/rooms/light.html', 'only checked page is read');
   check(root.querySelector('[data-ftui-path]').value === 'rooms/light.html', 'relative path retained for page links');
   analyse();
-  check(root.textContent.includes('1 übernommen'), 'discovered HTML follows the normal reviewed import pipeline');
+  check(root.textContent.includes('1 bereit'), 'discovered HTML follows the normal reviewed import pipeline');
   found[0].checked = true;
   pageFailure = true;
   [...root.querySelectorAll('button')].find(button => button.textContent === 'Ausgewählte Seiten laden').click();
@@ -315,7 +337,16 @@ try {
   [...root.querySelectorAll('button')].find(button => button.textContent === 'Ausgewählte FUIP-Seiten laden').click();
   check(root.querySelector('[data-ftui-html]').readOnly, 'structured FUIP source is read-only');
   analyse();
-  check(root.querySelectorAll('[data-ftui-row]').length === 2 && root.textContent.includes('2 übernommen'), 'FUIP follows normal mapping report');
+  check(root.querySelectorAll('[data-ftui-row]').length === 2 && root.textContent.includes('2 bereit'), 'FUIP follows normal mapping report');
+  check(root.querySelector('.cms-ftui-page-results').textContent.includes('Seite: Wohnzimmer')
+    && root.querySelector('.cms-ftui-page-results a').href.endsWith('/ipad/page/home'),
+  'results group widgets by source page and offer the original page');
+  root.querySelector('.cms-ftui-page-results button').click();
+  await waitFor(() => root.querySelector('[data-ftui-source-preview]'));
+  check(root.querySelector('[data-ftui-source-preview]')?.srcdoc.includes('Echte FUIP-Seite'),
+    'source preview from result opens the real source page without active controls');
+  root.querySelector('dialog .cms-close-button').click();
+  await waitFor(() => !root.querySelector('dialog'));
   check(root.querySelector('[data-ftui-preview]') && writes === 1, 'FUIP mapping keeps draft unchanged until approval');
   check(root.scrollWidth <= root.clientWidth + 1, 'FUIP discovery and review fit mobile width');
   panel.close();
@@ -349,16 +380,57 @@ try {
   check(correctedHtml.candidate.pages[1].widgets[0].devices[0] === 'Other', 'manual HTML and bindings replace inferred mapping');
   check(plan({ [key]: { html: '<script>alert(1)<\/script>' } }).unresolved === 1, 'manual unsafe HTML is blocked, not silently sanitized into success');
   panel = mount();
-  addPaste(wrap('<span data-type="label" data-device="Sensor" data-get="temperature"></span>'));
+  await addPaste(wrap('<span data-type="label" data-device="Sensor" data-get="temperature"></span>'));
   analyse();
+  root.querySelector('[data-ftui-row]').open = true; await wait();
   [...root.querySelectorAll('button')].find(button => button.textContent === 'Readings und Set-Methoden dieses Devices ermitteln').click();
   await wait();
   check(root.querySelector('option[value="humidity"]') && root.querySelector('option[value="mode"]'), 'metadata gives editable reading and set choices');
   const reading = root.querySelector('[data-ftui-field="reading"]');
   reading.value = 'humidity'; reading.dispatchEvent(new Event('input'));
   [...root.querySelectorAll('button')].find(button => button.textContent === 'Alle Zuordnungen und Vorschau aktualisieren').click();
+  await wait();
   check(root.querySelector('[data-ftui-field="reading"]').value === 'humidity', 'manual reading correction survives global refresh');
   check(!ack().disabled && writes === 1, 'metadata and preview never execute or save device actions');
+  panel.close();
+  inferSwitch = true;
+  sourceDevices[1] = { name: 'iPad', type: 'FUIP', status: 'available', format: 'FUIP' };
+  panel = mount();
+  [...root.querySelectorAll('button')].find(button => button.textContent === 'FTUI-Devices suchen').click();
+  await waitFor(() => root.querySelector('[data-ftui-device="iPad"] button'));
+  root.querySelector('[data-ftui-device="iPad"] button').click();
+  await waitFor(() => root.querySelector('[data-fuip-page]'));
+  root.querySelector('[data-fuip-page]').checked = true;
+  [...root.querySelectorAll('button')].find(button => button.textContent === 'Ausgewählte FUIP-Seiten laden').click();
+  analyse();
+  await waitFor(() => root.querySelector('[data-ftui-row]'));
+  const inferred = root.querySelector('[data-ftui-row]');
+  check(root.querySelector('.cms-ftui-page-results').textContent.includes('Originalansicht nicht verfügbar')
+    && !root.querySelector('.cms-ftui-page-results button')?.textContent.includes('Originalseite'),
+  'missing FUIP source route is explained without inventing a URL');
+  inferred.open = true; await wait();
+  check(inferred.querySelector('[data-ftui-field="reading"]').value === 'state'
+    && inferred.querySelector('[data-ftui-field="on"]').value === 'on'
+    && inferred.querySelector('[data-ftui-field="off"]').value === 'off',
+  'real advertised state and no-argument on/off are inferred for a FUIP switch');
+  check(ack().disabled && inferred.textContent.includes('Schreibaktion'), 'inferred commands still need explicit per-widget approval');
+  check(root.querySelectorAll('[data-ftui-row] input').length < 20 && root.querySelectorAll('textarea:not([hidden])').length === 0,
+    'configurator creates fields lazily and never displays source code');
+  check(writes === 1, 'automatic mapping is read-only');
+  panel.close();
+  metadataFailure = true;
+  panel = mount();
+  [...root.querySelectorAll('button')].find(button => button.textContent === 'FTUI-Devices suchen').click();
+  await waitFor(() => root.querySelector('[data-ftui-device="iPad"] button'));
+  root.querySelector('[data-ftui-device="iPad"] button').click();
+  await waitFor(() => root.querySelector('[data-fuip-page]'));
+  root.querySelector('[data-fuip-page]').checked = true;
+  [...root.querySelectorAll('button')].find(button => button.textContent === 'Ausgewählte FUIP-Seiten laden').click();
+  analyse();
+  await waitFor(() => root.querySelector('[data-ftui-row]'));
+  check(root.querySelector('[role=status]').textContent.includes('Geräteinformationen')
+    && root.querySelector('[data-ftui-row]') && ack().disabled,
+  'failed metadata is visible and leaves the mapping available for manual correction');
   panel.close();
   const output = document.querySelector('#result');
   output.dataset.result = 'pass'; output.textContent = JSON.stringify({ checks });

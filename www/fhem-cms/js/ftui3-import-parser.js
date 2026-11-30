@@ -309,7 +309,7 @@ export function parseFtui3Html(html, sourceFile = 'pasted-page.html') {
         if (value !== undefined) fields[field] = value;
       }
       const recognized = new Set([
-        'class', 'style', 'device', ...FIELDS,
+        'class', 'style', 'device', 'title', 'aria-label', ...FIELDS,
         ...INPUT_BINDINGS, ...READ_ALIASES, ...WRITE_ALIASES, ...BIDIRECTIONAL_ALIASES,
         '(value)', '(click)', '[(value)]',
       ]);
@@ -326,6 +326,7 @@ export function parseFtui3Html(html, sourceFile = 'pasted-page.html') {
       }
       return {
         rawType,
+        displayName: cleanText(element.getAttribute('title') || element.getAttribute('aria-label')),
         htmlSource: captureFtuiHtml(element),
         device,
         pageReference,

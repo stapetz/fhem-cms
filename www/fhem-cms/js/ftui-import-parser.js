@@ -128,6 +128,7 @@ export function parseFtui2Html(html, sourceFile = 'pasted-page.html') {
         && attribute.name.startsWith('data-'))) warn('UNMAPPED_ATTRIBUTES', tileIndex, widgetIndex);
       return {
         rawType, device, pageReference, htmlSource: captureFtuiHtml(element),
+        displayName: text(element.getAttribute('title') || element.getAttribute('aria-label'), 128),
         parentWidget: widgetElements.indexOf(element.parentElement?.closest('[data-type]')),
         read: { device: readingDevice, reading, implicit: get === undefined },
         write: { command: fields.set ?? null, on: fields['set-on'] ?? null, off: fields['set-off'] ?? null },

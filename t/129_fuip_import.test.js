@@ -114,4 +114,13 @@ test('FUIP tables map explicit multiple bindings, preserve corrections and enfor
   const blocked = buildFtuiImport(config, parseFuipMigration(value), {}, { requireComplete: true });
   assert.equal(blocked.unresolved, 1);
   assert.equal(blocked.candidate.pages[1].widgets.length, 0, 'no success-shaped text or empty HTML placeholder');
+  value.pages[0].cells[0].views[0] = { class: 'FUIP::ViewTemplInstance', fields: { title: 'Fahrzeug' } };
+  const unsupportedTemplate = buildFtuiImport(config, parseFuipMigration(value), {}, { requireComplete: true });
+  assert.equal(unsupportedTemplate.unresolved, 1, 'template title alone is not a translated widget');
+  assert.equal(unsupportedTemplate.candidate.pages[1].widgets.length, 0);
+  value.pages[0].cells[0].views[0] = { class: 'FUIP::View::Window', fields: { device: 'Window', reading: 'state', title: 'Fenster' } };
+  const window = buildFtuiImport(config, parseFuipMigration(value), {}, { requireComplete: true });
+  assert.equal(window.candidate.pages[1].widgets[0].title, 'Fenster', 'FUIP title becomes the CMS widget title');
+  assert.equal(window.candidate.pages[1].widgets[0].type, 'fhem-value', 'window state maps to an actual live reading');
+  assert.equal(window.candidate.pages[1].widgets[0].reading, 'state');
 });

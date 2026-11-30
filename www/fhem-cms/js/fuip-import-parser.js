@@ -63,7 +63,7 @@ export function parseFuipMigration(value) {
         const binding = object(f.reading) ? f.reading
           : object(f.temperature) ? f.temperature : { device: f.device, reading: f.reading };
         let rawType = new Map([
-          ['Reading', 'label'], ['LabelReading', 'label'], ['LabelTemperature', 'label'],
+          ['Reading', 'label'], ['LabelReading', 'label'], ['LabelTemperature', 'label'], ['Window', 'label'],
           ['LabelHumidity', 'label'], ['Title', 'label'], ['SimpleSwitch', 'switch'],
           ['Push', 'push'], ['MenuItem', 'link'], ['Clock', 'clock'], ['7SegmentClock', 'clock'],
           ['Thermostat', 'thermostat'], ['ThermostatFuip', 'thermostat'],
@@ -96,7 +96,9 @@ export function parseFuipMigration(value) {
           ? (f.devices || (f.device ? [f.device] : [])).flatMap(device =>
             (f.readings || (typeof f.reading === 'string' ? [f.reading] : [])).map(reading => ({ device, reading })))
           : undefined;
-        return { rawType, sourceType: view.class, device: read.device, read, write, fields: targetFields,
+        const displayName = [f.title, f.label, f.text].find(value =>
+          typeof value === 'string' && value.trim() && !/[<>]/.test(value));
+        return { rawType, sourceType: view.class, displayName, device: read.device, read, write, fields: targetFields,
           htmlSource: f.html, rows, tableReview: f.tableReview, requiresManual: !!(f.sysid || f.hasPopup),
           text: f.text || f.label || f.title || '', pageReference: targets.get(f.pageid) };
       }),

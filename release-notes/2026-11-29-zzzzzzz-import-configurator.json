@@ -1,0 +1,13 @@
+{
+  "date": "2026-11-29",
+  "version": "1.51.0-dev",
+  "title": "Einfachere FUIP- und FTUI-Widgetzuordnung",
+  "changes": [
+    "Der Migrationsdialog zeigt keinen Quellcode oder JSON-Editor mehr. Eintraege werden erst beim Oeffnen konfiguriert; nur zum Zielwidget passende Felder erscheinen. Die Layoutvorschau fuehrt zur jeweiligen Zuordnung.",
+    "Bei einfachen FUIP-Schaltern werden bei Bedarf Readings und Set-Methoden lesend ermittelt. Ein state-Reading und on/off werden nur bei passenden vorhandenen FHEM-Angaben vorgeschlagen; Schreibaktionen bleiben einzeln freizugeben.",
+    "FUIP-Fenster mit explizitem Reading werden als native Wertanzeige vorgeschlagen. Nicht uebersetzte Vorlagen oder Spezialwidgets werden nicht mehr aufgrund ihres Titels als erfolgreich importiert ausgewiesen.",
+    "Gefundene Elemente sind nach Seiten gruppiert und nutzen vorhandene Quelltitel. Bearbeiten, Nicht importieren und Wieder aufnehmen sind direkt erreichbar; die Originalseite ist gesondert von der CMS-Layoutskizze erreichbar.",
+    "Die FUIP-Originalansicht findet die registrierte FHEMWEB-Route auch bei den von FUIP verwendeten Schluesseln ohne abschliessenden Schraegstrich.",
+    "Tabellen-Readings lassen sich ohne JSON bearbeiten. Nicht uebersetzbare Funktionen werden sichtbar gemeldet; das System fuehrt keine Quellskripte aus und erfindet keine fehlenden Aktionen."
+  ]
+}
