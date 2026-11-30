@@ -476,6 +476,8 @@ for (const [name, fixtures] of [
     [['66_device_suggestions.html', 27]]],
   ['Device-first flow filters capabilities and prefills standard widget dialogs',
     [['71_device_first.html', 21]]],
+  ['All widget configuration dialogs show previews without writes',
+    [['134_dialog_previews.html', 100], ['134_dialog_previews.html?width=390', 100]]],
   ['Discrete set lists render configurable safe selection controls',
     [['72_selection.html', 15]]],
   ['Table labels follow actual device sources and preserve manual overrides',
