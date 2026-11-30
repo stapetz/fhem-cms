@@ -2,6 +2,7 @@ import { Schema5WidgetSession } from './fcui-schema5-widget-session.js';
 import { schema5GridItems } from './fcui-schema5-layout.js';
 import { freeformStartRect, isFreeform } from './fcui-freeform-layout.js';
 import { centerNewPin } from './pin-layout.js';
+import { centeredFreeformRect, centeredGridPlacement } from './widget-placement.js';
 import { createWidgetElement } from './widget-factory.js';
 import { openDevicePicker } from './device-picker.js';
 import { deviceWidgetSuggestions } from './device-widget-suggestions.js';
@@ -286,8 +287,13 @@ export class Schema5WidgetPanel {
       widget.rect = freeformStartRect({}, page.widgets.length, page.canvas, Number(config.settings.gridColumns));
       if (page.renderAsPins === true) {
         centerNewPin(widget, page.canvas);
+      } else {
+        widget.rect = centeredFreeformRect(widget.rect, page.canvas);
       }
       delete widget.grid;
+    } else {
+      widget.grid = centeredGridPlacement(widget.grid, Number(config.settings.gridColumns),
+        config.navigation.grid, page.widgets, config.settings.pageCanvas);
     }
     const candidate = structuredClone(config);
     candidate.pages.find((entry) => entry.id === this.#page).widgets.push(widget);
