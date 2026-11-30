@@ -54,6 +54,7 @@ export function deviceWidgetSuggestions(device, devices = [], logInfo = null) {
   if (noArgs.includes('on') && noArgs.includes('off') && names.includes('state')
     && /^(?:on|off)$/.test(readings.state)) {
     add('fhem-switch', { device: device.name, reading: 'state', on: 'on', off: 'off' });
+    add('light-card', { device: device.name, reading: 'state', on: 'on', off: 'off', variant: 'light', showLabel: true });
   }
   const sliderReading = (command) => names.includes(command) ? command
     : command === 'dim' && names.includes('pct') ? 'pct' : '';

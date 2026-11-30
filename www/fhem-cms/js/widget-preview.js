@@ -13,6 +13,8 @@ export const WIDGET_PREVIEWS = {
     {device:'Vorschau',reading:'temperature',unit:'°C'}],
   'fhem-switch': ['Schaltet ein Gerät und zeigt seinen Zustand.',
     {device:'Vorschau',reading:'state',on:'on',off:'off',showLabel:true,label:'Licht'}],
+  'light-card': ['Zeigt und schaltet ein geeignetes Licht oder Gerät.',
+    {variant:'light',device:'Vorschau',reading:'state',on:'on',off:'off',showLabel:true}],
   'fhem-button': ['Führt einen konfigurierten Gerätebefehl aus.',
     {device:'Vorschau',command:'on',showLabel:true,label:'Start'}],
   'fhem-html': ['Zeigt frei gestaltete HTML-Inhalte mit optionalen Readings.',
@@ -91,7 +93,7 @@ export function createWidgetPreview(type, title) {
   const preview = WIDGET_PREVIEWS[type];
   if (!preview) throw new Error(`Widget-Vorschau fehlt: ${type}`);
   const [description, fields] = preview;
-  const config = {id:'preview',type,title,...structuredClone(fields)};
+  const config = {id:'preview',type:type === 'light-card' ? 'fhem-switch' : type,title,...structuredClone(fields)};
   const element = createWidgetElement(config, services, snapshots, true);
   element.inert = true;
   element.setAttribute('aria-hidden', 'true');
