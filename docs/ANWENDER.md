@@ -562,6 +562,13 @@ behalten ihre auf die jeweilige Aufgabe abgestimmten Größen.
 In Tabellen stehen Einheit und Vorschläge in einer eigenen Zeile über die
 volle Breite unter Device, Bezeichner und Reading – auch im Ein-Device-Modus.
 
+Die kleine **Vorschau** im Konfigurationsdialog zeigt das Widget mit den
+aktuellen, noch nicht gespeicherten Eingaben. Sie ist nicht bedienbar und
+sendet keine Gerätebefehle. Bei unvollständigen oder ungültigen Eingaben
+erklärt ein Hinweis, welche Angabe fehlt; die letzte gültige Vorschau bleibt
+sichtbar. Gerätedaten können fehlen oder älter als die Live-Seite sein.
+**Abbrechen** verwirft die Eingaben, **Speichern** übernimmt sie in den Entwurf.
+
 ### Eindeutige Widget-IDs (ab 1.11.0)
 
 Widgets im Schema-5-CMS besitzen seitenübergreifend eindeutige IDs. Auch
