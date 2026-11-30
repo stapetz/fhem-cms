@@ -53,7 +53,7 @@ const assertX = () => {
   const dialog = root.querySelector('.cms-pin-widget-popup');
   check(dialog?.open, 'popup is open');
   const x = dialog.querySelector(':scope > header button');
-  check(x.querySelector('svg path')?.getAttribute('d') === 'M6 6l12 12M18 6L6 18'
+  check(x.querySelector('svg path')?.getAttribute('d') === 'M4 4l16 16M20 4L4 20'
     && x.getAttribute('aria-label') === 'Popup schließen' && x.title === 'Popup schließen',
   'shared SVG X with accessible label and title');
   const r = x.getBoundingClientRect(), h = dialog.querySelector('header').getBoundingClientRect();
