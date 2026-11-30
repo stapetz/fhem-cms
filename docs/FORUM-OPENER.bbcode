@@ -1,0 +1,218 @@
+[size=18pt][b]fhem-cms – dein Smart Home. Deine Oberfläche.[/b][/size]
+
+[b]Live-Dashboards, interaktive Grundrisse und persönliche Hauszentrale – direkt in FHEM.[/b]
+
+Hallo zusammen,
+
+mit [b]fhem-cms[/b] könnt ihr eure vorhandene FHEM-Installation in eine individuell gestaltete Bedienoberfläche verwandeln. Licht schalten, die Heizung regeln, Temperaturen vergleichen, Solarleistung und Fahrzeugzustand verfolgen, Wetter und Systemstatus anzeigen: Alles findet auf euren eigenen Seiten zusammen. Dazu kommen Texte, Bilder, Tabellen, Dokumente und Links – so wird aus einer technischen Geräteübersicht eine Hauszentrale für den Alltag.
+
+Die Stärke von fhem-cms ist die Verbindung aus [b]Smart-Home-Bedienung, Visualisierung und Content-Management[/b]. Ihr entscheidet selbst, ob eine Seite ein aufgeräumtes Kachel-Dashboard, eine frei gestaltete Oberfläche oder ein Grundriss mit direkt bedienbaren Geräte-Pins wird. Den Aufbau erledigt ihr im grafischen Editor per Maus oder Touch. HTML-Kenntnisse sind dafür nicht erforderlich; für individuelle Anzeigen stehen trotzdem freies HTML, SVG, CSS, Live-Platzhalter und Reading-Bedingungen bereit.
+
+Vorhandene FHEM-Devices, Readings, Gerätebefehle und FileLog-/DbLog-Daten werden weiterverwendet. Interaktive Graphen, Energieflussanzeigen, DWD-Wetter, Systemstatus und der Live-Eventmonitor bringen Übersicht und Details zusammen. Mit Mehrfachauswahl, Widget-Gruppen, Themes, Bildverwaltung und Geräte-Vorschau gestaltet ihr eure Seiten passend für Rechner, Smartphone oder Wandtablet. Änderungen bereitet ihr im Entwurf vor, prüft sie in der Vorschau und veröffentlicht sie anschließend bewusst.
+
+[b]Kurz gesagt: Nicht eure FHEM-Installation muss sich einer Oberfläche anpassen – ihr gestaltet die Oberfläche passend zu eurem Zuhause.[/b]
+
+[img]https://raw.githubusercontent.com/wiki/stapetz/fhem-cms/images/handbuch/dashboard.png[/img]
+
+[size=14pt][b]Die Funktionen im Überblick[/b][/size]
+
+[b]1. FHEM-Anbindung und Live-Bedienung[/b]
+[list]
+[li]Vorhandene Devices und Readings für Anzeigen und Bedienung verwenden.[/li]
+[li]Geräte über die vom jeweiligen Device angebotenen FHEM-Set-Befehle steuern.[/li]
+[li]Live-Aktualisierung über WebSocket; normale Gerätewerte werden ohne WebSocket alle 30 Sekunden per HTTP nachgeladen.[/li]
+[li]Bestehende FileLog- und DbLog-Aufzeichnungen für historische Diagramme nutzen.[/li]
+[li]Mehrere CMS-Devices für unterschiedliche Oberflächen verwalten.[/li]
+[li]Zugriffsschutz über die vorhandene FHEM-/FHEMWEB-Anmeldung und Berechtigungen.[/li]
+[/list]
+
+[b]2. Seiten, Navigation und grafischer Editor[/b]
+[list]
+[li]Eigene Seiten mit hierarchischer Navigation und Unterseiten erstellen.[/li]
+[li]Vier Navigationsstile wählen: Klassisch, Register, Unterstrichen oder Kacheln mit Seitenvorschauen.[/li]
+[li]Navigation ausrichten, verschieben, skalieren und Seitenreihenfolge sowie Beschriftungen anpassen.[/li]
+[li]Rasterlayout und freies Pixel-Layout auf unterschiedlichen Seiten kombinieren.[/li]
+[li]Widgets per Maus oder Touch verschieben und skalieren; Position, Größe und Ebene gezielt einstellen.[/li]
+[li]Bearbeitungsraster und Ausrichtungshilfen für präzise Platzierung nutzen.[/li]
+[li]Mehrere Widgets über den Auswahlschalter oder Cmd/Strg/Alt-Klick markieren und gemeinsam verschieben.[/li]
+[li]Auswahlen zu dauerhaften Gruppen zusammenfassen und Gruppierungen wieder auflösen.[/li]
+[li]Jedes ausgewählte Widget erhält seine eigene Markierung; Escape hebt die Auswahl auf.[/li]
+[li]Widgets, Auswahlen und Gruppen auf andere freie Seiten verschieben.[/li]
+[li]Widgets und Seiten duplizieren; Widgets im Entwurf entfernen.[/li]
+[li]Widgets alphabetisch mit Suche, Vorschauen und vergrößerter Ansicht auswählen.[/li]
+[li]Alternativ zuerst ein Gerät auswählen und passende Widgetvorschläge nutzen.[/li]
+[li]Einrichtungsassistent mit leerer Seite, geführter Auswahl oder „Magic – auf gut Glück“.[/li]
+[li]Entwurf speichern, ohne die veröffentlichte Oberfläche sofort zu verändern; anschließend prüfen, veröffentlichen oder verwerfen.[/li]
+[li]Smartphone- und Tablet-Vorschau mit unterschiedlichen Gerätegrößen und Hoch-/Querformat.[/li]
+[/list]
+
+[b]3. Interaktive Grundrisse und Floorplans[/b]
+[list]
+[li]Grundriss oder Raumplan als Hintergrund einer Seite verwenden.[/li]
+[li]Geräte als kompakte Pins auf der Bildfläche platzieren.[/li]
+[li]Temperaturen, Sollwerte, Schaltzustände und weitere ausgewählte Readings direkt am Pin anzeigen.[/li]
+[li]Über einen Pin die vollständige Widgetansicht öffnen.[/li]
+[li]Schalter und Taster kurz antippen, um die Aktion auszulösen; gedrückt halten, um Details zu öffnen.[/li]
+[li]Pin-Positionen bezogen auf die Bildfläche einstellen und mit der Tastatur feinjustieren.[/li]
+[li]Normale Widgetkarten und Pins auf derselben Seite kombinieren.[/li]
+[li]Mehrfachauswahl, Gruppen und gemeinsames Verschieben auch für Floorplan-Pins verwenden.[/li]
+[/list]
+
+[img]https://raw.githubusercontent.com/wiki/stapetz/fhem-cms/images/handbuch/floorplan.png[/img]
+
+[b]4. Alle 20 Widgettypen[/b]
+[list]
+[li][b]Thermostat:[/b] Ist- und Solltemperatur anzeigen und die vom Gerät unterstützten Heizungsbefehle bedienen.[/li]
+[li][b]Wert-Anzeige:[/b] Ein Reading übersichtlich mit Titel und Einheit darstellen.[/li]
+[li][b]Schalter:[/b] Geräte mit konfigurierbaren Zustandspaaren, Symbolen und Zustandsanzeige schalten.[/li]
+[li][b]Taster/Befehlsknopf:[/b] Einen festgelegten Gerätebefehl auslösen.[/li]
+[li][b]Schieberegler:[/b] Numerische Gerätewerte innerhalb eines konfigurierten Bereichs einstellen.[/li]
+[li][b]Wert auswählen:[/b] Gerätewerte per Dropdown oder Buttonleiste auswählen.[/li]
+[li][b]Status-Symbol:[/b] Zustände mit passenden Icons, Beschriftungen und Farben sichtbar machen.[/li]
+[li][b]Readings-Tabelle:[/b] Mehrere Readings kompakt und gemeinsam anzeigen.[/li]
+[li][b]Uhr/Datum:[/b] Analoge oder digitale Uhr und Datumsanzeige integrieren.[/li]
+[li][b]Anrufliste:[/b] Anrufe mit Kontakt, Status, Zeitpunkt und Dauer darstellen.[/li]
+[li][b]Textbaustein:[/b] Formatierte Texte mit Bildern, Tabellen, Live-Platzhaltern und bedingten Passagen gestalten.[/li]
+[li][b]Freies HTML:[/b] Individuelle HTML-/SVG-/CSS-Anzeigen mit Livewerten, Bedingungen und deklarativen Schaltaktionen erstellen.[/li]
+[li][b]LinkWidget:[/b] Gestaltbare interne und externe Links bündeln; interne Seiten auch als Popup öffnen.[/li]
+[li][b]Diagramm:[/b] Den historischen Verlauf eines Readings anzeigen.[/li]
+[li][b]Graph:[/b] Mehrere Datenreihen und unterschiedliche Diagrammtypen vergleichen.[/li]
+[li][b]SolarFlow:[/b] Solarleistung, Hausverbrauch, Netz, Speicher und Ladezustand als Energiefluss verfolgen.[/li]
+[li][b]Solar und Energiefluss:[/b] Frei zugeordnete Quellen mit Energiefluss- und Ertragskarten kombinieren.[/li]
+[li][b]VolvoConnect:[/b] Fahrzeugzustand, Ladeinformationen und verfügbare Geräteaktionen in einer Fahrzeugansicht zusammenführen.[/li]
+[li][b]DWD-Wetter:[/b] Aktuelles Wetter, Vorhersage, Warnungen und eine wählbare Temperaturquelle anzeigen.[/li]
+[li][b]Systemstatus:[/b] SYSMON-Werte, Logstatus, konfigurierbare Werteboxen und Verlaufsdiagramme anzeigen.[/li]
+[/list]
+
+[b]5. Graphen und historische Daten[/b]
+[list]
+[li]Mehrere Geräte und Readings aus FileLog oder DbLog in einem Graphen vergleichen.[/li]
+[li]Linien-, Stapel- und Tortendiagramme verwenden.[/li]
+[li]Beschriftung, Einheit, Farbe und Achsenzuordnung je Datenreihe einstellen.[/li]
+[li]Zeitraum und Auflösung auswählen oder einen eigenen Zeitbereich untersuchen.[/li]
+[li]Datenreihen über die Legende ein- und ausblenden.[/li]
+[li]Interaktive Detailwerte anzeigen; Escape beendet die Werteanzeige.[/li]
+[li]Einen Zeitbereich durch Ziehen auswählen.[/li]
+[li]Mit Leertaste und Maus oder einer Zwei-Finger-Geste durch die Historie navigieren.[/li]
+[li]Die verschobene Darstellung bleibt beim Nachladen am gewählten Ort stehen.[/li]
+[li]Ladeanzeige und Zeitpunkt der letzten erfolgreichen Aktualisierung ablesen.[/li]
+[li]Verfügbare Logquellen über den gemeinsamen Log-Cache ermitteln und in der Administration einsehen.[/li]
+[/list]
+
+[img]https://raw.githubusercontent.com/wiki/stapetz/fhem-cms/images/handbuch/widget-fhem-graph.png[/img]
+
+[b]6. Energie, Wetter und Fahrzeug[/b]
+[list]
+[li]Solarleistung, Hausverbrauch, Netzbezug bzw. Einspeisung und Speicher übersichtlich zusammenführen.[/li]
+[li]Ladezustand und aktuelle Energieflüsse verfolgen.[/li]
+[li]Ertragsbereiche mit Stunden-, Tages-, Monats-, Jahres- und Gesamtwerten ergänzen.[/li]
+[li]Die Quellen den vorhandenen Readings unterschiedlicher Geräte zuordnen.[/li]
+[li]DWD-Wetter online oder über ein vorhandenes DWD_OpenData-Device anzeigen.[/li]
+[li]Ort suchen, Temperaturquelle wählen und ein eigenes FHEM-Thermometer einbinden.[/li]
+[li]Wetterdetails, Stundenverlauf und Warntexte öffnen.[/li]
+[li]VolvoConnect als kompakte Fahrzeugkarte oder ausführliche Detailansicht nutzen.[/li]
+[li]Fahrzeug-Detailkarten, sichtbare Readings und verfügbare Aktionen anpassen.[/li]
+[/list]
+
+[b]7. Reading-Bedingungen und individuelle Inhalte[/b]
+[list]
+[li]Gemeinsamen Bedingungsassistenten für ganze Widgets, HTML-Bereiche und Textpassagen verwenden.[/li]
+[li]Mehrere Reading-Regeln mit UND oder ODER verknüpfen.[/li]
+[li]Zahlen und Texte vergleichen: Gleichheit, Ungleichheit, Größenvergleiche, Enthaltensein und reguläre Ausdrücke.[/li]
+[li]Das Ergebnis direkt anhand aktueller Werte in der Vorschau prüfen.[/li]
+[li]Widgets abhängig vom Zustand ausblenden und dabei den Platz freigeben oder beibehalten.[/li]
+[li]Bedingte Inhalte mit optionalem Alternativzweig erstellen; auch ohne vorherige Textmarkierung.[/li]
+[li]Live-Platzhalter mit Formatierungsfiltern in Text und HTML verwenden.[/li]
+[li]Zustandsabhängige CSS-Klassen für eigene Anzeigen definieren.[/li]
+[li]Validierte FHEM-Set-Aktionen im freien HTML deklarieren, ohne eigene JavaScript-Eventhandler.[/li]
+[li]HTML, SVG und CSS einschließlich Animationen für individuelle Anzeigen nutzen; bis zu 50.000 Unicode-Zeichen pro HTML-Inhalt.[/li]
+[li]Quelltextmeldungen mit Zeilenangabe und markierter Problemstelle erhalten.[/li]
+[/list]
+
+[b]8. Gestaltung, Medien und Wandtablet[/b]
+[list]
+[li]Themes auswählen: Forest Green, Hell, Liquid Glass, OLED Black oder Catppuccin Mocha.[/li]
+[li]Liquid-Glass-Intensität und Transparenz einstellen.[/li]
+[li]Gemeinsame oder individuelle Seitenhintergründe verwenden und Bilder abdunkeln.[/li]
+[li]Widgettitel einheitlich ausrichten und Statusfarben sowie Icons passend gestalten.[/li]
+[li]Bilder und Dokumente im Assetmanager hochladen, in Ordnern organisieren, umbenennen und verschieben.[/li]
+[li]Bilder auswählen, zuschneiden, skalieren und Bildvarianten erstellen.[/li]
+[li]Formatierte Texte, Bilder, Tabellen und Dokumentlinks in die Oberfläche integrieren.[/li]
+[li]Kioskseiten mit ausgeblendeter Live-Navigation einrichten und ihre direkte URL kopieren.[/li]
+[/list]
+
+[b]9. Systemstatus und Live-Eventmonitor[/b]
+[list]
+[li]FHEM-Erreichbarkeit, Laufzeiten, CPU, RAM, Swap, Dateisystem und Netzwerk im Blick behalten.[/li]
+[li]Vorhandenes SYSMON-Device auswählen; erkannte Reading-Zuordnungen übernehmen oder bearbeiten.[/li]
+[li]Weitere Werteboxen hinzufügen und ihre Sichtbarkeit individuell einstellen.[/li]
+[li]Systemwerte im Verlauf untersuchen und zusätzliche Vergleichsreadings hinzufügen oder entfernen.[/li]
+[li]Logstatus und aktuelle Dateigrößen anzeigen.[/li]
+[li]Live-Events im Eventmonitor mit Zeit, Device, Reading und Wert beobachten.[/li]
+[li]Ereignisse per Textfilter eingrenzen, die Anzeige pausieren und fortsetzen oder den Puffer leeren.[/li]
+[li]Bis zu 1.000 Ereignisse im begrenzten Puffer halten; während einer Anzeigepause werden neue Ereignisse weiter gesammelt.[/li]
+[li]Eventmonitor über dem CMS oder in einer separaten Ansicht öffnen.[/li]
+[/list]
+
+[b]10. Administration, Sicherungen und Datenaustausch[/b]
+[list]
+[li]Mehrere CMS-Devices zentral verwalten und ihre Oberflächen direkt öffnen.[/li]
+[li]CMS-Konfigurationen als JSON exportieren und als Entwurf importieren.[/li]
+[li]Automatische Konfigurationssicherungen beim Veröffentlichen nutzen und gesicherte Live-Stände wiederherstellen.[/li]
+[li]Den gemeinsamen Log-Cache neu aufbauen und enthaltene Devices, Readings und Quellen anzeigen.[/li]
+[li]CMS-Daten und verwaiste Dateistrukturen nach ausdrücklicher Bestätigung bereinigen.[/li]
+[/list]
+
+[size=14pt][b]Installation – in wenigen Schritten[/b][/size]
+
+[b]Voraussetzungen[/b]
+Eine laufende FHEM-Installation ab Version 6.5 mit FHEMWEB und ein aktueller Browser. Der FHEM-Benutzer benötigt Schreibrechte für CMS-Daten und Medien. Erstellt vor der Installation eine vollständige FHEM-Sicherung.
+
+[b]1. Updatequelle hinzufügen und installieren[/b]
+Diese Befehle nacheinander in der [b]FHEM-Befehlszeile[/b] ausführen:
+[code]
+update add https://raw.githubusercontent.com/stapetz/fhem-cms/main/controls_fhem-cms.txt
+update all https://raw.githubusercontent.com/stapetz/fhem-cms/main/controls_fhem-cms.txt
+shutdown restart
+[/code]
+Der Neustart unterbricht FHEM kurz. Die Controls-Datei ist die stabile Updatequelle für das gesamte CMS.
+
+[b]2. CMS-Device anlegen[/b]
+Nach dem Neustart:
+[code]
+define MeinCMS FHEMCMS
+save
+[/code]
+„MeinCMS“ könnt ihr durch einen eigenen Device-Namen ersetzen.
+
+[b]3. Oberfläche öffnen und gestalten[/b]
+Das Device erscheint im Raum [b]FHEM CMS[/b]. [b]CMS starten[/b] öffnet den Editor, [b]Zeige Homepage[/b] die veröffentlichte Oberfläche. Beim ersten Start hilft der Einrichtungsassistent. Über [b]Einfügen → Widget hinzufügen[/b] oder [b]Gerät hinzufügen[/b] erstellt ihr eure ersten Anzeigen und Bedienelemente. Wählt passende Devices und Readings, speichert den Entwurf und prüft ihn in der Vorschau. Mit [b]Datei → Entwurf veröffentlichen[/b] wird die Oberfläche zur Liveansicht.
+
+[b]4. Spätere Updates[/b]
+[code]
+update all https://raw.githubusercontent.com/stapetz/fhem-cms/main/controls_fhem-cms.txt
+shutdown restart
+[/code]
+Anschließend das CMS im Browser neu öffnen.
+
+[b]Gut zu wissen[/b]
+[list]
+[li]Historische Diagramme benötigen bereits aufgezeichnete Daten in FileLog oder DbLog.[/li]
+[li]Der Systemstatus nutzt ein vorhandenes SYSMON-Device. Fehlt es, zeigt das CMS einen Einrichtungshinweis; es wird nicht automatisch angelegt.[/li]
+[li]Das VolvoConnect-Widget benötigt das vorhandene VolvoConnect-Modul und ein eingerichtetes Fahrzeug-Device.[/li]
+[li]Der Live-Eventmonitor benötigt eine funktionierende WebSocket-Verbindung; ein Reverse Proxy muss WebSocket-Verbindungen zulassen.[/li]
+[li]FHEMWEB mit Anmeldung und passenden Rechten schützen. Kioskmodus und versteckte Navigation sind kein Zugriffsschutz.[/li]
+[li]Bedienelemente können echte Geräte steuern. Die Seitenvorschau ist kein allgemeiner Simulationsmodus.[/li]
+[li]CMS-Konfigurationssicherungen enthalten keine Medien. Für eine vollständige Sicherung auch Bilder und Dokumente sichern. Änderungen im Assetmanager gelten sofort.[/li]
+[/list]
+
+[b]Weiterlesen und ausprobieren[/b]
+[list]
+[li][url=https://github.com/stapetz/fhem-cms]Projekt und Quellcode[/url][/li]
+[li][url=https://github.com/stapetz/fhem-cms/wiki]Bebildertes Anwenderhandbuch mit allen Widgets und Einstellungen[/url][/li]
+[li][url=https://github.com/stapetz/fhem-cms/wiki/Erste-Schritte]Erste Schritte[/url][/li]
+[li][url=https://github.com/stapetz/fhem-cms/wiki/Floorplan-Kueche]Vom Grundriss zur Bedienoberfläche[/url][/li]
+[li][url=https://github.com/stapetz/fhem-cms/releases]Veröffentlichungen[/url][/li]
+[/list]
+
+Ich freue mich über eure Oberflächen, Erfahrungen und Ideen. Ob Familien-Startseite, Energie-Dashboard oder Wandtablet mit Grundriss: [b]fhem-cms gibt euren FHEM-Daten ein Zuhause.[/b]

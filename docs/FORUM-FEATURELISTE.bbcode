@@ -1,0 +1,91 @@
+[size=16pt][b]Zum ersten Advent: fhem-cms 1.15.0[/b][/size]
+
+Hallo zusammen,
+
+pünktlich zum ersten Advent gibt es die neue [b]fhem-cms-Version 1.15.0[/b]. Ich wünsche euch einen schönen ersten Advent und viel Freude beim Gestalten eurer Hauszentrale!
+
+[b]fhem-cms verbindet Gerätebedienung, Livewerte und eigene Inhalte zu einer frei gestaltbaren FHEM-Oberfläche.[/b] Ob Kachel-Dashboard, interaktiver Grundriss oder Wandtablet: Vorhandene FHEM-Geräte und Logdaten bleiben die Grundlage. Den Aufbau erledigt ihr im grafischen Editor – ohne HTML-Kenntnisse, aber mit viel Gestaltungsfreiheit.
+
+Hier ist der aktuelle Funktionsumfang kompakt zusammengefasst:
+
+[b]Seiten, Editor und Bedienkonzept[/b]
+[table]
+[tr][td][b]Funktion[/b][/td][td][b]Was fhem-cms kann[/b][/td][/tr]
+[tr][td]FHEM-Anbindung[/td][td]Vorhandene Devices, Readings und Gerätebefehle nutzen; Livewerte per WebSocket, alternativ normale Werte alle 30 Sekunden per HTTP.[/td][/tr]
+[tr][td]Eigene Seiten[/td][td]Mehrere Seiten und Unterseiten, hierarchische Navigation, direkte Seiten-URLs und mehrere unabhängige CMS-Devices.[/td][/tr]
+[tr][td]Navigation[/td][td]Klassisch, Register, Unterstrichen oder Kacheln mit Seitenvorschauen; Reihenfolge, Beschriftung, Ausrichtung und Größe anpassen.[/td][/tr]
+[tr][td]Layout[/td][td]Rasterseiten und freie Pixel-Layouts; Widgets per Maus oder Touch verschieben und skalieren, Position und Ebene einstellen.[/td][/tr]
+[tr][td]Präzises Gestalten[/td][td]Bearbeitungsraster, Ausrichtungshilfen, feinere Positionierung und automatische Anordnung.[/td][/tr]
+[tr][td]Mehrfachauswahl und Gruppen[/td][td]Widgets einzeln markieren, gemeinsam verschieben, gruppieren, Gruppen auflösen und auf andere freie Seiten übertragen; auch mit Floorplan-Pins.[/td][/tr]
+[tr][td]Widget-Auswahl[/td][td]Alphabetische Liste, Suche, Vorschauen und vergrößerte Ansicht; Geräteauswahl mit passenden Widgetvorschlägen.[/td][/tr]
+[tr][td]Einrichtung[/td][td]Assistent mit leerer Seite, geführter Auswahl oder „Magic – auf gut Glück“.[/td][/tr]
+[tr][td]Entwurf und Veröffentlichung[/td][td]Änderungen vorbereiten, speichern, in der Vorschau prüfen, veröffentlichen oder verwerfen; Widgets und Seiten duplizieren.[/td][/tr]
+[tr][td]Mobile Ansicht[/td][td]Bedienung auf Rechner, Smartphone und Tablet; Geräte-Vorschau mit verschiedenen Größen sowie Hoch- und Querformat.[/td][/tr]
+[tr][td]Interaktive Floorplans[/td][td]Grundrissbilder mit frei platzierten Pins und Live-Readings; Detailansichten öffnen, Schalter/Taster direkt bedienen und Pins mit Widgetkarten kombinieren.[/td][/tr]
+[/table]
+
+[b]Alle 20 Widgettypen[/b]
+[table]
+[tr][td][b]Widget[/b][/td][td][b]Möglichkeiten[/b][/td][/tr]
+[tr][td]Thermostat[/td][td]Ist- und Solltemperatur anzeigen; unterstützte Heizungsbefehle bedienen.[/td][/tr]
+[tr][td]Wert-Anzeige[/td][td]Ein Reading mit Titel und Einheit übersichtlich darstellen.[/td][/tr]
+[tr][td]Schalter[/td][td]Zustandspaare, Symbole, Farben und direkte Gerätebedienung.[/td][/tr]
+[tr][td]Taster/Befehlsknopf[/td][td]Einen festgelegten FHEM-Gerätebefehl auslösen.[/td][/tr]
+[tr][td]Schieberegler[/td][td]Numerische Gerätewerte innerhalb eines einstellbaren Bereichs setzen.[/td][/tr]
+[tr][td]Wert auswählen[/td][td]Gerätewerte per Dropdown oder Buttonleiste wählen.[/td][/tr]
+[tr][td]Status-Symbol[/td][td]Zustände mit passenden Icons, Beschriftungen und Farben anzeigen.[/td][/tr]
+[tr][td]Readings-Tabelle[/td][td]Mehrere Readings kompakt zusammenführen.[/td][/tr]
+[tr][td]Uhr/Datum[/td][td]Analoge oder digitale Uhr und Datumsanzeige.[/td][/tr]
+[tr][td]Anrufliste[/td][td]Kontakt, Anrufstatus, Zeitpunkt und Dauer darstellen.[/td][/tr]
+[tr][td]Textbaustein[/td][td]Formatierte Texte, Bilder, Tabellen, Live-Platzhalter und bedingte Passagen.[/td][/tr]
+[tr][td]Freies HTML[/td][td]Eigene HTML-/SVG-/CSS-Anzeigen, Animationen, Livewerte, Bedingungen und deklarative Schaltaktionen.[/td][/tr]
+[tr][td]LinkWidget[/td][td]Interne und externe Links gestalten; interne Seiten auch im Popup öffnen.[/td][/tr]
+[tr][td]Diagramm[/td][td]Historischen Verlauf eines Readings anzeigen.[/td][/tr]
+[tr][td]Graph[/td][td]Mehrere Datenreihen als Linien-, Stapel- oder Tortendiagramm vergleichen.[/td][/tr]
+[tr][td]SolarFlow[/td][td]Solarleistung, Hausverbrauch, Netz, Speicher und Ladezustand als Energiefluss darstellen.[/td][/tr]
+[tr][td]Solar und Energiefluss[/td][td]Frei zugeordnete Reading-Quellen mit Energiefluss- und Ertragskarten verbinden.[/td][/tr]
+[tr][td]VolvoConnect[/td][td]Fahrzeug- und Ladezustand, konfigurierbare Detailkarten und verfügbare Geräteaktionen.[/td][/tr]
+[tr][td]DWD-Wetter[/td][td]Aktuelles Wetter, Vorhersage, Warnungen und wählbare Temperaturquelle.[/td][/tr]
+[tr][td]Systemstatus[/td][td]SYSMON-Werte, Logstatus, konfigurierbare Werteboxen und Verlaufsdiagramme.[/td][/tr]
+[/table]
+
+[b]Visualisierung und individuelle Inhalte[/b]
+[table]
+[tr][td][b]Bereich[/b][/td][td][b]Möglichkeiten[/b][/td][/tr]
+[tr][td]Historische Daten[/td][td]Bestehende FileLog-/DbLog-Daten verwenden; Geräte und Readings vergleichen, Farben, Einheiten, Beschriftungen und Achsenzuordnung einstellen.[/td][/tr]
+[tr][td]Graph-Bedienung[/td][td]Zeitraum und Auflösung wählen, Reihen ein-/ausblenden, Detailwerte anzeigen und Zeitbereiche durch Ziehen auswählen.[/td][/tr]
+[tr][td]Zeitnavigation[/td][td]Mit Leertaste und Maus oder zwei Fingern durch die Historie navigieren; die verschobene Kurve bleibt beim Nachladen stehen.[/td][/tr]
+[tr][td]Aktualisierungsstatus[/td][td]Ladeanzeige und Zeitpunkt der letzten erfolgreichen Graph-Aktualisierung.[/td][/tr]
+[tr][td]Energie-Auswertung[/td][td]Solar-, Verbrauchs-, Netz- und Speicherwerte kombinieren; Stunden-, Tages-, Monats-, Jahres- und Gesamterträge darstellen.[/td][/tr]
+[tr][td]Wetterquellen[/td][td]Online-Wetter oder vorhandenes DWD_OpenData-Device; Ortssuche, eigenes FHEM-Thermometer, Stundenverlauf und Warntexte.[/td][/tr]
+[tr][td]Reading-Bedingungen[/td][td]Gemeinsamer Assistent für Widgets, HTML und Text; Zahlen-/Textvergleiche, UND/ODER, Enthaltensein und reguläre Ausdrücke mit Live-Vorschau.[/td][/tr]
+[tr][td]Bedingte Darstellung[/td][td]Widgets ausblenden mit Platzfreigabe oder Platzbeibehaltung; Text-/HTML-Bereiche mit optionalem Alternativzweig.[/td][/tr]
+[tr][td]Live-Inhalte[/td][td]Reading-Platzhalter mit Formatierungsfiltern und zustandsabhängige CSS-Klassen.[/td][/tr]
+[tr][td]Eigene Bedienpanels[/td][td]Validierte deklarative FHEM-Set-Aktionen im freien HTML, ohne eigene JavaScript-Eventhandler.[/td][/tr]
+[tr][td]HTML-Gestaltung[/td][td]HTML, SVG und CSS mit Animationen; bis zu 50.000 Unicode-Zeichen, Quelltextmeldungen mit Zeilenangabe und Problemstelle.[/td][/tr]
+[/table]
+
+[b]Design, Medien und Betrieb[/b]
+[table]
+[tr][td][b]Bereich[/b][/td][td][b]Möglichkeiten[/b][/td][/tr]
+[tr][td]Themes[/td][td]Forest Green, Hell, Liquid Glass, OLED Black und Catppuccin Mocha; Liquid-Glass-Intensität und Transparenz einstellen.[/td][/tr]
+[tr][td]Seitengestaltung[/td][td]Gemeinsame oder individuelle Hintergrundbilder, Abdunklung, ausgerichtete Widgettitel, Icons und Statusfarben.[/td][/tr]
+[tr][td]Assetmanager[/td][td]Bilder und Dokumente hochladen, in Ordnern organisieren, umbenennen, verschieben und bei fehlender Verwendung löschen.[/td][/tr]
+[tr][td]Bildbearbeitung[/td][td]Bilder auswählen, zuschneiden, skalieren und Bildvarianten erstellen.[/td][/tr]
+[tr][td]Kioskseiten[/td][td]Live-Navigation ausblenden und direkte Seiten-URL für Wandtablet oder Display kopieren.[/td][/tr]
+[tr][td]Systemüberblick[/td][td]Erreichbarkeit, Laufzeiten, CPU, RAM, Swap, Dateisystem, Netzwerk, Logstatus und Dateigrößen anzeigen.[/td][/tr]
+[tr][td]Systemkonfiguration[/td][td]Vorhandenes SYSMON-Device wählen, Reading-Zuordnungen bearbeiten, Werteboxen hinzufügen und deren Sichtbarkeit einstellen.[/td][/tr]
+[tr][td]Systemverläufe[/td][td]Historische Systemwerte untersuchen und zusätzliche Vergleichsreadings ergänzen oder entfernen.[/td][/tr]
+[tr][td]Live-Eventmonitor[/td][td]Zeit, Device, Reading und Wert; Textfilter, Pause/Fortsetzen, Puffer leeren, bis zu 1.000 Events; eingebettet oder separat öffnen.[/td][/tr]
+[tr][td]Administration[/td][td]Mehrere CMS-Devices zentral verwalten und ihre Oberflächen direkt öffnen; CMS-Daten und verwaiste Strukturen nach Bestätigung bereinigen.[/td][/tr]
+[tr][td]Logquellen-Cache[/td][td]Gemeinsame Logquellen-Ermittlung; Cache neu aufbauen und enthaltene Devices, Readings sowie Quellen einsehen.[/td][/tr]
+[tr][td]JSON-Datenaustausch[/td][td]CMS-Konfigurationen exportieren und als Entwurf importieren.[/td][/tr]
+[tr][td]Sicherungen[/td][td]Automatische Konfigurationssicherungen beim Veröffentlichen und Wiederherstellung gesicherter Live-Stände; Medien separat sichern.[/td][/tr]
+[tr][td]Zugriffsschutz[/td][td]Vorhandene FHEM-/FHEMWEB-Anmeldung und Berechtigungen nutzen; Kioskmodus ersetzt keinen Zugriffsschutz.[/td][/tr]
+[/table]
+
+Historische Anzeigen benötigen vorhandene Logdaten. Systemstatus und Fahrzeugansicht verwenden eingerichtete SYSMON- bzw. VolvoConnect-Devices; der Eventmonitor benötigt WebSocket. Medienänderungen gelten sofort, unabhängig vom Seitenentwurf.
+
+[url=https://github.com/stapetz/fhem-cms/wiki][b]Zum bebilderten Anwenderhandbuch[/b][/url] | [url=https://github.com/stapetz/fhem-cms/releases/tag/v1.15.0]Release 1.15.0[/url]
+
+Viel Spaß beim Ausprobieren und einen gemütlichen ersten Advent!
