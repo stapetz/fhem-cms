@@ -14,6 +14,28 @@ const value = {id: 'value', type: 'fhem-value', device: 'Demo', reading: 'temper
 const thermostat = {id: 'heat', type: 'thermostat', device: 'Demo',
   readings: {actual: 'temperature', target: 'target', valve: 'valve'}};
 
+test('automatic pin icons and accessible states follow current data', () => {
+  const contact = {...value,type:'smart-card',variant:'contact',reading:'state',showStatusText:false};
+  const open = pinPresentation(contact, false, snapshots({state:'open'}));
+  const closed = pinPresentation(contact, false, snapshots({state:'closed'}));
+  const unknown = pinPresentation(contact, true, snapshots({state:'other'}));
+  assert.notEqual(open.iconUrl, closed.iconUrl);
+  assert.notEqual(closed.iconUrl, unknown.iconUrl);
+  assert.deepEqual(open.values, []);
+  assert.deepEqual(open.accessibleValues, [{value:'Offen',unit:''}]);
+  assert.deepEqual(unknown.values, [{value:'Unbekannt',unit:''}]);
+  assert.equal(unknown.stale, true);
+  const battery = {...contact,variant:'battery',reading:'batteryPercent'};
+  const low = pinPresentation(battery,false,snapshots({batteryPercent:'19'}));
+  assert.deepEqual(low.values, [{value:'19 %',unit:''}]);
+  assert.deepEqual(low.accessibleValues, [{value:'19 % · Batterie niedrig',unit:''}]);
+  const toggle = {...value,type:'fhem-switch',reading:'state',on:'on',off:'off'};
+  const on = pinPresentation(toggle,false,snapshots({state:'on'}));
+  const off = pinPresentation(toggle,false,snapshots({state:'off'}));
+  assert.notEqual(on.iconUrl, off.iconUrl);
+  assert.deepEqual(off.accessibleValues, [{value:'Aus',unit:''}]);
+});
+
 test('climate pin projects both configured values with explicit units', () => {
   const climate = {...value,type:'smart-card',variant:'climate',humidityReading:'humidity'};
   assert.deepEqual(pinReadingValues(climate, snapshots()), [{value:'-0.5',unit:'°C'}, {value:'54',unit:'%'}]);
