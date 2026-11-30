@@ -6,6 +6,7 @@ import { parseDiscreteSetCommands } from './select-commands.js';
 import { solarEnergySuggestions, solarPowerReadings } from './solar-energy-suggestions.js';
 import { contactReading } from './contact-status.js';
 import { batteryReading } from './battery-status.js';
+import { climateReadings } from './climate-values.js';
 import { deviceStatusReading } from './device-status.js';
 
 export function deviceWidgetSuggestions(device, devices = [], logInfo = null) {
@@ -29,6 +30,9 @@ export function deviceWidgetSuggestions(device, devices = [], logInfo = null) {
   if (battery) add('battery-card', {device: device.name, reading: battery, variant: 'battery'});
   const status = deviceStatusReading(readings);
   if (status) add('device-status-card', {device:device.name, reading:status, variant:'device-status'});
+  const climate = climateReadings(readings);
+  if (climate.temperature && climate.humidity) add('climate-card', {device:device.name,
+    reading:climate.temperature, humidityReading:climate.humidity, variant:'climate'});
   if (reading) {
     add('fhem-value', { device: device.name, reading });
     add('fhem-icon', { device: device.name, reading: names.includes('state') ? 'state' : reading });
