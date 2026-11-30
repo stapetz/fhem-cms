@@ -796,9 +796,7 @@ export class Schema5Editor {
       const state = this.#controller.snapshot();
       this.#generation += 1;
       this.#setActions(false, false);
-      this.#view.stop();
-      this.#view = null;
-      this.#content.replaceChildren();
+      this.#view.lock();
       const container = this.#panelContainer('widgets');
       this.#panel = new Schema5WidgetPanel({
         root: container, controller: this.#controller, services: this.#services, pageId, token: state.token, widgetId, deviceFirst,
