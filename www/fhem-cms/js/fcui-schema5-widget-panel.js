@@ -19,6 +19,7 @@ import { mountWidgetDialogPreview } from './widget-dialog-preview.js';
 const WIDGET_TYPES = [
   ['thermostat', 'Thermostat', 't', 4, 2, { device: '', readings: { actual: '', target: '' } }],
   ['fhem-value', 'Wert-Anzeige', 'v', 3, 2, { device: '', reading: '' }],
+  ['smart-card', 'Sensor-Karte', 'sensor', 4, 3, { variant: 'sensor', device: '', reading: '' }],
   ['fhem-switch', 'Schalter', 's', 3, 2, { device: '', reading: 'state', on: 'on', off: 'off' }],
   ['light-card', 'Licht-/Schalter-Karte', 'light', 4, 3,
     { variant: 'light', device: '', reading: 'state', on: 'on', off: 'off', showLabel: true }],

@@ -29,6 +29,7 @@ export { groupSnapshots } from './condition-snapshots.js';
 const tags = new Map([
   ['thermostat', 'cms-thermostat'],
   ['fhem-value', 'cms-value'],
+  ['smart-card', 'cms-sensor-card'],
   ['fhem-switch', 'cms-switch'],
   ['fhem-button', 'cms-button'],
   ['fhem-clock', 'cms-clock'],
@@ -76,7 +77,7 @@ export function dataFor(widget, snapshots) {
 }
 
 export function isLiveWidget(widget) {
-  return ['thermostat', 'fhem-value', 'fhem-switch', 'fhem-html', 'fhem-icon', 'fhem-table', 'fhem-slider', 'fhem-select', 'fhem-solarflow', 'fhem-solar-energy', 'fhem-calllist', 'fhem-volvoconnect'].includes(widget.type)
+  return ['thermostat', 'fhem-value', 'smart-card', 'fhem-switch', 'fhem-html', 'fhem-icon', 'fhem-table', 'fhem-slider', 'fhem-select', 'fhem-solarflow', 'fhem-solar-energy', 'fhem-calllist', 'fhem-volvoconnect'].includes(widget.type)
     || (widget.type === 'text' && devicesOf(widget).length > 0);
 }
 

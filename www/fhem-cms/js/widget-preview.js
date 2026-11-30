@@ -11,6 +11,8 @@ export const WIDGET_PREVIEWS = {
     {device:'Vorschau',readings:{actual:'temperature',target:'desiredTemperature',valve:'pct'}}],
   'fhem-value': ['Zeigt einen einzelnen Readingwert mit Einheit.',
     {device:'Vorschau',reading:'temperature',unit:'°C'}],
+  'smart-card': ['Zeigt einen Sensorwert und seine Quelle; die Karte führt keine Gerätebefehle aus.',
+    {variant:'sensor',device:'Vorschau',reading:'temperature',unit:'°C',icon:'demo'}],
   'fhem-switch': ['Schaltet ein Gerät und zeigt seinen Zustand.',
     {device:'Vorschau',reading:'state',on:'on',off:'off',showLabel:true,label:'Licht'}],
   'light-card': ['Zeigt und schaltet ein geeignetes Licht oder Gerät.',
