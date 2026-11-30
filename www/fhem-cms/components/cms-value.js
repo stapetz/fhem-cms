@@ -5,6 +5,7 @@ import { formatDateDisplay } from '../js/date-display.js';
 import { unitInputCss, unitSuggestions } from '../js/unit-input.js';
 import { dialogGroupStyles, titleVisibilityField } from '../js/dialog-groups.js';
 import { createManualFieldTracker, suggestedReading } from '../js/device-suggestions.js';
+import { automaticWidgetIcon } from '../js/automatic-widget-icon.js';
 const ICON_PAGE = 120;
 const PICKER_MAX_ROWS = 200;
 const PICKER_COLUMNS = [
@@ -277,7 +278,8 @@ class FHEMCMSValue extends HTMLElement {
     this.shadowRoot.querySelector('[data-header]').hidden = !titleShown;
     tile.toggleAttribute('data-has-title', titleShown);
     const icon = this.shadowRoot.querySelector('[data-icon]');
-    const url = this.widgetConfig.icon && this.services ? this.services.iconUrl(this.widgetConfig.icon) : '';
+    const url = this.widgetConfig.icon && this.services ? this.services.iconUrl(this.widgetConfig.icon)
+      : automaticWidgetIcon(this.widgetConfig, raw);
     icon.hidden = !url;
     this.setIconSrc(icon, url);
   }
@@ -286,6 +288,7 @@ class FHEMCMSValue extends HTMLElement {
   setIconSrc(element, url, onMissing) {
     if (!url) {
       element.style.removeProperty('--icon-url');
+      delete element.dataset.src;
       return;
     }
     if (element.dataset.src === url) {
