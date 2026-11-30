@@ -14,6 +14,64 @@ const value = {id: 'value', type: 'fhem-value', device: 'Demo', reading: 'temper
 const thermostat = {id: 'heat', type: 'thermostat', device: 'Demo',
   readings: {actual: 'temperature', target: 'target', valve: 'valve'}};
 
+test('contact pin displays mapped status and never guesses unknown values', () => {
+  const contact = {...value, type:'smart-card', variant:'contact', reading:'state'};
+  assert.deepEqual(pinReadingValues(contact, snapshots({state:'open'})), [{value:'Offen', unit:''}]);
+  assert.deepEqual(pinReadingValues(contact, snapshots({state:'closed'})), [{value:'Geschlossen', unit:''}]);
+  assert.deepEqual(pinReadingValues(contact, snapshots({state:'off'})), [{value:'Unbekannt', unit:''}]);
+  assert.deepEqual(pinReadingValues({...contact,openValue:'off'}, snapshots({state:'off'})), [{value:'Offen', unit:''}]);
+  assert.deepEqual(pinReadingValues(contact, new Map()), [{value:'Unbekannt', unit:''}]);
+});
+
+test('battery pin uses the same conservative status translation as the card', () => {
+  const battery = {...value,type:'smart-card',variant:'battery',reading:'battery'};
+  assert.deepEqual(pinReadingValues(battery, snapshots({battery:'low'})), [{value:'Batterie niedrig',unit:''}]);
+  assert.deepEqual(pinReadingValues(battery, snapshots({battery:'2.8'})), [{value:'Unbekannt',unit:''}]);
+  assert.deepEqual(pinReadingValues({...battery,reading:'batteryPercent'}, snapshots({batteryPercent:'75'})),
+    [{value:'75 %',unit:''}]);
+});
+
+test('device status pin uses the same explicit availability translation', () => {
+  const status = {...value,type:'smart-card',variant:'device-status',reading:'Activity'};
+  assert.deepEqual(pinReadingValues(status, snapshots({Activity:'dead'})), [{value:'Nicht erreichbar',unit:''}]);
+  assert.deepEqual(pinReadingValues(status, snapshots({Activity:'opened'})), [{value:'Offen',unit:''}]);
+  assert.deepEqual(pinReadingValues(status, snapshots({Activity:'on'})), [{value:'Unbekannt',unit:''}]);
+});
+
+test('climate pin projects both configured values with explicit units', () => {
+  const climate = {...value,type:'smart-card',variant:'climate',humidityReading:'humidity'};
+  assert.deepEqual(pinReadingValues(climate, snapshots()), [{value:'-0.5',unit:'°C'}, {value:'54',unit:'%'}]);
+  assert.deepEqual(pinReadingValues(climate, new Map()), [{value:'–',unit:''}, {value:'–',unit:''}]);
+  assert.deepEqual(pinReadingValues({...climate,showOnPin:{humidityReading:false}}, snapshots()),
+    [{value:'-0.5',unit:'°C'}]);
+});
+
+test('Pins use automatic icons only for supported semantics and retain configured icons and units', () => {
+  const services = {iconUrl: name => `/fhem/icons/${name}`};
+  for (const type of Object.keys(PIN_TYPES)) {
+    const widget = {...value,type,reading:'unclassified'};
+    const before = JSON.stringify(widget);
+    const presentation = pinPresentation(widget,false,snapshots(),services);
+    assert.equal(presentation.icon,'',`${type}: no arbitrary type symbol`);
+    if (type !== 'fhem-switch') assert.equal(presentation.iconUrl,'');
+    assert.equal(JSON.stringify(widget),before,'presentation adds no config defaults');
+  }
+  const configured = {...value,icon:'temp_temperature',unit:'°C'};
+  assert.equal(pinPresentation(configured,false,snapshots(),services).iconUrl,'/fhem/icons/temp_temperature');
+  assert.deepEqual(pinPresentation(configured,false,snapshots(),services).values,[{value:'-0.5',unit:'°C'}]);
+  assert.deepEqual(pinPresentation(value,false,snapshots(),services).values,[{value:'-0.5',unit:''}],
+    'a temperature Reading name alone never invents Celsius');
+  const toggle = {...value,type:'fhem-switch',reading:'state',on:'on',off:'off',icon:'general_an',iconOff:'general_aus'};
+  assert.equal(pinPresentation(toggle,false,snapshots(),services).iconUrl,'/fhem/icons/general_an');
+  assert.equal(pinPresentation(toggle,false,snapshots({state:'off'}),services).iconUrl,'/fhem/icons/general_aus');
+  const mapped = {...value,type:'fhem-icon',reading:'state',states:[{value:'on',icon:'general_an'}]};
+  assert.equal(pinPresentation(mapped,false,snapshots(),services).iconUrl,'/fhem/icons/general_an');
+  assert.equal(pinPresentation(mapped,false,snapshots({state:'other'}),services).iconUrl,'');
+  for (const icon of ['../secret','x");url(https://evil.test)','https://evil.test/icon',7,null]) {
+    assert.throws(() => pinPresentation({...value,icon},false,snapshots(),services),/Pin-Icon/);
+  }
+});
+
 test('automatic pin icons and accessible states follow current data', () => {
   const contact = {...value,type:'smart-card',variant:'contact',reading:'state',showStatusText:false};
   const open = pinPresentation(contact, false, snapshots({state:'open'}));
@@ -34,64 +92,6 @@ test('automatic pin icons and accessible states follow current data', () => {
   const off = pinPresentation(toggle,false,snapshots({state:'off'}));
   assert.notEqual(on.iconUrl, off.iconUrl);
   assert.deepEqual(off.accessibleValues, [{value:'Aus',unit:''}]);
-});
-
-test('climate pin projects both configured values with explicit units', () => {
-  const climate = {...value,type:'smart-card',variant:'climate',humidityReading:'humidity'};
-  assert.deepEqual(pinReadingValues(climate, snapshots()), [{value:'-0.5',unit:'°C'}, {value:'54',unit:'%'}]);
-  assert.deepEqual(pinReadingValues(climate, new Map()), [{value:'–',unit:''}, {value:'–',unit:''}]);
-  assert.deepEqual(pinReadingValues({...climate,showOnPin:{humidityReading:false}}, snapshots()),
-    [{value:'-0.5',unit:'°C'}]);
-});
-
-test('device status pin uses the same explicit availability translation', () => {
-  const status = {...value,type:'smart-card',variant:'device-status',reading:'Activity'};
-  assert.deepEqual(pinReadingValues(status, snapshots({Activity:'dead'})), [{value:'Nicht erreichbar',unit:''}]);
-  assert.deepEqual(pinReadingValues(status, snapshots({Activity:'opened'})), [{value:'Offen',unit:''}]);
-  assert.deepEqual(pinReadingValues(status, snapshots({Activity:'on'})), [{value:'Unbekannt',unit:''}]);
-});
-
-test('battery pin uses the same conservative status translation as the card', () => {
-  const battery = {...value,type:'smart-card',variant:'battery',reading:'battery'};
-  assert.deepEqual(pinReadingValues(battery, snapshots({battery:'low'})), [{value:'Batterie niedrig',unit:''}]);
-  assert.deepEqual(pinReadingValues(battery, snapshots({battery:'2.8'})), [{value:'Unbekannt',unit:''}]);
-  assert.deepEqual(pinReadingValues({...battery,reading:'batteryPercent'}, snapshots({batteryPercent:'75'})),
-    [{value:'75 %',unit:''}]);
-});
-
-test('contact pin displays mapped status and never guesses unknown values', () => {
-  const contact = {...value, type:'smart-card', variant:'contact', reading:'state'};
-  assert.deepEqual(pinReadingValues(contact, snapshots({state:'open'})), [{value:'Offen', unit:''}]);
-  assert.deepEqual(pinReadingValues(contact, snapshots({state:'closed'})), [{value:'Geschlossen', unit:''}]);
-  assert.deepEqual(pinReadingValues(contact, snapshots({state:'off'})), [{value:'Unbekannt', unit:''}]);
-  assert.deepEqual(pinReadingValues({...contact,openValue:'off'}, snapshots({state:'off'})), [{value:'Offen', unit:''}]);
-  assert.deepEqual(pinReadingValues(contact, new Map()), [{value:'Unbekannt', unit:''}]);
-});
-
-test('Pins use only configured icons and explicit units, including live icon mappings', () => {
-  const services = {iconUrl: name => `/fhem/icons/${name}`};
-  for (const type of Object.keys(PIN_TYPES)) {
-    const widget = {...value,type};
-    const before = JSON.stringify(widget);
-    const presentation = pinPresentation(widget,false,snapshots(),services);
-    assert.equal(presentation.icon,'',`${type}: no arbitrary type symbol`);
-    assert.equal(presentation.iconUrl,'');
-    assert.equal(JSON.stringify(widget),before,'presentation adds no config defaults');
-  }
-  const configured = {...value,icon:'temp_temperature',unit:'°C'};
-  assert.equal(pinPresentation(configured,false,snapshots(),services).iconUrl,'/fhem/icons/temp_temperature');
-  assert.deepEqual(pinPresentation(configured,false,snapshots(),services).values,[{value:'-0.5',unit:'°C'}]);
-  assert.deepEqual(pinPresentation(value,false,snapshots(),services).values,[{value:'-0.5',unit:''}],
-    'a temperature Reading name alone never invents Celsius');
-  const toggle = {...value,type:'fhem-switch',reading:'state',on:'on',off:'off',icon:'general_an',iconOff:'general_aus'};
-  assert.equal(pinPresentation(toggle,false,snapshots(),services).iconUrl,'/fhem/icons/general_an');
-  assert.equal(pinPresentation(toggle,false,snapshots({state:'off'}),services).iconUrl,'/fhem/icons/general_aus');
-  const mapped = {...value,type:'fhem-icon',reading:'state',states:[{value:'on',icon:'general_an'}]};
-  assert.equal(pinPresentation(mapped,false,snapshots(),services).iconUrl,'/fhem/icons/general_an');
-  assert.equal(pinPresentation(mapped,false,snapshots({state:'other'}),services).iconUrl,'');
-  for (const icon of ['../secret','x");url(https://evil.test)','https://evil.test/icon',7,null]) {
-    assert.throws(() => pinPresentation({...value,icon},false,snapshots(),services),/Pin-Icon/);
-  }
 });
 
 test('Pin defaults show existing value/actual readings without mutating configuration', () => {
