@@ -5,6 +5,7 @@ import { sliderCommands } from './slider-commands.js';
 import { parseDiscreteSetCommands } from './select-commands.js';
 import { solarEnergySuggestions, solarPowerReadings } from './solar-energy-suggestions.js';
 import { contactReading } from './contact-status.js';
+import { batteryReading } from './battery-status.js';
 
 export function deviceWidgetSuggestions(device, devices = [], logInfo = null) {
   if (!device || !isValidName(device.name) || !Array.isArray(devices)) {
@@ -23,6 +24,8 @@ export function deviceWidgetSuggestions(device, devices = [], logInfo = null) {
   const contact = contactReading(contactReadings)
     || (/contact|window|door|fenster|tuer|tür/i.test(device.type || '') ? contactReading(readings) : '');
   if (contact) add('contact-card', { device: device.name, reading: contact, variant: 'contact' });
+  const battery = batteryReading(readings);
+  if (battery) add('battery-card', {device: device.name, reading: battery, variant: 'battery'});
   if (reading) {
     add('fhem-value', { device: device.name, reading });
     add('fhem-icon', { device: device.name, reading: names.includes('state') ? 'state' : reading });
