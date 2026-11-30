@@ -10,6 +10,9 @@
 import { GridStack } from '../www/fhem-cms/js/fcui-runtime.js';
 import { Schema5View } from '../www/fhem-cms/js/fcui-schema5-view.js';
 import { Schema5PagePanel } from '../www/fhem-cms/js/fcui-schema5-page-panel.js';
+import { mountSchema5Widgets } from '../www/fhem-cms/js/fcui-schema5-widgets.js';
+import { setLiquidAppearance } from '../www/fhem-cms/js/fcui-schema5-appearance.js';
+import { showCmsModal } from '../www/fhem-cms/js/modal-dialog.js';
 
 const first = `media/${'a'.repeat(32)}.png`;
 const second = `media/${'b'.repeat(32)}.jpg`;
@@ -193,6 +196,53 @@ try {
   config.theme = 'liquid-glass';
   document.documentElement.dataset.cmsTheme = config.theme;
   config.settings.sharedBackground = false;
+  const freeformConfig = {schemaVersion:6, theme:'liquid-glass',
+    settings:{layoutMode:'grid',gridColumns:12}, navigation:{grid:{col:1,row:1,w:12,h:1}},
+    pages:[{id:'home',title:'Home',layoutMode:'freeform',
+      canvas:{width:1000,height:600,scaling:'width',snapGrid:1}, widgets:[
+        {id:'text',type:'text',html:'<p>Text</p>',rect:{x:50,y:100,w:400,h:200}},
+        {id:'value',type:'fhem-value',device:'Demo',reading:'temperature',rect:{x:500,y:100,w:400,h:200}},
+      ]}]};
+  const freeform = mountSchema5Widgets(GridStack, document.querySelector('#grid'), freeformConfig, 'home',
+    document.createElement('nav'), {iconUrl:() => ''}, new Map(), false);
+  const cards = [...document.querySelectorAll('.cms-freeform-widget')];
+  for (const [percent, alpha] of [[0, 1], [60, 0.4], [100, 0]]) {
+    setLiquidAppearance(document.documentElement, {liquidIntensity:100,liquidTransparency:percent});
+    for (const card of cards) {
+      const tile = card.firstElementChild.shadowRoot.querySelector('.tile');
+      check(getComputedStyle(tile).backgroundColor === (alpha === 1 ? 'rgb(19, 34, 52)' : `rgba(19, 34, 52, ${alpha})`),
+        `freeform ${card.dataset.widgetId}: live transparency ${percent}%`);
+      check(getComputedStyle(card).backdropFilter === 'blur(30px)', 'freeform live blur follows intensity');
+    }
+  }
+  cards[0].classList.add('cms-widget-multi-selected');
+  check(getComputedStyle(cards[0]).outlineStyle === 'dashed' && getComputedStyle(cards[0]).boxShadow !== 'none',
+    'freeform group selection remains visible');
+  const nestedDialog = cards[1].firstElementChild.shadowRoot.querySelector('[data-dialog]');
+  showCmsModal(nestedDialog);
+  for (const [percent, color] of [[0, 'rgb(19, 34, 52)'], [60, 'rgba(19, 34, 52, 0.4)'],
+    [100, 'rgba(19, 34, 52, 0)']]) {
+    setLiquidAppearance(document.documentElement, {liquidIntensity:100,liquidTransparency:percent});
+    check(getComputedStyle(nestedDialog).backgroundColor === color,
+      `open widget dialog follows liquid transparency ${percent}%`);
+  }
+  const outerDialog = document.createElement('dialog');
+  outerDialog.className = 'cms-editor-panel cms-editor-dialog';
+  document.body.append(outerDialog);
+  outerDialog.setAttribute('data-widget-open', '');
+  check(getComputedStyle(outerDialog, '::backdrop').backgroundColor === 'rgba(0, 0, 0, 0)',
+    'widget editor does not stack a second dark backdrop');
+  outerDialog.remove();
+  document.documentElement.dataset.cmsTheme = 'light';
+  check(getComputedStyle(nestedDialog).backgroundColor === 'rgb(255, 255, 255)',
+    'open widget dialog follows theme changes');
+  nestedDialog.close();
+  document.documentElement.dataset.cmsTheme = 'light';
+  check(getComputedStyle(cards[0].firstElementChild.shadowRoot.querySelector('.tile')).backgroundColor === 'rgb(255, 255, 255)',
+    'freeform non-glass theme remains unchanged');
+  check(getComputedStyle(cards[0]).backdropFilter === 'none', 'freeform glass effect disappears on theme change');
+  freeform.destroy();
+  document.documentElement.dataset.cmsTheme = config.theme;
   result.dataset.result = 'pass';
   result.textContent = JSON.stringify({ checks });
   if (location.search === '?preview') {
