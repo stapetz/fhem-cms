@@ -271,9 +271,9 @@ export class Schema5Editor {
 
   #setActions(enabled, hasDraft) {
     this.#page.disabled = !enabled;
-    this.#setup.disabled = !enabled;
     this.#widgets.disabled = !enabled;
     this.#addDevice.disabled = !enabled;
+    this.#setup.disabled = !enabled;
     this.#arrange.disabled = !enabled;
     this.#backup.disabled = !enabled;
     this.#assets.disabled = !enabled;
