@@ -4,6 +4,7 @@ import { ICON_NAME } from './fhem-client.js';
 export const PIN_TYPES = Object.freeze({
   thermostat: {},
   'fhem-value': {},
+  'smart-card': {},
   'fhem-switch': {},
   'fhem-button': {},
   'fhem-clock': {forceCard: true},

@@ -6,12 +6,12 @@ export const PIN_READING_FIELDS = Object.freeze({
   'fhem-solar-energy': ['pv', 'home', 'grid', 'battery', 'soc', 'status', 'hour', 'day', 'month', 'year', 'total'],
 });
 export const PIN_YIELD_FIELDS = ['total', 'hour', 'day', 'month', 'previousMonth', 'year'];
-const SINGLE = new Set(['fhem-value', 'fhem-switch', 'fhem-icon', 'fhem-slider', 'fhem-select']);
+const SINGLE = new Set(['fhem-value', 'smart-card', 'fhem-switch', 'fhem-icon', 'fhem-slider', 'fhem-select']);
 
 export function pinReadingFields(widget) {
   const {type} = widget;
   if (SINGLE.has(type)) return widget.reading ? [{key: 'reading', device: widget.device,
-    reading: widget.reading, unit: widget.unit || '', selected: type === 'fhem-value'}] : [];
+    reading: widget.reading, unit: widget.unit || '', selected: type === 'fhem-value' || type === 'smart-card'}] : [];
   if (type === 'fhem-table') return (widget.rows || []).map((row, index) =>
     ({...row, key: `rows.${index}`, selected: false}));
   const fields = PIN_READING_FIELDS[type];
