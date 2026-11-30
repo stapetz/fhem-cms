@@ -123,21 +123,20 @@ sie ersetzt keine passenden automatisierten Regressionstests. Referenzgeräte,
 Browsermatrix und Testergebnisse werden gemäss
 [Entwicklungsdokumentation](./ENTWICKLUNG.md) dokumentiert.
 
-## Offene Usability-Themen zur Issue-Triage
+## Umgesetzte Grundlagen und offene Usability-Themen
 
 Die folgenden Vorschläge aus dem zugrunde gelegten Infoblock sind überwiegend
-bereits als offene GitHub-Issues angelegt (Bestandsabgleich am 12.11.2026).
-Sie sind Themenvorschläge, keine
-Freigabe zur Umsetzung. Ein neues Issue soll nur angelegt werden, wenn der
-Abgleich mit diesen Einträgen eine eigenständige, nicht bereits erfasste
-Anforderung ergibt.
+als GitHub-Issues erfasst (Bestandsabgleich am 29.11.2026). Bereits
+veröffentlichte Grundlagen werden nicht erneut als offene Neubauaufgaben
+geführt. Die Issues bleiben die Quelle für Lieferumfang und Status; die
+Zuordnung hier ist keine Implementierungs- oder Releasefreigabe.
 
-| Thema aus dem Infoblock | Bestehendes Issue | Hinweis zur Abgrenzung |
+| Thema aus dem Infoblock | Bestehendes Issue | Stand und Abgrenzung |
 |---|---:|---|
-| Historische Diagramme ohne blockierende Abfragen | [#142](https://github.com/stapetz/fhem-cms/issues/142) | Ladezustand, Fehler und Performance gemeinsam abnehmen. |
-| Widgets/Seiten duplizieren und Vorlagen | [#143](https://github.com/stapetz/fhem-cms/issues/143) | Device-Ersetzung und Erhalt des Entwurfs präzisieren. |
-| Bedingte Sichtbarkeit | [#144](https://github.com/stapetz/fhem-cms/issues/144) | Editierbarkeit, Live-Reflow und fehlende Readings klären. |
-| Wertelisten und Dropdown-Steuerungen | [#145](https://github.com/stapetz/fhem-cms/issues/145) | Nur explizit unterstützte Set-Werte anbieten. |
+| Historische Diagramme ohne blockierende Abfragen | [#142](https://github.com/stapetz/fhem-cms/issues/142) | Veröffentlicht; weiterer einheitlicher/individueller Linientyp-Umschalter bleibt in [#170](https://github.com/stapetz/fhem-cms/issues/170). |
+| Widgets/Seiten duplizieren und Vorlagen | [#143](https://github.com/stapetz/fhem-cms/issues/143) | Veröffentlicht; Starterbibliothek und sicherer Austausch bleiben [#282](https://github.com/stapetz/fhem-cms/issues/282)/[#283](https://github.com/stapetz/fhem-cms/issues/283). |
+| Bedingte Sichtbarkeit | [#144](https://github.com/stapetz/fhem-cms/issues/144) | Veröffentlicht, einschließlich Editor-Markierung und `collapse`/`keep-space`; Hervorhebung und vollständige Kontrastprüfung bleiben [#162](https://github.com/stapetz/fhem-cms/issues/162). |
+| Wertelisten und Dropdown-Steuerungen | [#145](https://github.com/stapetz/fhem-cms/issues/145) | Veröffentlicht; neue Controls verwenden weiterhin nur nachgewiesene Set-Befehle. |
 | Interne Seiten und Widgets als Modal-Inhalt | [#157](https://github.com/stapetz/fhem-cms/issues/157) | Folgeumfang; bestehende Modal-Grundfunktion (#146) ist geschlossen. Überschneidung mit #31 vor Umsetzung klären. |
 | FHEM-gesteuerte Kiosk-Aktionen | [#147](https://github.com/stapetz/fhem-cms/issues/147) | Client-Zuordnung, Berechtigungen und Nutzerinteraktion abstimmen. |
 | Assetmanager-Suche und Filter | [#126](https://github.com/stapetz/fhem-cms/issues/126) | Als spätere Version vorgemerkt; Lösch-/Uploadwirkung bleibt sofort sichtbar. |
@@ -146,8 +145,8 @@ Weitere offene, klar usability-relevante Issues, die bei der Triage
 mitberücksichtigt werden sollten:
 
 - [#152](https://github.com/stapetz/fhem-cms/issues/152): Lesbarkeit und
-  Darstellung in Tabellen und Textwidgets; Umfang einer globalen Schriftgrösse
-  ist ausdrücklich noch abzustimmen.
+  globale Schriftgrößenwahl; Einheitenzeile und automatische Bezeichner in
+  Tabellen sind bereits veröffentlicht.
 - [#160](https://github.com/stapetz/fhem-cms/issues/160): Formatierungsoptionen
   in Widget-Dialogen live vorschauen.
 - [#161](https://github.com/stapetz/fhem-cms/issues/161): Entwurfsstatus
@@ -158,25 +157,60 @@ mitberücksichtigt werden sollten:
   Editor-Aktionen mit zugänglichen Bestätigungsdialogen absichern.
 - [#164](https://github.com/stapetz/fhem-cms/issues/164): Editor-Bedienelemente
   auf Touch- und Tastaturzugänglichkeit prüfen.
-- [#165](https://github.com/stapetz/fhem-cms/issues/165):
-  Widget-Konfigurationsdialoge nach Aufgaben strukturieren.
-- [#166](https://github.com/stapetz/fhem-cms/issues/166):
-  Informationshierarchie kompakter Smart-Home-Widgets vereinheitlichen.
-- [#167](https://github.com/stapetz/fhem-cms/issues/167): Smart-Home-Zustände
-  mit konsistenter semantischer Farbgebung darstellen.
-- [#130](https://github.com/stapetz/fhem-cms/issues/130) und
-  [#156](https://github.com/stapetz/fhem-cms/issues/156): passende Geräte-,
-  Reading- und Widget-Vorschläge; gemeinsame Vorschlagslogik und Wizard nicht
-  doppelt spezifizieren.
-- [#131](https://github.com/stapetz/fhem-cms/issues/131): Widgets im
-  Bearbeitungsmodus zugänglich löschen.
 - [#154](https://github.com/stapetz/fhem-cms/issues/154): Undo/Redo für
   Bearbeitungsschritte; Daten- und Entwurfsgrenzen festlegen.
 - [#19](https://github.com/stapetz/fhem-cms/issues/19): verschachtelte
   Navigation; Tastatur- und Touch-Bedienung gemeinsam prüfen.
-- [#134](https://github.com/stapetz/fhem-cms/issues/134): automatisch
-  ergänzte Temperaturverläufe im Einrichtungsassistenten; mit #142 hinsichtlich
-  Abfrage und Ladezustand abgrenzen.
+
+Bereits veröffentlicht sind aufgabenorientierte Dialoge
+([#165](https://github.com/stapetz/fhem-cms/issues/165)), gemeinsame
+Informationshierarchie und semantische Farbgebung
+([#166](https://github.com/stapetz/fhem-cms/issues/166)/
+[#167](https://github.com/stapetz/fhem-cms/issues/167)), Geräte-/Readingvorschläge
+und der Geräte-hinzufügen-Dialog
+([#130](https://github.com/stapetz/fhem-cms/issues/130)/
+[#156](https://github.com/stapetz/fhem-cms/issues/156)), direktes Widgetlöschen
+([#131](https://github.com/stapetz/fhem-cms/issues/131)) und automatisch ergänzte
+Temperaturverläufe im Assistenten
+([#134](https://github.com/stapetz/fhem-cms/issues/134)).
+
+## Next-Gen-Konzept: Wiederverwendung statt paralleler Systeme
+
+Der Konzeptabgleich wird im
+[Next-Gen-Epic #288](https://github.com/stapetz/fhem-cms/issues/288) unter der
+[Produktstrategie #279](https://github.com/stapetz/fhem-cms/issues/279) geführt.
+Zu den neuen, teilweise bereits begonnenen Arbeiten gehören Smart-Cards
+([#289](https://github.com/stapetz/fhem-cms/issues/289)), gemeinsame Card-Gesten
+([#290](https://github.com/stapetz/fhem-cms/issues/290)), Gerätedetails
+([#291](https://github.com/stapetz/fhem-cms/issues/291)), optionales Auto-Grid
+([#292](https://github.com/stapetz/fhem-cms/issues/292)) und quellenspezifische
+Energienormalisierung
+([#293](https://github.com/stapetz/fhem-cms/issues/293)).
+
+- Die vorhandenen Pin-Gesten und Modal-Helfer bleiben Grundlage. Long-Press
+  darf keine Schaltung nach sich ziehen; Details bleiben auch ohne Haltegeste
+  zugänglich. Keine 36px-Touchziele aus dem Konzept übernehmen: 48px gelten.
+- Bestehende Sichtbarkeitsbedingungen, SolarFlow und Energiefluss sind
+  veröffentlicht. Keine zweite Condition-Engine oder dritte Energiekomponente.
+  Hausverbrauch nicht automatisch ableiten; fehlende Werte sind nicht Null.
+- Responsive Raster und Freeform-Stapel existieren bereits. Auto-Grid ist
+  ausdrücklich optional; [#219](https://github.com/stapetz/fhem-cms/issues/219)
+  bleibt ein separates Smartphone-Pixellayout. Leser-/Tab-Reihenfolge
+  lexikografisch ordnen, nicht mit `row * 100 + col` bei bis zu 192 Spalten.
+- Raum-Discovery wird ausschließlich im vorhandenen Assistenten erweitert
+  ([#281](https://github.com/stapetz/fhem-cms/issues/281)). Readingnamen und
+  Set-Befehle trennen, Unsicherheit korrigierbar anzeigen, bestehende Entwürfe
+  erhalten. Einstiegsdauer messen
+  ([#280](https://github.com/stapetz/fhem-cms/issues/280)), nicht garantieren.
+- Safari-Rotation [#255](https://github.com/stapetz/fhem-cms/issues/255)
+  benötigt weiter eine Diagnose und Geräteabnahme; sie ist kein
+  veröffentlichungsbereiter Fix. Kontrast-/Touchprüfung
+  [#162](https://github.com/stapetz/fhem-cms/issues/162)/
+  [#164](https://github.com/stapetz/fhem-cms/issues/164) bleibt gemeinsame
+  Voraussetzung der neuen UI.
+- Lokaler CMS-Kern bedeutet keinen Offlinebetrieb optionaler Wetter-, Karten-,
+  Fahrzeug- oder KI-Dienste. Die Abhängigkeiten werden in
+  [#286](https://github.com/stapetz/fhem-cms/issues/286) getrennt beschrieben.
 
 Der Infoblock enthält ausserdem Architektur- und Codebeispiele, Versions- und
 Schemaannahmen sowie eine vorgeschlagene Roadmap. Diese Details sind nicht
