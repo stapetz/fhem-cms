@@ -7,6 +7,7 @@
 <main id="root" style="width: 1000px"></main><pre id="result">RUNNING</pre>
 <script type="module">
 import { mountSchema5Widgets } from '../www/fhem-cms/js/fcui-schema5-widgets.js';
+import { pinPresentation } from '../www/fhem-cms/js/pin-presentation.js';
 
 const root = document.querySelector('#root'), result = document.querySelector('#result');
 const params = new URLSearchParams(location.search);
@@ -63,6 +64,24 @@ const assertX = () => {
 };
 try {
   mount();
+  const testBadge = document.createElement('cms-pin-badge');
+  const contact = {id:'contact', type:'smart-card', variant:'contact', device:'Demo', reading:'state', showStatusText:false};
+  testBadge.presentation = pinPresentation(contact, false, snapshots('open'));
+  document.body.append(testBadge);
+  check(!testBadge.shadowRoot.querySelector('.icon').hidden
+    && testBadge.shadowRoot.querySelector('button').getAttribute('aria-label').includes('Offen')
+    && testBadge.shadowRoot.querySelector('.values').textContent === '',
+    'automatic contact pin hides text while retaining accessible state');
+  const openIcon = testBadge.shadowRoot.querySelector('.icon').style.getPropertyValue('--icon-url');
+  testBadge.presentation = pinPresentation(contact, true, snapshots('closed'));
+  check(openIcon !== testBadge.shadowRoot.querySelector('.icon').style.getPropertyValue('--icon-url')
+    && testBadge.shadowRoot.querySelector('button').getAttribute('aria-label').includes('Daten veraltet'),
+    'pin updates the icon and exposes stale status');
+  let rejected = false;
+  try { testBadge.presentation = {...pinPresentation(contact, false, snapshots('open')), iconUrl:'data:image/svg+xml,<svg/>'}; }
+  catch { rejected = true; }
+  check(rejected, 'pin rejects untrusted data URLs');
+  testBadge.remove();
   if (params.has('input')) {
     const events = [];
     for (const type of ['pointerdown', 'pointerup', 'pointercancel', 'lostpointercapture', 'click', 'contextmenu', 'blur']) {
