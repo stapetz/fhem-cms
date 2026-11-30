@@ -6,6 +6,7 @@ export const widgetHierarchyCss = `
 
 export const fittedContentCss = `
   ${widgetHierarchyCss}
+  .tile { --cms-card-status-icon-size: max(16px, min(33cqh, 25cqw)); }
   .main { position: relative; flex: 1 0 var(--cms-widget-main-basis, 48px); display: flex; align-items: safe center;
     justify-content: safe center; min-width: 0; min-height: var(--cms-widget-main-height, 48px); padding: 0; }
   [data-fit-content] { flex: none; width: max-content; max-width: var(--cms-widget-fit-width, none); }
@@ -40,6 +41,8 @@ export function fitWidgetContent(host) {
     content.style.maxWidth = 'none';
     area.style.setProperty('--cms-widget-fit-white-space', 'nowrap');
     const natural = content.getBoundingClientRect();
+    area.style.fontSize = `${referenceSize / 2}px`;
+    const half = content.getBoundingClientRect();
     if (maxWidth) content.style.maxWidth = maxWidth;
     else content.style.removeProperty('max-width');
     if (whiteSpace) area.style.setProperty('--cms-widget-fit-white-space', whiteSpace);
@@ -47,7 +50,15 @@ export function fitWidgetContent(host) {
     content.style.removeProperty('min-width');
     content.style.removeProperty('min-height');
     if (!natural.width || !natural.height) return;
-    let size = Math.max(12, referenceSize * Math.min(available.width / natural.width, available.height / natural.height) * 0.98);
+    // Two measurements separate fixed-size icons from the font-scaled text.
+    const limit = (full, smaller, availableSize) => {
+      const slope = (full - smaller) / (referenceSize / 2);
+      if (slope <= 0.001) return full <= availableSize ? Infinity : 12;
+      return (availableSize - (full - slope * referenceSize)) / slope;
+    };
+    let size = Math.max(12, Math.min(limit(natural.width, half.width, available.width),
+      limit(natural.height, half.height, available.height)) * 0.98);
+    if (!Number.isFinite(size)) size = referenceSize;
     area.style.fontSize = `${size}px`;
     for (let attempt = 0; attempt < 3; attempt++) {
       const actual = content.getBoundingClientRect();

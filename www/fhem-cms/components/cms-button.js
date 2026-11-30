@@ -58,6 +58,9 @@ class FHEMCMSButton extends HTMLElement {
         .label[hidden] { display: none; }
         .glyph { display: inline-block; flex: none; width: 1.1em; height: 1.1em; background-color: currentColor;
           -webkit-mask: var(--icon-url) center / contain no-repeat; mask: var(--icon-url) center / contain no-repeat; }
+        .push:has(.label:not([hidden])) .glyph {
+          width: var(--cms-card-status-icon-size); height: var(--cms-card-status-icon-size);
+        }
         .glyph[hidden] { display: none; }
         .msg { position: absolute; left: 0; right: 0; bottom: 0.3em; margin: 0; text-align: center; color: var(--cms-danger, #ffb4a8);
           font-size: max(5px, min(9cqh, 3.5cqw)); }
