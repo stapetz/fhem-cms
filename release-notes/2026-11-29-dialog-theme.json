@@ -1,0 +1,8 @@
+{
+  "date": "2026-11-29",
+  "version": "1.51.0-dev",
+  "title": "Transparente Widgetdialoge im Seitentheme",
+  "changes": [
+    "Widgetdialoge uebernehmen die Liquid-Glass-Transparenz; die gesperrte Seite bleibt dahinter sichtbar und wird nicht doppelt abgedunkelt."
+  ]
+}

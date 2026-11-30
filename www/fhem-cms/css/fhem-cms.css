@@ -2,6 +2,7 @@
   color-scheme: dark;
   --cms-bg: #17211d;
   --cms-surface: #202e27;
+  --cms-dialog-surface: var(--cms-surface);
   --cms-surface-raised: #2a3b32;
   --cms-surface-hover: #34493e;
   --cms-surface-active: #3d5a49;
@@ -137,6 +138,7 @@
   color-scheme: dark;
   --cms-bg: #101d2c;
   --cms-surface: rgb(19 34 52 / 0.88);
+  --cms-dialog-surface: rgb(19 34 52 / var(--cms-liquid-opacity, 0.88));
   --cms-surface-raised: rgb(38 57 77 / 0.94);
   --cms-surface-hover: rgb(55 78 100 / 0.96);
   --cms-surface-active: rgb(61 90 116 / 0.98);
@@ -1025,6 +1027,11 @@ body:has(.cms-schema5-grid) {
   background: transparent;
   border-color: transparent;
   box-shadow: none;
+}
+
+.cms-editor-dialog[data-widget-open]::backdrop {
+  background: transparent;
+  backdrop-filter: none;
 }
 
 .cms-editor-dialog[data-widget-open] > :not(.cms-widget-dialog-host) {

@@ -60,6 +60,7 @@ export function showCmsModal(dialog) {
       requestDialogClose(dialog);
     });
   }
+  dialog.style.setProperty('--cms-surface', 'var(--cms-dialog-surface, #202e27)');
   // The dialog is the last scroll container, including when its content fits.
   dialog.style.overscrollBehavior = 'contain';
   containPopupScroll(dialog);
