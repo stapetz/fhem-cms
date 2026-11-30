@@ -6,7 +6,7 @@ import { mountFreeformEditor } from './fcui-freeform-edit.js';
 import '../components/cms-pin-badge.js';
 import { pinKeepsCard, pinPresentation } from './pin-presentation.js';
 import { createPinWidgetPopup } from './pin-widget-popup.js';
-import { PIN_BEHAVIOR, pinCommand } from './pin-behavior.js';
+import { pinBehavior, pinCommand } from './pin-behavior.js';
 import { mountPinEditor } from './pin-editor.js';
 import { evaluateCondition } from './condition.js';
 import { lookupValue } from './freehtml.js';
@@ -60,7 +60,7 @@ export function mountSchema5Widgets(GridStack, root, config, pageId, navigation,
     if (pin) {
       if (editing) element.inert = true;
       element.presentation = pinPresentation(widget, Boolean(currentStale), currentSnapshots, services);
-      element.directAction = !preview && !editing && PIN_BEHAVIOR[widget.type] !== 'open';
+      element.directAction = !preview && !editing && pinBehavior(widget) !== 'open';
       element.addEventListener('pin-open', () => {
         if (!preview && !editing && !root.inert) popup.open(widget);
       });

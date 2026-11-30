@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { bindPinGesture, PIN_HOLD_MS, PIN_MOVE_LIMIT } from '../www/fhem-cms/js/pin-gesture.js';
-import { PIN_BEHAVIOR, pinCommand } from '../www/fhem-cms/js/pin-behavior.js';
+import { PIN_BEHAVIOR, pinBehavior, pinCommand } from '../www/fhem-cms/js/pin-behavior.js';
 import { PIN_TYPES } from '../www/fhem-cms/js/pin-presentation.js';
 import { FhemClient } from '../www/fhem-cms/js/fhem-client.js';
 
@@ -116,6 +116,9 @@ test('Pin registry uses only real configured binary actions and preserves the FH
   const group = state => new Map([['Demo', [{name: 'Demo', readings: {state}}]]]);
   const widget = {type: 'fhem-switch', device: 'Demo', reading: 'state', on: 'open', off: 'close'};
   assert.deepEqual(pinCommand(widget, group('open')), {device: 'Demo', command: 'close'});
+  const light = {type:'fhem-switch',variant:'light',device:'Demo',reading:'state',on:'on',off:'off'};
+  assert.equal(pinBehavior(light), 'open');
+  assert.equal(pinCommand(light, group('on')), null, 'light pin cannot bypass card command verification');
   assert.deepEqual(pinCommand(widget, group('close')), {device: 'Demo', command: 'open'});
   for (const state of ['on', '', null, undefined]) assert.equal(pinCommand(widget, group(state)), null);
   assert.equal(pinCommand(widget, new Map()), null);

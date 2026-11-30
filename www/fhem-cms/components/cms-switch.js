@@ -565,3 +565,197 @@ class FHEMCMSSwitch extends HTMLElement {
 if (!customElements.get('cms-switch')) {
   customElements.define('cms-switch', FHEMCMSSwitch);
 }
+
+class FHEMCMSLightCard extends FHEMCMSSwitch {
+  connectedCallback() {
+    super.connectedCallback();
+    if (this.shadowRoot.querySelector('[data-light-style]')) return;
+    const style = document.createElement('style');
+    style.dataset.lightStyle = '';
+    style.textContent = `
+      .tile { padding: .5rem; gap: .25rem; }
+      header { position: static; padding: 0 2.5rem 0 0; font-size: 1rem; }
+      h3 { font-weight: 600; color: var(--cms-text, #edf4ef); }
+      .tile header h3[data-title] { font-size: clamp(1rem, 3cqw, 1.25rem); line-height: 1.2; }
+      .tile .main { justify-content: safe center; min-height: var(--cms-widget-main-height, 0px);
+        flex: 1 1 var(--cms-widget-main-basis, 0px); }
+      .toggle { min-width: 48px; min-height: 48px; justify-content: center; }
+      .gear { min-width: 48px; min-height: 48px; }
+      dialog[data-dialog] { scroll-padding-bottom: calc(110px + 5rem); }
+      .light-preview { position: sticky; bottom: 0; z-index: 3; display: grid; gap: .2rem;
+        padding: .35rem 0 .5rem; background: var(--cms-bg, #17211d); }
+      .light-preview-stage { width: min(100%, 220px); overflow: hidden; }
+      .light-preview-stage cms-light-card { display: block; transform-origin: top left; }
+    `;
+    this.shadowRoot.append(style);
+    this.shadowRoot.querySelector('[data-open-config]').setAttribute('aria-label', 'Licht-/Schalter-Karte konfigurieren');
+    this.shadowRoot.querySelector('#switch-dialog-title').textContent = 'Licht-/Schalter-Karte konfigurieren';
+    const preview = document.createElement('section');
+    preview.className = 'light-preview';
+    preview.setAttribute('aria-label', 'Widget-Vorschau');
+    preview.innerHTML = '<strong>Vorschau</strong><p class="hint">Werte aus der geladenen Geräteliste, falls keine Live-Daten vorliegen.</p><div class="light-preview-stage" data-light-preview-stage></div>';
+    const form = this.shadowRoot.querySelector('[data-form]');
+    form.after(preview);
+    form.addEventListener('input', () => this.updateLightPreview());
+    form.addEventListener('change', () => this.updateLightPreview());
+    this.render();
+  }
+
+  set data(value) {
+    super.data = value;
+    this.updateLightPreview();
+  }
+
+  set stale(value) {
+    super.stale = value;
+    this.updateLightPreview();
+  }
+
+  fillChoices(wanted) {
+    super.fillChoices(wanted);
+    for (const field of ['on', 'off']) {
+      const select = this.shadowRoot.querySelector(`[name="${field}"]`);
+      for (const option of [...select.options]) {
+        if (option.value && option.value !== field) option.remove();
+      }
+    }
+    this.updateLightPreview();
+  }
+
+  async pickDevice() {
+    const device = await openDevicePicker({
+      services: this.services,
+      title: 'Device für die Licht-/Schalter-Karte wählen',
+      accept: item => ['on', 'off'].every(command => switchCommands(item.sets).includes(command)),
+    });
+    if (!device) return;
+    this.shadowRoot.querySelector('[name="device"]').value = device.name;
+    this.devices = [...this.devices.filter(item => item.name !== device.name), device];
+    this.setDialogError('');
+    this.fillChoices(null);
+  }
+
+  setIcon(which, name) {
+    super.setIcon(which, name);
+    this.updateLightPreview();
+  }
+
+  async openConfig(options = {}) {
+    const opening = super.openConfig(options);
+    const stage = this.shadowRoot.querySelector('[data-light-preview-stage]');
+    this.disposeLightPreview();
+    const card = document.createElement('cms-light-card');
+    card.dataset.lightPreviewCard = '';
+    card.setAttribute('view-only', '');
+    card.inert = true;
+    card.services = {iconUrl: name => this.services.iconUrl(name)};
+    const presentation = this.services.sensorPreviewPresentation;
+    const width = presentation?.width || 400, height = presentation?.height || 220;
+    card.style.width = `${width}px`;
+    card.style.height = `${height}px`;
+    for (const [name, value] of Object.entries(presentation?.variables || {})) card.style.setProperty(name, value);
+    stage.append(card);
+    this.previewResize = new ResizeObserver(entries => {
+      const scale = Math.min(1, entries[0].contentRect.width / width, 110 / height);
+      stage.style.height = `${height * scale}px`;
+      card.style.transform = `scale(${scale})`;
+    });
+    this.previewResize.observe(stage);
+    if (presentation?.source?.shadowRoot) {
+      this.previewSourceObserver = new MutationObserver(() => this.updateLightPreview());
+      this.previewSourceObserver.observe(presentation.source.shadowRoot.querySelector('[data-tile]'), {
+        subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['data-stale', 'hidden'],
+      });
+    }
+    this.updateLightPreview();
+    await opening;
+    this.updateLightPreview();
+  }
+
+  updateLightPreview() {
+    const card = this.shadowRoot.querySelector('[data-light-preview-card]');
+    if (!card) return;
+    const form = this.shadowRoot.querySelector('[data-form]');
+    const device = form.elements.device.value.trim();
+    card.config = {type:'fhem-switch', variant:'light', device, reading:form.elements.reading.value,
+      on:form.elements.on.value, off:form.elements.off.value, title:form.elements.title.value.trim(),
+      subtitle:form.elements.subtitle.value.trim(),
+      showTitle:form.elements.showTitle.checked, showLabel:form.elements.showLabel.value === 'true',
+      label:form.elements.label.value.trim(), icon:this.iconOn, iconOff:this.iconOff};
+    const source = this.services.sensorPreviewPresentation?.source;
+    const snapshot = Array.isArray(this.snapshot) ? this.snapshot : source?.snapshot;
+    const live = device === this.widgetConfig.device && Array.isArray(snapshot);
+    card.data = live ? snapshot : (this.devices || []).filter(item => item.name === device);
+    card.stale = live ? (Array.isArray(this.snapshot) ? this.staleSince : source.staleSince) : null;
+  }
+
+  disposeLightPreview() {
+    this.previewResize?.disconnect();
+    this.previewSourceObserver?.disconnect();
+    this.previewResize = null;
+    this.previewSourceObserver = null;
+    this.shadowRoot.querySelector('[data-light-preview-card]')?.remove();
+  }
+
+  closeDialog(cancelled) {
+    this.disposeLightPreview();
+    super.closeDialog(cancelled);
+  }
+
+  disconnectedCallback() {
+    this.disposeLightPreview();
+    super.disconnectedCallback();
+  }
+
+  collectWidget() {
+    const widget = super.collectWidget();
+    if (widget.on !== 'on' || widget.off !== 'off') throw new Error('Die Lichtkarte benötigt die Befehle on und off.');
+    const device = this.devices.find(item => item.name === widget.device);
+    if (!device || !switchCommands(device.sets).includes(widget.on) || !switchCommands(device.sets).includes(widget.off)) {
+      throw new Error('Die verfügbaren Schaltbefehle konnten nicht bestätigt werden.');
+    }
+    widget.variant = 'light';
+    return widget;
+  }
+
+  async toggle() {
+    if (!this.hasAttribute('view-only') || !this.widgetConfig || !this.services || this.checkingCommand) return;
+    if (this.pendingState !== null) {
+      this.showMessage('Bitte auf die Rückmeldung des Geräts warten.');
+      return;
+    }
+    const state = this.currentState();
+    if (state === null || this.staleSince) {
+      this.showMessage('Schalten nicht möglich: Zustand unbekannt oder veraltet.');
+      return;
+    }
+    const config = this.widgetConfig;
+    if (config.on !== 'on' || config.off !== 'off') {
+      this.showMessage('Ungültige Lichtkarten-Befehle.');
+      return;
+    }
+    this.checkingCommand = true;
+    try {
+      const devices = await this.services.listAllDevices({refresh:true});
+      const device = devices.find(item => item.name === this.widgetConfig.device);
+      const command = this.widgetConfig[state === 'on' ? 'off' : 'on'];
+      if (!device || !switchCommands(device.sets).includes(command)) {
+        throw new Error('Der Schaltbefehl ist nicht verfügbar.');
+      }
+      if (device.readings?.[config.reading] !== config[state] || !this.isConnected
+          || !this.hasAttribute('view-only') || this.widgetConfig !== config
+          || this.staleSince || this.currentState() !== state) {
+        throw new Error('Der Zustand hat sich geändert; bitte erneut prüfen.');
+      }
+      await super.toggle();
+    } catch (error) {
+      this.showMessage(error.message || 'Schaltbefehl konnte nicht geprüft werden.');
+    } finally {
+      this.checkingCommand = false;
+    }
+  }
+}
+
+if (!customElements.get('cms-light-card')) {
+  customElements.define('cms-light-card', FHEMCMSLightCard);
+}

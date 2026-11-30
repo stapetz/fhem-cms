@@ -1210,7 +1210,7 @@ sub FHEMCMS_ValidateConfig {
                 $err = $widgetExact->($widget, 'Widget', ['id', 'type', 'device', 'reading', 'grid'], ['title', 'showTitle', 'unit', 'icon']);
             } elsif ($widget->{type} eq 'fhem-switch') {
                 $err = $widgetExact->($widget, 'Widget', ['id', 'type', 'device', 'reading', 'on', 'off', 'grid'],
-                    ['title', 'showTitle', 'icon', 'iconOff', 'label', 'showLabel']);
+                    ['title', 'subtitle', 'showTitle', 'icon', 'iconOff', 'label', 'showLabel', 'variant']);
             } elsif ($widget->{type} eq 'fhem-button') {
                 $err = $widgetExact->($widget, 'Widget', ['id', 'type', 'device', 'command', 'grid'],
                     ['title', 'showTitle', 'label', 'icon', 'showLabel']);
@@ -1387,10 +1387,15 @@ sub FHEMCMS_ValidateConfig {
                         && (ref($widget->{icon}) || !defined($widget->{icon})
                             || $widget->{icon} !~ $FHEMCMS_ICON_NAME));
             } elsif ($widget->{type} eq 'fhem-switch') {
+                return 'Ungueltige Schaltervariante'
+                    if (exists($widget->{variant}) && (!defined($widget->{variant})
+                        || ref($widget->{variant}) || $widget->{variant} ne 'light'));
                 for my $field ('reading', 'on', 'off') {
                     return "Ungueltiger Wert fuer $field" if (!$isName->($widget->{$field}));
                 }
                 return 'on und off muessen verschieden sein' if ($widget->{on} eq $widget->{off});
+                return 'Lichtkarte erlaubt nur on und off'
+                    if (exists($widget->{variant}) && ($widget->{on} ne 'on' || $widget->{off} ne 'off'));
                 for my $field ('icon', 'iconOff') {
                     return 'Ungueltiges Icon'
                         if (exists($widget->{$field})

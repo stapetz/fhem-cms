@@ -81,7 +81,7 @@ export function isLiveWidget(widget) {
 }
 
 export function createWidgetElement(widget, services, snapshots, viewOnly) {
-  const tag = tags.get(widget.type);
+  const tag = widget.type === 'fhem-switch' && widget.variant === 'light' ? 'cms-light-card' : tags.get(widget.type);
   const element = document.createElement(tag || 'p');
   if (tag) {
     element.services = services;
