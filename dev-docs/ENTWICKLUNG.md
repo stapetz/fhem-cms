@@ -3097,6 +3097,18 @@ Reading-/Set-Auswahlwerte, ohne Zuordnungen automatisch zu überschreiben.
 Die Dialogfixture prüft mindestens 96 Fälle je Desktop-/Mobilansicht; Backend-
 Vorlagen/Arrays/Batterien, native Tabellenlimits und echte Perl-Speicherung
 von Tabellen und Freiem HTML werden offline geprüft.
+Seit 1.51.0-dev blendet der Konfigurator den Quelltext aus und erstellt
+Eingabefelder erst beim Öffnen eines Berichtseintrags. Passende Felder hängen
+vom gewählten Zielwidget ab; Tabellenzeilen werden einzeln konfiguriert.
+Die Layoutkästen öffnen ihre Zuordnung, ohne Geräteaktionen auszuführen.
+Nicht übersetzte FUIP-Spezialviews/Vorlagen dürfen nicht allein aufgrund
+eines Titels als Freies HTML erfolgreich gelten. FUIP-Fenster mit explizitem
+Reading werden als Wertanzeige vorgeschlagen. Bei einfachen FUIP-Schaltern
+prüft der Dialog lesend höchstens 40 lokale Geräte in Vierergruppen; nur
+`state` plus `on:noArg` und `off:noArg` ermöglichen eine sichere automatische
+Vorbelegung. Fehler werden gemeldet und der betreffende Eintrag bleibt offen;
+Schreibfreigaben sind weiterhin einzeln erforderlich. Keine Annahme über
+Remote-Systeme. Browserregression: mindestens 108 Prüfungen je Desktop/Mobil.
 HTML wird für Details nur auf Klick abgerufen und inert geparst. Device-/Seiten-
 Tabellen stellen Quellen und Aktionen nebeneinander dar. Details und Vorschau
 sind getrennte Aktionen; Originalseitenlinks sind als Buttons gestaltet und
