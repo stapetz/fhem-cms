@@ -210,6 +210,6 @@ export class DevicePreview {
     this.iframe.style.transform = `scale(${scale})`;
     this.frame.style.width = `${Math.round(size.width * scale)}px`;
     this.frame.style.height = `${Math.round(size.height * scale)}px`;
-    this.label.textContent = `${size.name} · ${size.width} × ${size.height} px · ${Math.round(scale * 100)} %`;
+    this.label.textContent = `${size.name} · ${size.width} × ${size.height} px · ${Math.round(scale * 100)} % · Geräteaktionen wirken`;
   }
 }

@@ -53,7 +53,7 @@ export function mountSchema5Widgets(GridStack, root, config, pageId, navigation,
   };
   const popup = createPinWidgetPopup(root, createCard);
   const params = new URLSearchParams(root.ownerDocument?.defaultView?.location?.search ?? globalThis.window?.location?.search);
-  const preview = params.get('mode') === 'preview' || params.get('cms-page-settings-preview') === '1';
+  const preview = params.get('cms-page-settings-preview') === '1';
   const createWidget = (id, pin = false) => {
     const widget = widgets.get(id);
     const element = pin ? root.ownerDocument.createElement('cms-pin-badge') : createCard(id);

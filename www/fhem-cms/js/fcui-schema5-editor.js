@@ -163,6 +163,7 @@ export class Schema5Editor {
     this.#previewToggle = document.createElement('button');
     this.#previewToggle.type = 'button';
     this.#previewToggle.textContent = 'Vorschau';
+    this.#previewToggle.title = 'In der Seitenvorschau wirken Geräteaktionen wie in der Live-Ansicht.';
     this.#previewToggle.className = 'cms-button cms-grid-toggle';
     this.#previewToggle.setAttribute('aria-pressed', 'false');
     const fileActions = [this.#publish, this.#discard, this.#backup, this.#assets, this.#ftuiImport];
