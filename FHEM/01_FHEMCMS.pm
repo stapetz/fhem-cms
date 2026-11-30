@@ -1180,7 +1180,7 @@ sub FHEMCMS_ValidateConfig {
                         && !($fcui && ($widget->{type} eq 'fhem-link' || $widget->{type} eq 'fhem-calllist'
                             || $widget->{type} eq 'fhem-solar-energy' || $widget->{type} eq 'fhem-volvoconnect'
                             || $widget->{type} eq 'weather' || $widget->{type} eq 'fhem-graph'
-                            || $widget->{type} eq 'system-monitor'))));
+                            || $widget->{type} eq 'system-monitor' || $widget->{type} eq 'smart-card'))));
 
             if ($widget->{type} eq 'text') {
                 my $body = exists($widget->{html}) ? 'html' : 'markdown';
@@ -1191,6 +1191,8 @@ sub FHEMCMS_ValidateConfig {
                 $err = $widgetExact->($widget, 'Widget', ['id', 'type', 'links', 'grid'], ['title', 'showTitle']);
             } elsif ($widget->{type} eq 'fhem-value') {
                 $err = $widgetExact->($widget, 'Widget', ['id', 'type', 'device', 'reading', 'grid'], ['title', 'showTitle', 'unit', 'icon']);
+            } elsif ($widget->{type} eq 'smart-card') {
+                $err = $widgetExact->($widget, 'Widget', ['id', 'type', 'variant', 'device', 'reading', 'grid'], ['title', 'subtitle', 'showTitle', 'unit', 'icon']);
             } elsif ($widget->{type} eq 'fhem-switch') {
                 $err = $widgetExact->($widget, 'Widget', ['id', 'type', 'device', 'reading', 'on', 'off', 'grid'],
                     ['title', 'subtitle', 'showTitle', 'icon', 'iconOff', 'label', 'showLabel', 'variant']);
@@ -1385,7 +1387,10 @@ sub FHEMCMS_ValidateConfig {
                             && (ref($widget->{$field}) || !defined($widget->{$field})
                                 || $widget->{$field} !~ $FHEMCMS_ICON_NAME));
                 }
-            } elsif ($widget->{type} eq 'fhem-value') {
+            } elsif ($widget->{type} eq 'fhem-value' || $widget->{type} eq 'smart-card') {
+                return 'Ungueltige Smart-Card-Variante'
+                    if ($widget->{type} eq 'smart-card' && (!defined($widget->{variant}) || ref($widget->{variant})
+                        || $widget->{variant} ne 'sensor'));
                 return 'Ungueltiger Wert fuer reading' if (!$isName->($widget->{reading}));
                 return 'Ungueltige Einheit'
                     if (exists($widget->{unit})
@@ -1754,7 +1759,7 @@ sub FHEMCMS_ValidateConfig {
                 return 'Ungueltiger Wert fuer showOnPin' if (ref($choices) ne 'HASH');
                 my %keys;
                 my $type = $widget->{type};
-                if ($type =~ /\A(?:fhem-value|fhem-switch|fhem-icon|fhem-slider|fhem-select)\z/) {
+                if ($type =~ /\A(?:fhem-value|smart-card|fhem-switch|fhem-icon|fhem-slider|fhem-select)\z/) {
                     $keys{reading} = 1;
                 } elsif ($type eq 'fhem-table') {
                     $keys{"rows.$_"} = 1 for (0 .. $#{$widget->{rows}});
