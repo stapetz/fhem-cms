@@ -1,0 +1,9 @@
+{
+  "date": "2026-11-29",
+  "version": "1.51.0-dev",
+  "title": "Thermostate leichter einrichten",
+  "changes": [
+    "Der Einrichtungsassistent und die Geraeteauswahl erkennen zusaetzliche Temperatur-Readings und geeignete HMCCU-Thermostate. Bei HMCCU wird der angebotene desired-temp-Befehl getrennt vom Soll-Reading verwendet.",
+    "Die Widgetauswahl fuer Geraete kann ungefiltert werden. Thermostat-Readings und abweichender Set-Befehl sind manuell zuordenbar; diskrete Sollwertlisten und Sliderbereiche werden sicher eingehalten."
+  ]
+}

@@ -42,6 +42,7 @@ test('shared widget services preserve client arguments and allow retry after fai
   services.setCommand('Temp', 'on', '1');
   services.setTarget({ device: 'Temp', readings: { target: 'desired' } }, 21);
   services.setTarget({ device: 'Temp', readings: { target: 'desired' } }, 22, 'Temp2');
+  services.setTarget({ device: 'Temp', readings: { target: 'SET_TEMPERATURE' } }, 20, 'Temp', 'desired-temp');
   services.listMedia();
   services.uploadMedia('abc');
   services.logReadings('Temp', 'filelog');
@@ -51,7 +52,8 @@ test('shared widget services preserve client arguments and allow retry after fai
   assert.deepEqual(calls, [
     ['jsonlist', 'TYPE=MAX,TYPE=CUL_HM'], ['jsonlist', 'TYPE=MAX,TYPE=CUL_HM'],
     ['jsonlist', '.*'], ['listIcons'], ['iconUrl', 'lamp'], ['setCommand', 'Temp', 'on', '1'],
-    ['setReading', 'Temp', 'desired', 21], ['setReading', 'Temp2', 'desired', 22], ['listMedia'],
+    ['setReading', 'Temp', 'desired', 21], ['setReading', 'Temp2', 'desired', 22],
+    ['setReading', 'Temp', 'desired-temp', 20], ['listMedia'],
     ['uploadMedia', 'abc'], ['logReadings', 'Temp', 'filelog'],
     ['history', 'Temp', 'state', '24h', '1h', 'auto'],
   ]);

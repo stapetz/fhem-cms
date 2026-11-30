@@ -24,7 +24,8 @@ export function createWidgetServices({ client, listDevices, listAllDevices, list
     listIcons,
     iconUrl: (name) => client.iconUrl(name),
     setCommand: (device, command, value) => client.setCommand(device, command, value),
-    setTarget: (widget, value, device) => client.setReading(device || widget.device, widget.readings.target, value),
+    setTarget: (widget, value, device, command = widget.readings.target) =>
+      client.setReading(device || widget.device, command, value),
     listMedia: () => client.listMedia(),
     logReadings: (device, source) => client.logReadings(device, source),
     logDevices: (source, signal) => client.logDevices(source, signal),
