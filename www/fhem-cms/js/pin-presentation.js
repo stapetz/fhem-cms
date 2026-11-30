@@ -48,6 +48,7 @@ export function pinPresentation(widget, stale = false, snapshots = new Map(), se
       .map(item => ({...item, value:item.value.replace(/ · Batterie niedrig$/, '')})) : allValues;
   return {
     label: widget.title || widget.config?.customTitle || widget.device || widget.id,
+    ...(widget.subtitle ? {subtitle: widget.subtitle} : {}),
     icon: '', iconUrl, values,
     ...(widget.type === 'fhem-switch' && !allValues.length
       ? {accessibleValues: [{value: raw !== null && raw === widget.on ? 'An'
@@ -55,7 +56,7 @@ export function pinPresentation(widget, stale = false, snapshots = new Map(), se
       : values.some((item, index) => item.value !== allValues[index]?.value)
         || values.length !== allValues.length ? {accessibleValues: allValues} : {}),
     state: widget.type === 'fhem-switch' && raw === widget.on ? 'active' : 'normal',
-    ...(widget.type === 'fhem-switch' && widget.icon && (!widget.iconOff || widget.iconOff === widget.icon)
+    ...(widget.type === 'fhem-switch' && name
       && (raw === widget.on || raw === widget.off) ? {switchColor: raw === widget.on ? 'on' : 'off'} : {}),
     stale,
   };
