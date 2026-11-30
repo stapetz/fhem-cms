@@ -14,6 +14,14 @@ const value = {id: 'value', type: 'fhem-value', device: 'Demo', reading: 'temper
 const thermostat = {id: 'heat', type: 'thermostat', device: 'Demo',
   readings: {actual: 'temperature', target: 'target', valve: 'valve'}};
 
+test('climate pin projects both configured values with explicit units', () => {
+  const climate = {...value,type:'smart-card',variant:'climate',humidityReading:'humidity'};
+  assert.deepEqual(pinReadingValues(climate, snapshots()), [{value:'-0.5',unit:'°C'}, {value:'54',unit:'%'}]);
+  assert.deepEqual(pinReadingValues(climate, new Map()), [{value:'–',unit:''}, {value:'–',unit:''}]);
+  assert.deepEqual(pinReadingValues({...climate,showOnPin:{humidityReading:false}}, snapshots()),
+    [{value:'-0.5',unit:'°C'}]);
+});
+
 test('device status pin uses the same explicit availability translation', () => {
   const status = {...value,type:'smart-card',variant:'device-status',reading:'Activity'};
   assert.deepEqual(pinReadingValues(status, snapshots({Activity:'dead'})), [{value:'Nicht erreichbar',unit:''}]);
