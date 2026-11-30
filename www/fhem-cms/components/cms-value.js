@@ -5,6 +5,7 @@ import { formatDateDisplay } from '../js/date-display.js';
 import { unitInputCss, unitSuggestions } from '../js/unit-input.js';
 import { dialogGroupStyles, titleVisibilityField } from '../js/dialog-groups.js';
 import { createManualFieldTracker, suggestedReading } from '../js/device-suggestions.js';
+import { contactReading, contactStatus } from '../js/contact-status.js';
 import { automaticWidgetIcon } from '../js/automatic-widget-icon.js';
 const ICON_PAGE = 120;
 const PICKER_MAX_ROWS = 200;
@@ -334,7 +335,7 @@ class FHEMCMSValue extends HTMLElement {
     const device = (this.devices || []).find((item) => item.name === form.elements.device.value.trim());
     const names = new Set(Object.keys(device?.readings || {}));
     const proposed = wanted === undefined
-      ? suggestedReading(device?.readings, 'fhem-value')
+      ? this.widgetConfig?.variant === 'contact' ? contactReading(device?.readings) : suggestedReading(device?.readings, 'fhem-value')
       : wanted;
     if (proposed) {
       names.add(proposed);
@@ -428,7 +429,7 @@ class FHEMCMSValue extends HTMLElement {
     const form = this.shadowRoot.querySelector('[data-form]');
     const reading = this.suggestionTracker.value(
       form.elements.reading,
-      suggestedReading(device.readings, 'fhem-value')
+      this.widgetConfig?.variant === 'contact' ? contactReading(device.readings) : suggestedReading(device.readings, 'fhem-value')
     );
     form.elements.device.value = device.name;
     this.showAlias(device);
@@ -609,6 +610,11 @@ class FHEMCMSSensorCard extends FHEMCMSValue {
         min-width: 0; padding: .35rem 0 .5rem; background: var(--cms-bg, #17211d); }
       .sensor-preview-stage { width: min(100%, 220px); overflow: hidden; }
       .sensor-preview-stage cms-sensor-card { display: block; transform-origin: top left; }
+      [data-contact-mapping] { display: grid; gap: .5rem; }
+      [data-contact-mapping][hidden] { display: none; }
+      label[hidden] { display: none; }
+      [data-status-option] { display: flex; align-items: center; gap: .5rem; }
+      [data-status-option] input { width: auto; }
     `;
     this.shadowRoot.append(style);
     const tile = this.shadowRoot.querySelector('[data-tile]');
@@ -633,6 +639,38 @@ class FHEMCMSSensorCard extends FHEMCMSValue {
     label.append(subtitle);
     this.shadowRoot.querySelector('[name="title"]').closest('label').after(label);
     const form = this.shadowRoot.querySelector('[data-form]');
+    const contact = this.widgetConfig?.variant === 'contact';
+    const statusOption = document.createElement('label');
+    statusOption.dataset.statusOption = '';
+    statusOption.hidden = this.widgetConfig?.variant !== 'contact';
+    const statusCheckbox = document.createElement('input');
+    statusCheckbox.type = 'checkbox';
+    statusCheckbox.name = 'showStatusText';
+    statusOption.append(statusCheckbox, ' Statustext anzeigen');
+    form.elements.showTitle.closest('label').after(statusOption);
+    const mapping = document.createElement('div');
+    mapping.dataset.contactMapping = '';
+    mapping.hidden = !contact;
+    for (const [name, text] of [['openValue', 'Readingwert für offen (optional)'],
+      ['closedValue', 'Readingwert für geschlossen (optional)']]) {
+      const field = document.createElement('label');
+      field.textContent = text;
+      const input = document.createElement('input');
+      input.name = name;
+      input.maxLength = 64;
+      input.autocomplete = 'off';
+      field.append(input);
+      mapping.append(field);
+    }
+    const mappingHint = document.createElement('p');
+    mappingHint.className = 'hint';
+    mappingHint.textContent = 'Leer lassen für automatische Erkennung. Unbekannte Werte werden nicht als geschlossen angezeigt.';
+    mapping.append(mappingHint);
+    form.elements.reading.closest('label').after(mapping);
+    if (this.widgetConfig?.variant !== 'sensor') {
+      form.elements.unit.closest('label').hidden = true;
+      this.shadowRoot.querySelector('[data-unit-choices]').hidden = true;
+    }
     const preview = document.createElement('section');
     preview.className = 'sensor-preview';
     preview.dataset.sensorPreview = '';
@@ -649,7 +687,7 @@ class FHEMCMSSensorCard extends FHEMCMSValue {
     form.after(preview);
     form.addEventListener('input', () => this.updateSensorPreview());
     form.addEventListener('change', () => this.updateSensorPreview());
-    const cardName = 'Sensor-Karte';
+    const cardName = contact ? 'Fenster-/Türkontakt-Karte' : 'Sensor-Karte';
     this.shadowRoot.querySelector('#value-dialog-title').textContent = `${cardName} konfigurieren`;
     this.shadowRoot.querySelector('[data-open-config]').setAttribute('aria-label', `${cardName} konfigurieren`);
     this.render();
@@ -663,6 +701,21 @@ class FHEMCMSSensorCard extends FHEMCMSValue {
       source.textContent = this.widgetConfig.subtitle || '';
       source.hidden = !source.textContent;
       this.shadowRoot.querySelector('[data-sensor-badge]').hidden = this.shadowRoot.querySelector('[data-icon]').hidden;
+      const contact = this.widgetConfig.variant === 'contact';
+      if (contact) {
+        const status = contactStatus(this.readingValue(), this.widgetConfig.openValue, this.widgetConfig.closedValue);
+        this.shadowRoot.querySelector('[data-value]').textContent = {open:'Offen', closed:'Geschlossen', unknown:'Unbekannt'}[status];
+        this.shadowRoot.querySelector('[data-unit]').textContent = '';
+        this.shadowRoot.querySelector('[data-tile]').dataset.contactStatus = status;
+      }
+      const value = this.shadowRoot.querySelector('[data-value]');
+      const text = value.textContent;
+      const hide = this.widgetConfig.showStatusText === false
+        && ['contact'].includes(this.widgetConfig.variant)
+        && text !== 'Unbekannt' && !/^\d/.test(text);
+      value.hidden = hide;
+      this.shadowRoot.querySelector('[data-tile]').setAttribute('aria-label',
+        [this.widgetConfig.title || this.widgetConfig.device, text, this.staleSince ? 'Daten möglicherweise veraltet' : ''].filter(Boolean).join(': '));
     }
   }
 
@@ -690,7 +743,10 @@ class FHEMCMSSensorCard extends FHEMCMSValue {
   }
 
   async openConfig(options = {}) {
+    this.shadowRoot.querySelector('[name="showStatusText"]').checked = this.widgetConfig.showStatusText !== false;
     this.shadowRoot.querySelector('[name="subtitle"]').value = this.widgetConfig.subtitle || '';
+    this.shadowRoot.querySelector('[name="openValue"]').value = this.widgetConfig.openValue || '';
+    this.shadowRoot.querySelector('[name="closedValue"]').value = this.widgetConfig.closedValue || '';
     const opening = super.openConfig(options);
     const container = this.shadowRoot.querySelector('[data-sensor-preview-stage]');
     container.querySelector('[data-sensor-preview-card]')?.remove();
@@ -742,7 +798,9 @@ class FHEMCMSSensorCard extends FHEMCMSValue {
     const reading = form.elements.reading.value;
     preview.config = { type: 'smart-card', variant: this.widgetConfig.variant, device, reading,
       title: form.elements.title.value.trim(), subtitle: form.elements.subtitle.value.trim(),
-      unit: form.elements.unit.value.trim(), showTitle: form.elements.showTitle.checked, icon: this.icon };
+      unit: form.elements.unit.value.trim(), showTitle: form.elements.showTitle.checked, icon: this.icon,
+      openValue: form.elements.openValue.value.trim(), closedValue: form.elements.closedValue.value.trim(),
+      showStatusText: form.elements.showStatusText.checked };
     const source = this.services.sensorPreviewPresentation?.source;
     const snapshot = Array.isArray(this.snapshot) ? this.snapshot : source?.snapshot;
     const live = device === this.widgetConfig.device && Array.isArray(snapshot);
@@ -773,6 +831,23 @@ class FHEMCMSSensorCard extends FHEMCMSValue {
     }
     widget.type = 'smart-card';
     widget.variant = this.widgetConfig.variant;
+    if (widget.variant === 'contact'
+      && !this.shadowRoot.querySelector('[name="showStatusText"]').checked) widget.showStatusText = false;
+    if (widget.variant !== 'sensor') delete widget.unit;
+    if (widget.variant === 'contact') {
+      delete widget.unit;
+      for (const name of ['openValue', 'closedValue']) {
+        const value = this.shadowRoot.querySelector(`[name="${name}"]`).value.trim();
+        if (value.length > 64 || /[\u0000-\u001f\u007f]/.test(value)) {
+          throw new Error('Die Kontaktzuordnung ist ungültig (max. 64 Zeichen, keine Steuerzeichen)');
+        }
+        if (value) widget[name] = value;
+      }
+      if (widget.openValue && widget.closedValue
+        && widget.openValue.toLocaleLowerCase('de') === widget.closedValue.toLocaleLowerCase('de')) {
+        throw new Error('Die Werte für offen und geschlossen müssen verschieden sein');
+      }
+    }
     if (subtitle) widget.subtitle = subtitle;
     return widget;
   }
