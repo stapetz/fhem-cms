@@ -512,7 +512,7 @@ for (const [name, fixtures] of [
   ['FTUI3 parser keeps directional bindings and transformations inert',
     [['126_ftui3_import_parser.html', 56]]],
   ['FTUI migration imports reviewed HTML pages as an append-only draft',
-    [['127_ftui_import_panel.html', 96], ['127_ftui_import_panel.html?width=390', 96]]],
+    [['127_ftui_import_panel.html', 108], ['127_ftui_import_panel.html?width=390', 108]]],
   ['FTUI source page preview keeps original static layout isolated from actions and network',
     [['130_ftui_source_preview.html', 20]]],
   ['conditions integrate with widgets and text and HTML editors',
