@@ -1,0 +1,9 @@
+{
+  "date": "2026-11-29",
+  "version": "1.51.0-dev",
+  "title": "Automatische zustandsabhaengige Widget-Symbole",
+  "changes": [
+    "Kontakt, Batterie, Erreichbarkeit, Temperatur, Luftfeuchtigkeit und Schalter erhalten bei geeigneten Widgets automatisch passende lokale Symbole. Bestehende eigene Icons bleiben erhalten.",
+    "Kontakt-, Batterie- und Geraetestatuskarten koennen den Statustext ausblenden; Prozentwerte und unbekannte Zustaende bleiben sichtbar. Vorschau, Karte und Pin verwenden dieselbe Zustandsdarstellung."
+  ]
+}
