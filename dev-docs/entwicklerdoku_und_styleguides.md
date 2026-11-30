@@ -619,6 +619,19 @@ Schalter und Taster verwenden dieselbe responsive Symbolgröße. Reine
 Symbolschalter und -taster dürfen den verfügbaren Platz ausfüllen;
 Spezialwidgets bewahren ihre inhaltsspezifische Darstellung.
 
+### Automatische Zustands-Symbole
+
+Bestehende und künftige semantisch geeignete Widgets erhalten ohne manuelle
+Icon-Auswahl verständliche, lokal erzeugte und zustandsabhängige Symbole.
+Explizit gespeicherte Icons bleiben vorrangig. Unbekannte und veraltete
+Zustände dürfen nicht als normal dargestellt werden; Status muss auch ohne
+Farbe und bei ausgeblendetem Statustext zugänglich bleiben. Messwerte dürfen
+nicht aufgrund mehrdeutiger Readingnamen oder Einheiten erfunden werden.
+Vorschau, Live-Darstellung und Pins nutzen dieselbe Zustandsinterpretation;
+Pin-Masken akzeptieren nur vertrauenswürdige intern erzeugte URLs oder die
+bereits erlaubten FHEM-Iconpfade. Neue Widgetvarianten müssen Zustandswechsel,
+fehlende Daten, bestehende Icons und Textoptionen im Browser testen.
+
 Schließen-Flächen in Dialogen, Popups und sonstigen überlagerten Ansichten
 verwenden den gemeinsamen Vertrag aus `js/close-button.js`: klassisches, gut
 sichtbares SVG-X, 48 × 48 CSS-Pixel, Theme-Farben, sichtbarer Fokus sowie
