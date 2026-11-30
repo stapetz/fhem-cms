@@ -285,7 +285,7 @@ test('editor connects view and grid draft, and suspends in-flight writes on page
     await new Promise(resolve => setTimeout(resolve, 0));
     assert.equal(editMenu.children[1].children[0].textContent, 'Seiteneinstellungen „A“');
     assert.deepEqual(insertMenu.children[1].children.map((item) => item.textContent),
-      ['Widget hinzufügen', 'Gerät hinzufügen']);
+      ['Widget hinzufügen', 'Gerät hinzufügen', 'Einrichtungsassistent']);
     assert.deepEqual(viewMenu.children[1].children.map((item) => item.textContent),
       ['Vorschau', 'Raster anzeigen', 'Widgets automatisch anordnen']);
     const gridToggle = viewMenu.children[1].children[1];
@@ -419,6 +419,17 @@ test('editor connects view and grid draft, and suspends in-flight writes on page
     await new Promise((resolve) => setTimeout(resolve, 0));
     assert.ok(content.children[0].children[0].children.some(child => child.className === 'cms-widget-tools'));
     assert.equal(content.children[0].classList.contains('cms-grid-guides'), true, 'leaving preview restores enabled editing guides');
+
+    const setup = insertMenu.children[1].children.find(node => node.textContent === 'Einrichtungsassistent');
+    const writesBeforeSetup = writes;
+    setup.fire('click');
+    const setupPanel = content.children[0];
+    assert.equal(setupPanel.children[0].textContent, 'Einrichtungsassistent');
+    assert.equal(writes, writesBeforeSetup, 'opening setup does not save a draft');
+    findDescendant(setupPanel, node => node.textContent === 'Ohne Änderungen fortfahren').fire('click');
+    await new Promise(resolve => setTimeout(resolve, 0));
+    assert.equal(writes, writesBeforeSetup, 'closing setup without changes does not save');
+    assert.equal(setup.disabled, false, 'setup can be reopened after dismissal');
 
     edit.fire('click');
     const pendingPanel = content.children[0];
