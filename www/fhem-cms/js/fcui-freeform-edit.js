@@ -1,6 +1,6 @@
 import { fitFreeformRect, validateFreeformWidget, freeformSelection, freeformBounds, translateFreeformWidgets } from './fcui-freeform-layout.js';
 import { fitWidgetTools, setFreeformBox } from './fcui-freeform-view.js';
-import { containPopupScroll } from './modal-dialog.js';
+import { containPopupScroll, isEventInPopup } from './modal-dialog.js';
 import { installCloseStyles, styleCloseButton } from './close-button.js';
 import { pinCanvasPoint, translateFloorplanSelection } from './pin-layout.js';
 
@@ -383,7 +383,7 @@ export function mountFreeformEditor(root, page, view, editing, navigation, editN
   view.canvas.addEventListener('pointercancel', event => end(event, false), options);
   view.canvas.addEventListener('lostpointercapture', event => end(event, false), options);
   doc.addEventListener('keydown', event => {
-    if (event.key !== 'Escape' || event.defaultPrevented || root.inert || event.target.closest?.('dialog, .cms-menu-items')) return;
+    if (event.key !== 'Escape' || event.defaultPrevented || root.inert || isEventInPopup(event)) return;
     if (controls.matches(':popover-open')) {
       event.preventDefault();
       event.stopPropagation();
