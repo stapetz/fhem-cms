@@ -194,6 +194,8 @@ test('editor connects view and grid draft, and suspends in-flight writes on page
         save() { return structuredClone(this.items); },
         update(wrapper, position) { Object.assign(this.items.find((item) => item.id === wrapper.gridstackNode.id), position); },
         setStatic() {},
+        enableMove() {},
+        enableResize() {},
         on() {},
         destroy() { this.destroyed = true; },
       };
@@ -382,8 +384,11 @@ test('editor connects view and grid draft, and suspends in-flight writes on page
     assert.equal(edit.disabled, false);
 
     const widgetButton = toolbar.children[5];
+    const widgetBackground = content.children[0];
     widgetButton.fire('click');
-    const widgetPanel = content.children[0];
+    const widgetPanel = content.children[1];
+    assert.equal(content.children[0], widgetBackground, 'widget dialog keeps the page visible');
+    assert.equal(widgetBackground.inert, true, 'the page is locked while the widget dialog is open');
     assert.match(widgetPanel.children[0].textContent, /Widget hinzufügen/);
     assert.equal(edit.disabled, true);
     widgetPanel.children[6].children[0].fire('click');
