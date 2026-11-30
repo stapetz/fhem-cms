@@ -487,8 +487,7 @@ class FHEMCMSSolarEnergy extends HTMLElement {
     } catch (error) { if (revision === this.dialogRevision) this.error(`Devices konnten nicht geladen werden: ${error.message}`); }
   }
 
-  async saveConfig() {
-    if (this.$('[data-save]').disabled) return;
+  collectWidget() {
     const form = this.$('[data-form]');
     const collect = box => Object.fromEntries([...box.querySelectorAll('.source')].flatMap(row => {
       const device = row.querySelector('[data-device]').value;
@@ -508,10 +507,16 @@ class FHEMCMSSolarEnergy extends HTMLElement {
     const title = form.elements.title.value.trim();
     if (title) next.title = title;
     if (!form.elements.showTitle.checked) next.showTitle = false;
+    if (title.length > 64 || /[\u0000-\u001f\u007f]/.test(title)) throw new Error('Ungültiger Titel.');
+    if (!form.elements.threshold.value.trim()) throw new Error('Bitte einen Schwellwert eingeben.');
+    validateSolarEnergy(next);
+    return next;
+  }
+
+  async saveConfig() {
+    if (this.$('[data-save]').disabled) return;
     try {
-      if (title.length > 64 || /[\u0000-\u001f\u007f]/.test(title)) throw new Error('Ungültiger Titel.');
-      if (!form.elements.threshold.value.trim()) throw new Error('Bitte einen Schwellwert eingeben.');
-      validateSolarEnergy(next);
+      const next = this.collectWidget();
       this.$('[data-save]').disabled = true;
       await this.services.saveWidget(next);
       this.closeConfig(true);
