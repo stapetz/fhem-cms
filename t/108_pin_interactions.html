@@ -23,7 +23,8 @@ const config = {
       {id: 'switch', type: 'fhem-switch', title: 'Licht', device: 'Demo', reading: 'state', on: 'on', off: 'off'},
       {id: 'button', type: 'fhem-button', title: 'Taster', device: 'Demo', command: 'press'},
       {id: 'value', type: 'fhem-value', title: 'Garten', device: 'Demo', reading: 'temperature'},
-    ].map((widget, index) => ({...widget, rect: {x: 150 + index * 350, y: 200, w: 200, h: 180}}))}],
+      {id: 'light', type: 'fhem-switch', variant:'light', title:'Lampe', device:'Demo', reading:'state', on:'on', off:'off', showLabel:true},
+    ].map((widget, index) => ({...widget, rect: {x: index === 3 ? 1050 : 150 + index * 350, y: 200, w: 200, h: 180}}))}],
 };
 const services = {setCommand: async (device, command) => {
   writes.push({device, command});
@@ -58,7 +59,7 @@ const assertX = () => {
   'shared SVG X with accessible label and title');
   const r = x.getBoundingClientRect(), h = dialog.querySelector('header').getBoundingClientRect();
   check(r.width >= 48 && r.height >= 48 && Math.abs(r.right-h.right) < 1, 'X is 48px at upper right');
-  check(dialog.querySelector('cms-switch,cms-button,cms-value'), 'real widget is mounted');
+  check(dialog.querySelector('cms-switch,cms-button,cms-value,cms-light-card'), 'real widget is mounted');
 };
 try {
   mount();
@@ -102,6 +103,10 @@ try {
     if (!blocked) {assertX(); close();}
     view.update(snapshots('off'));
     if (!blocked) {
+      await tap('light');
+      check(writes.length === before && root.querySelector('.cms-pin-widget-popup cms-light-card'),
+        'light pin opens the verified card without directly issuing a command');
+      assertX(); close();
       pending = true;
       await tap('button');
       check(badge('button').busy && badge('button').getAttribute('aria-busy') === 'true',
