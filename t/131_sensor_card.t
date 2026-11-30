@@ -140,7 +140,10 @@ my $climate_widget = $json->decode($json->encode($battery->{pages}[0]{widgets}[0
 $climate_widget->{variant} = 'climate';
 delete $climate_widget->{showStatusText};
 $climate_widget->{humidityReading} = 'humidity';
-for my $entry (['battery', $battery->{pages}[0]{widgets}[0]], ['status', $device_status->{pages}[0]{widgets}[0]], ['climate', $climate_widget]) {
+my $light_widget = {id => 'light', type => 'fhem-switch', variant => 'light',
+    device => 'Demo', reading => 'state', on => 'on', off => 'off',
+    grid => {col => 1, row => 2, w => 4, h => 3}};
+for my $entry (['battery', $battery->{pages}[0]{widgets}[0]], ['status', $device_status->{pages}[0]{widgets}[0]], ['climate', $climate_widget], ['light', $light_widget]) {
     my ($name, $card) = @{$entry};
     my $next = $json->decode($json->encode($current->{draft}));
     $next->{pages}[0]{widgets} = [$card];
