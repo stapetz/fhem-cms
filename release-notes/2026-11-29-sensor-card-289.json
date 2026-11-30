@@ -1,0 +1,9 @@
+{
+  "date": "2026-11-29",
+  "version": "1.51.0-dev",
+  "title": "Lesende Sensor-Karte",
+  "changes": [
+    "Die neue Sensor-Karte zeigt ein Reading mit optionaler Einheit und Icon. Sie sendet keine Geraetebefehle und kennzeichnet veraltete Daten.",
+    "Der Konfigurationsdialog zeigt die ungespeicherten Einstellungen in einer proportional verkleinerten Vorschau mit den Abmessungen und Live-Werten der sichtbaren Karte. Ohne Live-Daten wird der Stand der Geraeteliste verwendet."
+  ]
+}
