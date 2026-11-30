@@ -14,6 +14,13 @@ const value = {id: 'value', type: 'fhem-value', device: 'Demo', reading: 'temper
 const thermostat = {id: 'heat', type: 'thermostat', device: 'Demo',
   readings: {actual: 'temperature', target: 'target', valve: 'valve'}};
 
+test('device status pin uses the same explicit availability translation', () => {
+  const status = {...value,type:'smart-card',variant:'device-status',reading:'Activity'};
+  assert.deepEqual(pinReadingValues(status, snapshots({Activity:'dead'})), [{value:'Nicht erreichbar',unit:''}]);
+  assert.deepEqual(pinReadingValues(status, snapshots({Activity:'opened'})), [{value:'Offen',unit:''}]);
+  assert.deepEqual(pinReadingValues(status, snapshots({Activity:'on'})), [{value:'Unbekannt',unit:''}]);
+});
+
 test('battery pin uses the same conservative status translation as the card', () => {
   const battery = {...value,type:'smart-card',variant:'battery',reading:'battery'};
   assert.deepEqual(pinReadingValues(battery, snapshots({battery:'low'})), [{value:'Batterie niedrig',unit:''}]);
