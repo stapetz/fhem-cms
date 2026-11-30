@@ -100,8 +100,9 @@ try {
   check(switchWidget.shadowRoot.querySelector('[data-toggle]').getAttribute('aria-label').includes('Lamp'),
     'icon-only switch retains an accessible label');
   switchWidget.config = { ...switchWidget.config, showLabel: true };
-  check(!switchMark.hidden && !switchLabel.hidden && !switchState.hidden && !switchIcon.hidden,
-    'symbol and caption mode keeps its state mark and text');
+  check(!switchMark.hidden && !switchLabel.hidden && switchState.hidden && !switchIcon.hidden
+    && switchLabel.textContent === 'An',
+    'symbol and caption mode shows its state once');
   switchWidget.remove();
 
   const table = document.createElement('cms-table');
