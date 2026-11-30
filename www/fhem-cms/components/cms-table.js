@@ -460,7 +460,7 @@ class FHEMCMSReadingsTable extends HTMLElement {
     row.querySelector('[data-unit]').value = unit;
   }
 
-  async saveConfig() {
+  collectWidget() {
     const form = this.shadowRoot.querySelector('[data-form]');
     const title = form.elements.title.value.trim();
     const deviceLabel = form.elements.deviceLabel.value.trim();
@@ -469,13 +469,11 @@ class FHEMCMSReadingsTable extends HTMLElement {
     const sumUnit = form.elements.sumUnitAuto.checked ? '' : form.elements.sumUnit.value.trim();
     const badText = (text, max) => text.length > max || /[\u0000-\u001f\u007f]/.test(text);
     if (badText(sumLabel, 32) || badText(valueLabel, 32) || badText(sumUnit, 16)) {
-      this.shadowRoot.querySelector('[data-error]').textContent = 'Beschriftung oder Einheit der Tabelle ist ungültig (Überschriften max. 32, Einheit max. 16 Zeichen).';
-      return;
+      throw new Error('Beschriftung oder Einheit der Tabelle ist ungültig (Überschriften max. 32, Einheit max. 16 Zeichen).');
     }
     const sharedDevice = form.elements.deviceSingle.value.trim();
     if (this.mode !== 'multi' && !sharedDevice) {
-      this.shadowRoot.querySelector('[data-error]').textContent = 'Bitte zuerst das Device wählen.';
-      return;
+      throw new Error('Bitte zuerst das Device wählen.');
     }
     const rows = [...this.shadowRoot.querySelectorAll('[data-config-rows] .row')].map((row) => {
       const unit = row.querySelector('[data-unit]').value.trim();
@@ -488,19 +486,16 @@ class FHEMCMSReadingsTable extends HTMLElement {
       };
     });
     if (!rows.length || rows.some((row) => !row.device || !row.reading)) {
-      this.shadowRoot.querySelector('[data-error]').textContent = 'Für jede Zeile Device und Reading wählen.';
-      return;
+      throw new Error('Für jede Zeile Device und Reading wählen.');
     }
     if (deviceLabel.length > 32 || /[\u0000-\u001f\u007f]/.test(deviceLabel)
       || rows.some((row) => (row.unit && (row.unit.length > 16 || /[\u0000-\u001f\u007f]/.test(row.unit)))
         || (row.label && (row.label.length > 32 || /[\u0000-\u001f\u007f]/.test(row.label))))) {
-      this.shadowRoot.querySelector('[data-error]').textContent = 'Bezeichnung oder Einheit ist ungültig.';
-      return;
+      throw new Error('Bezeichnung oder Einheit ist ungültig.');
     }
     const keys = rows.map((row) => `${row.device}\u0000${row.reading}`);
     if (new Set(keys).size !== rows.length) {
-      this.shadowRoot.querySelector('[data-error]').textContent = 'Dieselbe Device- und Reading-Kombination darf nur einmal vorkommen.';
-      return;
+      throw new Error('Dieselbe Device- und Reading-Kombination darf nur einmal vorkommen.');
     }
     const next = { id: this.widgetConfig.id, type: 'fhem-table', rows, grid: { ...this.widgetConfig.grid } };
     if (title) {
@@ -534,6 +529,13 @@ class FHEMCMSReadingsTable extends HTMLElement {
         next.hideValueLabel = true;
       }
     }
+    return next;
+  }
+
+  async saveConfig() {
+    let next;
+    try { next = this.collectWidget(); }
+    catch (error) { this.shadowRoot.querySelector('[data-error]').textContent = error.message; return; }
     try {
       await this.services.saveWidget(next);
       this.closeConfig(true);

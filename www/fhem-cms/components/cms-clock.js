@@ -187,17 +187,15 @@ class FHEMCMSClock extends HTMLElement {
     showCmsModal(this.shadowRoot.querySelector('[data-dialog]'));
   }
 
-  async saveConfig() {
+  collectWidget() {
     const form = this.shadowRoot.querySelector('[data-form]');
     const title = form.elements.title.value.trim();
     if (title.length > 64 || /[\u0000-\u001f\u007f]/.test(title)) {
-      this.shadowRoot.querySelector('[data-error]').textContent = 'Ungültiger Titel';
-      return;
+      throw new Error('Ungültiger Titel');
     }
     const style = form.elements.style.value;
     if (!STYLES.includes(style)) {
-      this.shadowRoot.querySelector('[data-error]').textContent = 'Ungültige Darstellung';
-      return;
+      throw new Error('Ungültige Darstellung');
     }
     const next = {
       id: this.widgetConfig.id,
@@ -214,6 +212,13 @@ class FHEMCMSClock extends HTMLElement {
     if (!form.elements.showTitle.checked) {
       next.showTitle = false;
     }
+    return next;
+  }
+
+  async saveConfig() {
+    let next;
+    try { next = this.collectWidget(); }
+    catch (error) { this.shadowRoot.querySelector('[data-error]').textContent = error.message; return; }
     try {
       await this.services.saveWidget(next);
       this.closeConfig(true);
