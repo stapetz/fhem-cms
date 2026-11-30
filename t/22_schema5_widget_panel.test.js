@@ -15,8 +15,10 @@ class Element {
     this.attributes = {};
     this.style = {};
     this.value = '';
+    this.ownerDocument = globalThis.document;
   }
   append(...children) { this.children.push(...children); }
+  prepend(...children) { this.children.unshift(...children); }
   insertBefore(child, reference) {
     const index = this.children.indexOf(reference);
     if (index < 0) this.children.push(child);
@@ -26,6 +28,8 @@ class Element {
   setAttribute(name, value) { this.attributes[name] = value; }
   removeAttribute(name) { delete this.attributes[name]; }
   addEventListener(name, callback) { this.listeners[name] = callback; }
+  removeEventListener(name) { delete this.listeners[name]; }
+  remove() {}
   fire(name, event = {}) { return this.listeners[name]?.(event); }
   querySelector(selector) { return selector === 'form' ? this.form : null; }
 }
@@ -35,11 +39,13 @@ const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
 test('widget panel binds real draft controller, cancellation, failures and lifecycle', async () => {
   const previous = {
     window: globalThis.window, document: globalThis.document,
-    HTMLElement: globalThis.HTMLElement, customElements: globalThis.customElements,
+    HTMLElement: globalThis.HTMLElement, customElements: globalThis.customElements, ResizeObserver: globalThis.ResizeObserver,
   };
   globalThis.window = { location: { href: 'https://example.test/' } };
-  globalThis.document = { createElement: (tag) => new Element(tag) };
+  globalThis.document = { createElement: (tag) => new Element(tag), querySelectorAll: () => [],
+    addEventListener() {}, removeEventListener() {} };
   globalThis.HTMLElement = class {};
+  globalThis.ResizeObserver = class { observe() {} disconnect() {} };
   const registry = new Map();
   globalThis.customElements = {
     define(name, item) { registry.set(name, item); },
@@ -77,7 +83,8 @@ test('widget panel binds real draft controller, cancellation, failures and lifec
         HTMLElement: globalThis.HTMLElement, customElements: globalThis.customElements,
       };
       globalThis.window = { location: { href: 'https://example.test/' } };
-      globalThis.document = { createElement: (tag) => new Element(tag) };
+      globalThis.document = { createElement: (tag) => new Element(tag), querySelectorAll: () => [],
+        addEventListener() {}, removeEventListener() {} };
       globalThis.HTMLElement = class {};
       const registry = new Map();
       globalThis.customElements = { define: (name, value) => registry.set(name, value), get: (name) => registry.get(name) };
@@ -148,6 +155,8 @@ test('widget panel binds real draft controller, cancellation, failures and lifec
         await list.children[0].children[0].fire('click');
         await tick();
         const html = '<span device="Temp" reading="state">{{Temp:state|upper}}</span>';
+        const subtitle = widget.shadowRoot.querySelector('[data-dialog]').form.children[0].children[0];
+        subtitle.value = 'Wohnzimmer';
         await widget.services.saveWidget({ ...widget.config, html, devices: ['Temp'], showTitle: false });
         await tick();
         assert.deepEqual(closed, { requiresReload: false }, 'saving a new widget closes the dialog');
@@ -155,6 +164,7 @@ test('widget panel binds real draft controller, cancellation, failures and lifec
         assert.equal(controller.snapshot().draft.pages[0].widgets[0].html, html);
         assert.equal(controller.snapshot().draft.pages[0].widgets[0].showTitle, false,
           'the Perl module accepts the showTitle flag');
+        assert.equal(controller.snapshot().draft.pages[0].widgets[0].subtitle, 'Wohnzimmer');
         assert.equal(await readFile(path, 'utf8'), original);
 
         const editRoot = new Element('section');
@@ -164,10 +174,21 @@ test('widget panel binds real draft controller, cancellation, failures and lifec
           createElement, onClose: (value) => { editClosed = value; } });
         assert.equal(editRoot.children[0].textContent, 'Widget bearbeiten');
         await tick();
+        const editSubtitle = widget.shadowRoot.querySelector('[data-dialog]').form.children[0].children[0];
+        assert.equal(editSubtitle.value, 'Wohnzimmer', 'reopening restores the subtitle');
+        editSubtitle.value = '';
+        await widget.services.saveWidget({ ...widget.config });
+        await tick();
+        assert.equal(controller.snapshot().draft.pages[0].widgets[0].subtitle, undefined, 'clearing removes subtitle');
+        const deleteRoot = new Element('section');
+        new Schema5WidgetPanel({ root: deleteRoot, controller, services: {}, pageId: 'one',
+          token: controller.snapshot().token, widgetId: controller.snapshot().draft.pages[0].widgets[0].id,
+          createElement, onClose: (value) => { editClosed = value; } });
+        await tick();
         await widget.services.deleteWidget(widget.config.id);
         await tick();
         assert.deepEqual(editClosed, { requiresReload: false });
-        assert.equal(editRoot.children.length, 0);
+        assert.equal(deleteRoot.children.length, 0);
         assert.deepEqual(controller.snapshot().draft.pages[0].widgets, []);
         assert.equal(await readFile(path, 'utf8'), original);
 
@@ -277,7 +298,7 @@ test('widget panel binds real draft controller, cancellation, failures and lifec
     await root.children[4].children[0].children[0].fire('click');
     await tick();
     assert.equal(item.options.isNew, true);
-    assert.deepEqual(item.config.grid, { col: 1, row: 4, w: 6, h: 2 });
+    assert.deepEqual(item.config.grid, { col: 5, row: 11, w: 6, h: 2 });
     assert.equal(item.config.id, 'x1');
     // Abbruch kehrt zur Auswahl zurück
     item.dialog.open = false;
@@ -303,8 +324,8 @@ test('widget panel binds real draft controller, cancellation, failures and lifec
       .find((button) => button.textContent === 'Textbaustein');
     await textButton.fire('click');
     await tick();
-    assert.deepEqual(item.config.grid, { col: 1, row: 21, w: 24, h: 8 },
-      'new widgets retain their visual default size on finer rasters');
+    assert.deepEqual(item.config.grid, { col: 13, row: 21, w: 24, h: 8 },
+      'new widgets retain their visual default size and centered placement on finer rasters');
     item.dialog.open = false;
     item.dialog.fire('close');
     await tick();
