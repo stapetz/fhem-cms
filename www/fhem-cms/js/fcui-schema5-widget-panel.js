@@ -69,6 +69,8 @@ export class Schema5WidgetPanel {
   #deviceChoice;
   #suggestions = new Map();
   #selectedDevice = null;
+  #showAllWidgets = false;
+  #showAllChoice;
   #pickerAbort = new AbortController();
 
   constructor({ root, controller, services, pageId, token, onClose, widgetId,
@@ -126,12 +128,23 @@ export class Schema5WidgetPanel {
     this.#deviceChoice.className = 'cms-button cms-device-first-choice';
     this.#deviceChoice.hidden = !this.#deviceFirst;
     this.#deviceChoice.addEventListener('click', () => this.#pickDevice());
+    this.#showAllChoice = element('button', 'Alle Widget-Typen anzeigen');
+    this.#showAllChoice.type = 'button';
+    this.#showAllChoice.className = 'cms-button cms-device-first-all';
+    this.#showAllChoice.hidden = !this.#deviceFirst;
+    this.#showAllChoice.setAttribute('aria-pressed', 'false');
+    this.#showAllChoice.addEventListener('click', () => {
+      this.#showAllWidgets = !this.#showAllWidgets;
+      this.#showAllChoice.setAttribute('aria-pressed', String(this.#showAllWidgets));
+      this.#showAllChoice.textContent = this.#showAllWidgets ? 'Nur passende Widget-Typen anzeigen' : 'Alle Widget-Typen anzeigen';
+      this.#render();
+    });
     if (this.#mode === 'edit') {
       this.#searchLabel.hidden = true;
       this.#list.hidden = true;
     }
     root.append(element('h2', heading), element('p', hint),
-      ...(this.#deviceFirst ? [this.#deviceChoice] : []),
+      ...(this.#deviceFirst ? [this.#deviceChoice, this.#showAllChoice] : []),
       this.#status, this.#searchLabel, this.#list, this.#host, footer);
     this.#render();
     if (this.#deviceFirst) this.#pickDevice();
@@ -148,7 +161,7 @@ export class Schema5WidgetPanel {
     const query = this.#search.value.trim().toLowerCase();
     let matches = 0;
     for (const [type, name] of [...WIDGET_TYPES].sort((a, b) => a[1].localeCompare(b[1], 'de'))) {
-      if (this.#deviceFirst && !this.#suggestions.has(type)) continue;
+      if (this.#deviceFirst && (!this.#selectedDevice || (!this.#showAllWidgets && !this.#suggestions.has(type)))) continue;
       if (query && !name.toLowerCase().includes(query)) continue;
       matches += 1;
       const button = element('button', name);
@@ -278,7 +291,9 @@ export class Schema5WidgetPanel {
       ...page.widgets.filter(widget => widget.grid).map((widget) => Number(widget.grid.row) + Number(widget.grid.h)));
     const scale = Number(config.settings.gridColumns) / 12;
     const widget = { id: `${prefix}${number}`, type, ...structuredClone(fields),
-      ...(this.#deviceFirst ? structuredClone(this.#suggestions.get(type)) : {}),
+      ...(this.#deviceFirst && this.#selectedDevice && type === 'thermostat'
+        ? {device: this.#selectedDevice.name} : {}),
+      ...(this.#deviceFirst && this.#suggestions.has(type) ? structuredClone(this.#suggestions.get(type)) : {}),
       grid: { col: 1, row, w: w * scale, h: h * scale } };
     if (type === 'fhem-link') widget.links = [{ id: 'link1', kind: 'internal', page: page.id,
       text: page.title, showText: true, textPosition: 'overlay', target: 'self',
