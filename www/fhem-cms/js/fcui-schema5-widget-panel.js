@@ -23,6 +23,7 @@ const WIDGET_TYPES = [
   ['contact-card', 'Fenster-/Türkontakt-Karte', 'contact', 4, 3, { variant: 'contact', device: '', reading: '' }],
   ['battery-card', 'Batterie-Karte', 'battery', 4, 3, { variant: 'battery', device: '', reading: '' }],
   ['device-status-card', 'Gerätestatus-Karte', 'status', 4, 3, { variant: 'device-status', device: '', reading: '' }],
+  ['climate-card', 'Raumklima-Karte', 'climate', 4, 3, { variant: 'climate', device: '', reading: '' }],
   ['fhem-switch', 'Schalter', 's', 3, 2, { device: '', reading: 'state', on: 'on', off: 'off' }],
   ['light-card', 'Licht-/Schalter-Karte', 'light', 4, 3,
     { variant: 'light', device: '', reading: 'state', on: 'on', off: 'off', showLabel: true }],
@@ -298,7 +299,8 @@ export class Schema5WidgetPanel {
     const row = Math.max(Number(config.navigation.grid.row) + Number(config.navigation.grid.h),
       ...page.widgets.filter(widget => widget.grid).map((widget) => Number(widget.grid.row) + Number(widget.grid.h)));
     const scale = Number(config.settings.gridColumns) / 12;
-    const storedType = ['contact-card', 'battery-card', 'device-status-card'].includes(type) ? 'smart-card' : type === 'light-card' ? 'fhem-switch' : type;
+    const storedType = ['contact-card', 'battery-card', 'device-status-card', 'climate-card'].includes(type)
+      ? 'smart-card' : type === 'light-card' ? 'fhem-switch' : type;
     const widget = { id: `${prefix}${number}`, type: storedType, ...structuredClone(fields),
       ...(this.#deviceFirst && this.#selectedDevice && type === 'thermostat'
         ? {device: this.#selectedDevice.name} : {}),
