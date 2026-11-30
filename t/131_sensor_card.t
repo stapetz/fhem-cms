@@ -54,6 +54,31 @@ for my $invalid ('', "setTemp\non", 'x' x 129, [], undef) {
     ok(defined(FHEMCMS_ValidateConfig($copy, 5)), 'rejects invalid thermostat command');
 }
 is(FHEMCMS_ValidateBlueprints([{name => 'Sensor', widget => $widget}]), undef, 'accepts sensor blueprint');
+my $contact = $json->decode($json->encode($config));
+$contact->{pages}[0]{widgets}[0]{variant} = 'contact';
+delete $contact->{pages}[0]{widgets}[0]{unit};
+$contact->{pages}[0]{widgets}[0]{openValue} = 'on';
+$contact->{pages}[0]{widgets}[0]{closedValue} = 'off';
+is(FHEMCMS_ValidateConfig($contact, 5), undef, 'accepts contact with explicit mapping');
+is(FHEMCMS_ValidateBlueprints([{name => 'Contact', widget => $contact->{pages}[0]{widgets}[0]}]), undef, 'accepts contact blueprint');
+$contact->{pages}[0]{widgets}[0]{showStatusText} = JSON::PP::false;
+is(FHEMCMS_ValidateConfig($contact, 5), undef, 'accepts hidden status text');
+is(FHEMCMS_ValidateBlueprints([{name => 'Contact', widget => $contact->{pages}[0]{widgets}[0]}]), undef, 'accepts status option in blueprint');
+my $bad_status_text = $json->decode($json->encode($contact));
+$bad_status_text->{pages}[0]{widgets}[0]{showStatusText} = 'false';
+ok(defined(FHEMCMS_ValidateConfig($bad_status_text, 5)), 'rejects non-boolean status option');
+for my $case (
+    ['same mapped values', sub { $_[0]{closedValue} = 'ON' }],
+    ['control characters', sub { $_[0]{openValue} = "on\n" }],
+    ['long value', sub { $_[0]{openValue} = 'x' x 65 }],
+    ['command', sub { $_[0]{command} = 'on' }],
+    ['unit', sub { $_[0]{unit} = 'C' }],
+) {
+    my ($name, $change) = @{$case};
+    my $copy = $json->decode($json->encode($contact));
+    $change->($copy->{pages}[0]{widgets}[0]);
+    ok(defined(FHEMCMS_ValidateConfig($copy, 5)), "rejects contact $name");
+}
 my $root = tempdir(CLEANUP => 1);
 make_path("$root/www/fhem-cms/CMS/media");
 $attr{global}{modpath} = $root;
@@ -67,6 +92,12 @@ is(FHEMCMS_WriteVersion5Draft($dataDir, $draft, $initial->{token}, 1), undef, 's
 my ($stored) = FHEMCMS_ReadVersion5State($dataDir);
 is_deeply($stored->{draft}{pages}[0]{widgets}[0], $widget, 'sensor survives draft reload');
 is_deeply($stored->{live}, $initial->{live}, 'draft save does not alter live configuration');
+my $contact_draft = $json->decode($json->encode($stored->{draft}));
+$contact_draft->{pages}[0]{widgets} = [$contact->{pages}[0]{widgets}[0]];
+is(FHEMCMS_WriteVersion5Draft($dataDir, $contact_draft, $stored->{token}, 1), undef, 'saves contact to draft');
+my ($contact_stored) = FHEMCMS_ReadVersion5State($dataDir);
+is_deeply($contact_stored->{draft}{pages}[0]{widgets}[0], $contact->{pages}[0]{widgets}[0], 'contact mapping survives draft reload');
+is_deeply($contact_stored->{live}, $initial->{live}, 'contact draft does not alter live configuration');
 for my $case (
     ['other variant', sub { $_[0]{variant} = 'switch' }],
     ['missing variant', sub { delete $_[0]{variant} }],
@@ -92,6 +123,12 @@ $pin->{rect} = {x => 20, y => 20, w => 200, h => 100};
 $pin->{showOnPin} = {reading => JSON::PP::true};
 $pin->{subtitle} = 'Innen';
 is(FHEMCMS_ValidateConfig($freeform, 6), undef, 'accepts sensor with pin in schema 6');
+$pin->{variant} = 'contact';
+delete $pin->{unit};
+$pin->{showStatusText} = JSON::PP::false;
+$pin->{openValue} = 'on';
+$pin->{closedValue} = 'off';
+is(FHEMCMS_ValidateConfig($freeform, 6), undef, 'accepts contact with pin in schema 6');
 my ($before_free_text) = FHEMCMS_ReadVersion5State($dataDir, 1);
 my $free_text_draft = $json->decode($json->encode($before_free_text->{draft}));
 $free_text_draft->{schemaVersion} = 6;
