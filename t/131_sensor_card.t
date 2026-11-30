@@ -136,7 +136,11 @@ my ($contact_stored) = FHEMCMS_ReadVersion5State($dataDir);
 is_deeply($contact_stored->{draft}{pages}[0]{widgets}[0], $contact->{pages}[0]{widgets}[0], 'contact mapping survives draft reload');
 is_deeply($contact_stored->{live}, $initial->{live}, 'contact draft does not alter live configuration');
 my $current = $contact_stored;
-for my $entry (['battery', $battery->{pages}[0]{widgets}[0]], ['status', $device_status->{pages}[0]{widgets}[0]]) {
+my $climate_widget = $json->decode($json->encode($battery->{pages}[0]{widgets}[0]));
+$climate_widget->{variant} = 'climate';
+delete $climate_widget->{showStatusText};
+$climate_widget->{humidityReading} = 'humidity';
+for my $entry (['battery', $battery->{pages}[0]{widgets}[0]], ['status', $device_status->{pages}[0]{widgets}[0]], ['climate', $climate_widget]) {
     my ($name, $card) = @{$entry};
     my $next = $json->decode($json->encode($current->{draft}));
     $next->{pages}[0]{widgets} = [$card];
