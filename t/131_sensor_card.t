@@ -67,6 +67,19 @@ is(FHEMCMS_ValidateBlueprints([{name => 'Contact', widget => $contact->{pages}[0
 my $bad_status_text = $json->decode($json->encode($contact));
 $bad_status_text->{pages}[0]{widgets}[0]{showStatusText} = 'false';
 ok(defined(FHEMCMS_ValidateConfig($bad_status_text, 5)), 'rejects non-boolean status option');
+my $battery = $json->decode($json->encode($contact));
+$battery->{pages}[0]{widgets}[0]{variant} = 'battery';
+delete @{$battery->{pages}[0]{widgets}[0]}{qw(openValue closedValue)};
+is(FHEMCMS_ValidateConfig($battery, 5), undef, 'accepts battery card');
+my $device_status = $json->decode($json->encode($battery));
+$device_status->{pages}[0]{widgets}[0]{variant} = 'device-status';
+is(FHEMCMS_ValidateConfig($device_status, 5), undef, 'accepts device status card');
+my $bad_battery = $json->decode($json->encode($battery));
+$bad_battery->{pages}[0]{widgets}[0]{unit} = '%';
+ok(defined(FHEMCMS_ValidateConfig($bad_battery, 5)), 'battery card rejects arbitrary unit');
+$bad_battery = $json->decode($json->encode($battery));
+$bad_battery->{pages}[0]{widgets}[0]{openValue} = 'low';
+ok(defined(FHEMCMS_ValidateConfig($bad_battery, 5)), 'battery card rejects contact mappings');
 for my $case (
     ['same mapped values', sub { $_[0]{closedValue} = 'ON' }],
     ['control characters', sub { $_[0]{openValue} = "on\n" }],
