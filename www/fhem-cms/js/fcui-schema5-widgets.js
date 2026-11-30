@@ -153,7 +153,7 @@ export function mountSchema5Widgets(GridStack, root, config, pageId, navigation,
   const gridKeys = new AbortController();
   if (grid && editing) root.ownerDocument.addEventListener('keydown', event => {
     if (event.key === 'Escape' && !event.defaultPrevented && !root.inert
-      && !event.target.closest?.('dialog, .cms-menu-items, :popover-open')) selectGridWidget(null);
+      && !isEventInPopup(event)) selectGridWidget(null);
   }, {signal: gridKeys.signal});
   if (grid && editing && !frame) root.ownerDocument.defaultView.addEventListener('resize', () => {
     const selected = gridRoot.querySelector('.cms-widget-selected');

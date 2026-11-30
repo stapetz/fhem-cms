@@ -153,6 +153,10 @@ try {
     'Forecast fits horizontally and can be scrolled vertically');
   const head = table.tHead;
   const modalHead = modal.querySelector('.modal-head');
+  const closeBox = modal.querySelector('[data-modal-close]').getBoundingClientRect();
+  const headerBox = modalHead.getBoundingClientRect();
+  check(Math.abs(closeBox.right - headerBox.right) < 1 && closeBox.left >= modalHead.querySelector('h2').getBoundingClientRect().right,
+    'Weather detail close button is at the top right without overlapping the title');
   const dialogTitleY = modalHead.getBoundingClientRect().top;
   const tableStart = table.getBoundingClientRect().top - scroll.getBoundingClientRect().top;
   scroll.scrollTop = tableStart + 180;

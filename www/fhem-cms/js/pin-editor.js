@@ -1,6 +1,7 @@
 import { fitFreeformRect } from './fcui-freeform-layout.js';
 import { fitWidgetTools } from './fcui-freeform-view.js';
 import { pinCanvasPoint, pinPercentPoint } from './pin-layout.js';
+import { isEventInPopup } from './modal-dialog.js';
 
 export function mountPinEditor(root, page, view, editing) {
   const doc = root.ownerDocument;
@@ -100,7 +101,7 @@ export function mountPinEditor(root, page, view, editing) {
   }, options);
   doc.addEventListener('keydown', event => {
     if (event.key !== 'Escape' || event.defaultPrevented || root.inert
-      || event.target.closest?.('dialog, .cms-menu-items, :popover-open')) return;
+      || isEventInPopup(event)) return;
     if (active) end(event, false);
     else select();
   }, options);
