@@ -497,6 +497,18 @@ try {
     && compactHumidity.getBoundingClientRect().bottom <= compactTile.getBoundingClientRect().bottom,
     'default size fits climate values and subtitle without a scrollbar');
   compact.remove();
+  const iconOnly = createWidgetElement({...battery,reading:'battery',showStatusText:false}, sensorServices,
+    new Map([['Demo',[{name:'Demo',readings:{battery:'ok'}}]]]), true);
+  iconOnly.style.cssText = 'display:block;width:240px;height:140px';
+  document.body.append(iconOnly);
+  await settle();
+  check(iconOnly.shadowRoot.querySelector('[data-icon]').getBoundingClientRect().height >= 35,
+    'icon-only battery remains large at the default card size');
+  iconOnly.style.cssText = 'display:block;width:480px;height:280px';
+  await settle();
+  check(iconOnly.shadowRoot.querySelector('[data-icon]').getBoundingClientRect().height >= 70,
+    'icon-only battery scales up on a larger card');
+  iconOnly.remove();
   panel.close();
   root.close();
   check(!errors.length, `no browser errors: ${errors.join('; ')}`);
