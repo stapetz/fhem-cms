@@ -50,6 +50,7 @@ export class Schema5Editor {
   #mode;
   #widgets;
   #addDevice;
+  #setup;
   #arrange;
   #backup;
   #assets;
@@ -127,6 +128,10 @@ export class Schema5Editor {
     this.#addDevice.type = 'button';
     this.#addDevice.textContent = 'Gerät hinzufügen';
     this.#addDevice.className = 'cms-button';
+    this.#setup = document.createElement('button');
+    this.#setup.type = 'button';
+    this.#setup.textContent = 'Einrichtungsassistent';
+    this.#setup.className = 'cms-button';
     this.#arrange = document.createElement('button');
     this.#arrange.type = 'button';
     this.#arrange.textContent = 'Widgets automatisch anordnen';
@@ -157,7 +162,7 @@ export class Schema5Editor {
     const fileActions = [this.#publish, this.#discard, this.#backup, this.#assets];
     this.#menu('Datei', fileActions);
     this.#menu('Bearbeiten', [this.#page, ...createCmsAdminMenuLinks({ adminMenuEnabled })]);
-    this.#menu('Einfügen', [this.#widgets, this.#addDevice]);
+    this.#menu('Einfügen', [this.#widgets, this.#addDevice, this.#setup]);
     const viewActions = [this.#previewToggle, this.#gridToggle, this.#arrange];
     const eventMonitorLink = createEventMonitorLink(client);
     if (eventMonitorLink) viewActions.push(eventMonitorLink);
@@ -174,6 +179,7 @@ export class Schema5Editor {
     this.#page.addEventListener('click', () => this.#openPage());
     this.#widgets.addEventListener('click', () => this.#openWidgets());
     this.#addDevice.addEventListener('click', () => this.#openWidgets(undefined, true));
+    this.#setup.addEventListener('click', () => this.#openSetupWizard());
     this.#arrange.addEventListener('click', () => this.#arrangeWidgets());
     this.#backup.addEventListener('click', () => this.#openBackup());
     this.#assets.addEventListener('click', async () => {
@@ -264,6 +270,7 @@ export class Schema5Editor {
 
   #setActions(enabled, hasDraft) {
     this.#page.disabled = !enabled;
+    this.#setup.disabled = !enabled;
     this.#widgets.disabled = !enabled;
     this.#addDevice.disabled = !enabled;
     this.#arrange.disabled = !enabled;

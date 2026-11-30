@@ -225,6 +225,23 @@ Die aktuelle stabile Version ist **1.15.0**. Die installierte Version steht im I
 
 fhem-cms wird als **ein gemeinsames Repository** aktualisiert. Die zentrale Controls-Datei umfasst das FHEM-Modul und alle dazugehörigen Frontend-Dateien. Es gibt keine getrennten Update-Quellen für einzelne Module oder Komponenten.
 
+### Schnell zur ersten Seite
+
+1. Nach der Installation ein CMS-Device anlegen und dessen Link **CMS starten**
+   öffnen. Im Editor wird bei einer neuen, leeren Konfiguration der
+   Einrichtungsassistent angeboten.
+2. **Räume und Geräte auswählen** führt durch die Auswahl und zeigt die
+   vorgeschlagenen Widgets vor dem Speichern. Alternativ erstellt **Magic -
+   auf gut Glück** automatisch einen Entwurf. Manuell ohne Assistent zu beginnen
+   bleibt möglich.
+3. Den Entwurf und seine Datenquellen prüfen. Schalter und Thermostate können
+   Geräte steuern; echte Schaltbefehle nur bewusst auslösen. Erst
+   **Entwurf veröffentlichen** übernimmt die geprüfte Seite in die Liveansicht.
+
+Im Entwicklungsstand `dev` kann der Assistent anschließend im Editor über
+**Einfügen → Einrichtungsassistent** erneut geöffnet werden. Weitere Hinweise
+stehen in der [Anwenderdokumentation](docs/ANWENDER.md#schema-5-editor-bedienen).
+
 Für den freigegebenen Stand:
 
 ```text
