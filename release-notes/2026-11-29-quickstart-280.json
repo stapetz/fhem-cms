@@ -1,0 +1,8 @@
+{
+  "date": "2026-11-29",
+  "version": "1.51.0-dev",
+  "title": "Einrichtungsassistent erneut oeffnen",
+  "changes": [
+    "Der Einrichtungsassistent ist im Editor ueber Einfuegen erneut erreichbar. Das README erklaert den Weg zur ersten geprueften Seite."
+  ]
+}
