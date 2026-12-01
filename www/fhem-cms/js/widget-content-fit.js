@@ -31,34 +31,34 @@ export function fitWidgetContent(host) {
     if (!bounds.width || !bounds.height) return;
     const available = area.getBoundingClientRect();
     if (!available.width || !available.height) return;
-    // Measure the unwrapped group rather than a flex-shrunk value or label.
-    const referenceSize = 128;
-    area.style.fontSize = `${referenceSize}px`;
+    // Fit fixed-size icons and font-scaled text without assuming a linear size curve.
     content.style.minWidth = '0';
     content.style.minHeight = '0';
     const maxWidth = content.style.maxWidth;
     const whiteSpace = area.style.getPropertyValue('--cms-widget-fit-white-space');
     content.style.maxWidth = 'none';
     area.style.setProperty('--cms-widget-fit-white-space', 'nowrap');
-    const natural = content.getBoundingClientRect();
-    area.style.fontSize = `${referenceSize / 2}px`;
-    const half = content.getBoundingClientRect();
+    let low = 12;
+    let high = Math.max(128, area.clientWidth || available.width, area.clientHeight || available.height);
+    let size = low;
+    for (let attempt = 0; attempt < 9; attempt++) {
+      const candidate = (low + high) / 2;
+      area.style.fontSize = `${candidate}px`;
+      const bounds = content.getBoundingClientRect();
+      if (bounds.width <= available.width && bounds.height <= available.height) {
+        size = candidate;
+        low = candidate;
+      } else {
+        high = candidate;
+      }
+    }
     if (maxWidth) content.style.maxWidth = maxWidth;
     else content.style.removeProperty('max-width');
     if (whiteSpace) area.style.setProperty('--cms-widget-fit-white-space', whiteSpace);
     else area.style.removeProperty('--cms-widget-fit-white-space');
     content.style.removeProperty('min-width');
     content.style.removeProperty('min-height');
-    if (!natural.width || !natural.height) return;
-    // Two measurements separate fixed-size icons from the font-scaled text.
-    const limit = (full, smaller, availableSize) => {
-      const slope = (full - smaller) / (referenceSize / 2);
-      if (slope <= 0.001) return full <= availableSize ? Infinity : 12;
-      return (availableSize - (full - slope * referenceSize)) / slope;
-    };
-    let size = Math.max(12, Math.min(limit(natural.width, half.width, available.width),
-      limit(natural.height, half.height, available.height)) * 0.98);
-    if (!Number.isFinite(size)) size = referenceSize;
+    size = Math.max(12, size * 0.98);
     area.style.fontSize = `${size}px`;
     for (let attempt = 0; attempt < 3; attempt++) {
       const actual = content.getBoundingClientRect();
