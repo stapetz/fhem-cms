@@ -14,6 +14,11 @@ test('contact icons reflect explicit mappings and unknown states', () => {
   assert.equal(icon('contact', null), unknown);
   assert.equal(automaticWidgetIcon({type:'fhem-value',reading:'contact'}, 'open'), open);
   assert.equal(automaticWidgetIcon({type:'smart-card',variant:'sensor',reading:'contact'}, 'open'), open);
+  assert.equal(automaticWidgetIcon(card('contact'), 'open', name => `/fhem/icons/${name}`),
+    '/fhem/icons/fts_window_1w_open');
+  assert.equal(automaticWidgetIcon(card('contact'), 'closed', name => `/fhem/icons/${name}`),
+    '/fhem/icons/fts_window_1w');
+  assert.equal(automaticWidgetIcon(card('contact'), 'unknown', name => `/fhem/icons/${name}`), unknown);
 });
 
 test('battery levels are distinct without guessing voltage or invalid values', () => {

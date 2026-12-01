@@ -42,7 +42,8 @@ export function pinPresentation(widget, stale = false, snapshots = new Map(), se
   if (name !== undefined && (typeof name !== 'string' || (name && !ICON_NAME.test(name)))) {
     throw new Error('Ungültiges Pin-Icon');
   }
-  const iconUrl = name ? services.iconUrl?.(name) ?? '' : automaticWidgetIcon(widget, raw);
+  const iconUrl = name ? services.iconUrl?.(name) ?? ''
+    : automaticWidgetIcon(widget, raw, iconName => services.iconUrl?.(iconName) ?? '');
   const allValues = pinReadingValues(widget, snapshots);
   const values = widget.type === 'smart-card' && widget.showStatusText === false
     && ['contact', 'battery', 'device-status'].includes(widget.variant)

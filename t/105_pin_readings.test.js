@@ -77,11 +77,14 @@ test('Pins use automatic icons only for supported semantics and retain configure
 
 test('automatic pin icons and accessible states follow current data', () => {
   const contact = {...value,type:'smart-card',variant:'contact',reading:'state',showStatusText:false};
-  const open = pinPresentation(contact, false, snapshots({state:'open'}));
-  const closed = pinPresentation(contact, false, snapshots({state:'closed'}));
+  const services = {iconUrl: name => `/fhem/icons/${name}`};
+  const open = pinPresentation(contact, false, snapshots({state:'open'}), services);
+  const closed = pinPresentation(contact, false, snapshots({state:'closed'}), services);
   const unknown = pinPresentation(contact, true, snapshots({state:'other'}));
   assert.notEqual(open.iconUrl, closed.iconUrl);
   assert.notEqual(closed.iconUrl, unknown.iconUrl);
+  assert.equal(open.iconUrl, '/fhem/icons/fts_window_1w_open');
+  assert.equal(closed.iconUrl, '/fhem/icons/fts_window_1w');
   assert.deepEqual(open.values, []);
   assert.deepEqual(open.accessibleValues, [{value:'Offen',unit:''}]);
   assert.deepEqual(unknown.values, [{value:'Unbekannt',unit:''}]);

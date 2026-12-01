@@ -46,6 +46,9 @@ export function automaticWidgetIcon(widget, raw, iconUrlForName) {
       : /^(?:Activity|connection|connectionState|deviceStatus|availability)$/i.test(reading) ? 'device-status' : '');
   if (variant === 'contact') {
     const state = contactStatus(raw, widget.openValue, widget.closedValue);
+    const name = state === 'open' ? 'fts_window_1w_open' : state === 'closed' ? 'fts_window_1w' : '';
+    const iconUrl = name && typeof iconUrlForName === 'function' ? iconUrlForName(name) : '';
+    if (iconUrl) return iconUrl;
     return icons[state === 'open' ? 'contactOpen' : state === 'closed' ? 'contactClosed' : 'unknown'];
   }
   if (variant === 'battery') {
