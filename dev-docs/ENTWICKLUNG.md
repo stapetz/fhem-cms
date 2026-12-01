@@ -951,6 +951,12 @@ das Oeffnen/Speichern ohne Berechnungsoption.
 
 ## VolvoConnect-Nachtrag (dev, 1.16.0-dev, Refs #209)
 
+Korrektur 1.51.1-dev: Die Kartenanordnung übernimmt die tatsächliche
+GridStack-Zeilenhöhe der Seite. Ohne GridStack bleibt die bisherige
+Breitenberechnung erhalten. `node --test --test-name-pattern='VolvoConnect popup reorders'
+t/35_schema5_scaling.test.js` prüft alle Rastervarianten und zusätzlich eine
+abweichende GridStack-Zeilenhöhe.
+
 Korrektur 1.19.4-dev: In der eingebetteten Vollansicht stehen Fahrzeugname,
 Verbindungsstatus und Aktionssymbol in einer gemeinsamen Identity-Kopfzeile.
 Die separate Launcherzeile und der doppelte API-Badge entfallen. Kompaktkachel
