@@ -32,6 +32,7 @@ test('call list configuration is bounded and validated by the backend', () => {
 
 test('call list participates in live snapshot subscription and widget creation', async () => {
   globalThis.HTMLElement = class {};
+  globalThis.document = { createTreeWalker: () => ({}) };
   const registry = new Map();
   globalThis.customElements = { get: key => registry.get(key), define: (key, value) => registry.set(key, value) };
   const { devicesOf, dataFor, isLiveWidget, createWidgetElement } = await import('../www/fhem-cms/js/widget-factory.js');
