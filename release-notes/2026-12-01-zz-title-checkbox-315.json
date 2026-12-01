@@ -1,0 +1,8 @@
+{
+  "date": "2026-12-01",
+  "version": "1.51.2-dev",
+  "title": "Titeloption in Widgetdialogen",
+  "changes": [
+    "Die Checkbox fuer die Titelanzeige steht im Licht-Widget neben ihrer Beschriftung."
+  ]
+}
