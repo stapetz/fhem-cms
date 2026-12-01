@@ -24,6 +24,7 @@ const until = async (condition, label) => {
 const specs = [
   {type:'thermostat',device:'Demo',readings:{actual:'temperature',target:'desiredTemperature'}},
   {type:'fhem-value',device:'Demo',reading:'temperature',unit:'°C',icon:'temp_temperature'},
+  {type:'smart-card',variant:'sensor',device:'Demo',reading:'temperature'},
   {type:'fhem-switch',device:'Demo',reading:'state',on:'on',off:'off'},
   {type:'fhem-button',device:'Demo',command:'on'},
   {type:'fhem-clock',style:'digital',showSeconds:false,showDate:false,showWeekday:false},
@@ -45,6 +46,7 @@ const specs = [
     series:[{device:'Demo',reading:'power',source:'auto',label:'Leistung',color:'#123abc'}]},
   {type:'system-monitor',systemDevice:'Demo'},
 ];
+const textSpec = specs.find(spec => spec.type === 'text');
 const snapshot = temperature => new Map([['Demo', [{name:'Demo', readings:{
   temperature, desiredTemperature:'22', state:'off', power:'100',
 }}]]]);
@@ -66,7 +68,7 @@ const mount = (config, editing) => mountSchema5Widgets(null, root, config, 'home
 try {
   if (params.has('input')) {
     root.style.width = '640px';
-    const config = makeConfig([specs[1], {...specs[16],forceCard:false}]);
+    const config = makeConfig([specs[1], {...textSpec,forceCard:false}]);
     view = mount(config);
     window.pinInput = {
       point: id => {
@@ -93,7 +95,7 @@ try {
     result.dataset.result = 'pass';
     result.textContent = JSON.stringify({checks});
   } else if (params.has('portrait')) {
-    const config = makeConfig([specs[1], {...specs[16],forceCard:false}]);
+    const config = makeConfig([specs[1], {...textSpec,forceCard:false}]);
     root.style.width = '100%';
     const bytes = JSON.stringify(config);
     view = mount(config);
@@ -196,7 +198,7 @@ try {
       root.style.width = `${1280*scale}px`;
       view = mount(config);
       await paint();
-      check(root.querySelectorAll('cms-pin-badge').length === 15, 'all eligible widgets use pins');
+      check(root.querySelectorAll('cms-pin-badge').length === 16, 'all eligible widgets use pins');
       check(root.querySelector('cms-clock') && root.querySelector('cms-text') && root.querySelector('cms-link')
         && root.querySelector('cms-graph') && root.querySelector('cms-system-monitor'),
         'clock/text/navigation/graph/system-monitor retain normal cards');
@@ -260,7 +262,7 @@ try {
       }
       view.destroy();
     }
-    const forced = makeConfig([{...specs[1],forceCard:true}, {...specs[16],forceCard:false}]);
+    const forced = makeConfig([{...specs[1],forceCard:true}, {...textSpec,forceCard:false}]);
     view = mount(forced);
     await paint();
     check(root.querySelector('cms-value') && root.querySelector('[data-widget-id="w1"] cms-pin-badge'),
@@ -290,7 +292,7 @@ try {
       view.destroy();
     }
 
-    const config = makeConfig([specs[16]]);
+    const config = makeConfig([textSpec]);
     const panelRoot = document.createElement('section');
     root.append(panelRoot);
     let saved;
