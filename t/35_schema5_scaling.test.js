@@ -428,7 +428,8 @@ for (const [name, fixtures] of [
     [['104_pin_badges.html', 400], ['104_pin_badges.html?input=1', 2],
       ['104_pin_badges.html?preview=1&mode=preview', 2]]],
   ['widget editor actions retain usable targets across all types, themes and canvas scales',
-    [['102_widget_editor_tools.html', 10000], ['102_widget_editor_tools.html?touch=1', 10000]]],
+    [['102_widget_editor_tools.html', 10000], ['102_widget_editor_tools.html?touch=1', 10000],
+      ['102_widget_editor_tools.html?phone=1', 10000]]],
   ['standard widget typography grows in actual Grid and scaled Freeform without changing authored content',
     [['99_widget_typography.html?width=1440', 1000],
       ['99_widget_typography.html?mode=preview&cms-device=tablet&width=768', 1000],
@@ -1457,10 +1458,11 @@ for (const [name, fixtures] of [
           })
           : fixture === '111_close_buttons.html'
           ? command => command('Emulation.setFocusEmulationEnabled', { enabled: true })
-          : fixture === '102_widget_editor_tools.html?touch=1'
+          : fixture === '102_widget_editor_tools.html?touch=1' || fixture === '102_widget_editor_tools.html?phone=1'
           ? async command => {
             await command('Emulation.setDeviceMetricsOverride', {
-              width:820, height:1180, deviceScaleFactor:1, mobile:true,
+              width:fixture.includes('phone=1') ? 390 : 820,
+              height:fixture.includes('phone=1') ? 844 : 1180, deviceScaleFactor:1, mobile:true,
             });
             await command('Emulation.setTouchEmulationEnabled', {enabled:true});
           }

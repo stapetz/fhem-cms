@@ -88,7 +88,7 @@ export function mountFreeform(root, page, navigation, render, {background, editi
       : Math.max(bounds.top - rect.top, Math.min(0, bounds.bottom - rect.bottom));
     wrapper.style.left = `${point.x + dx / scale}px`;
     wrapper.style.top = `${point.y + dy / scale}px`;
-    if (editing && wrapper.classList.contains('cms-widget-selected')) fitWidgetTools(wrapper, canvas);
+    if (editing && wrapper.classList.contains('cms-widget-selected')) fitWidgetTools(wrapper);
   }
   function placePins() {
     if (!pinMode) return;
@@ -198,7 +198,7 @@ export function mountFreeform(root, page, navigation, render, {background, editi
       placePins();
     }
     for (const wrapper of canvas.querySelectorAll('.cms-widget-selected')) {
-      fitWidgetTools(wrapper, wrapper.closest('.cms-shared-grid-pane') ?? canvas);
+      fitWidgetTools(wrapper);
     }
   }
   let frame = null;
@@ -258,30 +258,57 @@ export function setFreeformBox(node, {x, y, w, h, z = 1}) {
   Object.assign(node.style, {left: `${x}px`, top: `${y}px`, width: `${w}px`, height: `${h}px`, zIndex: z});
 }
 
-export function fitWidgetTools(wrapper, container) {
+export function fitWidgetTools(wrapper) {
   const tools = wrapper.querySelector('.cms-widget-tools');
   if (!tools) return;
   const browser = wrapper.ownerDocument.defaultView;
   const style = browser.getComputedStyle(wrapper);
-  const pin = wrapper.classList.contains('cms-freeform-pin');
-  const scale = pin ? 1 : Number.parseFloat(style.getPropertyValue('--cms-freeform-scale')) || 1;
-  const box = container.getBoundingClientRect();
-  const bounds = pin ? {
-    left: Math.max(0, box.left), top: Math.max(0, box.top),
-    right: Math.min(browser.innerWidth, box.right), bottom: Math.min(browser.innerHeight, box.bottom),
-    height: Math.min(browser.innerHeight, box.bottom) - Math.max(0, box.top),
-  } : box;
+  const scale = wrapper.classList.contains('cms-freeform-pin')
+    ? 1 : Number.parseFloat(style.getPropertyValue('--cms-freeform-scale')) || 1;
+  const clip = wrapper.closest('.cms-freeform-viewport, .cms-shared-grid-pane')?.getBoundingClientRect();
+  const bounds = {
+    left: Math.max(8, clip?.left ?? 8),
+    top: Math.max(8, clip?.top ?? 8),
+    right: Math.min(browser.innerWidth - 8, clip?.right ?? browser.innerWidth - 8),
+    bottom: Math.min(browser.innerHeight - 8, clip?.bottom ?? browser.innerHeight - 8),
+  };
   tools.style.translate = 'none';
-  tools.style.maxHeight = `${Math.max(48, Math.min(bounds.height, browser.innerHeight - 16)) / scale}px`;
-  const rect = tools.getBoundingClientRect();
-  const x = Math.max(bounds.left, Math.min(rect.left, bounds.right - rect.width));
-  let y = Math.max(bounds.top, Math.min(rect.top, bounds.bottom - rect.height));
+  tools.style.maxWidth = 'none';
+  tools.style.maxHeight = 'none';
+  tools.style.overflow = 'visible';
+  tools.style.overflowX = 'visible';
+  tools.style.overflowY = 'visible';
+  let rect = tools.getBoundingClientRect();
+  const availableWidth = Math.max(0, bounds.right - bounds.left);
+  if (rect.width > availableWidth) {
+    tools.style.maxWidth = `${availableWidth / scale}px`;
+    tools.style.overflowX = 'auto';
+    tools.style.overflowY = 'hidden';
+    rect = tools.getBoundingClientRect();
+  }
   const widget = wrapper.getBoundingClientRect();
   const clearance = (Number.parseFloat(style.getPropertyValue('--cms-freeform-handle-target')) || 18) + 4;
-  // Tall, wrapped tools must not cross the widget's resize handles.
-  if (rect.height > widget.height - 2 * clearance) {
-    if (widget.top - clearance - rect.height >= bounds.top) y = widget.top - clearance - rect.height;
-    else if (widget.bottom + clearance + rect.height <= bounds.bottom) y = widget.bottom + clearance;
+  const above = widget.top - clearance - rect.height;
+  const below = widget.bottom + clearance;
+  const aboveSpace = widget.top - bounds.top;
+  const belowSpace = bounds.bottom - widget.bottom;
+  let y;
+  let placement;
+  if (above >= bounds.top) {
+    y = above;
+    placement = 'above';
+  } else if (below + rect.height <= bounds.bottom) {
+    y = below;
+    placement = 'below';
+  } else if (aboveSpace >= belowSpace) {
+    y = Math.max(bounds.top, Math.min(above, bounds.bottom - rect.height));
+    placement = 'above';
+  } else {
+    y = Math.max(bounds.top, Math.min(below, bounds.bottom - rect.height));
+    placement = 'below';
   }
+  const centered = widget.left + (widget.width - rect.width) / 2;
+  const x = Math.max(bounds.left, Math.min(centered, bounds.right - rect.width));
+  tools.dataset.placement = placement;
   tools.style.translate = `${(x - rect.left) / scale}px ${(y - rect.top) / scale}px`;
 }

@@ -583,7 +583,7 @@ body:has(.cms-schema5-grid) {
 
 .cms-widget-tools {
   --cms-widget-tool-size: calc(max(48px, 3rem) / var(--cms-freeform-scale, 1));
-  --cms-widget-tool-gap: calc(.35rem / var(--cms-freeform-scale, 1));
+  --cms-widget-tool-gap: calc(.25rem / var(--cms-freeform-scale, 1));
   position: absolute;
   z-index: 5;
   top: calc(var(--gs-item-margin-top, 0px) + 0.4rem);
@@ -591,14 +591,13 @@ body:has(.cms-schema5-grid) {
   width: max-content;
   box-sizing: border-box;
   min-width: calc(var(--cms-widget-tool-size) + 8px / var(--cms-freeform-scale, 1));
-  max-width: calc(100% - var(--gs-item-margin-left, 0px) - var(--gs-item-margin-right, 0px) - .8rem);
+  max-width: none;
   display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
+  flex-wrap: nowrap;
+  justify-content: flex-start;
   gap: var(--cms-widget-tool-gap);
   padding: calc(4px / var(--cms-freeform-scale, 1));
-  overflow: auto;
-  overscroll-behavior: contain;
+  overflow: visible;
 }
 
 .cms-widget-tools button {
@@ -634,7 +633,6 @@ body:has(.cms-schema5-grid) {
 .cms-grid-editable .cms-widget-tools {
   top: 29px;
   right: calc(var(--cms-view-gap) + 29px);
-  max-width: calc(100% - var(--cms-view-gap) - 58px);
 }
 
 .cms-grid-editable > .grid-stack-item.cms-widget-selected {
@@ -2644,7 +2642,6 @@ body:has(> .cms-shell .cms-freeform-landscape-full) {
 .cms-freeform-canvas > :is(.cms-freeform-widget, .cms-freeform-navigation) > .cms-widget-tools {
   top: calc(var(--cms-freeform-handle-size) + 2px);
   right: calc(var(--cms-freeform-handle-size) + 2px);
-  max-width: calc(100% - 2 * (var(--cms-freeform-handle-size) + 2px));
 }
 .cms-freeform-canvas .cms-widget-drag { cursor: grab; touch-action: none; }
 .cms-freeform-pin > .cms-widget-drag {
@@ -2661,7 +2658,6 @@ body:has(> .cms-shell .cms-freeform-landscape-full) {
   top: auto;
   bottom: calc(100% + 6px);
   right: 0;
-  max-width: min(320px, calc(100vw - 16px));
 }
 .cms-freeform-pin.cms-pin-dragging > .cms-widget-tools { visibility: hidden; }
 .cms-pin-position {

@@ -14,6 +14,7 @@ export function mountPinEditor(root, page, view, editing) {
   let selected, active, dragged = false, toggleOff = false;
   function draw(position) {
     view.placePin(selected, position);
+    fitWidgetTools(view.wrappers.get(selected.id));
     tooltip.textContent = `X: ${position.centerX.toFixed(2)}% | Y: ${position.centerY.toFixed(2)}%`;
   }
   function select(widget) {

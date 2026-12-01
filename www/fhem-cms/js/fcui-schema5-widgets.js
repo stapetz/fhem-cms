@@ -150,16 +150,19 @@ export function mountSchema5Widgets(GridStack, root, config, pageId, navigation,
         && wrapper.contains(root.ownerDocument.activeElement)) root.ownerDocument.activeElement.blur();
       wrapper.classList.toggle('cms-widget-selected', wrapper === selected);
     }
-    if (selected) fitWidgetTools(selected, gridRoot.closest('.cms-shared-grid-pane') ?? gridRoot);
+    if (selected) fitWidgetTools(selected);
   };
   const gridKeys = new AbortController();
+  if (editing) root.ownerDocument.defaultView.addEventListener('scroll', () => {
+    for (const wrapper of root.querySelectorAll('.cms-widget-selected')) fitWidgetTools(wrapper);
+  }, {capture: true, passive: true, signal: gridKeys.signal});
   if (grid && editing) root.ownerDocument.addEventListener('keydown', event => {
     if (event.key === 'Escape' && !event.defaultPrevented && !root.inert
       && !isEventInPopup(event)) selectGridWidget(null);
   }, {signal: gridKeys.signal});
   if (grid && editing && !frame) root.ownerDocument.defaultView.addEventListener('resize', () => {
     const selected = gridRoot.querySelector('.cms-widget-selected');
-    if (selected) fitWidgetTools(selected, gridRoot);
+    if (selected) fitWidgetTools(selected);
   }, {signal: gridKeys.signal});
   if (editing) {
     if (grid) gridRoot.classList.toggle('cms-grid-editable', true);
@@ -248,7 +251,7 @@ export function mountSchema5Widgets(GridStack, root, config, pageId, navigation,
     }
     grid?.setStatic(false);
     grid?.on('resizestart resize', (_event, wrapper) => {
-      fitWidgetTools(wrapper, gridRoot.closest('.cms-shared-grid-pane') ?? gridRoot);
+      fitWidgetTools(wrapper);
       const size = wrapper.querySelector('.cms-widget-dimensions');
       if (!size) return;
       size.hidden = false;
@@ -261,7 +264,7 @@ export function mountSchema5Widgets(GridStack, root, config, pageId, navigation,
     grid?.on('dragstop resizestop', () => {
       if (destroyed) return;
       const selected = gridRoot.querySelector('.cms-widget-selected');
-      if (selected) fitWidgetTools(selected, gridRoot.closest('.cms-shared-grid-pane') ?? gridRoot);
+      if (selected) fitWidgetTools(selected);
       editing.onChange(grid.save(false));
     });
   }

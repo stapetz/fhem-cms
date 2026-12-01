@@ -13,6 +13,7 @@
 <script type="module">
 import { GridStack } from '../www/fhem-cms/js/fcui-runtime.js';
 import { mountSchema5Widgets } from '../www/fhem-cms/js/fcui-schema5-widgets.js';
+import { fitWidgetTools } from '../www/fhem-cms/js/fcui-freeform-view.js';
 
 const root = document.querySelector('#root'), output = document.querySelector('#result');
 const specs = [
@@ -87,6 +88,22 @@ try {
         check(getComputedStyle(tools).visibility === 'visible', `${label}: selected tools visible`);
         const buttons = [...tools.querySelectorAll('button')];
         check(buttons.length === (pixel ? 5 : 4), `${label}: complete actions`);
+        const widgetBox = wrapper.getBoundingClientRect();
+        const toolbarBox = tools.getBoundingClientRect();
+        check(['above','below'].includes(tools.dataset.placement), `${label}: toolbar has a vertical placement`);
+        check(tools.dataset.placement === 'above'
+          ? toolbarBox.bottom <= widgetBox.top+.1
+          : toolbarBox.top >= widgetBox.bottom-.1,
+        `${label}: toolbar does not cover the widget ${JSON.stringify({
+          placement:tools.dataset.placement,
+          widget:{top:widgetBox.top,bottom:widgetBox.bottom},
+          toolbar:{top:toolbarBox.top,bottom:toolbarBox.bottom},
+          translate:tools.style.translate,
+          scale:getComputedStyle(wrapper).getPropertyValue('--cms-freeform-scale'),
+        })}`);
+        if (widgetBox.top - toolbarBox.height - 22 < 8) {
+          check(tools.dataset.placement === 'below', `${label}: toolbar moves below widgets near the top edge`);
+        }
         for (const button of buttons) {
           const box = button.getBoundingClientRect();
           check(box.width >= 47.99 && box.height >= 47.99, `${label}: target ${box.width}x${box.height}`);
@@ -94,11 +111,10 @@ try {
           check(Boolean(button.getAttribute('aria-label') && button.title), `${label}: name and tooltip`);
           button.scrollIntoView({block:'center',inline:'nearest'});
           const visible = button.getBoundingClientRect();
-          const bounds = (root.querySelector('.cms-freeform-footprint') ?? root).getBoundingClientRect();
-          check(visible.left >= bounds.left-.1 && visible.right <= bounds.right+.1,
-            `${label}: target inside horizontal canvas bounds`);
-          check(visible.top >= bounds.top-.1 && visible.bottom <= bounds.bottom+.1,
-            `${label}: target inside vertical canvas bounds`);
+          check(visible.left >= 7.9 && visible.right <= window.innerWidth-7.9,
+            `${label}: target inside horizontal viewport bounds`);
+          check(visible.top >= 7.9 && visible.bottom <= window.innerHeight-7.9,
+            `${label}: target inside vertical viewport bounds`);
           const hit = document.elementFromPoint(visible.x+visible.width/2,visible.y+visible.height/2);
           check(button === hit || button.contains(hit),
             `${label}: action is not covered (${button.className}, hit ${hit?.outerHTML}, box ${JSON.stringify(visible)})`);
@@ -108,9 +124,8 @@ try {
           const a=positions[i-1], b=positions[i];
           check(b.top >= a.bottom+3 || b.left >= a.right+3, `${label}: separated targets`);
         }
-        if (layout === 'grid' && width <= 200 || pixel && width*scale <= 200) {
-          check(positions.at(-1).top > positions[0].top, `${label}: narrow toolbar wraps`);
-        }
+        check(positions.every(box => Math.abs(box.top-positions[0].top) < .5),
+          `${label}: actions stay on one horizontal row`);
         calls = [];
         for (const button of buttons.filter(button => !button.classList.contains('cms-widget-geometry'))) button.click();
         check(calls.map(call => call[0]).join() === 'edit,duplicate,move,delete', `${label}: actions routed`);
@@ -141,6 +156,37 @@ try {
     check(JSON.stringify(config) === original, `${layout}: source data unchanged`);
     view.destroy(); view = null;
   }
+  const edgeWidget = document.createElement('div');
+  edgeWidget.className = 'cms-widget-selected';
+  Object.assign(edgeWidget.style, {position:'fixed',width:'10px',height:'10px',zIndex:'20000'});
+  const edgeTools = document.createElement('div');
+  edgeTools.className = 'cms-widget-tools';
+  for (let i=0; i<4; i++) edgeTools.append(document.createElement('button'));
+  edgeWidget.append(edgeTools);
+  document.body.append(edgeWidget);
+  for (const [horizontal, vertical] of [
+    ['left','top'], ['right','top'], ['left','bottom'], ['right','bottom'],
+  ]) {
+    Object.assign(edgeWidget.style, {left:'auto',right:'auto',top:'auto',bottom:'auto'});
+    edgeWidget.style[horizontal] = '10px';
+    edgeWidget.style[vertical] = '10px';
+    fitWidgetTools(edgeWidget);
+    const widgetBox = edgeWidget.getBoundingClientRect();
+    const toolbarBox = edgeTools.getBoundingClientRect();
+    const buttons = [...edgeTools.children].map(button => button.getBoundingClientRect());
+    const label = `${vertical}-${horizontal} tiny widget`;
+    check(edgeTools.dataset.placement === (vertical === 'top' ? 'below' : 'above'),
+      `${label}: toolbar placed on available side`);
+    check(vertical === 'top' ? toolbarBox.top >= widgetBox.bottom : toolbarBox.bottom <= widgetBox.top,
+      `${label}: toolbar does not cover widget`);
+    check(toolbarBox.left >= 7.9 && toolbarBox.right <= innerWidth-7.9,
+      `${label}: toolbar fits horizontally in viewport`);
+    check(horizontal === 'left' ? Math.abs(toolbarBox.left-8) < .5 : Math.abs(toolbarBox.right-(innerWidth-8)) < .5,
+      `${label}: toolbar shifts away from viewport edge`);
+    check(buttons.every(box => Math.abs(box.top-buttons[0].top) < .5 && box.width >= 47.99 && box.height >= 47.99),
+      `${label}: all actions are in one row with usable targets`);
+  }
+  edgeWidget.remove();
   output.dataset.result = 'pass';
   output.textContent = JSON.stringify({checks});
 } catch (error) {

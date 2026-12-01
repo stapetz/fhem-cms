@@ -261,28 +261,34 @@ in `t/35_schema5_scaling.test.js`. Die Theme-/Bildregression „themes use and
 restore page backgrounds“ prüft zusätzlich Umbruch und Bildbeschreibungszeile
 im eigenen Aktionscontainer einer Nicht-Startseite.
 
-## Bedienbare Widget-Werkzeuge (Refs #244)
+## Bedienbare Widget-Werkzeuge (Refs #244, #312)
 
 Alle Widgettypen teilen `.cms-widget-tools` in Raster und Freeform:
 Einstellen, Duplizieren, Seitenwechsel, Löschen und Freeform-Geometrie haben
 mindestens 48×48 sichtbare CSS-Pixel und mindestens 20px Symbolschrift.
 Die Größen kompensieren den wirksamen Canvas-Maßstab, auch im Raster auf
-gemeinsamem Canvas. Bei Platzmangel umbrechen die Aktionen statt zu schrumpfen.
+gemeinsamem Canvas. Die Aktionen bleiben nebeneinander und schrumpfen nicht.
 Die Auswahl bleibt der Auslöser; Hover zeigt keine Werkzeuge. Live/Vorschau
 bleiben ohne Editorleisten. Widget-Geometrie, Drag-/Resize- und Speicherpfade
 werden dadurch nicht verändert.
 Die [verbindliche Gestaltungsregel](./entwicklerdoku_und_styleguides.md#widget-bearbeitungsknöpfe-verbindlich-refs-244)
 gilt ebenso für künftige Widgets. Gemeinsame Styles statt Sonderlösungen pflegen.
-`fitWidgetTools` berücksichtigt Canvas-/Rastergrenzen, setzt hohe umgebrochene
-Leisten bei Bedarf ober-/unterhalb des Widgets und erhält die Erreichbarkeit
-beim Skalieren, Verschieben und Vergrößern. Die Werkzeugleiste liegt vor
-der Verschiebefläche, ohne die Größenanfasser zu verdecken.
+`fitWidgetTools` hält die Aktionen stets in einer horizontalen Reihe und
+positioniert sie oberhalb des Widgets, bei fehlendem Platz darunter. Die Leiste
+wird horizontal und vertikal innerhalb des sichtbaren Viewports gehalten; in
+extrem schmalen Ansichtsbereichen bleibt sie einzeilig und wird horizontal
+scrollbar. Wenn ober- und unterhalb des Widgets nicht genug Platz ist, wird
+die Leiste auf der Seite mit mehr verfügbarem Platz innerhalb der sichtbaren
+Grenzen angeordnet. Bei Scrollen, Skalieren, Verschieben und Vergrößern wird sie neu
+angepasst. Sie liegt vor der Verschiebefläche, ohne die Größenanfasser zu
+verdecken.
 
 Lokale Regression: `node --test --test-name-pattern='widget editor actions|editor tools require activation' t/35_schema5_scaling.test.js`
 prüft alle 18 Widgettypen in drei Themes, Raster, gemeinsamem Raster-Canvas und
-Freeform, Skalierungen `0.25/0.5/1/1.5`, schmale/10px-flache Randwidgets und
-Größenwechsel. Fixture `t/102_widget_editor_tools.html` erreicht je 19152
-Assertions in Desktop-Chromium und Tablet-Touch-Emulation. Die bestehende
+Freeform, Skalierungen `0.25/0.5/1/1.5`, schmale/10px-flache Randwidgets,
+alle vier Viewport-Ecken und Größenwechsel. Fixture
+`t/102_widget_editor_tools.html` erreicht je 20441 Assertions in
+Desktop-Chromium sowie Tablet- und Phone-Touch-Emulation. Die bestehende
 Editorregression ergänzt echte Pointer-/Touch-Ereignisse und Tastaturauswahl,
 Tab-Fokus und Escape. Dazu Lifecycle-/Entwurfstests
 `node --test t/11_schema5_widgets.test.js t/13_schema5_live.test.js t/19_schema5_editor.test.js t/93_freeform.test.js`,
