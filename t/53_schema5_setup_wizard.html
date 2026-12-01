@@ -202,8 +202,15 @@ try {
       'sensor table fits its automatically sized widget');
   }
   check(live.pages[0].widgets.length === 0, 'magic does not modify live');
-  check(![...root.querySelectorAll('button')].some((entry) => entry.textContent === 'Einrichtungsassistent'),
-    'wizard cannot be reopened from the file menu');
+  const menus = [...root.querySelectorAll('.cms-menu')];
+  const fileMenu = menus.find((menu) => menu.querySelector('summary')?.textContent === 'Datei');
+  const insertMenu = menus.find((menu) => menu.querySelector('summary')?.textContent === 'Einfügen');
+  check(!!fileMenu && ![...fileMenu.querySelectorAll('button')]
+    .some((entry) => entry.textContent === 'Einrichtungsassistent'),
+  'wizard is not offered from the file menu');
+  check(!!insertMenu && [...insertMenu.querySelectorAll('button')]
+    .some((entry) => entry.textContent === 'Einrichtungsassistent'),
+  'wizard remains available from the insert menu');
   editor.stop();
   state = { live, draft: null, token: 'a'.repeat(64), setupIdentity: 'c'.repeat(64) };
   editor = new Schema5Editor({ GridStack, root, controller, browser: window, services: {},
