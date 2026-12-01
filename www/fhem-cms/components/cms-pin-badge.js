@@ -27,7 +27,9 @@ class CmsPinBadge extends HTMLElement {
           max-width: 100%; padding: 0 10px 0 8px; border: 1px solid var(--cms-frame);
           border-radius: 999px; background: var(--cms-surface); color: var(--cms-text);
           box-shadow: 0 2px 6px var(--cms-backdrop); backdrop-filter: blur(var(--cms-liquid-blur, 0px));
-          font-size: 14px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+          font-size: 14px; font-variant-numeric: tabular-nums; white-space: nowrap;
+          transition: background-color .25s ease; }
+        @media (prefers-reduced-motion: reduce) { .badge { transition: none; } }
         .circle { justify-content: center; height: 36px; width: 36px; padding: 0; }
         .icon { display: flex; align-items: center; justify-content: center; flex: 0 0 20px;
           width: 20px; height: 20px; font-size: 20px; line-height: 1; }
@@ -43,11 +45,11 @@ class CmsPinBadge extends HTMLElement {
         :host([data-switch-color="off"]) .icon { color: var(--cms-accent, #8fd0a8); }
         :host([data-state="alarm"]) .badge { border-color: var(--cms-danger); }
         :host([data-state="alarm"]) .icon { color: var(--cms-danger); }
-        :host([data-stale]) .badge { border-style: dashed; }
-        [role="status"] { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
         :host([data-contact-status="open"]) .badge { border-color: var(--cms-danger); }
         :host([data-contact-status="open"]) .icon { color: var(--cms-danger); }
         :host([data-contact-status="closed"]) .icon { color: var(--cms-contact-closed-color, #0a84ff); }
+        :host([data-stale]) .badge { border-style: dashed; }
+        [role="status"] { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
       </style>
       <button type="button" aria-haspopup="dialog">
         <span class="badge circle"><span class="icon" aria-hidden="true"></span>
@@ -103,17 +105,17 @@ class CmsPinBadge extends HTMLElement {
       || (value.accessibleValues !== undefined && (!Array.isArray(value.accessibleValues)
         || value.accessibleValues.some(item => !item || typeof item.value !== 'string' || typeof item.unit !== 'string')))
       || !['normal', 'active', 'alarm'].includes(value.state)
+      || (value.contactStatus !== undefined && !['open', 'closed'].includes(value.contactStatus))
       || (value.switchColor !== undefined && !['on', 'off'].includes(value.switchColor))) {
       throw new Error('Ungültige Pin-Darstellung');
-      || (value.contactStatus !== undefined && !['open', 'closed'].includes(value.contactStatus))
     }
     this.dataset.state = value.state;
     if (value.switchColor) this.dataset.switchColor = value.switchColor;
     else delete this.dataset.switchColor;
-    this.toggleAttribute('data-stale', value.stale === true);
-    this.#icon.textContent = value.icon;
     if (value.contactStatus) this.dataset.contactStatus = value.contactStatus;
     else delete this.dataset.contactStatus;
+    this.toggleAttribute('data-stale', value.stale === true);
+    this.#icon.textContent = value.icon;
     this.#icon.hidden = !value.icon && !value.iconUrl;
     this.#icon.classList.toggle('glyph', Boolean(value.iconUrl));
     if (value.iconUrl) this.#icon.style.setProperty('--icon-url', `url("${value.iconUrl}")`);

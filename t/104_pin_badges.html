@@ -158,6 +158,9 @@ try {
     let invalid = false;
     try { fixture.presentation = {label:'x',icon:'x',values:[{value:1}],state:'normal'}; } catch { invalid = true; }
     check(invalid, 'invalid presentation is rejected');
+    invalid = false;
+    try { fixture.presentation = {label:'x',icon:'x',values:[],state:'normal',contactStatus:'unknown'}; } catch { invalid = true; }
+    check(invalid, 'unknown contact status is rejected');
     const loadedIcon = new Image();
     loadedIcon.src='/fhem/icons/temp_temperature';
     await loadedIcon.decode();
