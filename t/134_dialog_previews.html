@@ -39,13 +39,17 @@ try {
   const openPanel = () => new Schema5WidgetPanel({root,controller,services,pageId:'start',token:'test',onClose() {}});
   panel = openPanel();
   const names = [...root.querySelectorAll('.cms-widget-choice')].map(button => button.textContent);
-  check(names.length === 26, 'All 26 widget choices are covered');
+  check(names.length === 27, 'All 27 widget choices are covered');
   panel.close();
   for (const name of names) {
     panel = openPanel();
     const choice = [...root.querySelectorAll('.cms-widget-choice')].find(button => button.textContent === name);
     choice.click();
-    await until(() => root.hasAttribute('data-widget-open') || root.querySelector('[role=alert]'));
+    try {
+      await until(() => root.hasAttribute('data-widget-open') || root.querySelector('[role=alert]'));
+    } catch (error) {
+      throw new Error(`${name}: ${error.message}; ${root.textContent}`);
+    }
     const host = root.querySelector('.cms-widget-dialog-host > *');
     const dialog = host?.shadowRoot?.querySelector('[data-dialog]');
     check(dialog?.open, `${name}: configuration remains open`);
@@ -66,9 +70,12 @@ try {
   }
   const device = {name:'Vorschau',type:'FB_CALLLIST',readings:{state:'on',temperature:'21.5',
     humidity:'48',pv:'2500',home:'1000',grid:'1000',battery:'500',soc:'65',status:'OK',
-    hour:'1',day:'2',month:'3',year:'4',total:'5'},sets:'on:noArg off:noArg pct:slider,0,1,100'};
+    hour:'1',day:'2',month:'3',year:'4',total:'5',brightness:'128',rgb:'FCFFE3',
+    color_temp:'300',preset:'2'},sets:'on:noArg off:noArg pct:slider,0,1,100 '
+      +'brightness:colorpicker,BRI,0,1,255 rgb:colorpicker,RGB '
+      +'color_temp:colorpicker,CT,153,1,500 preset:selectnumbers,0,1,15,0,lin'};
   for (const type of ['fhem-clock','fhem-icon','fhem-table','fhem-solarflow','fhem-solar-energy',
-    'fhem-calllist','fhem-volvoconnect','weather','system-monitor','text','fhem-link']) {
+    'fhem-calllist','fhem-volvoconnect','weather','system-monitor','text','fhem-link','fhem-light']) {
     const config = {id:'existing',type,title:'Vorher',grid:{col:1,row:2,w:6,h:8},
       ...structuredClone(WIDGET_PREVIEWS[type][1])};
     live.pages[0].widgets = [config];
