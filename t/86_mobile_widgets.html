@@ -176,6 +176,7 @@ try {
   scrollTo(0, htmlHost.getBoundingClientRect().top + scrollY - 80);
   await pause();
   const position = scrollY;
+  const scrollAnchorTop = htmlHost.getBoundingClientRect().top;
   check(position > 0 && inner.scrollTop > 0, 'page and intentional HTML scroller are both scrolled');
   const card = $energy('.yield');
   const total = $energy('.total');
@@ -189,7 +190,8 @@ try {
     values.mode = i % 2 ? 'eco' : 'comfort';
     await view.live.refresh();
     await pause();
-    check(Math.abs(scrollY - position) <= 1, 'poll/live refresh retains document scroll position');
+    check(Math.abs(htmlHost.getBoundingClientRect().top - scrollAnchorTop) <= 1,
+      'poll/live refresh retains the visible document position');
     check(inner.scrollTop === 100, 'intentional inner scroll position is retained');
     check(content.querySelector('#dashboard') === dashboard && embedded.contentDocument === frameDocument
       && content.querySelector('iframe') === embedded && content.querySelector('img') === photo,
@@ -210,7 +212,8 @@ try {
   const beforeInform = requests;
   inform();
   await pause(450);
-  check(requests > beforeInform && Math.abs(scrollY - position) <= 1, 'actual debounced device event also preserves scrolling');
+  check(requests > beforeInform && Math.abs(htmlHost.getBoundingClientRect().top - scrollAnchorTop) <= 1,
+    'actual debounced device event also preserves the visible document position');
   dropdown.focus({ preventScroll: true });
   await view.live.refresh();
   check(dropdown.getRootNode().activeElement === dropdown, 'native selection retains focus across updates');
