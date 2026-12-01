@@ -2,7 +2,20 @@
 
 Frontend zur Erstellung grafischer Oberflächen für FHEM, einschließlich freier Seiten und Inhalte wie in einem klassischen Content-Management-System.
 
-**Aktuelle stabile Version: 1.16.0**
+**Aktuelle stabile Version: 1.17.0**
+
+## Neu in 1.17.0
+
+- Einheitliche Gerätesuche mit Spaltenfiltern in den Widgetdialogen.
+- Widget-Aktionen bleiben auch an Bildschirmrändern erreichbar; die Checkbox
+  für die Titelanzeige ist im Lichtdialog ausgerichtet.
+- Die Lichtsteuerung unterstützt einfache Shelly-Schalter und vermeidet bei
+  ausreichend Platz einen überflüssigen Scrollbalken.
+- Bei unklaren Antworten zeigt der Editor den Entwurfsstatus als ungeklärt.
+- Release-Notizen lassen sich vor der Controls-Generierung prüfen; die
+  GitHub-Actions verwenden Node-24-kompatible Versionen.
+
+Releaseumfang: #161, #311, #312, #314, #315, #316 und #317.
 
 ## Neu in 1.16.0
 
@@ -252,7 +265,7 @@ ausgeben kann. `CHANGED` wird nicht als installierbare Datei geführt und
 
 ## Version
 
-Die aktuelle stabile Version ist **1.16.0**. Die installierte Version steht im Internal `VERSION` des FHEMCMS-Devices (`list <gerät>`), auch wenn die anschließende Initialisierung fehlschlägt. Die Angabe allein bestätigt keine erfolgreiche Initialisierung. Entwicklungsstände auf `dev` tragen den Suffix `-dev`; die stabile Versionsnummer wird für jeden freigegebenen `main`-Release nach SemVer erhöht.
+Die aktuelle stabile Version ist **1.17.0**. Die installierte Version steht im Internal `VERSION` des FHEMCMS-Devices (`list <gerät>`), auch wenn die anschließende Initialisierung fehlschlägt. Die Angabe allein bestätigt keine erfolgreiche Initialisierung. Entwicklungsstände auf `dev` tragen den Suffix `-dev`; die stabile Versionsnummer wird für jeden freigegebenen `main`-Release nach SemVer erhöht.
 
 ## Installation und Update in FHEM
 

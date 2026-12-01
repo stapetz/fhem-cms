@@ -1,0 +1,13 @@
+{
+  "date": "2026-12-01",
+  "version": "1.17.0",
+  "title": "Geraeteauswahl und Widget-Bedienung",
+  "changes": [
+    "Einheitliche Geraetesuche mit Spaltenfiltern in Widgetdialogen.",
+    "Widget-Aktionen bleiben an Bildschirmraendern erreichbar.",
+    "Lichtsteuerung: Shelly-Schalter und Kachelgroesse korrigiert.",
+    "Ungeklaerter Entwurfsstatus wird im Editor sichtbar angezeigt.",
+    "Titel-Checkbox im Lichtdialog und Wiki-Kopiervorlage aktualisiert.",
+    "Release-Notizen fruehzeitig pruefen; Actions verwenden Node 24."
+  ]
+}
