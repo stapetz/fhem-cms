@@ -36,7 +36,7 @@ function lookupReading(group, name) {
 
 const FIELDS = [
   { key: 'actual', label: 'Isttemperatur', required: true },
-  { key: 'target', label: 'Solltemperatur (wird auch zum Setzen verwendet)', required: true },
+  { key: 'target', label: 'Reading für Solltemperatur (Anzeige)', required: true },
   { key: 'valve', label: 'Ventilstellung', required: false },
   { key: 'mode', label: 'Betriebsart', required: false },
   { key: 'battery', label: 'Batterie', required: false }
@@ -75,11 +75,17 @@ function thermostatControl(group, targetReading, selectedCommand) {
   const command = selectedCommand || thermostatTargetCommand(device, targetReading);
   result.command = command;
   {
-    const list = command ? new RegExp(`(?:^|\\s)${escapeRegExp(command)}:([^\\s]+)`).exec(usage) : null;
+    const list = command
+      ? new RegExp(`(?:^|\\s)${escapeRegExp(command)}(?::([^\\s]+)|\\s*\\(([^)]*)\\))`).exec(usage)
+      : null;
+    const offeredValues = list ? (list[1] ?? list[2]) : '';
     const range = new RegExp(`\\b${escapeRegExp(targetReading)}\\s+\\([^)]*?([-+]?\\d+(?:\\.\\d+)?)\\.\\.([-+]?\\d+(?:\\.\\d+)?)`).exec(usage);
-    const numbers = list ? list[1].split(/[|,]/).map(toNumber).filter((n) => n !== null) : [];
-    if (list && list[1].startsWith('slider,')) {
-      const parts = list[1].split(',');
+    const values = list ? offeredValues.split(/[|,]/).map(value => value.trim()) : [];
+    const numbers = values.map(toNumber).filter((n) => n !== null);
+    const isModeOption = value => /^(?:on|off)$/i.test(value)
+      || (isMax && MAX_MODES.includes(value.toLowerCase()));
+    if (list && offeredValues.startsWith('slider,')) {
+      const parts = offeredValues.split(',');
       const [min, step, max] = parts.slice(1).map(toNumber);
       if (parts.length !== 4 || [min, step, max].some(value => value === null
         || value < -999 || value > 999 || Math.abs(value * 10 - Math.round(value * 10)) > 1e-8)
@@ -89,7 +95,25 @@ function thermostatControl(group, targetReading, selectedCommand) {
         Object.assign(result, {min, max, step});
       }
     } else if (list) {
-      if (!numbers.length || list[1].split(/[|,]/).some(value => toNumber(value) === null && !/^(?:on|off)$/i.test(value))
+      const ranges = values.map(value => ({
+        value,
+        match: /^([-+]?\d+(?:\.\d+)?)\.\.([-+]?\d+(?:\.\d+)?)(?:;(\d+(?:\.\d+)?))?$/.exec(value),
+      })).filter(item => item.match);
+      if (ranges.length) {
+        const [rangeOffer] = ranges;
+        const [, minText, maxText, stepText] = rangeOffer.match;
+        const min = Number(minText);
+        const max = Number(maxText);
+        const step = stepText === undefined ? TARGET_STEP : Number(stepText);
+        if (ranges.length !== 1 || values.some(value => value !== rangeOffer.value && !isModeOption(value))
+          || [min, max, step].some(value => value < -999 || value > 999
+            || Math.abs(value * 10 - Math.round(value * 10)) > 1e-8)
+          || step <= 0 || max < min) {
+          result.targetError = 'Der angebotene Sollwertbereich wird nicht unterstützt';
+        } else {
+          Object.assign(result, {min, max, step});
+        }
+      } else if (!numbers.length || values.some(value => toNumber(value) === null && !isModeOption(value))
         || numbers.some(n => n < -999 || n > 999 || Math.abs(n * 10 - Math.round(n * 10)) > 1e-8)) {
         result.targetError = 'Die angebotenen Sollwerte werden nicht unterstützt';
       } else {
@@ -184,7 +208,7 @@ class FHEMCMSThermostat extends HTMLElement {
         input[type="range"]::-moz-range-thumb { width: 1em; height: 1em; border: 0; border-radius: 50%; background: var(--cms-accent, #8fd0a8); }
         .hint { margin: 0; color: var(--cms-muted, #a5c9b2); font-size: 0.8rem; }
         .foot { display: flex; align-self: stretch; align-items: center; gap: 0.6em; flex-wrap: nowrap; padding: 0 1em 0.8em; margin-top: 0.5em; flex: none; }
-        .foot select { width: auto; flex: none; max-width: 15em; height: 2.1em; padding: 0.1em 0.75em; border: 1px solid var(--cms-border, #43564a); border-radius: 0.5em; color: inherit; font: 0.8em 'Helvetica Neue', sans-serif; background: var(--cms-surface-raised, #2a3b32); }
+        .foot select { width: auto; flex: none; max-width: 15em; height: 2.1em; padding: 0.1em 0.75em; border: 1px solid var(--cms-border, #43564a); border-radius: 0.5em; color: inherit; font-size: 0.8em; font-family: inherit; background: var(--cms-surface-raised, #2a3b32); }
         .foot [data-mode]:empty, .foot [data-mode-select][hidden], .valve[hidden], .batt:empty { display: none; }
         .valve { flex: 1; min-width: 3em; position: relative; height: 1.7em; border: 1px solid var(--cms-border-subtle, #3a4d42);
           background: linear-gradient(90deg, #2b7bc0, #2f9b8a 50%, #7a2b3b); display: grid; place-items: center; }
@@ -304,8 +328,8 @@ class FHEMCMSThermostat extends HTMLElement {
               </label>
               <span class="hint" data-device-alias></span>
               <fieldset data-readings><legend>Readings</legend></fieldset>
-              <label>Set-Befehl für Solltemperatur
-                <select name="targetCommand"><option value="">Automatisch anhand des Soll-Readings</option></select>
+              <label>FHEM-Set-Befehl für Solltemperatur (Steuerung)
+                <select name="targetCommand"><option value="">Automatisch passend zum Soll-Reading</option></select>
               </label>
             </div>
           </details>
