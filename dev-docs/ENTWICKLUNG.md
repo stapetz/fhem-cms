@@ -21,6 +21,24 @@ verbindlich. Insbesondere bleiben bestehende Daten und die beiden
 [Platzhalter-Schreibweisen](../docs/PLATZHALTER.md) erhalten; Codebeispiele des
 Styleguides ersetzen keine Validierung, Berechtigungsprüfung oder CSRF-Sicherung.
 
+## Formatvorschau für Platzhalter (dev, Refs #160)
+
+Der gemeinsame Platzhalterdialog für Textbaustein und freies HTML zeigt direkt
+bei den Filtern Rohwert und Ergebnis der gemeinsamen `formatValue`-Funktion.
+Die Geräteliste ist eine lesende Momentaufnahme und kann aus dem Cache stammen;
+ein vorhandener Reading-Zeitpunkt wird mit Veraltungshinweis angezeigt, ohne
+aus einem alten Zeitstempel allein eine Offline-Schwelle abzuleiten. Fehlende
+Daten und Lesefehler zeigen einen Verfügbarkeitsstatus statt eines Livewerts;
+leere und nicht numerische Rohwerte werden erläutert. Werte und Zeitstempel
+werden ausschließlich als Text eingesetzt. Vorschau und Abbrechen speichern
+nichts und senden keine Gerätebefehle. Beide Platzhalter-Schreibweisen und die
+bestehende Filterreihenfolge bleiben unverändert.
+Regression: `node --test --test-name-pattern='widget titles inherit alignment' t/35_schema5_scaling.test.js`
+und `node --test t/08_html_bindings.test.js t/90_widget_dates.test.js`.
+Erwartet: Filteränderungen aktualisieren die Vorschau sofort; fehlende,
+leere, nicht numerische und potentiell veraltete Werte sind kenntlich, ohne
+Konfiguration oder FHEM zu verändern.
+
 ## DWD-Wetterwidget (Refs #220)
 
 `weather` speichert die Quellenauswahl und Anzeigeoptionen in `widget.config`.

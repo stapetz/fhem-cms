@@ -8,7 +8,17 @@ import { openPlaceholderPicker } from '../www/fhem-cms/js/placeholder-picker.js'
 import { formatValue, isValidFilter, renderTemplate, sanitize, substitute } from '../www/fhem-cms/js/freehtml.js';
 import { createEditor, editorCss, contentCss } from '../www/fhem-cms/js/richtext.js';
 const output = document.querySelector('#result');
-const services = { listAllDevices: async () => [{ name: 'Test', readings: { power: '21.35' } }] };
+let writes = 0;
+const services = {
+  listAllDevices: async () => [
+    { name: 'Test', readings: { power: '21.35', empty: '', text: 'offline', unsafe: '<img src=x>' },
+      readingTimes: { power: '2020-01-02 03:04:05' } },
+    { name: 'Channel', parent: 'Test', readings: { temperature: '19.45' },
+      readingTimes: { temperature: '2021-02-03 04:05:06' } },
+  ],
+  setCommand: async () => { writes++; },
+  saveWidget: async () => { writes++; },
+};
 let checks = 0;
 const check = (condition, message) => { if (!condition) throw new Error(message); checks++; };
 const settle = () => new Promise((resolve) => setTimeout(resolve, 30));
@@ -37,7 +47,7 @@ try {
       buttons.find((button) => button.dataset.unitChoice === value).click();
       check(filter.value === `round(1)|suffix( ${value})`, `${value}: replaces rather than duplicates unit`);
       check(isValidFilter(filter.value), `${value}: compatible filter`);
-      check(dialog.querySelector('[data-preview]').textContent === `Aktueller Wert: 21.4 ${value}`,
+      check(dialog.querySelector('[data-preview]').textContent === `Formatierte Vorschau: 21.4 ${value}`,
         `${value}: unit follows formatted value`);
       check(!dialog.querySelector('[data-ok]').disabled, `${value}: selection can be saved`);
     }
@@ -58,7 +68,7 @@ try {
     check(unit.value === '°C' && filter.value === 'suffix( °C)', 'unit preset synchronizes free-text field');
     [...dialog.querySelectorAll('[data-presets] button')].find((button) => button.textContent === 'round(0)').click();
     check(unit.value === '°C' && filter.value === 'round(0)|suffix( °C)', 'rounding preset stays before unit');
-    check(dialog.querySelector('[data-preview]').textContent === 'Aktueller Wert: 21 °C',
+    check(dialog.querySelector('[data-preview]').textContent === 'Formatierte Vorschau: 21 °C',
       'rounding after unit selection retains visible unit');
     change(filter, 'round(1)', 'input');
     change(unit, 'kWh');
@@ -87,7 +97,7 @@ try {
     change(customUnit, '  kg/s  ');
     check(custom.dialog.querySelector('[data-filter]').value === 'round(1)|suffix( kg/s)',
       'free-text custom unit uses trimmed suffix without duplicate unit');
-    check(custom.dialog.querySelector('[data-preview]').textContent === 'Aktueller Wert: 21.4 kg/s',
+    check(custom.dialog.querySelector('[data-preview]').textContent === 'Formatierte Vorschau: 21.4 kg/s',
       'custom unit preview preserves numeric filter');
     custom.dialog.querySelector('[data-ok]').click();
     check((await custom.result).filter === 'round(1)|suffix( kg/s)', 'custom unit persists');
@@ -111,6 +121,63 @@ try {
     check(!invalidUnit.dialog.querySelector('[data-ok]').disabled, 'correcting unit restores save');
     invalidUnit.dialog.querySelector('[data-cancel]').click();
     await invalidUnit.result;
+  }
+
+  const initialPreview = { device: 'Test', reading: 'power', filter: 'round(1)' };
+  const snapshot = JSON.stringify(initialPreview);
+  const previewCase = await open(initialPreview, true);
+  const previewDialog = previewCase.dialog;
+  const previewFilter = previewDialog.querySelector('[data-filter]');
+  const previewReading = previewDialog.querySelector('[data-reading]');
+  const raw = previewDialog.querySelector('[data-preview-source]');
+  const rendered = previewDialog.querySelector('[data-preview]');
+  const note = previewDialog.querySelector('[data-preview-note]');
+  previewDialog.style.width = '280px';
+  check(previewDialog.scrollWidth <= previewDialog.clientWidth + 1,
+    'format preview and controls fit a narrow dialog without horizontal overflow');
+  previewDialog.style.width = '';
+  check(raw.textContent === 'Rohwert: 21.35', 'raw reading is distinct from formatted preview');
+  check(note.textContent.includes('2020-01-02 03:04:05') && note.textContent.includes('veraltet'),
+    'old reading time and possible staleness are visible');
+  change(previewFilter, 'round(2)|prefix(Wert: )|suffix( W)');
+  check(rendered.textContent === `Formatierte Vorschau: ${formatValue('21.35', previewFilter.value)}`,
+    'rounding, prefix and suffix use the live formatter immediately');
+  change(previewReading, 'temperature');
+  check(raw.textContent === 'Rohwert: 19.45' && note.textContent.includes('2021-02-03 04:05:06'),
+    'channel reading uses the owning channel timestamp');
+  change(previewReading, 'empty');
+  change(previewFilter, 'default(kein Wert)|suffix( W)');
+  check(raw.textContent === 'Rohwert: (leer)' && rendered.textContent === 'Formatierte Vorschau: kein Wert W'
+    && note.textContent.includes('leer') && note.textContent.includes('ohne Reading-Zeitpunkt'),
+  'empty reading shows the actual default result and unknown timestamp');
+  change(previewReading, 'text');
+  change(previewFilter, 'round(1)|suffix( W)');
+  check(rendered.textContent === 'Formatierte Vorschau: offline W' && note.textContent.includes('nicht numerisch'),
+    'non-numeric input explains rounding without inventing a number');
+  change(previewReading, 'missing');
+  check(raw.textContent.includes('nicht verfügbar') && rendered.textContent === '',
+    'missing reading is not shown as a live value');
+  change(previewReading, 'unsafe');
+  change(previewFilter, 'prefix(Vorsicht: )');
+  check(raw.textContent.includes('<img src=x>') && rendered.textContent.includes('<img src=x>')
+    && !previewDialog.querySelector('[data-preview] img') && !previewDialog.querySelector('[data-preview-source] img'),
+  'untrusted reading is displayed only as text');
+  previewDialog.querySelector('[data-cancel]').click();
+  check(await previewCase.result === null && JSON.stringify(initialPreview) === snapshot && writes === 0,
+    'preview and cancellation do not mutate configuration or send writes');
+
+  for (const listAllDevices of [
+    () => { throw new Error('Verbindung unterbrochen'); },
+    async () => ({ invalid: true }),
+  ]) {
+    const failedResult = openPlaceholderPicker({ services: { ...services, listAllDevices }, initial: initialPreview });
+    await settle();
+    const failed = document.querySelector('.cms-ph-dialog');
+    check(failed.querySelector('[data-preview-source]').textContent.includes('Geräteliste nicht verfügbar')
+      && failed.querySelector('[data-preview]').textContent === '',
+    'failed device lookup is visible and does not invent a preview value');
+    failed.querySelector('[data-cancel]').click();
+    check(await failedResult === null, 'failed lookup can be cancelled without saving');
   }
 
   const root = document.querySelector('#host').attachShadow({ mode: 'open' });

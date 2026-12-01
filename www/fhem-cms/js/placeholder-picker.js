@@ -14,7 +14,7 @@ const PRESETS = [
 ];
 
 const STYLE = `
-  .cms-ph-dialog { border: 1px solid var(--cms-border, #43564a); border-radius: 1rem; background: var(--cms-surface, #202e27); color: var(--cms-text, #edf4ef);
+  .cms-ph-dialog { box-sizing: border-box; border: 1px solid var(--cms-border, #43564a); border-radius: 1rem; background: var(--cms-surface, #202e27); color: var(--cms-text, #edf4ef);
     padding: 1.25rem; width: min(94vw, 46rem); max-height: 94vh; overflow: auto; font: inherit; }
   .cms-ph-dialog::backdrop { background: var(--cms-backdrop, rgb(0 0 0 / 0.6)); }
   .cms-ph-dialog * { box-sizing: border-box; }
@@ -23,7 +23,7 @@ const STYLE = `
   .cms-ph-dialog label { display: grid; gap: 0.25rem; font-size: 0.9rem; }
   .cms-ph-dialog input, .cms-ph-dialog select { font: inherit; color: inherit; background: var(--cms-bg, #17211d); border: 1px solid var(--cms-border, #43564a);
     border-radius: 0.5rem; padding: 0.4rem 0.5rem; width: 100%; }
-  .cms-ph-dialog .cols { display: grid; gap: 0.75rem; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); }
+  .cms-ph-dialog .cols { display: grid; gap: 0.75rem; grid-template-columns: repeat(auto-fit, minmax(min(16rem, 100%), 1fr)); }
   .cms-ph-dialog .cols > div { display: grid; gap: 0.35rem; align-content: start; }
   .cms-ph-dialog .list { max-height: 12rem; overflow: auto; border: 1px solid var(--cms-border, #43564a); border-radius: 0.5rem; background: var(--cms-bg, #17211d); }
   .cms-ph-dialog .list button { display: block; width: 100%; text-align: left; border: 0; border-radius: 0; background: none;
@@ -42,6 +42,8 @@ const STYLE = `
   .cms-ph-dialog .check input { width: auto; }
   .cms-ph-dialog .row { display: flex; gap: 0.5rem; }
   .cms-ph-dialog .filter { display: grid; gap: 0.4rem; padding: 0.6rem; border: 1px solid var(--cms-border, #43564a); border-radius: 0.75rem; }
+  .cms-ph-dialog .format-preview { display: grid; gap: 0.25rem; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+  .cms-ph-dialog .format-preview p { margin: 0; }
   .cms-ph-dialog .chips { display: flex; flex-wrap: wrap; gap: 0.35rem; }
   .cms-ph-dialog .chips button { padding: 0.15rem 0.6rem; font-size: 0.8rem; border-radius: 1rem; font-family: ui-monospace, monospace; }
   .cms-ph-dialog .actions { display: flex; flex-wrap: wrap; gap: 0.5rem; justify-content: flex-end; }
@@ -81,9 +83,13 @@ const TEMPLATE = `
       </label>
       <div class="chips" data-presets role="group" aria-label="Filter hinzufügen"></div>
       <p class="hint" data-preset-hint>Ein Klick fügt den Filter an; mehrere werden mit | verkettet. Beschreibung beim Darüberfahren.</p>
+      <div class="format-preview" aria-live="polite">
+        <p class="hint" data-preview-source></p>
+        <p data-preview></p>
+        <p class="hint" data-preview-note></p>
+      </div>
     </div>
     <label class="check" data-element-row hidden><input type="checkbox" data-element> Als Element schreiben (&lt;span device=… reading=…&gt;)</label>
-    <p class="hint" data-preview></p>
     <p class="result" data-result></p>
     <p class="hint" data-error role="alert"></p>
     <div class="actions">
@@ -109,6 +115,7 @@ export function openPlaceholderPicker({ services, initial = null, allowElement =
     const elementBox = $('[data-element]');
     let devices = [];
     let loadError = '';
+    let loading = true;
     $('[data-unit-choices]').append(unitSuggestions(unitInput));
     const selectedUnit = () => {
       const last = filterInput.value.trim().split('|').at(-1).trim();
@@ -145,12 +152,12 @@ export function openPlaceholderPicker({ services, initial = null, allowElement =
 
     const terms = (text) => text.toLowerCase().split(/\s+/).filter(Boolean);
     const selectedDevice = () => devices.find((item) => item.name === deviceInput.value.trim()) || null;
+    const deviceGroup = (device) => [device, ...devices.filter((item) => item.parent === device.name)];
 
     // Readings des Devices und seiner Kanäle; das Hauptdevice hat Vorrang (wie bei der Anzeige).
     const readingsOf = (device) => {
       const map = new Map([['@alias', device.alias || ''], ['@name', device.name], ['@type', device.type || '']]);
-      const group = [device, ...devices.filter((item) => item.parent === device.name)];
-      for (const item of group) {
+      for (const item of deviceGroup(device)) {
         for (const [name, value] of Object.entries(item.readings || {})) {
           if (!map.has(name)) {
             map.set(name, value);
@@ -237,9 +244,35 @@ export function openPlaceholderPicker({ services, initial = null, allowElement =
       $('[data-ok]').disabled = problem !== '';
       const found = selectedDevice();
       const value = found ? readingsOf(found).get(reading) : undefined;
-      $('[data-preview]').textContent = problem ? '' : (value === undefined
-        ? 'Aktueller Wert: unbekannt (Reading nicht gefunden)'
-        : `Aktueller Wert: ${formatValue(value, filter)}`);
+      const source = $('[data-preview-source]');
+      const preview = $('[data-preview]');
+      const note = $('[data-preview-note]');
+      source.textContent = '';
+      preview.textContent = '';
+      note.textContent = '';
+      if (!problem) {
+        if (value === undefined || value === null) {
+          source.textContent = loadError || (loading
+            ? 'Rohwert wird geladen …'
+            : 'Rohwert nicht verfügbar (Device oder Reading nicht gefunden).');
+        } else {
+          const raw = String(value);
+          const owner = found && !reading.startsWith('@')
+            ? deviceGroup(found).find((item) => Object.hasOwn(item.readings || {}, reading))
+            : null;
+          const time = owner?.readingTimes?.[reading];
+          source.textContent = `Rohwert: ${raw === '' ? '(leer)' : raw}`;
+          preview.textContent = `Formatierte Vorschau: ${formatValue(raw, filter)}`;
+          note.textContent = time
+            ? `Reading-Zeitpunkt: ${time}. Momentaufnahme, kann veraltet sein.`
+            : 'Momentaufnahme ohne Reading-Zeitpunkt, kann veraltet sein.';
+          if (raw.trim() === '') note.textContent += ' Der Rohwert ist leer.';
+          else if (/(?:^|\|)\s*(?:round(?:\([^)]*\))?|int)\s*(?:\||$)/.test(filter)
+            && !Number.isFinite(Number.parseFloat(raw))) {
+            note.textContent += ' Der Rohwert ist nicht numerisch; Rundung hängt von der Filterreihenfolge ab.';
+          }
+        }
+      }
       $('[data-result]').textContent = problem ? '' : (elementBox.checked
         ? `<span device="${device}" reading="${reading}"${filter ? ` filter="${filter}"` : ''}></span>`
         : `{{${device}:${reading}${filter ? `|${filter}` : ''}}}`);
@@ -306,10 +339,14 @@ export function openPlaceholderPicker({ services, initial = null, allowElement =
     showCmsModal(dialog);
     refresh(true);
     deviceInput.focus();
-    Promise.resolve(services.listAllDevices()).then((list) => {
-      devices = Array.isArray(list) ? list : [];
+    Promise.resolve().then(() => services.listAllDevices()).then((list) => {
+      if (!Array.isArray(list)) throw new Error('Ungültige Geräteliste');
+      devices = list;
     }).catch((error) => {
       loadError = `Geräteliste nicht verfügbar: ${error.message || 'unbekannter Fehler'}`;
-    }).then(refresh);
+    }).then(() => {
+      loading = false;
+      refresh();
+    });
   });
 }

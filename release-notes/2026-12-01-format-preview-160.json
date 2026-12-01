@@ -1,0 +1,8 @@
+{
+  "date": "2026-12-01",
+  "version": "1.51.0-dev",
+  "title": "Formatvorschau fuer Platzhalter",
+  "changes": [
+    "Im Platzhalterdialog zeigen Textbaustein und freies HTML Rohwert, formatierte Vorschau und vorhandenen Reading-Zeitpunkt. Momentaufnahmen koennen veraltet sein; fehlende und nicht numerische Werte werden erklaert."
+  ]
+}
