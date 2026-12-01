@@ -1,4 +1,4 @@
-UPD 2026-12-01_19:24:03 231432 FHEM/01_FHEMCMS.pm
+UPD 2026-12-01_20:55:34 231432 FHEM/01_FHEMCMS.pm
 UPD 2026-11-26_22:59:41 12916 FHEM/lib/FHEMCMS/Admin.pm
 UPD 2026-11-12_10:29:43 29982 FHEM/lib/FHEMCMS/Assets.pm
 UPD 2026-11-29_12:57:27 8156 FHEM/lib/FHEMCMS/FTUI.pm
@@ -20,8 +20,8 @@ UPD 2026-12-01_09:25:21 29487 www/fhem-cms/components/cms-link.js
 UPD 2026-12-01_09:25:21 7763 www/fhem-cms/components/cms-pin-badge.js
 UPD 2026-11-22_11:11:58 23420 www/fhem-cms/components/cms-select.js
 UPD 2026-11-22_11:11:58 20278 www/fhem-cms/components/cms-slider.js
-UPD 2026-12-01_19:23:46 32896 www/fhem-cms/components/cms-solar-energy.js
-UPD 2026-12-01_19:40:45 33843 www/fhem-cms/components/cms-solarflow.js
+UPD 2026-12-01_20:55:34 35143 www/fhem-cms/components/cms-solar-energy.js
+UPD 2026-12-01_20:55:34 36295 www/fhem-cms/components/cms-solarflow.js
 UPD 2026-12-01_09:25:19 35781 www/fhem-cms/components/cms-switch.js
 UPD 2026-12-01_15:44:45 42410 www/fhem-cms/components/cms-system-monitor.js
 UPD 2026-12-01_09:25:21 30748 www/fhem-cms/components/cms-table.js
@@ -100,7 +100,7 @@ UPD 2026-11-27_22:03:07 81752 www/fhem-cms/js/fhem-cms.js
 UPD 2026-11-22_10:25:12 10205 www/fhem-cms/js/freehtml-css.js
 UPD 2026-11-22_10:40:34 18238 www/fhem-cms/js/freehtml-diagnostics.js
 UPD 2026-11-27_22:03:07 28632 www/fhem-cms/js/freehtml.js
-UPD 2026-12-01_19:24:03 46 www/fhem-cms/js/frontend-version.js
+UPD 2026-12-01_20:55:34 46 www/fhem-cms/js/frontend-version.js
 UPD 2026-11-29_15:11:54 4262 www/fhem-cms/js/ftui-html-mapping.js
 UPD 2026-12-01_09:25:17 18075 www/fhem-cms/js/ftui-import-mapping.js
 UPD 2026-12-01_09:25:17 53416 www/fhem-cms/js/ftui-import-panel.js
@@ -132,7 +132,7 @@ UPD 2026-11-27_00:52:05 253 www/fhem-cms/js/set-command.js
 UPD 2026-11-13_11:43:02 618 www/fhem-cms/js/slider-commands.js
 UPD 2026-11-14_14:36:23 4035 www/fhem-cms/js/solar-energy-suggestions.js
 UPD 2026-12-01_19:23:46 4964 www/fhem-cms/js/solar-energy.js
-UPD 2026-12-01_19:23:46 3147 www/fhem-cms/js/solar-power.js
+UPD 2026-12-01_20:55:34 3432 www/fhem-cms/js/solar-power.js
 UPD 2026-11-13_07:06:17 909 www/fhem-cms/js/status-colors.js
 UPD 2026-11-28_09:25:35 14126 www/fhem-cms/js/system-monitor.js
 UPD 2026-11-13_07:06:17 2441 www/fhem-cms/js/unit-input.js
