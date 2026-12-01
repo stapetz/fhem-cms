@@ -32,6 +32,7 @@ test('device entry dispatches validated formats and displays format errors', asy
   };
   globalThis.document = {
     readyState: 'loading',
+    createTreeWalker() { return {}; },
     addEventListener(name, callback) { if (name === 'DOMContentLoaded') onReady = callback; },
     querySelector(selector) {
       if (selector === '.cms-status') return card;

@@ -8,7 +8,7 @@ test('schema 5 live page refreshes, reconnects and ignores results after stop', 
     fetch: globalThis.fetch,
   };
   globalThis.window = { location: { href: 'https://example.test/' } };
-  globalThis.document = {};
+  globalThis.document = { createTreeWalker: () => ({}) };
   globalThis.HTMLElement = class {};
   const registry = new Map();
   globalThis.customElements = {
