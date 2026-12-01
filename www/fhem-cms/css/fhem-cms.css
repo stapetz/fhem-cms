@@ -281,6 +281,10 @@ body:has(.cms-schema5-grid) {
   max-width: 100%;
 }
 
+.cms-schema5-workspace:has(> .cms-schema5-grid.cms-grid-editable > .cms-responsive-navigation[data-nav-overlay]) {
+  scrollbar-gutter: stable;
+}
+
 .cms-page-modal {
   width: min(96vw, 720px);
   max-width: 96vw;
