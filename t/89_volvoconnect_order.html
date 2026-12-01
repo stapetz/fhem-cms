@@ -103,6 +103,15 @@ try {
   check(host().cardGrid().columns === columns, 'arrangement inherits actual page column setting');
   check(Math.abs(host().cardGrid().rowHeight - document.querySelector('.cms-schema5-grid').gridstack.getCellHeight()) < .1,
     'arrangement inherits the main grid row height');
+  const mainGrid = document.querySelector('.cms-schema5-grid').gridstack;
+  const originalCellHeight = mainGrid.getCellHeight;
+  try {
+    mainGrid.getCellHeight = () => originalCellHeight.call(mainGrid) + 2;
+    check(host().cardGrid().rowHeight === mainGrid.getCellHeight(),
+      'arrangement uses the actual grid row height when it differs from the calculated width');
+  } finally {
+    mainGrid.getCellHeight = originalCellHeight;
+  }
   if (parameters.get('inline') === '1') {
     const inlineWidth = host().inlineArrangementWidth;
     check(Math.abs($('#top').getBoundingClientRect().width - inlineWidth) < 2,

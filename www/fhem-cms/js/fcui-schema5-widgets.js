@@ -40,7 +40,8 @@ export function mountSchema5Widgets(GridStack, root, config, pageId, navigation,
     const vehicleServices = widget.type === 'fhem-volvoconnect' ? {...widgetServices,
       GridStack,
       cardGrid: () => ({columns:Number(config.settings.gridColumns),
-        rowHeight:root.getBoundingClientRect().width / Number(config.settings.gridColumns)})} : widgetServices;
+        rowHeight:gridRoot.gridstack?.getCellHeight()
+          ?? root.getBoundingClientRect().width / Number(config.settings.gridColumns)})} : widgetServices;
     const element = createWidgetElement(widget, vehicleServices, currentSnapshots, true);
     if (isLiveWidget(widget)) element.stale = currentStale;
     if (widget.type === 'fhem-volvoconnect' && editing) {
