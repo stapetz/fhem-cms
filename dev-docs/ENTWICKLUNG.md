@@ -765,8 +765,9 @@ Editor oder groessere Tabletansichten. Gespeicherte Positionen bleiben erhalten.
 prueft den echten Rasterrenderer mit Solarkacheln bei wiederholter Rotation,
 Touch und Vorschau sowie die Rueckkehr zum Tablet-/Desktopcanvas. Erwartet:
 keine Ueberlappung, kein interner Kachelueberlauf und unveraenderte Daten.
-Die echte Safari-/iPhone-Abnahme steht aus. Die separate Safari-Fehlermeldung
-nach Rotation (Refs #255) ist damit nicht als behoben nachgewiesen.
+Die Safari-/iPhone-Abnahme (Refs #255) wurde am 01.12.2026 abgeschlossen; laut
+Abnahme bestehen keine offenen Fehler. Für die generische Safari-Meldung wurde
+keine konkrete Codeursache oder ein zugehöriger Fix-Commit festgestellt.
 
 Abnahmenachtrag (Refs #216): Die Seitennavigation gehört im Freeform-Modus
 zum Canvas. Im mobilen Hochformat erscheint das unskalierte Burger-Menü.
