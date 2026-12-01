@@ -10,6 +10,7 @@ import {
   lightConfigDefaults,
   lightCommandSupports,
   lightNumericRange,
+  lightPowerOffer,
   lightPresetOptions,
   lightSetOffers,
   lightValueOnStep,
@@ -50,7 +51,7 @@ export class FHEMCMSLightControl extends LitElement {
   static styles = css`
     ${unsafeCSS(widgetDesignCss)}
     :host { display:block; min-width:0; min-height:0; color:var(--cms-text,inherit); }
-    .tile { gap:12px; padding:16px; }
+    .tile { box-sizing:border-box; gap:12px; padding:16px; }
     .tile[data-stale] { opacity:.72; border-style:dashed; }
     .tile header { align-items:flex-start; }
     .tile header h3 { font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","Segoe UI",Roboto,sans-serif; }
@@ -165,7 +166,7 @@ export class FHEMCMSLightControl extends LitElement {
   }
 
   get offers() {
-    return lightSetOffers(this.deviceData?.sets || this.selectedDevice?.sets);
+    return lightSetOffers(this.deviceData ? this.deviceData.sets : this.selectedDevice?.sets);
   }
 
   get stateValue() {
@@ -379,7 +380,7 @@ export class FHEMCMSLightControl extends LitElement {
   commandOptions(feature, current = '') {
     const offers = this.selectedDevice ? lightSetOffers(this.selectedDevice.sets) : [];
     const commands = feature === 'power'
-      ? offers.filter(item => item.offer === 'noArg').map(item => item.command)
+      ? offers.filter(lightPowerOffer).map(item => item.command)
       : offers.filter(item => lightCommandSupports(offers, item.command, feature)).map(item => item.command);
     if (current && !commands.includes(current)) commands.push(current);
     return commands.map(value => ({value, label: value === current && !offers.some(item => item.command === value)
@@ -482,8 +483,8 @@ export class FHEMCMSLightControl extends LitElement {
       throw new Error('Das ausgewählte Gerät oder Status-Reading ist nicht verfügbar.');
     }
     const offers = lightSetOffers(this.selectedDevice.sets);
-    if (!offers.some(item => item.command === values.on && item.offer === 'noArg')
-      || !offers.some(item => item.command === values.off && item.offer === 'noArg')) {
+    if (!offers.some(item => item.command === values.on && lightPowerOffer(item))
+      || !offers.some(item => item.command === values.off && lightPowerOffer(item))) {
       throw new Error('Ein-/Aus-Befehl ist nicht als parameterloses FHEM-Angebot vorhanden.');
     }
     const controls = {};
@@ -581,12 +582,13 @@ export class FHEMCMSLightControl extends LitElement {
   }
 
   powerCommand(state) {
+    if (state !== 'on' && state !== 'off') return '';
     const command = state === 'on' ? this.config?.off : this.config?.on;
     return this.supportsPower(command) ? command : '';
   }
 
   supportsPower(command) {
-    return this.offers.some(item => item.command === command && item.offer === 'noArg');
+    return this.offers.some(item => item.command === command && lightPowerOffer(item));
   }
 
   supports(feature, command) {

@@ -546,6 +546,12 @@ stehen immer bereit; **Diagramm** nur bei einem nachgewiesenen geloggten
 numerischen Reading. Fehler dieser Prüfung werden angezeigt und verhindern
 die übrigen Vorschläge nicht; über **Gerät ändern** lässt sich erneut prüfen.
 
+Die **Lichtsteuerung** unterstützt auch einfache Schalter wie einen Shelly 1
+mit den angebotenen Befehlen `on` und `off`; zusätzliche Lichtregler erscheinen
+nur bei passenden Zuordnungen. Bei unbekanntem oder veraltetem Status und bei
+fehlendem aktuellem Set-Angebot ist das Schalten gesperrt. Ist die Kachel für
+ihren Inhalt zu klein, bleibt dieser durch Scrollen erreichbar.
+
 Die Widgetwahl öffnet den gewohnten Konfigurationsdialog mit vorbelegtem Gerät,
 passenden Readings und gegebenenfalls Befehlen. Diese Angaben bleiben änderbar.
 Erst **Speichern** übernimmt das Widget in den Entwurf, nicht in die Live-Seite.

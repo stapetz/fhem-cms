@@ -51,7 +51,10 @@ const services = {
 const snapshots = new Map([[device.name,[device]]]);
 const host = createWidgetElement(config, services, snapshots, true);
 host.style.cssText = 'display:block;width:100%;height:280px';
-document.querySelector('#stage').append(host);
+const wrapper = document.createElement('div');
+wrapper.style.cssText = 'height:280px;overflow:auto';
+wrapper.append(host);
+document.querySelector('#stage').append(wrapper);
 const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
 const waitFor = async predicate => {
   for (let index=0; index<100; index++) {
@@ -68,6 +71,69 @@ try {
   const tile = $('[data-tile]');
   const range = $('#brightness-range');
   check(Boolean(tile && range), 'Lit component renders a light tile and brightness slider');
+  for (const height of [280, 500, 900]) {
+    wrapper.style.height = `${height}px`;
+    host.style.height = `${height}px`;
+    await host.updateComplete;
+    check(Math.abs(tile.getBoundingClientRect().height - host.getBoundingClientRect().height) <= 1,
+      `${height}: tile including padding and border fits allocated height`);
+    if (height >= 500) check(tile.scrollHeight <= tile.clientHeight + 1,
+      `${height}: sufficient height has no internal overflow`);
+    check(wrapper.scrollHeight <= wrapper.clientHeight + 1,
+      `${height}: tile does not introduce an outer scrollbar`);
+  }
+  for (const zoom of ['0.5', '1.25']) {
+    wrapper.style.zoom = zoom;
+    check(wrapper.scrollHeight <= wrapper.clientHeight + 1, `${zoom}: zoom does not introduce an outer scrollbar`);
+    check(tile.scrollHeight <= tile.clientHeight + 1, `${zoom}: large tile has no internal scrollbar`);
+  }
+  wrapper.style.zoom = '';
+  wrapper.style.height = '120px';
+  host.style.height = '120px';
+  check(tile.scrollHeight > tile.clientHeight && getComputedStyle(tile).overflowY === 'auto',
+    'insufficient height retains scrolling instead of clipping controls');
+  wrapper.style.height = '280px';
+  host.style.height = '280px';
+  const shelly = {name:'Shelly_test',type:'Shelly',readings:{state:'off',relay:'off'},
+    sets:'config interval password reboot:noArg on off toggle on-for-timer off-for-timer'};
+  const shellyHost = createWidgetElement({...config, id:'shelly', device:shelly.name, controls:{}},
+    {...services, listAllDevices:async () => [shelly]}, new Map([[shelly.name,[shelly]]]), true);
+  shellyHost.style.cssText = 'display:block;width:100%;height:280px';
+  document.querySelector('#stage').append(shellyHost);
+  await shellyHost.updateComplete;
+  const shellyButton = shellyHost.shadowRoot.querySelector('[data-power]');
+  check(!shellyButton.disabled, 'bare Shelly on/off commands enable switching');
+  await shellyHost.togglePower();
+  check(calls.at(-1)?.join('|') === `${shelly.name}|on|`, 'Shelly on is sent through the stub');
+  shellyHost.data = [{...shelly, readings:{state:'on'}}];
+  await shellyHost.updateComplete;
+  await shellyHost.togglePower();
+  check(calls.at(-1)?.join('|') === `${shelly.name}|off|`, 'Shelly off is sent through the stub');
+  await shellyHost.openConfig();
+  check(shellyHost.collectWidget().on === 'on' && shellyHost.collectWidget().off === 'off',
+    'bare Shelly commands survive configuration validation');
+  shellyHost.closeConfig(false);
+  let shellyWrites = calls.length;
+  shellyHost.data = [{...shelly, readings:{state:'unknown'}}];
+  await shellyHost.updateComplete;
+  check(shellyButton.disabled, 'unknown Shelly state cannot trigger an inferred action');
+  await shellyHost.togglePower();
+  check(calls.length === shellyWrites, 'unknown Shelly state sends no command');
+  shellyHost.data = [{...shelly, readings:{state:'off'}, sets:''}];
+  await shellyHost.updateComplete;
+  await shellyHost.togglePower();
+  check(shellyButton.disabled && calls.length === shellyWrites,
+    'missing current offers do not fall back to the configuration snapshot');
+  shellyHost.data = [{...shelly, readings:{state:'off'}, sets:'on:slider,0,1,100 off'}];
+  await shellyHost.updateComplete;
+  await shellyHost.togglePower();
+  check(shellyButton.disabled && calls.length === shellyWrites, 'changed argument-bearing offer blocks switching');
+  shellyHost.data = [shelly];
+  shellyHost.stale = true;
+  await shellyHost.updateComplete;
+  await shellyHost.togglePower();
+  check(shellyButton.disabled && calls.length === shellyWrites, 'stale Shelly data blocks switching');
+  shellyHost.remove();
   check($('.state[data-state]').textContent === 'Aus', 'configured off value is presented in natural language');
   check(range.min === '0' && range.max === '255' && range.step === '1', 'brightness range follows its FHEM offer');
   check(range.getBoundingClientRect().height >= 48, 'brightness slider meets the 48px touch target');

@@ -5,6 +5,7 @@ import {
   isConfigurableLightDevice,
   lightConfigDefaults,
   lightNumericRange,
+  lightPowerOffer,
   lightPresetOptions,
   lightSetOffers,
   lightValueOnStep,
@@ -59,6 +60,20 @@ test('manual light configuration accepts nonstandard status and power names', ()
     controls: {},
   });
   assert.equal(isConfigurableLightDevice({...configurable, sets: 'toggle:noArg'}), false);
+});
+
+test('Shelly 1 bare on/off commands are recognised without accepting arbitrary bare commands', () => {
+  const shelly = {name: 'Shelly_test', type: 'Shelly', readings: {state: 'off', relay: 'off'},
+    sets: 'config interval password reboot:noArg on off toggle on-for-timer off-for-timer input:momentary,toggle'};
+  assert.equal(isConfigurableLightDevice(shelly), true);
+  const suggested = suggestedLightWidget(shelly);
+  assert.equal(suggested?.on, 'on');
+  assert.equal(suggested?.off, 'off');
+  assert.equal(deviceWidgetSuggestions(shelly).has('fhem-light'), true);
+  assert.equal(isConfigurableLightDevice({...shelly, sets: 'config interval password'}), false);
+  assert.equal(suggestedLightWidget({...shelly, sets: 'on:slider,0,1,100 off'}), null);
+  assert.deepEqual(lightSetOffers('on: off: on-for-timer toggle enable:noArg').filter(lightPowerOffer)
+    .map(item => item.command), ['enable']);
 });
 
 test('light suggestions require explicit state and matching set capabilities', () => {
