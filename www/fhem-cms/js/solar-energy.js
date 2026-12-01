@@ -1,5 +1,6 @@
 import { isValidName } from './fhem-client.js';
 import { computeFlows } from '../components/cms-solarflow.js';
+import { normalizeSolarPower, solarBalance, validateSolarPowerUnits } from './solar-power.js';
 
 export const solarEnergyFields = [
   ['pv', 'PV-Leistung'], ['home', 'Hausverbrauch'],
@@ -45,6 +46,7 @@ export function validateSolarEnergy(config) {
     if (!Object.keys(section.readings).length) throw new Error('Jede Ertragskarte benötigt mindestens ein Reading.');
   }
   if (devices.size > 20) throw new Error('Höchstens 20 verschiedene Devices sind erlaubt.');
+  validateSolarPowerUnits(config.powerUnits);
   for (const [key, values] of [['powerUnit', ['W', 'kW']], ['energyUnit', ['Wh', 'kWh', 'MWh']]]) {
     if (config[key] !== undefined && !values.includes(config[key])) throw new Error('Ungültige Reading-Einheit.');
   }
@@ -74,17 +76,12 @@ export function solarNumber(source, snapshots) {
 
 export function solarEnergyModel(config, snapshots) {
   const read = key => solarNumber(config.readings?.[key], snapshots);
-  const scale = config.powerUnit === 'kW' ? 1000 : 1;
-  const power = key => { const n = read(key); return n === null || !Number.isFinite(n * scale) ? null : n * scale; };
+  const power = key => normalizeSolarPower(config, key, read(key));
   const values = { pv: power('pv'), home: power('home'), grid: power('grid'), bat: power('battery') };
-  if (values.grid !== null && config.gridSign === 'import-positive') values.grid = -values.grid || 0;
-  if (values.bat !== null && config.batterySign === 'discharge-positive') values.bat = -values.bat || 0;
-  if (values.pv !== null) values.pv = Math.max(0, values.pv);
-  const missingSupply = [['grid', 'grid'], ['battery', 'bat']]
-    .some(([key, value]) => config.readings?.[key] && values[value] === null);
-  if (values.home !== null) values.home = Math.max(0, values.home);
-  const flows = values.pv === null || values.home === null || missingSupply ? {} : computeFlows(values);
+  const missingSupply = ['grid', 'bat'].some(key => values[key] === null);
+  const balance = solarBalance(values, missingSupply);
+  const flows = balance === 'balanced' ? computeFlows(values) : {};
   const soc = read('soc');
-  return { values, flows, soc: soc === null ? null : Math.max(0, Math.min(100, soc)),
+  return { values, flows, balance, soc: soc === null ? null : Math.max(0, Math.min(100, soc)),
     status: solarReading(config.readings?.status, snapshots) };
 }

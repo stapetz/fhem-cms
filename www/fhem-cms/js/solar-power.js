@@ -1,0 +1,60 @@
+export const solarPowerKeys = ['pv', 'home', 'grid', 'battery'];
+
+export function formatSolarPower(watts) {
+  if (watts === null || !Number.isFinite(watts)) return { value: '–', unit: '' };
+  const kw = Math.abs(watts) >= 1000;
+  const value = kw ? watts / 1000 : watts;
+  return { value: value.toLocaleString('de-DE', { maximumFractionDigits: kw ? 2 : 1 }), unit: kw ? 'kW' : 'W' };
+}
+
+export function solarBalance(values, missingSource) {
+  if (values.pv === null || values.home === null || missingSource) return 'unknown';
+  const input = values.pv + Math.max(0, -(values.grid ?? 0)) + Math.max(0, -(values.bat ?? 0));
+  const output = values.home + Math.max(0, values.grid ?? 0) + Math.max(0, values.bat ?? 0);
+  return Number.isFinite(input) && Number.isFinite(output) && input === output ? 'balanced' : 'unbalanced';
+}
+
+export function solarSourceDetails(config, snapshots, sources) {
+  const labels = { pv: 'PV', home: 'Haus', grid: 'Netz', battery: 'Speicher' };
+  return solarPowerKeys.filter(key => sources[key]).map(key => {
+    const source = sources[key];
+    const raw = snapshots?.get(source.device)?.find(item => item.readings?.[source.reading] !== undefined)
+      ?.readings[source.reading];
+    const value = raw === undefined || raw === null ? 'nicht verfügbar'
+      : String(raw).replace(/[\u0000-\u001f\u007f]/g, '').slice(0, 256) || 'leer';
+    const sign = key === 'grid' ? `; positiv bedeutet ${config.gridSign === 'import-positive' ? 'Bezug' : 'Einspeisung'}`
+      : key === 'battery' ? `; positiv bedeutet ${config.batterySign === 'discharge-positive' ? 'Entladen' : 'Laden'}` : '';
+    return `${labels[key]}: ${source.device} / ${source.reading}; Rohwert: ${value}; eingestellte Einheit: ${solarPowerUnit(config, key)}${sign}`;
+  }).join('\n');
+}
+
+export function solarPowerUnit(config, key) {
+  return config.powerUnits?.[key] ?? (config.type === 'fhem-solarflow' ? config.unit : config.powerUnit) ?? 'W';
+}
+
+export function parseSolarFlowNumber(value, unit) {
+  if (value === undefined || value === null) return null;
+  const match = /^([+-]?(?:\d+(?:[.,]\d*)?|[.,]\d+)(?:e[+-]?\d+)?)\s*(kW|W|%)?$/i.exec(String(value).trim());
+  if (!match || (match[2] && match[2] !== unit)) return null;
+  const number = Number(match[1].replace(',', '.'));
+  return Number.isFinite(number) ? number : null;
+}
+
+export function validateSolarPowerUnits(units) {
+  if (units === undefined) return;
+  if (!units || typeof units !== 'object' || Array.isArray(units)
+    || Object.entries(units).some(([key, unit]) => !solarPowerKeys.includes(key) || !['W', 'kW'].includes(unit))) {
+    throw new Error('Ungültige quellspezifische Leistungseinheit.');
+  }
+}
+
+export function normalizeSolarPower(config, key, value) {
+  if (value === null) return null;
+  const unit = solarPowerUnit(config, key);
+  const power = value * (unit === 'kW' ? 1000 : 1);
+  if (!Number.isFinite(power)) return null;
+  if ((key === 'pv' || key === 'home') && power < 0) return null;
+  if (key === 'grid' && config.gridSign === 'import-positive'
+    || key === 'battery' && config.batterySign === 'discharge-positive') return -power || 0;
+  return power;
+}

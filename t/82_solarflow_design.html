@@ -48,7 +48,7 @@ try {
   if (new URLSearchParams(location.search).has('reduced')) {
     check(matchMedia('(prefers-reduced-motion: reduce)').matches, 'real reduced-motion media query');
   }
-  for (const theme of ['liquid-glass', 'light', 'dark']) {
+  for (const theme of ['liquid-glass', 'light', 'dark', 'oled-black', 'catppuccin-mocha']) {
     document.documentElement.dataset.cmsTheme = theme;
     for (const [width, height] of [[180, 320], [280, 220], [390, 600], [768, 640], [1000, 800], [120, 40]]) {
       host.style.cssText = `width:${width}px;height:${height}px`;
@@ -68,7 +68,7 @@ try {
       check(tile.scrollWidth <= tile.clientWidth + 1, `${theme}/${width}: no horizontal overflow`);
       check($('[data-svg]').getBoundingClientRect().top >= $('[data-header]').getBoundingClientRect().bottom,
         `${theme}/${width}: no title/diagram overlap`);
-      check($('[data-value="pv"]').textContent === '1250W'
+      check($('[data-value="pv"]').textContent === '1,25kW'
         && $('[data-station="grid"]').getAttribute('aria-label').includes('Einspeisung')
         && $('[data-station="bat"]').getAttribute('aria-label').includes('Laden'),
       `${theme}/${width}: readable live values and directions`);
@@ -88,9 +88,27 @@ try {
     }
   }
   const graph = $('[data-station="pv"]');
+  check($('[data-value="pv"]').textContent === '1,25kW', 'automatic kW formatting');
+  check($('[data-balance]').hidden, 'balanced measurements have no warning');
+  const details = $('.source-info');
+  check(details.querySelector('summary').getBoundingClientRect().height >= 48, 'source details have a touch target');
+  details.querySelector('summary').click();
+  check(details.open && $('[data-source-details]').textContent.includes('Demo / pv; Rohwert: 1250; eingestellte Einheit: W'),
+    'source device, reading, raw value and configured unit are visible');
+  const hostileReading = '<scr' + 'ipt>123</scr' + 'ipt>';
+  host.data = snapshots({pv: hostileReading});
+  check($('[data-source-details]').textContent.includes(hostileReading)
+    && !$('[data-source-details]').querySelector('script'), 'untrusted reading stays text');
+  details.querySelector('summary').click();
+  host.data = snapshots({grid: '201'});
+  check(!$('[data-balance]').hidden && $('[data-balance]').textContent.includes('weicht ab')
+    && !host.shadowRoot.querySelector('animateMotion'), 'unbalanced data has no flow animation and shows a warning');
+  host.data = snapshots();
+  check($('[data-station="pv"]') !== graph, 'flow structure recovers after an unbalanced measurement');
+  const recoveredGraph = $('[data-station="pv"]');
   host.data = snapshots({ pv: '1251', home: '801' });
-  check($('[data-station="pv"]') === graph, 'same flow structure preserves SVG nodes and animation');
-  check($('[data-value="pv"]').textContent === '1251W', 'live value refresh');
+  check($('[data-station="pv"]') === recoveredGraph, 'same flow structure preserves SVG nodes and animation');
+  check($('[data-value="pv"]').textContent === '1,25kW', 'live value refresh rounds to two kW decimals');
   host.data = snapshots({ pv: '0', home: '800', grid: '-500', battery: '-300', soc: '20' });
   check($('[data-station="grid"]').getAttribute('aria-label').includes('Bezug')
     && $('[data-station="bat"]').getAttribute('aria-label').includes('Entladen'), 'negative powers have explicit directions');
@@ -141,10 +159,10 @@ try {
     readings: { pv: 'pv', home: 'home', grid: 'grid', battery: 'battery', soc: 'soc' } };
   host.config = legacy;
   host.data = snapshots();
-  check($('[data-value="pv"]').textContent === '1250W', 'legacy shared-device bindings retained');
+  check($('[data-value="pv"]').textContent === '1,25kW', 'legacy shared-device bindings retained');
   host.config = { ...config, unit: 'kW' };
   host.data = snapshots({ pv: '1.25', home: '.8', grid: '.2', battery: '.25' });
-  check($('[data-value="pv"]').textContent === '1250W'
+  check($('[data-value="pv"]').textContent === '1,25kW'
     && computeModel(host.config, snapshots({ pv: '1.25' })).values.pv === 1250,
   'kW inputs retain conversion to watts');
   host.stale = Date.now();
@@ -161,6 +179,32 @@ try {
   check([...host.shadowRoot.querySelectorAll('animateMotion')].every(node =>
     node.getAttribute('repeatCount') === (reduced ? '1' : 'indefinite')),
   'motion preference honored');
+  let saved;
+  host.services = { listAllDevices: async () => [{name: 'Demo',
+    readings: {pv: '1', home: '800', grid: '0.2', battery: '100', soc: '65'}}],
+    saveWidget: async value => { saved = value; } };
+  await host.openConfig();
+  const form = $('[data-form]');
+  check(form.elements.gridSign.value === 'export-positive' && form.elements.batterySign.value === 'charge-positive',
+    'legacy sign conventions remain defaults');
+  form.elements['unit-pv'].value = 'kW';
+  form.elements['unit-grid'].value = 'kW';
+  form.elements.gridSign.value = 'import-positive';
+  form.elements.batterySign.value = 'discharge-positive';
+  await host.saveConfig();
+  check(saved.powerUnits.pv === 'kW' && saved.powerUnits.grid === 'kW'
+    && !('home' in saved.powerUnits), 'source units persist with inherited default');
+  check(saved.gridSign === 'import-positive' && saved.batterySign === 'discharge-positive',
+    'explicit source signs persist');
+  host.config = saved;
+  host.data = snapshots({pv: '1', home: '800', grid: '0.2', battery: '100'});
+  check($('[data-value="pv"]').textContent === '1kW'
+    && $('[data-station="grid"]').getAttribute('aria-label').includes('Bezug')
+    && $('[data-station="bat"]').getAttribute('aria-label').includes('Entladen'), 'mixed units and signs drive the real widget');
+  await host.openConfig();
+  check(form.elements['unit-pv'].value === 'kW' && form.elements['unit-home'].value === ''
+    && form.elements.gridSign.value === 'import-positive', 'source settings reopen unchanged');
+  host.closeConfig(false);
   check(JSON.stringify(config) === original, 'rendering does not mutate configuration');
   for (const opacity of [.12, .88]) {
     host.style.setProperty('--cms-surface', `rgb(19 34 52 / ${opacity})`);

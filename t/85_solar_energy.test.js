@@ -5,11 +5,58 @@ globalThis.HTMLElement = class {};
 globalThis.customElements = { get() { return true; } };
 const { validateSolarEnergy, solarEnergyDevices, solarEnergyModel, solarNumber } = await import('../www/fhem-cms/js/solar-energy.js');
 const { computeModel } = await import('../www/fhem-cms/components/cms-solarflow.js');
+const { formatSolarPower, solarSourceDetails } = await import('../www/fhem-cms/js/solar-power.js');
 const source = (device, reading) => ({ device, reading });
 const config = { readings: { pv: source('PV', 'power'), home: source('Home', 'load'),
   grid: source('Grid', 'power'), battery: source('Battery', 'power'), soc: source('Battery', 'soc') },
 sections: [{ label: 'Roof', readings: { day: source('Meter', 'day') } }] };
 const data = values => new Map(Object.entries(values).map(([name, readings]) => [name, [{ name, readings }]]));
+test('power formatting uses W below 1000 and kW from 1000 without modifying input', () => {
+  for (const [value, expected] of [[null, ['–', '']], [0, ['0', 'W']], [999.94, ['999,9', 'W']],
+    [1000, ['1', 'kW']], [1255, ['1,26', 'kW']], [-1255, ['-1,26', 'kW']]]) {
+    const formatted = formatSolarPower(value);
+    assert.deepEqual([formatted.value, formatted.unit], expected);
+  }
+});
+test('both solar models suppress all animation for an unbalanced or unknown balance', () => {
+  for (const [type, model] of [['fhem-solarflow', computeModel], ['fhem-solar-energy', solarEnergyModel]]) {
+    const candidate = {...config, type};
+    for (const [grid, battery, balance] of [['1000', '500', 'balanced'], ['1001', '500', 'unbalanced'],
+      ['999', '500', 'unbalanced'], [undefined, '500', 'unknown']]) {
+      const snapshot = data({PV: {power: '2500'}, Home: {load: '1000'},
+        Grid: {power: grid}, Battery: {power: battery}});
+      const result = model(candidate, snapshot);
+      assert.equal(result.balance, balance);
+      if (balance !== 'balanced') {
+        if (result.edges) assert.ok(result.edges.every(edge => edge.power === 0));
+        else assert.deepEqual(result.flows, {});
+        assert.equal(result.values.pv, 2500);
+      }
+      for (const key of ['pv', 'home']) {
+        const snapshot = data({PV: {power: key === 'pv' ? '-1' : '0'},
+          Home: {load: key === 'home' ? '-1' : '0'}, Grid: {power: '0'}, Battery: {power: '0'}});
+        const result = model(candidate, snapshot);
+        assert.equal(result.values[key], null, `${type} negative ${key} is not converted into zero`);
+        assert.equal(result.balance, 'unknown');
+      }
+      for (const key of ['grid', 'battery']) {
+        const partial = structuredClone(candidate);
+        delete partial.readings[key];
+        const result = model(partial, data({PV: {power: '1000'}, Home: {load: '1000'},
+          Grid: {power: '0'}, Battery: {power: '0'}}));
+        assert.equal(result.balance, 'unknown', `unconfigured ${key} is not treated as zero`);
+        if (result.edges) assert.ok(result.edges.every(edge => edge.power === 0));
+        else assert.deepEqual(result.flows, {});
+      }
+    }
+  }
+});
+test('source details preserve safe raw values, source names and configured units', () => {
+  const candidate = {...config, type: 'fhem-solar-energy', powerUnits: {pv: 'kW'}};
+  const text = solarSourceDetails(candidate, data({PV: {power: '1,25\n<script>'}}), candidate.readings);
+  assert.match(text, /PV: PV \/ power; Rohwert: 1,25<script>; eingestellte Einheit: kW/);
+  assert.match(text, /Haus: Home \/ load; Rohwert: nicht verfügbar/);
+});
 test('solar energy validates and subscribes to all cross-device sources including yield cards', () => {
   validateSolarEnergy(config);
   assert.deepEqual(solarEnergyDevices(config), ['PV', 'Home', 'Grid', 'Battery', 'Meter']);
@@ -21,6 +68,47 @@ test('solar energy validates and subscribes to all cross-device sources includin
   assert.throws(() => validateSolarEnergy({ ...config, threshold: 1.5 }), /Schwellwert/);
   assert.throws(() => validateSolarEnergy({ ...config, gridSign: 'bad' }), /Vorzeichen/);
   assert.throws(() => validateSolarEnergy({ ...config, batterySign: true }), /Vorzeichen/);
+  for (const powerUnits of [null, [], { soc: 'W' }, { pv: 'MW' }, { grid: true }]) {
+    assert.throws(() => validateSolarEnergy({ ...config, powerUnits }), /Leistungseinheit/);
+  }
+});
+test('both solar models normalize mixed source units and explicit signs while preserving legacy formats', () => {
+  const snapshot = data({ PV: { power: '1.5' }, Home: { load: '1000' },
+    Grid: { power: '0.3' }, Battery: { power: '200', soc: '65' } });
+  for (const type of ['fhem-solarflow', 'fhem-solar-energy']) {
+    const model = type === 'fhem-solarflow' ? computeModel : solarEnergyModel;
+    const candidate = { ...config, type, powerUnits: { pv: 'kW', grid: 'kW' },
+      gridSign: 'import-positive', batterySign: 'discharge-positive' };
+    const values = model(candidate, snapshot).values;
+    assert.deepEqual(values, { pv: 1500, home: 1000, grid: -300, bat: -200 });
+    const legacy = { type, device: 'Demo', readings: { pv: 'pv', home: 'home', grid: 'grid', battery: 'battery' },
+      unit: 'kW', invertGrid: true, invertBattery: true };
+    if (type === 'fhem-solarflow') {
+      const old = model(legacy, data({ Demo: { pv: '1', home: '1', grid: '0.2', battery: '-0.3' } }));
+      assert.deepEqual(old.values, { pv: 1000, home: 1000, grid: 200, bat: -300 });
+    }
+    const missing = data({ PV: { power: '1.5' }, Home: { load: '1000' }, Grid: { power: '0.3' } });
+    const unknown = model(candidate, missing);
+    assert.equal(unknown.values.bat, null);
+    if (unknown.edges) assert.ok(unknown.edges.every(edge => edge.power === 0));
+    else assert.deepEqual(unknown.flows, {});
+  }
+});
+test('SolarFlow rejects malformed, mismatched and overflowing readings instead of inventing power', () => {
+  const candidate = { type: 'fhem-solarflow', unit: 'W', readings: config.readings };
+  for (const value of ['12broken', '12kW', 'Infinity', '1e3080', '', '<script>']) {
+    const snapshot = data({ PV: { power: value }, Home: { load: '10' } });
+    const result = computeModel(candidate, snapshot);
+    assert.equal(result.values.pv, null, value);
+    assert.ok(result.edges.every(edge => edge.power === 0), value);
+  }
+  const result = computeModel(candidate, data({ PV: { power: '1,5 W' }, Home: { load: '0' },
+    Battery: { power: '0', soc: '65%' } }));
+  assert.equal(result.values.pv, 1.5);
+  assert.equal(result.soc, 65);
+  const overflow = computeModel({ ...candidate, powerUnits: { pv: 'kW' } },
+    data({ PV: { power: '1e308' }, Home: { load: '0' } }));
+  assert.equal(overflow.values.pv, null);
 });
 test('explicit source sign conventions normalize flow while preserving legacy and missing values', () => {
   const snapshot = data({ PV: { power: '0' }, Home: { load: '1000' },
@@ -37,16 +125,18 @@ test('explicit source sign conventions normalize flow while preserving legacy an
   assert.deepEqual(model.flows, {});
 });
 test('grid and battery conventions are independent for positive, negative, zero and kW readings', () => {
-  for (const gridSign of ['export-positive', 'import-positive']) {
-    for (const batterySign of ['charge-positive', 'discharge-positive']) {
-      for (const power of [-1.25, 0, 1.25]) {
-        const candidate = {...config, powerUnit: 'kW', gridSign, batterySign};
-        const snapshot = data({PV: {power: '0'}, Home: {load: '1'},
-          Grid: {power: String(power)}, Battery: {power: String(power)}});
-        const values = solarEnergyModel(candidate, snapshot).values;
-        const scaled = power * 1000;
-        assert.equal(values.grid, gridSign === 'import-positive' ? -scaled || 0 : scaled);
-        assert.equal(values.bat, batterySign === 'discharge-positive' ? -scaled || 0 : scaled);
+  for (const [type, model] of [['fhem-solar-energy', solarEnergyModel], ['fhem-solarflow', computeModel]]) {
+    for (const gridSign of ['export-positive', 'import-positive']) {
+      for (const batterySign of ['charge-positive', 'discharge-positive']) {
+        for (const power of [-1.25, 0, 1.25]) {
+          const candidate = {...config, type, powerUnits: {grid: 'kW', battery: 'W'}, gridSign, batterySign};
+          const snapshot = data({PV: {power: '0'}, Home: {load: '1000'},
+            Grid: {power: String(power)}, Battery: {power: String(power * 1000)}});
+          const values = model(candidate, snapshot).values;
+          const scaled = power * 1000;
+          assert.equal(values.grid, gridSign === 'import-positive' ? -scaled || 0 : scaled);
+          assert.equal(values.bat, batterySign === 'discharge-positive' ? -scaled || 0 : scaled);
+        }
       }
     }
   }

@@ -1245,12 +1245,12 @@ sub FHEMCMS_ValidateConfig {
                     ['title', 'showTitle', 'showGallery', 'showDetails', 'groupOrder', 'hiddenGroups', 'hiddenReadings', 'cardSizes', 'cardGrid', 'cardPositions']);
             } elsif ($widget->{type} eq 'fhem-solar-energy') {
                 $err = $widgetExact->($widget, 'Widget', ['id', 'type', 'readings', 'sections', 'grid'],
-                    ['title', 'showTitle', 'powerUnit', 'energyUnit', 'gridSign', 'batterySign', 'threshold', 'deriveHome']);
+                    ['title', 'showTitle', 'powerUnit', 'powerUnits', 'energyUnit', 'gridSign', 'batterySign', 'threshold', 'deriveHome']);
             } elsif ($widget->{type} eq 'fhem-solarflow') {
                 # 'device' mit Reading-Namen als Text ist das aeltere Format (ein gemeinsames Device);
                 # invertGrid/invertBattery sind veraltet und wirkungslos, bleiben aber fuer gespeicherte Entwuerfe gueltig.
                 $err = $widgetExact->($widget, 'Widget', ['id', 'type', 'readings', 'grid'],
-                    ['title', 'showTitle', 'device', 'unit', 'invertGrid', 'invertBattery', 'threshold', 'deriveHome']);
+                    ['title', 'showTitle', 'device', 'unit', 'powerUnits', 'gridSign', 'batterySign', 'invertGrid', 'invertBattery', 'threshold', 'deriveHome']);
             } elsif ($widget->{type} eq 'fhem-slider') {
                 $err = $widgetExact->($widget, 'Widget', ['id', 'type', 'device', 'command', 'reading', 'grid'], ['title', 'showTitle']);
             } elsif ($widget->{type} eq 'fhem-select') {
@@ -1260,6 +1260,25 @@ sub FHEMCMS_ValidateConfig {
                 $err = $widgetExact->($widget, 'Widget', ['id', 'type', 'device', 'grid', 'readings'], ['title', 'showTitle', 'targetCommand']);
             }
             return $err if ($err);
+
+            if ($widget->{type} eq 'fhem-solar-energy' || $widget->{type} eq 'fhem-solarflow') {
+                if (exists($widget->{powerUnits})) {
+                    $err = $exact->($widget->{powerUnits}, 'powerUnits', [], ['pv', 'home', 'grid', 'battery']);
+                    return $err if ($err);
+                    for my $field (keys %{$widget->{powerUnits}}) {
+                        my $unit = $widget->{powerUnits}{$field};
+                        return "Ungueltige Leistungseinheit fuer $field"
+                            if (!defined($unit) || ref($unit) || $unit !~ /\A(?:W|kW)\z/);
+                    }
+                }
+                for my $spec (['gridSign', qr/\A(?:export-positive|import-positive)\z/],
+                    ['batterySign', qr/\A(?:charge-positive|discharge-positive)\z/]) {
+                    my ($field, $pattern) = @{$spec};
+                    return "Ungueltiger Wert fuer $field"
+                        if (exists($widget->{$field}) && (!defined($widget->{$field}) || ref($widget->{$field})
+                            || $widget->{$field} !~ $pattern));
+                }
+            }
 
             return 'Ungueltiger Untertitel'
                 if (exists($widget->{subtitle})
@@ -1698,13 +1717,6 @@ sub FHEMCMS_ValidateConfig {
                 }
                 return 'Zu viele Devices (hoechstens 20)' if (keys(%seenSource) > 20);
                 for my $spec (['powerUnit', qr/\A(?:W|kW)\z/], ['energyUnit', qr/\A(?:Wh|kWh|MWh)\z/]) {
-                    my ($field, $pattern) = @{$spec};
-                    return "Ungueltiger Wert fuer $field"
-                        if (exists($widget->{$field}) && (!defined($widget->{$field}) || ref($widget->{$field})
-                            || $widget->{$field} !~ $pattern));
-                }
-                for my $spec (['gridSign', qr/\A(?:export-positive|import-positive)\z/],
-                    ['batterySign', qr/\A(?:charge-positive|discharge-positive)\z/]) {
                     my ($field, $pattern) = @{$spec};
                     return "Ungueltiger Wert fuer $field"
                         if (exists($widget->{$field}) && (!defined($widget->{$field}) || ref($widget->{$field})

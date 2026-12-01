@@ -49,6 +49,29 @@ my $signed = $json->decode($json->encode($config));
 $signed->{pages}[0]{widgets}[0]{gridSign} = 'import-positive';
 $signed->{pages}[0]{widgets}[0]{batterySign} = 'discharge-positive';
 is(FHEMCMS_ValidateConfig($signed, 5), undef, 'accepts explicit source sign conventions');
+for my $type ('fhem-solar-energy', 'fhem-solarflow') {
+    my $mixed = $json->decode($json->encode($config));
+    my $entry = $mixed->{pages}[0]{widgets}[0];
+    if ($type eq 'fhem-solarflow') {
+        $entry->{type} = $type;
+        delete @{$entry}{qw(sections powerUnit energyUnit)};
+        $entry->{unit} = 'W';
+    }
+    $entry->{powerUnits} = {pv => 'kW', grid => 'W'};
+    $entry->{gridSign} = 'import-positive';
+    $entry->{batterySign} = 'discharge-positive';
+    is(FHEMCMS_ValidateConfig($mixed, 5), undef, "$type accepts mixed units and signs");
+    $mixed->{schemaVersion} = 6;
+    is(FHEMCMS_ValidateConfig($mixed, 6), undef, "$type accepts mixed units and signs in schema 6");
+    $mixed->{schemaVersion} = 5;
+    is(FHEMCMS_ValidateBlueprints([{name => 'Solar', widget => $entry}]), undef, "$type accepts mixed units in blueprints");
+    for my $bad (['powerUnits' => {pv => 'MW'}], ['powerUnits' => {soc => 'W'}],
+        ['powerUnits' => []], ['gridSign' => 'bad'], ['batterySign' => JSON::PP::true]) {
+        my $copy = $json->decode($json->encode($mixed));
+        $copy->{pages}[0]{widgets}[0]{$bad->[0]} = $bad->[1];
+        ok(defined(FHEMCMS_ValidateConfig($copy, 5)), "$type rejects invalid $bad->[0]");
+    }
+}
 my $copy = $json->decode($json->encode($config));
 $copy->{pages}[0]{widgets}[0]{sections} = [map {
     my $i = $_;

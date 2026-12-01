@@ -3,6 +3,8 @@ import { openDevicePicker } from '../js/device-picker.js';
 import { dialogGroupStyles, titleVisibilityField } from '../js/dialog-groups.js';
 import { suggestedSolarSource } from '../js/solar-energy-suggestions.js';
 import { widgetTypographyCss } from '../js/widget-design.js';
+import { formatSolarPower, normalizeSolarPower, parseSolarFlowNumber, solarBalance, solarPowerUnit,
+  solarSourceDetails, validateSolarPowerUnits } from '../js/solar-power.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const MAX_POWER = 3000;
@@ -10,8 +12,8 @@ const DEFAULT_THRESHOLD = 10;
 const READING_FIELDS = [
   { key: 'pv', label: 'PV-Leistung', required: true },
   { key: 'home', label: 'Hausverbrauch' },
-  { key: 'grid', label: 'Netzleistung (− Bezug, + Einspeisung)' },
-  { key: 'battery', label: 'Batterieleistung (+ Laden, − Entladen)' },
+  { key: 'grid', label: 'Netzleistung' },
+  { key: 'battery', label: 'Batterieleistung' },
   { key: 'soc', label: 'Batterie-Ladestand (%)' }
 ];
 // Die Stationen liegen auf einem Kreis um das Haus; die Verbindungen PV, Netz und Batterie sind Bögen dieses Kreises.
@@ -61,14 +63,6 @@ const ICONS = {
   bat: '<path d="M-4 -24H4V-21H-4Z" fill="currentColor"/><rect x="-11" y="-21" width="22" height="40" rx="3"/>'
 };
 
-const parseNumber = (value) => {
-  if (value === undefined || value === null) {
-    return null;
-  }
-  const number = Number.parseFloat(String(value).replace(',', '.'));
-  return Number.isFinite(number) ? number : null;
-};
-
 // Verteilt die Leistungen auf die Verbindungen: PV versorgt zuerst das Haus, dann die Batterie, dann das Netz.
 export const computeFlows = (values) => {
   const supply = { pv: values.pv || 0, bat: values.bat < 0 ? -values.bat : 0, grid: values.grid < 0 ? -values.grid : 0 };
@@ -100,23 +94,25 @@ export const sourceOf = (config, key) => {
 export const devicesOfSolarFlow = (config) => [...new Set(READING_FIELDS.map((field) => sourceOf(config, field.key)?.device).filter(Boolean))];
 
 export const computeModel = (config, snapshots) => {
-  const scale = config.unit === 'kW' ? 1000 : 1;
-  const read = (key, factor = 1) => {
+  const powerConfig = { ...config, type: 'fhem-solarflow' };
+  const read = (key) => {
     const source = sourceOf(config, key);
     const item = source ? (snapshots?.get(source.device) || []).find((entry) => entry.readings?.[source.reading] !== undefined) : null;
-    const number = item ? parseNumber(item.readings[source.reading]) : null;
-    return number === null ? null : number * factor;
+    const number = item ? parseSolarFlowNumber(item.readings[source.reading],
+      key === 'soc' ? '%' : solarPowerUnit(powerConfig, key)) : null;
+    return number;
   };
-  const pv = read('pv', scale);
-  const grid = read('grid', scale);
-  const bat = read('battery', scale);
+  const power = key => normalizeSolarPower(powerConfig, key, read(key));
+  const pv = power('pv');
+  const grid = power('grid');
+  const bat = power('battery');
   const soc = read('soc');
-  const home = read('home', scale);
-  const values = { pv: pv === null ? null : Math.max(0, pv), home: home === null ? null : Math.max(0, home), grid, bat };
+  const home = power('home');
+  const values = { pv, home, grid, bat };
   const threshold = Number.isFinite(config.threshold) ? config.threshold : DEFAULT_THRESHOLD;
-  const missingSupply = [['grid', grid], ['battery', bat]]
-    .some(([key, value]) => sourceOf(config, key) && value === null);
-  const flows = pv === null || home === null || missingSupply ? {} : computeFlows(values);
+  const missingSupply = grid === null || bat === null;
+  const balance = solarBalance(values, missingSupply);
+  const flows = balance === 'balanced' ? computeFlows(values) : {};
   const visible = { pv: true, home: true, grid: Boolean(sourceOf(config, 'grid')), bat: Boolean(sourceOf(config, 'battery')) };
   const edges = EDGES.filter((edge) => visible[edge.a] && visible[edge.b]).map((edge) => {
     const forward = flows[`${edge.a}>${edge.b}`] || 0;
@@ -124,13 +120,16 @@ export const computeModel = (config, snapshots) => {
     const power = Math.max(forward, backward);
     return { ...edge, power: power >= Math.max(threshold, 1) ? power : 0, reverse: backward > forward };
   });
-  return { values, soc: soc === null ? null : Math.min(100, Math.max(0, soc)), visible, edges, threshold };
+  return { values, balance, soc: soc === null ? null : Math.min(100, Math.max(0, soc)), visible, edges, threshold };
 };
 
 // Unter 30 % rot, ab 30 % bis unter 65 % gelb, ab 65 % grün.
 export const batteryColor = (soc) => (soc < 30 ? '#ef4444' : soc < 65 ? '#f59e0b' : '#10b981');
 
-const formatPower = (value) => (value === null ? '–' : `${Math.round(value)}W`);
+const formatPower = (value) => {
+  const formatted = formatSolarPower(value);
+  return `${formatted.value}${formatted.unit ? ` ${formatted.unit}` : ''}`;
+};
 
 class FHEMCMSSolarFlow extends HTMLElement {
   constructor() {
@@ -217,6 +216,10 @@ class FHEMCMSSolarFlow extends HTMLElement {
           background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%238a9a8f' stroke-width='1.5' stroke-linecap='round'/%3E%3C/svg%3E");
           background-repeat: no-repeat; background-position: right 0.5em center; background-size: 0.65em;
           padding-right: 1.6em; }
+        .source-info summary { min-height: 48px; display: flex; align-items: center; cursor: pointer; }
+        .source-info summary::before { content: '▸'; margin-right: .4em; }
+        .source-info[open] summary::before { content: '▾'; }
+        .source-info p { white-space: pre-wrap; overflow-wrap: anywhere; }
         ${widgetTypographyCss}
       </style>
       <article class="tile">
@@ -225,6 +228,8 @@ class FHEMCMSSolarFlow extends HTMLElement {
         <div class="flow-card">
             <svg data-svg viewBox="0 0 400 375" preserveAspectRatio="xMidYMid meet" role="img"></svg>
         </div>
+        <p data-balance role="status" hidden></p>
+        <details class="source-info"><summary>Messwerte und Quellen</summary><p data-source-details></p></details>
         <span class="sr-only" data-accessible></span>
       </article>
       <dialog data-dialog aria-labelledby="solarflow-dialog-title">
@@ -250,7 +255,13 @@ class FHEMCMSSolarFlow extends HTMLElement {
                 <span class="device-row" data-multi><input name="device-${field.key}" readonly placeholder="Device wählen …" aria-label="Device für ${field.label}">
                   <button type="button" data-pick="${field.key}">Device …</button></span>
                 <select name="reading-${field.key}" aria-label="Reading für ${field.label}"></select>
+                ${field.key === 'soc' ? '' : `<label>Einheit für ${field.label}
+                  <select name="unit-${field.key}"><option value="">Gemeinsame Einheit</option><option value="W">W</option><option value="kW">kW</option></select></label>`}
               </fieldset>`).join('')}
+              <label>Netz: positiver Readingwert bedeutet
+                <select name="gridSign"><option value="export-positive">Einspeisung</option><option value="import-positive">Bezug</option></select></label>
+              <label>Speicher: positiver Readingwert bedeutet
+                <select name="batterySign"><option value="charge-positive">Laden</option><option value="discharge-positive">Entladen</option></select></label>
             </div>
           </details>
           <details class="config-group"><summary>Darstellung und Berechnung</summary>
@@ -259,7 +270,7 @@ class FHEMCMSSolarFlow extends HTMLElement {
                 <select name="unit"><option value="W">Watt (W)</option><option value="kW">Kilowatt (kW)</option></select></label>
               <label>Schwellwert „inaktiv“ in Watt<input name="threshold" type="number" min="0" max="1000" step="1"></label>
               <p class="hint">Ohne Hausverbrauchsreading bleibt der Hausverbrauch unbekannt; er wird nicht berechnet.</p>
-              <p class="hint">Netz: Bezug negativ, Einspeisung positiv. Batterie: Laden positiv, Entladen negativ. Ohne Netz- oder Batterie-Reading entfällt die jeweilige Station. Das Widget liest nur und sendet keine FHEM-Befehle.</p>
+              <p class="hint">Ohne Netz- oder Batterie-Reading entfällt die jeweilige Station. Das Widget liest nur und sendet keine FHEM-Befehle.</p>
             </div>
           </details>
           <p class="error" data-error role="alert"></p>
@@ -319,6 +330,9 @@ class FHEMCMSSolarFlow extends HTMLElement {
     form.elements.title.value = config.title || '';
     form.elements.showTitle.checked = config.showTitle !== false;
     form.elements.unit.value = config.unit === 'kW' ? 'kW' : 'W';
+    form.elements.gridSign.value = config.gridSign || 'export-positive';
+    form.elements.batterySign.value = config.batterySign || 'charge-positive';
+    for (const key of ['pv', 'home', 'grid', 'battery']) form.elements[`unit-${key}`].value = config.powerUnits?.[key] || '';
     form.elements.threshold.value = Number.isFinite(config.threshold) ? config.threshold : DEFAULT_THRESHOLD;
     this.shadowRoot.querySelector('[data-delete]').hidden = isNew;
     this.shadowRoot.querySelector('[data-error]').textContent = '';
@@ -438,9 +452,16 @@ class FHEMCMSSolarFlow extends HTMLElement {
       ...(multi ? {} : { device: sharedDevice }),
       readings,
       unit: form.elements.unit.value === 'kW' ? 'kW' : 'W',
+      gridSign: form.elements.gridSign.value,
+      batterySign: form.elements.batterySign.value,
       threshold,
       grid: { ...this.widgetConfig.grid }
     };
+    const powerUnits = Object.fromEntries(['pv', 'home', 'grid', 'battery']
+      .filter(key => form.elements[`unit-${key}`].value)
+      .map(key => [key, form.elements[`unit-${key}`].value]));
+    validateSolarPowerUnits(powerUnits);
+    if (Object.keys(powerUnits).length) next.powerUnits = powerUnits;
     if (title) {
       next.title = title;
     }
@@ -557,12 +578,21 @@ class FHEMCMSSolarFlow extends HTMLElement {
     for (const station of ['pv', 'home', 'grid', 'bat']) {
       const text = root.querySelector(`[data-value="${station}"]`);
       if (text) {
-        text.querySelector('[data-number]').textContent = model.values[station] === null ? '–' : String(Math.round(model.values[station]));
-        text.querySelector('[data-unit]').textContent = model.values[station] === null ? '' : 'W';
+        const formatted = formatSolarPower(model.values[station]);
+        text.querySelector('[data-number]').textContent = formatted.value;
+        text.querySelector('[data-unit]').textContent = formatted.unit;
         text.toggleAttribute('hidden', !sourceOf(this.widgetConfig, station === 'bat' ? 'battery' : station));
       }
     }
     const { grid, bat } = model.values;
+    const balance = root.querySelector('[data-balance]');
+    balance.hidden = model.balance === 'balanced';
+    const balanceMessage = model.balance === 'unbalanced'
+      ? 'Energiebilanz weicht ab – keine Flussanimation'
+      : 'Energiebilanz unbekannt – PV, Haus, Netz und Speicher prüfen; keine Flussanimation';
+    if (balance.textContent !== balanceMessage) balance.textContent = balanceMessage;
+    const sources = Object.fromEntries(['pv', 'home', 'grid', 'battery'].map(key => [key, sourceOf(this.widgetConfig, key)]));
+    root.querySelector('[data-source-details]').textContent = solarSourceDetails(this.widgetConfig, this.snapshot, sources);
     const active = (value) => value !== null && Math.abs(value) >= Math.max(model.threshold, 1);
     for (const [station, value, positive, negative] of [
       ['grid', grid, 'Einspeisung', 'Bezug'], ['bat', bat, 'Laden', 'Entladen'],

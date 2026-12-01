@@ -3,6 +3,7 @@ import { contactStatus } from './contact-status.js';
 import { batteryStatus } from './battery-status.js';
 import { climateValue } from './climate-values.js';
 import { deviceStatus } from './device-status.js';
+import { formatSolarPower, normalizeSolarPower, parseSolarFlowNumber, solarPowerUnit } from './solar-power.js';
 
 export const PIN_READING_FIELDS = Object.freeze({
   thermostat: ['actual', 'target', 'valve', 'mode', 'battery'],
@@ -110,22 +111,18 @@ function pinReadingValue(widget, field, snapshots) {
   if (widget.type === 'fhem-solarflow' || widget.type === 'fhem-solar-energy') {
     if (field.key === 'readings.status') return {value: formatDateDisplay(text), unit: ''};
     const normalized = text.trim().replace(',', '.');
-    const number = widget.type === 'fhem-solarflow' ? Number.parseFloat(normalized)
+    const sourceKey = field.key.split('.')[1];
+    const number = widget.type === 'fhem-solarflow' ? parseSolarFlowNumber(normalized,
+      sourceKey === 'soc' ? '%' : solarPowerUnit(widget, sourceKey))
       : /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i.test(normalized) ? Number(normalized) : NaN;
     if (!Number.isFinite(number)) return {value: '–', unit: ''};
     if (field.key === 'readings.soc') return {value: widget.type === 'fhem-solarflow'
       ? String(Math.round(Math.max(0, Math.min(100, number))))
       : Math.max(0, Math.min(100, number)).toLocaleString('de-DE', {maximumFractionDigits: 0}), unit: '%'};
     if (/^readings\.(pv|home|grid|battery)$/.test(field.key)) {
-      const factor = (widget.type === 'fhem-solarflow' ? widget.unit : widget.powerUnit) === 'kW' ? 1000 : 1;
-      const power = number * factor;
-      if (!Number.isFinite(power)) return {value: '–', unit: ''};
-      const inverted = widget.type === 'fhem-solar-energy'
-        && (field.key === 'readings.grid' && widget.gridSign === 'import-positive'
-          || field.key === 'readings.battery' && widget.batterySign === 'discharge-positive');
-      const value = /^readings\.(pv|home)$/.test(field.key) ? Math.max(0, power) : inverted ? -power || 0 : power;
-      const digits = widget.type === 'fhem-solar-energy' && /^readings\.(pv|home)$/.test(field.key) ? 1 : 0;
-      return {value: value.toFixed(digits), unit: 'W'};
+      const value = normalizeSolarPower(widget, field.key.split('.')[1], number);
+      if (value === null) return {value: '–', unit: ''};
+      return formatSolarPower(value);
     }
     const key = field.key.split('.').at(-1);
     const digits = field.key.startsWith('sections.') ? ['hour', 'day'].includes(key) ? 2 : key === 'year' || key === 'total' ? 0 : 1
