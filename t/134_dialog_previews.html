@@ -53,6 +53,17 @@ try {
     const host = root.querySelector('.cms-widget-dialog-host > *');
     const dialog = host?.shadowRoot?.querySelector('[data-dialog]');
     check(dialog?.open, `${name}: configuration remains open`);
+    const showTitle = dialog.querySelector('[name="showTitle"]');
+    if (showTitle) {
+      const label = showTitle.closest('label');
+      const checkbox = showTitle.getBoundingClientRect();
+      const text = document.createRange();
+      text.selectNodeContents(label.lastChild);
+      const caption = text.getBoundingClientRect();
+      check(checkbox.width > 0 && caption.width > 0
+        && Math.abs((checkbox.top + checkbox.bottom - caption.top - caption.bottom) / 2) <= 2,
+      `${name}: title checkbox and caption share a line`);
+    }
     const section = dialog.querySelector('.cms-dialog-widget-preview, .sensor-preview, .light-preview');
     check(Boolean(section), `${name}: configuration has a preview`);
     const stage = section.querySelector('.cms-dialog-widget-preview-stage, .sensor-preview-stage, .light-preview-stage');

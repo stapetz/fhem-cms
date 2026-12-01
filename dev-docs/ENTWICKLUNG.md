@@ -294,7 +294,7 @@ Tab-Fokus und Escape. Dazu Lifecycle-/Entwurfstests
 `node --test t/11_schema5_widgets.test.js t/13_schema5_live.test.js t/19_schema5_editor.test.js t/93_freeform.test.js`,
 Perl-Syntax und Build-Check. Echte Safari-/Touch-Geräteabnahme steht aus.
 
-## Geräteauswahl (dev, Refs #314)
+## Geräteauswahl und Titeloption (dev, Refs #314 und #315)
 
 Der gemeinsame Device-Picker verwendet wie Thermostat und Wertanzeige die
 Spalten Device, Alias, Typ, Raum und Kanal von, eine globale Suche und
@@ -305,7 +305,15 @@ den Picker. Bei der Lichtsteuerung öffnen Gerätefeld und Auswahlbutton
 denselben Dialog. Die Auswahl bewahrt ungespeicherte Titel und Untertitel und
 sendet keine Gerätebefehle.
 
-Regression: `node --test --test-name-pattern='Device-first flow|Combined light widget|DWD weather renders|FHEM system monitor' t/35_schema5_scaling.test.js`. Geräte- und Safari-Abnahme stehen aus.
+Die vorhandene gemeinsame Ausrichtung für „Titel anzeigen“ gilt jetzt auch
+für die Lichtsteuerung. Die Browserfixture für alle Widgetdialoge prüft
+Checkbox und Beschriftung in Desktop- und Mobilansicht. Die verbindliche
+Vorgabe für bestehende und künftige Widgets steht im Styleguide.
+
+Regression: `node --test --test-name-pattern='Device-first flow|Combined light widget|All widget configuration dialogs show previews|DWD weather renders|FHEM system monitor|graph supports multiple log|Solar und Energiefluss configures|Table labels|shared close buttons' t/35_schema5_scaling.test.js`.
+Erwartet: gemeinsame Spalten und Filter, ausschließlich geeignete Geräte,
+ausgerichtete Titeloption sowie unveränderte Entwürfe beim Abbrechen. Eine
+Geräte- und Safari-Abnahme steht aus.
 
 ## Widget-Auswahl mit Vorschauen (dev, Refs #258)
 

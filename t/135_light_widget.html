@@ -125,6 +125,13 @@ try {
   const configDialog = $('[data-config]');
   check(configDialog.open, 'configuration dialog opens for the selected device');
   const titleOption = configDialog.querySelector('[name="showTitle"]');
+  const titleLabel = titleOption.closest('label');
+  const titleBox = titleOption.getBoundingClientRect();
+  const textBox = document.createRange();
+  textBox.selectNodeContents(titleLabel.lastChild);
+  const textRect = textBox.getBoundingClientRect();
+  check(Math.abs((titleBox.top + titleBox.bottom) / 2 - (textRect.top + textRect.bottom) / 2) <= 2,
+    'title checkbox and its label are aligned on one line');
   configDialog.querySelector('[name="title"]').value = 'Unsaved title';
   titleOption.checked = false;
   const beforePicker = calls.length;

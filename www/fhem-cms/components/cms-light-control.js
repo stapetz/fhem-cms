@@ -252,7 +252,7 @@ export class FHEMCMSLightControl extends LitElement {
         <form data-config-form @submit=${this.saveConfig}>
           <h3>Licht konfigurieren</h3>
           <label>Titel (optional)<input name="title" maxlength="64" autocomplete="off" .value=${this.formDraft.title || ''}></label>
-          <label class="show-title"><input name="showTitle" type="checkbox" .checked=${this.formDraft.showTitle !== false}> Titel anzeigen</label>
+          <label class="cms-title-visibility"><input name="showTitle" type="checkbox" .checked=${this.formDraft.showTitle !== false}> Titel anzeigen</label>
           <label>Gerät
             <div class="device-row">
               <input name="device" readonly aria-label="Ausgewähltes Gerät" .value=${this.formDraft.device || ''}

@@ -23,6 +23,11 @@ erhalten. Auswahlfeld und Auswahlbutton öffnen denselben Dialog; die Auswahl
 allein speichert nichts und sendet keine Gerätebefehle. Sonderauswahlen mit
 eingeschränktem Datenbestand müssen dieselbe Darstellung und Bedienung nutzen.
 
+Die Checkbox „Titel anzeigen“ steht in allen Widgetdialogen mit Beschriftung
+in einer Zeile und verwendet den gemeinsamen Stil aus `dialog-groups.js`.
+Neue Widgets und Änderungen daran prüfen die Ausrichtung und das gespeicherte
+Ergebnis in Desktop- und Mobilansicht.
+
 ### Widget-Auswahl und Vorschauen
 
 Jeder vorhandene und jeder kuenftige Widgettyp benoetigt in
