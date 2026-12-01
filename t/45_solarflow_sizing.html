@@ -81,7 +81,7 @@ try {
       }
     }
     check(JSON.stringify(config) === original, 'sizing does not mutate configuration');
-    check(host.shadowRoot.querySelector('[data-accessible]').textContent.includes('1250W'), 'live power values preserved');
+    check(host.shadowRoot.querySelector('[data-accessible]').textContent.includes('1,25 kW'), 'live power values preserved');
     host.remove();
   }
   for (const editing of [false, true]) {
