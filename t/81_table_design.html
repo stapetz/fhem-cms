@@ -63,7 +63,8 @@ try {
       await settle();
       const tile = $('[data-tile]'), card = $('.table-card');
       const titleStyle = getComputedStyle($('[data-title]'));
-      check(getComputedStyle(tile).fontFamily.startsWith('system-ui'), `${theme}/${width}: system font`);
+      check(getComputedStyle(tile).fontFamily === getComputedStyle(document.documentElement).fontFamily,
+        `${theme}/${width}: shared system font stack`);
       check(parseFloat(titleStyle.fontSize) >= 22.39 && parseFloat(titleStyle.fontSize) <= 32 && titleStyle.fontWeight === '700',
         `${theme}/${width}: title is bold and responsive`);
       const rowSize = parseFloat(getComputedStyle($('table')).fontSize);

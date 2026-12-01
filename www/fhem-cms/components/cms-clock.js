@@ -36,7 +36,7 @@ class FHEMCMSClock extends HTMLElement {
           overflow: var(--cms-widget-overflow, auto); container-type: var(--cms-widget-containment, size);
           border: 1px solid var(--cms-frame, #7f8c84); border-radius: 1.4rem;
           background: var(--cms-surface, #202e27); padding: 8px; color: inherit;
-          font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; text-align: center; }
+          font-family: inherit; text-align: center; }
         header { flex: none; display: flex; align-items: center; padding: 0 48px 8px 0;
           border-bottom: 1px solid rgba(128,128,128,.25); }
         header[hidden] { display: none; }

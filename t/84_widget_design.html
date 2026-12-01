@@ -57,6 +57,8 @@ try {
         const css = getComputedStyle(title);
         check(tile === identities[i], `${host.localName}: theme changes without remount`);
         check(getComputedStyle(tile).backgroundColor === expected.backgroundColor, `${host.localName}/${theme}: exact reference surface`);
+        check(getComputedStyle(tile).fontFamily === getComputedStyle(document.documentElement).fontFamily,
+          `${host.localName}: shared system font stack`);
         check(getComputedStyle(tile).color === expected.color && css.color === expected.color, `${host.localName}/${theme}: inherited text`);
         check(css.fontWeight === '700' && parseFloat(css.fontSize) >= 22.39 && parseFloat(css.fontSize) <= 32,
           `${host.localName}: common readable responsive title`);

@@ -41,7 +41,7 @@ class FHEMCMSLink extends HTMLElement {
           overflow:var(--cms-widget-overflow,hidden); padding:8px; gap:14px;
           border:1px solid var(--cms-frame,#7f8c84); border-radius:1.4rem; background:var(--cms-surface,#202e27);
           display:flex; flex-direction:column; container-type:var(--cms-widget-containment,size); color:inherit;
-          font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; }
+          font-family:inherit; }
         header { flex:none; padding:0 0 8px; display:flex; align-items:center;
           gap:8px; border-bottom:1px solid rgba(128,128,128,.25); }
         header[hidden] { display:none; }

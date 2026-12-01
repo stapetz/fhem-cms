@@ -156,7 +156,7 @@ class FHEMCMSSolarFlow extends HTMLElement {
         .tile { position: relative; display: flex; flex-direction: column; gap: 14px;
           height: var(--cms-widget-height, 100%); overflow: var(--cms-widget-overflow, auto);
           container-type: var(--cms-widget-containment, size); padding: 8px;
-          font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: inherit;
+          font-family: inherit; color: inherit;
           background: var(--cms-surface, #202e27); border: 1px solid var(--cms-frame, #7f8c84);
           border-radius: 1.4rem; }
         header { display: flex; justify-content: space-between; align-items: center;

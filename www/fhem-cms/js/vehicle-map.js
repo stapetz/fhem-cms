@@ -18,7 +18,7 @@ class VehicleMap {
         .map{height:100%;width:100%;background:#e4e9ed}
         .car{background:#243746;border:2px solid white;border-radius:50%;box-shadow:0 2px 5px #0008;display:grid;place-items:center}
         .car svg{width:25px;height:25px}
-        [role=status]{position:absolute;bottom:26px;left:8px;right:8px;z-index:1000;background:#fff;color:#8b1d1d;padding:4px 8px;font:12px sans-serif}
+        [role=status]{position:absolute;bottom:26px;left:8px;right:8px;z-index:1000;background:#fff;color:#8b1d1d;padding:4px 8px;font-size:12px;font-family:inherit}
         [hidden]{display:none}
       </style><div class="map" style="height:100%;width:100%;overflow:hidden" aria-label="Fahrzeugstandort"></div><div role="status" hidden></div>`;
     this.status = shadow.querySelector('[role=status]');
