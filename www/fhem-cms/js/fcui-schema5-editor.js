@@ -43,6 +43,7 @@ export class Schema5Editor {
   #controller;
   #client;
   #services;
+  #previewServices;
   #browser;
   #toolbar;
   #toolbarRow;
@@ -92,6 +93,7 @@ export class Schema5Editor {
     root.className = 'cms-schema5-editor';
     this.#controller = controller;
     this.#client = client;
+    this.#previewServices = services;
     this.#services = {
       ...services,
       setCommand: async () => { throw new Error('Geräteaktionen sind im Bearbeitungsmodus deaktiviert'); },
@@ -358,7 +360,8 @@ export class Schema5Editor {
     this.#gridElement = grid;
     this.#content.append(grid);
     const view = new Schema5View({ GridStack: this.#GridStack, root: grid, status: this.#status,
-      config, client: this.#client, services: this.#services, browser: this.#browser,
+      config, client: this.#client,
+      services: this.#previewMode ? this.#previewServices : this.#services, browser: this.#browser,
       onPageChange: page => {
         this.#page.textContent = `Seiteneinstellungen „${page.title}“`;
         this.#arrange.hidden = isFreeform(page);
