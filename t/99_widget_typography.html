@@ -168,7 +168,7 @@ const measure=(host,layout,width,scale=1) => {
   if(area && fitted) {
     const a=area.getBoundingClientRect(), f=fitted.getBoundingClientRect();
     check(Math.max(f.width/a.width,f.height/a.height)>=.9,
-      `${layout}/${host.localName}/${width}/${scale}: limiting axis fills 90%: ${f.width}x${f.height}/${a.width}x${a.height}; font ${font(area)}`);
+      `${layout}/${host.localName}/${width}/${scale}: limiting axis fills 90%: ${f.width}x${f.height}/${a.width}x${a.height}; font ${font(area)}; scroll ${area.scrollWidth}x${area.scrollHeight}/${area.clientWidth}x${area.clientHeight}`);
     check(f.width<=a.width+1 && f.height<=a.height+1,`${layout}/${host.localName}: fitted content does not overflow`);
   }
   check(tile.scrollWidth<=tile.clientWidth+1,`${layout}/${host.localName}/${width}: no horizontal overflow`);
