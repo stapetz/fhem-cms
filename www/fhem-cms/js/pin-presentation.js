@@ -1,6 +1,7 @@
 import { pinReadingRaw, pinReadingValues } from './pin-readings.js';
 import { ICON_NAME } from './fhem-client.js';
 import { automaticWidgetIcon } from './automatic-widget-icon.js';
+import { contactStatus } from './contact-status.js';
 
 export const PIN_TYPES = Object.freeze({
   thermostat: {},
@@ -42,6 +43,8 @@ export function pinPresentation(widget, stale = false, snapshots = new Map(), se
   if (name !== undefined && (typeof name !== 'string' || (name && !ICON_NAME.test(name)))) {
     throw new Error('Ungültiges Pin-Icon');
   }
+  const isContact = widget.type === 'smart-card' && widget.variant === 'contact';
+  const status = isContact ? contactStatus(raw, widget.openValue, widget.closedValue) : '';
   const iconUrl = name ? services.iconUrl?.(name) ?? ''
     : automaticWidgetIcon(widget, raw, iconName => services.iconUrl?.(iconName) ?? '');
   const allValues = pinReadingValues(widget, snapshots);
@@ -62,6 +65,7 @@ export function pinPresentation(widget, stale = false, snapshots = new Map(), se
       || widget.type === 'fhem-light' && raw === widget.onValue ? 'active' : 'normal',
     ...(widget.type === 'fhem-switch' && name
       && (raw === widget.on || raw === widget.off) ? {switchColor: raw === widget.on ? 'on' : 'off'} : {}),
+    ...(status === 'open' || status === 'closed' ? {contactStatus: status} : {}),
     stale,
   };
 }

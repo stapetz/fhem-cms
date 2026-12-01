@@ -202,7 +202,8 @@ try {
   const devices = [{name:'Demo',readings:{temperature:'21.5',humidity:'48'}},
     {name:'Other',readings:{temperature:'18',humidity:'60'}}];
   let saved;
-  const sensorServices = {listAllDevices:async () => devices, iconUrl:name => name ? '/fhem/icons/test' : '',
+  const sensorServices = {listAllDevices:async () => devices,
+    iconUrl:name => name === 'test' ? '/fhem/icons/test' : name ? `/fhem/icons/${name}` : '',
     sensorPreviewPresentation:{width:400,height:220,variables:{'--cms-widget-title-align':'center'}},
     saveWidget:async value => {saved = value;}, setCommand:() => {calls++;}};
   const host = createWidgetElement(sensor, sensorServices, new Map([['Demo', devices]]), false);
@@ -335,10 +336,25 @@ try {
   check(c('[data-value]').textContent === 'Offen' && !c('[data-sensor-badge]').hidden,
     'contact card displays open with an icon');
   const openIcon = c('[data-icon]').style.getPropertyValue('--icon-url');
+  check(openIcon.includes('/fhem/icons/fts_window_1w_open'),
+    'open contact uses the standard FHEM open-window icon');
+  const openColor = getComputedStyle(c('[data-icon]')).backgroundColor;
+  check(openColor === getComputedStyle(c('[data-value]')).color,
+    'open contact icon and status use the warning color');
   contactHost.data = [{name:'Demo',readings:{contact:'CLOSED'}}];
   check(c('[data-value]').textContent === 'Geschlossen'
     && c('[data-icon]').style.getPropertyValue('--icon-url') !== openIcon,
     'contact card recognizes closed and updates icon');
+  check(c('[data-icon]').style.getPropertyValue('--icon-url').includes('/fhem/icons/fts_window_1w'),
+    'closed contact uses the standard closed-window icon');
+  const blueProbe = document.createElement('span');
+  blueProbe.style.color = '#0a84ff';
+  document.body.append(blueProbe);
+  const blue = getComputedStyle(blueProbe).color;
+  check(getComputedStyle(c('[data-icon]')).backgroundColor === blue
+    && getComputedStyle(c('[data-value]')).color === blue,
+    'closed contact icon and status retain blue');
+  blueProbe.remove();
   contactHost.data = [{name:'Demo',readings:{contact:'off'}}];
   check(c('[data-value]').textContent === 'Unbekannt', 'unmapped switch state is unknown');
   contactHost.stale = '2026-01-01';

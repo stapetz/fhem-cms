@@ -141,6 +141,19 @@ try {
     }
     fixture.presentation = {label:'<img onerror=alert(1)>',icon:'<script>',state:'normal',
       values:[{value:'<b>23</b>',unit:'<svg>'}]};
+      const colorProbe = document.createElement('span');
+      root.append(colorProbe);
+      colorProbe.style.color = '#0a84ff';
+      fixture.presentation = {label:'Fenster',icon:'',iconUrl:'/fhem/icons/fts_window_1w',
+        values:[],state:'normal',contactStatus:'closed'};
+      check(getComputedStyle(fixture.shadowRoot.querySelector('.icon')).color
+        === getComputedStyle(colorProbe).color, 'closed contact pins retain blue');
+      colorProbe.style.color = getComputedStyle(document.documentElement).getPropertyValue('--cms-danger').trim();
+      fixture.presentation = {label:'Fenster',icon:'',iconUrl:'/fhem/icons/fts_window_1w_open',
+        values:[],state:'normal',contactStatus:'open'};
+      check(getComputedStyle(fixture.shadowRoot.querySelector('.icon')).color
+        === getComputedStyle(colorProbe).color, 'open contact pins use the warning color');
+      colorProbe.remove();
     check(!fixture.shadowRoot.querySelector('img,script,svg,b'), 'foreign strings render as text only');
     let invalid = false;
     try { fixture.presentation = {label:'x',icon:'x',values:[{value:1}],state:'normal'}; } catch { invalid = true; }

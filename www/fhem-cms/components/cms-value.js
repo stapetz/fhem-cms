@@ -54,6 +54,10 @@ class FHEMCMSValue extends HTMLElement {
         ${fittedContentCss}
         .gear.solo { position: absolute; top: 0.2rem; right: 0.3rem; font-size: 0.75rem; }
         .tile[data-stale] { opacity: 0.65; border-style: dashed; }
+        .tile[data-contact-status="open"] { --cms-icon-color: var(--cms-danger, #ff453a); }
+        .tile[data-contact-status="open"] .value { color: var(--cms-danger, #ff453a); }
+        .tile[data-contact-status="closed"] { --cms-icon-color: var(--cms-contact-closed-color, #0a84ff); }
+        .tile[data-contact-status="closed"] .value { color: var(--cms-contact-closed-color, #0a84ff); }
         :host { --cms-icon-color: var(--cms-accent, #8fd0a8); }
         .glyph { display: inline-block; background-color: var(--cms-icon-color);
           -webkit-mask: var(--icon-url) center / contain no-repeat; mask: var(--icon-url) center / contain no-repeat; }
