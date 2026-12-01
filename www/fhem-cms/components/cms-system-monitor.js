@@ -6,6 +6,7 @@ import './cms-chart.js';
 import './cms-graph.js';
 import { formatDateDisplay } from '../js/date-display.js';
 import { titleVisibilityField, titleVisibilityStyles } from '../js/dialog-groups.js';
+import { openDevicePicker } from '../js/device-picker.js';
 
 class FHEMCMSSystemMonitor extends HTMLElement {
   constructor() {
@@ -70,6 +71,10 @@ class FHEMCMSSystemMonitor extends HTMLElement {
         form { display:grid; gap:1rem; }
         fieldset { min-width:0; }
         label { display:grid; gap:.3rem; }
+        .source-choice { display:flex; gap:.5rem; flex-wrap:wrap; }
+        .source-choice label { flex:1 1 12rem; }
+        .source-choice input { width:100%; min-height:48px; }
+        .source-choice button { min-height:48px; }
         input, select, button { font:inherit; }
         input, select { min-width:0; padding:.5rem; color:inherit; background:var(--cms-bg); border:1px solid var(--cms-border); }
         ${titleVisibilityStyles}
@@ -109,7 +114,14 @@ class FHEMCMSSystemMonitor extends HTMLElement {
             <p>Bitte lege zuerst im FHEM-Backend ein SYSMON-Device an. Öffne danach diese Konfiguration erneut und wähle die Systemquelle aus. Das Widget legt selbst keine Devices an.</p>
             <p>Bei eingeschränkten Berechtigungen muss ein vorhandenes Device für diesen FHEMWEB-Zugang freigegeben sein.</p>
           </section>
-          <label data-source-field>Systemquelle (SYSMON)<select name="systemDevice"><option value="">Keine Systemquelle ausgewählt</option></select></label>
+          <div data-source-field>
+            <div class="source-choice">
+              <label>Systemquelle (SYSMON)<input name="systemDevice" readonly placeholder="Keine Systemquelle ausgewählt"></label>
+              <button type="button" data-pick-system>Auswählen …</button>
+              <button type="button" data-clear-system>Auswahl aufheben</button>
+            </div>
+            <p data-system-availability role="status"></p>
+          </div>
           <p data-source-help>Wähle ausdrücklich das SYSMON-Device des FHEM-Rechners. Ohne SYSMON bleiben Systemwerte unbekannt.</p>
           <fieldset data-mapping-section><legend>Reading-Zuordnung und Einheiten</legend>
             <p>Erkannte Readings sind vorbelegt. Einheiten müssen zu den Quelldaten passen; es erfolgt keine automatische Umrechnung.
@@ -133,8 +145,17 @@ class FHEMCMSSystemMonitor extends HTMLElement {
     this.shadowRoot.querySelector('[data-open-config]').addEventListener('click', () => this.openConfig());
     this.shadowRoot.querySelector('[data-cancel]').addEventListener('click', () => this.closeConfig(false));
     this.shadowRoot.querySelector('[data-delete]').addEventListener('click', () => this.deleteWidget());
+    const pickSystem = () => { void this.pickSystemDevice(); };
+    this.shadowRoot.querySelector('[data-pick-system]').addEventListener('click', pickSystem);
+    this.shadowRoot.querySelector('[name="systemDevice"]').addEventListener('click', pickSystem);
+    this.shadowRoot.querySelector('[data-clear-system]').addEventListener('click', () => {
+      const input = this.shadowRoot.querySelector('[name="systemDevice"]');
+      input.value = '';
+      input.dispatchEvent(new Event('change'));
+    });
     this.shadowRoot.querySelector('[name="systemDevice"]').addEventListener('change', event => {
       try {
+        this.updateSystemAvailability(event.target.value);
         this.captureMetricSelection();
         this.captureMappings();
         this.renderMappingOptions(this.configDevices || [], event.target.value);
@@ -177,6 +198,7 @@ class FHEMCMSSystemMonitor extends HTMLElement {
   }
 
   disconnectedCallback() {
+    this.systemPicker?.abort();
     this.generation++;
     clearTimeout(this.timer);
   }
@@ -523,7 +545,7 @@ class FHEMCMSSystemMonitor extends HTMLElement {
     form.elements.title.value = this.widgetConfig?.title || '';
     form.elements.showTitle.checked = this.widgetConfig?.showTitle !== false;
     const select = form.elements.systemDevice;
-    select.replaceChildren(new Option('Keine Systemquelle ausgewählt', ''));
+    select.value = this.widgetConfig?.systemDevice || '';
     const error = this.shadowRoot.querySelector('[data-config-error]');
     error.textContent = '';
     this.metricSelection = new Set(this.widgetConfig?.hiddenMetrics || []);
@@ -536,25 +558,40 @@ class FHEMCMSSystemMonitor extends HTMLElement {
       const devices = await loadSystemMonitorDevices(this.services?.systemMonitorDevices);
       this.configDevices = devices;
       this.showMissingConfigSource(systemMonitorSnapshot(devices).systems.length === 0);
-      for (const device of systemMonitorSnapshot(devices).systems) {
-        select.add(new Option(device.alias ? `${device.name} (${device.alias})` : device.name, device.name));
-      }
-      if (this.widgetConfig?.systemDevice && ![...select.options].some(option => option.value === this.widgetConfig.systemDevice)) {
-        select.add(new Option(`${this.widgetConfig.systemDevice} (nicht verfügbar)`, this.widgetConfig.systemDevice));
-      }
-      select.value = this.widgetConfig?.systemDevice || '';
+      this.updateSystemAvailability(select.value);
       this.renderMappingOptions(devices, select.value);
       this.renderMetricOptions(devices, select.value);
     } catch (cause) {
       error.textContent = `Systemquellen konnten nicht geladen werden: ${cause.message}`;
-      if (this.widgetConfig?.systemDevice) {
-        select.add(new Option(`${this.widgetConfig.systemDevice} (nicht verfügbar)`, this.widgetConfig.systemDevice));
-        select.value = this.widgetConfig.systemDevice;
-      }
+      this.updateSystemAvailability(select.value);
     }
     this.shadowRoot.querySelector('[data-delete]').hidden = isNew;
     if (!this.isConnected) return;
     showCmsModal(this.shadowRoot.querySelector('[data-dialog]'));
+  }
+
+  async pickSystemDevice() {
+    this.systemPicker?.abort();
+    this.systemPicker = new AbortController();
+    try {
+      const device = await openDevicePicker({
+        services: {listAllDevices: async () => systemMonitorSnapshot(this.configDevices || []).systems},
+        title: 'Systemquelle auswählen',
+        signal: this.systemPicker.signal,
+      });
+      if (!device || !this.shadowRoot.querySelector('[data-dialog]').open) return;
+      const input = this.shadowRoot.querySelector('[name="systemDevice"]');
+      input.value = device.name;
+      input.dispatchEvent(new Event('change'));
+    } catch (error) {
+      this.shadowRoot.querySelector('[data-config-error]').textContent = `Systemquelle konnte nicht gewählt werden: ${error.message}`;
+    }
+  }
+
+  updateSystemAvailability(name) {
+    const available = systemMonitorSnapshot(this.configDevices || []).systems.some(device => device.name === name);
+    this.shadowRoot.querySelector('[data-system-availability]').textContent = name && !available
+      ? 'Die gespeicherte Systemquelle ist derzeit nicht verfügbar.' : '';
   }
 
   captureMetricSelection() {
@@ -774,6 +811,7 @@ class FHEMCMSSystemMonitor extends HTMLElement {
 
   closeConfig(saved) {
     if (this.busy) return;
+    this.systemPicker?.abort();
     const dialog = this.shadowRoot.querySelector('[data-dialog]');
     if (dialog.open) dialog.close();
     if (!saved && this.isNew) this.dispatchEvent(new CustomEvent('cms-widget-cancel', {bubbles:true}));

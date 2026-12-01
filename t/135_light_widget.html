@@ -124,6 +124,19 @@ try {
   await host.openConfig();
   const configDialog = $('[data-config]');
   check(configDialog.open, 'configuration dialog opens for the selected device');
+  const titleOption = configDialog.querySelector('[name="showTitle"]');
+  configDialog.querySelector('[name="title"]').value = 'Unsaved title';
+  titleOption.checked = false;
+  const beforePicker = calls.length;
+  configDialog.querySelector('[name="device"]').click();
+  await waitFor(() => document.querySelector('.cms-dp-dialog [data-list] button'));
+  document.querySelector('.cms-dp-dialog [data-list] button').click();
+  await waitFor(() => !document.querySelector('.cms-dp-dialog'));
+  await host.updateComplete;
+  check(configDialog.querySelector('[name="title"]').value === 'Unsaved title'
+    && !configDialog.querySelector('[name="showTitle"]').checked,
+  'device-field selection retains unsaved title and visibility');
+  check(calls.length === beforePicker, 'device selection sends no additional FHEM command');
   const collected = host.collectWidget();
   check(collected.type === 'fhem-light' && collected.controls.colorTemp.command === 'color_temp',
     'configuration collection preserves explicitly mapped controls');

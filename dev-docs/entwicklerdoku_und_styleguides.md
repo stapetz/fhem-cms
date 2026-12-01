@@ -12,6 +12,17 @@ nicht ersetzen.
 
 ---
 
+### Einheitliche Geräteauswahl und Titeloption
+
+Geräteauswahldialoge in bestehenden und künftigen Widgets orientieren sich am
+Thermostat: Tabelle mit Device, Alias, Typ, Raum und übergeordnetem Kanal,
+Suche über alle Spalten sowie kombinierbare Spaltenfilter. Der gemeinsame
+Device-Picker ist für neue Dialoge zu verwenden. Gerätetyp- und
+Berechtigungsfilter, bestehende Zuordnungen, Abbruch und Fehlermeldungen bleiben
+erhalten. Auswahlfeld und Auswahlbutton öffnen denselben Dialog; die Auswahl
+allein speichert nichts und sendet keine Gerätebefehle. Sonderauswahlen mit
+eingeschränktem Datenbestand müssen dieselbe Darstellung und Bedienung nutzen.
+
 ### Widget-Auswahl und Vorschauen
 
 Jeder vorhandene und jeder kuenftige Widgettyp benoetigt in

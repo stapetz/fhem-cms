@@ -1,0 +1,8 @@
+{
+  "date": "2026-12-01",
+  "version": "1.51.2-dev",
+  "title": "Einheitliche Geraeteauswahl",
+  "changes": [
+    "Geraeteauswahldialoge zeigen Spalten und Filter wie beim Thermostat; im Licht-Widget oeffnet auch das Geraetefeld die Suche."
+  ]
+}

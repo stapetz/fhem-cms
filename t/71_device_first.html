@@ -17,7 +17,7 @@ const until = async (predicate) => {
   throw new Error('Timed out waiting for dialog');
 };
 const devices = [
-  { name: 'Thermometer', alias: 'Kitchen', type: 'LaCrosse',
+  { name: 'Thermometer', alias: 'Kitchen', type: 'LaCrosse', room: 'Downstairs', parent: 'House',
     readings: { temperature: '21.5', humidity: '60', state: 'T: 21.5 H: 60' }, sets: 'replaceBatteryForSec' },
   { name: 'Light', readings: { state: 'off', pct: '20' }, sets: 'on:noArg off:noArg pct:slider,0,1,100' },
   { name: 'ShellyBalcony', type: 'MQTT2_DEVICE',
@@ -48,9 +48,27 @@ try {
     deviceFirst: true, onClose: () => { closed = true; } });
   await until(() => document.querySelector('.cms-dp-dialog [data-list] button'));
   const picker = document.querySelector('.cms-dp-dialog');
+  check([...picker.querySelectorAll('thead tr:first-child th')].map(cell => cell.textContent).join(',')
+    === 'Device,Alias,Typ,Raum,Kanal von', 'Shared picker displays all thermostat table columns');
+  const typeFilter = picker.querySelector('[data-filter="type"]');
+  typeFilter.value = 'LaCrosse';
+  typeFilter.dispatchEvent(new Event('input'));
+  check(picker.querySelectorAll('[data-list] button').length === 1,
+    'Shared picker filters devices by a specific column');
   picker.querySelector('[data-search]').value = 'Kitchen';
   picker.querySelector('[data-search]').dispatchEvent(new Event('input'));
-  check(picker.querySelectorAll('[data-list] button').length === 1, 'Shared device picker searches aliases');
+  check(picker.querySelectorAll('[data-list] button').length === 1, 'Shared device picker combines alias search and column filter');
+  typeFilter.value = 'other';
+  typeFilter.dispatchEvent(new Event('input'));
+  check(picker.querySelectorAll('[data-list] button').length === 0, 'Shared picker combines filters instead of ignoring them');
+  typeFilter.value = '';
+  typeFilter.dispatchEvent(new Event('input'));
+  const parentFilter = picker.querySelector('[data-filter="parent"]');
+  parentFilter.value = 'House';
+  parentFilter.dispatchEvent(new Event('input'));
+  check(picker.querySelectorAll('[data-list] button').length === 1
+    && picker.querySelector('[data-rows] tr').textContent.includes('Downstairs'),
+  'Shared picker displays room and filters the parent column');
   picker.querySelector('[data-list] button').click();
   await until(() => !root.querySelector('.cms-panel-close').disabled);
   let choices = [...root.querySelectorAll('.cms-widget-choice')];

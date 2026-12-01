@@ -255,7 +255,13 @@ export class FHEMCMSLightControl extends LitElement {
           <label class="show-title"><input name="showTitle" type="checkbox" .checked=${this.formDraft.showTitle !== false}> Titel anzeigen</label>
           <label>Gerät
             <div class="device-row">
-              <input name="device" readonly aria-label="Ausgewähltes Gerät" .value=${this.formDraft.device || ''}>
+              <input name="device" readonly aria-label="Ausgewähltes Gerät" .value=${this.formDraft.device || ''}
+                @click=${this.pickDevice} @keydown=${event => {
+                  if (event.key === 'Enter' || event.key === ' ') {
+                    event.preventDefault();
+                    this.pickDevice();
+                  }
+                }}>
               <button type="button" data-pick-device @click=${this.pickDevice}>Gerät wählen</button>
             </div>
           </label>
@@ -416,14 +422,15 @@ export class FHEMCMSLightControl extends LitElement {
       if (!device) return;
       const suggestion = lightConfigDefaults(device);
       if (!suggestion) throw new Error('Das ausgewählte Gerät bietet keine geeignete Statusquelle und Ein-/Aus-Befehle');
+      const current = this.formValues();
       this.selectedDevice = device;
       this.formDraft = {
-        ...this.formDraft,
+        ...current,
         ...suggestion,
-        title: this.formDraft.title || '',
-        showTitle: this.formDraft.showTitle,
-        grid: this.formDraft.grid,
-        id: this.formDraft.id,
+        title: current.title || '',
+        showTitle: current.showTitle,
+        grid: current.grid,
+        id: current.id,
       };
       this.requestUpdate();
       await this.updateComplete;

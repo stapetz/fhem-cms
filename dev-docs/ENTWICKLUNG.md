@@ -294,6 +294,19 @@ Tab-Fokus und Escape. Dazu Lifecycle-/Entwurfstests
 `node --test t/11_schema5_widgets.test.js t/13_schema5_live.test.js t/19_schema5_editor.test.js t/93_freeform.test.js`,
 Perl-Syntax und Build-Check. Echte Safari-/Touch-Geräteabnahme steht aus.
 
+## Geräteauswahl (dev, Refs #314)
+
+Der gemeinsame Device-Picker verwendet wie Thermostat und Wertanzeige die
+Spalten Device, Alias, Typ, Raum und Kanal von, eine globale Suche und
+kombinierbare Spaltenfilter. Gerätespezifische Filter und Logprüfungen bleiben
+wirksam; Fehlermeldungen, Abbruch und Tastaturauswahl bleiben erhalten.
+Auch die eingeschränkten Quellen im Systemmonitor und im DWD-Wetter nutzen
+den Picker. Bei der Lichtsteuerung öffnen Gerätefeld und Auswahlbutton
+denselben Dialog. Die Auswahl bewahrt ungespeicherte Titel und Untertitel und
+sendet keine Gerätebefehle.
+
+Regression: `node --test --test-name-pattern='Device-first flow|Combined light widget|DWD weather renders|FHEM system monitor' t/35_schema5_scaling.test.js`. Geräte- und Safari-Abnahme stehen aus.
+
 ## Widget-Auswahl mit Vorschauen (dev, Refs #258)
 
 Die normale und geraetebasierte Widget-Auswahl sind alphabetisch sortiert.
