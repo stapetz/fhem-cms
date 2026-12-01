@@ -33,8 +33,14 @@ test('schema 5 view routes pages and cleans up old requests and subscriptions', 
     addEventListener(name, callback) { (this.listeners ||= {})[name] = callback; }
   }
   globalThis.window = { location: { href: 'https://example.test/' } };
+  const documentListeners = new Map();
   globalThis.document = { createElement: (tag) => new Element(tag), createTreeWalker: () => ({}),
-    documentElement: new Element('html') };
+    documentElement: new Element('html'), hidden: false,
+    addEventListener(name, callback) { documentListeners.set(name, callback); },
+    removeEventListener(name, callback) {
+      assert.equal(documentListeners.get(name), callback);
+      documentListeners.delete(name);
+    } };
   globalThis.HTMLElement = class {};
   const registry = new Map();
   globalThis.customElements = {
@@ -137,6 +143,20 @@ test('schema 5 view routes pages and cleans up old requests and subscriptions', 
     await retry;
     assert.equal(secondComponent.data[0].readings.state, 'wieder online');
     assert.equal('data-error' in status.attributes, false);
+    document.hidden = true;
+    documentListeners.get('visibilitychange')();
+    assert.equal(status.textContent.includes('Rückkehr'), false, 'hiding a page does not trigger a resume');
+    document.hidden = false;
+    documentListeners.get('visibilitychange')();
+    assert.match(status.textContent, /nach der Rückkehr aktualisiert/);
+    assert.ok(secondComponent.stale, 'cached values are marked stale until the refresh completes');
+    await new Promise(resolve => setTimeout(resolve, 0));
+    assert.equal(requests[4].spec, 'Other,device=Other');
+    requests[4].resolve([{ name: 'Other', readings: { state: 'nach Rückkehr' } }]);
+    await view.live.inFlight;
+    assert.equal(secondComponent.stale, null);
+    assert.equal(secondComponent.data[0].readings.state, 'nach Rückkehr');
+    assert.doesNotMatch(status.textContent, /nach der Rückkehr aktualisiert/);
     await assert.rejects(view.showPage('unknown'), /Unbekannte Seite/);
     assert.equal(view.current, 'second');
     browser.location.hash = '#/unknown';
@@ -144,13 +164,14 @@ test('schema 5 view routes pages and cleans up old requests and subscriptions', 
     const pending = view.live.refresh();
     view.stop();
     view.stop();
-    requests[4].resolve([{ name: 'Other', readings: { state: 'spät' } }]);
+    requests[5].resolve([{ name: 'Other', readings: { state: 'spät' } }]);
     await pending;
-    assert.equal(secondComponent.data[0].readings.state, 'wieder online');
+    assert.equal(secondComponent.data[0].readings.state, 'nach Rückkehr');
     assert.equal(root.children.length, 0);
     assert.equal(grids[1].destroyed, 1);
     assert.equal(unsubscribed, 2);
     assert.equal(listeners.size, 0);
+    assert.equal(documentListeners.size, 0, 'visibility listener is removed on stop');
     await assert.rejects(view.showPage('first'), /nicht aktiv/);
     browser.location.hash = '#/first';
     failMount = true;
@@ -158,9 +179,10 @@ test('schema 5 view routes pages and cleans up old requests and subscriptions', 
     assert.equal(root.children.length, 0);
     assert.equal(grids[2].destroyed, 1);
     assert.equal(listeners.size, 0);
+    assert.equal(documentListeners.size, 0, 'failed start also removes the visibility listener');
     failMount = false;
     const restarted = view.start();
-    requests[5].resolve([{ name: 'Temp', readings: { state: 'erneut' } }]);
+    requests[6].resolve([{ name: 'Temp', readings: { state: 'erneut' } }]);
     await restarted;
     const restartedComponent = root.children[1].children[0].children[0];
     assert.equal(restartedComponent.data[0].readings.state, 'erneut');
@@ -168,12 +190,12 @@ test('schema 5 view routes pages and cleans up old requests and subscriptions', 
     listeners.get('pagehide')();
     assert.equal(root.children.length, 0);
     assert.equal(grids[3].destroyed, 1);
-    requests[6].resolve([{ name: 'Temp', readings: { state: 'nach pagehide' } }]);
+    requests[7].resolve([{ name: 'Temp', readings: { state: 'nach pagehide' } }]);
     await beforeHide;
     assert.equal(restartedComponent.data[0].readings.state, 'erneut');
     browser.location.hash = '#/second';
     listeners.get('hashchange')();
-    assert.equal(requests.length, 7, 'hidden page cannot start another request');
+    assert.equal(requests.length, 8, 'hidden page cannot start another request');
     listeners.get('pageshow')({ persisted: false });
     assert.equal(reloads, 0);
     listeners.get('pageshow')({ persisted: true });
