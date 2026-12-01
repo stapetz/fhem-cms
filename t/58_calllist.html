@@ -185,7 +185,8 @@ try {
   equal(savedWidget.type, 'fhem-calllist', 'draft contains the new widget');
   equal(savedWidget.device, 'Calls', 'draft retains selected device');
   equal(savedWidget.limit, 5, 'draft retains default limit');
-  equal(savedWidget.grid, { col: 1, row: 2, w: 6, h: 8 }, 'five calls reserve space for readable heading and rows');
+  equal(savedWidget.grid, { col: 4, row: 2, w: 6, h: 8 },
+    'five calls reserve space for readable heading and rows in centered placement');
   panel.remove();
   const detect = document.createElement('cms-calllist');
   detect.config = { ...config, device: '' };
