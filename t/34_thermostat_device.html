@@ -97,6 +97,9 @@ try {
   check(widget.control.modeDevice === 'NewClimate'
     && widget.control.modes.join(',') === 'manual,boost', 'Mode setter follows saved device');
   await widget.openConfig();
+  check(field('target').closest('label').textContent.includes('Reading für Solltemperatur (Anzeige)')
+    && form.elements.targetCommand.closest('label').textContent.includes('FHEM-Set-Befehl für Solltemperatur (Steuerung)'),
+  'Reading for display and FHEM command for control are clearly distinguished');
   check(form.elements.device.value === 'NewClimate' && field('target').value === 'desiredTemperature',
     'Reopening retains saved device and readings');
   await choose('OtherClimate', true);
@@ -179,19 +182,59 @@ try {
   widget.data = [{...custom, sets:'setTemp:slider,5,0.5,30'}];
   check(slider.min === '5' && slider.max === '30' && slider.step === '0.5',
     'Numeric slider advertises its real minimum, step and maximum');
+  widget.data = [{...custom, sets:'setTemp (on|off|5.0..30.0;0.5)'}];
+  check(!slider.disabled && slider.min === '5' && slider.max === '30' && slider.step === '0.5',
+    'CUL_HM parenthesized set offer parses on/off plus a stepped temperature range');
+  slider.value = '5';
+  await widget.sendTarget();
+  check(commands.length === 5 && commands[4][1] === '5.0', 'Temperature range includes its advertised minimum');
+  slider.value = '30';
+  await widget.sendTarget();
+  check(commands.length === 6 && commands[5][1] === '30.0', 'Temperature range includes its advertised maximum');
+  widget.data = [{...custom, sets:'setTemp:on,off,5.0..30.0;0.5'}];
+  check(!slider.disabled && slider.min === '5' && slider.max === '30' && slider.step === '0.5',
+    'CUL_HM colon set offer parses its temperature range');
+  slider.value = '20.5';
+  await widget.sendTarget();
+  check(commands.length === 7 && commands[6][1] === '20.5', 'Temperature range sends values at the advertised step');
   widget.data = [{...custom, sets:'setTemp:slider,5,0,30'}];
   check(slider.disabled && root.querySelector('[data-status]').textContent.includes('nicht unterstützt'),
     'Invalid slider ranges disable the control');
   await widget.sendTarget();
-  check(commands.length === 4, 'Invalid slider range cannot send a command');
+  check(commands.length === 7, 'Invalid slider range cannot send a command');
   widget.data = [{...custom, sets:'setTemp:17,20.5,23'}];
   slider.value = '1';
   slider.dispatchEvent(new Event('input'));
   clearTimeout(widget.sendTimer);
   widget.data = [{...custom, sets:'setTemp:17,21,23'}];
   await widget.sendTarget();
-  check(commands.length === 4 && root.querySelector('[data-status]').textContent.includes('Ungültiger'),
+  check(commands.length === 7 && root.querySelector('[data-status]').textContent.includes('Ungültiger'),
     'A delayed action never sends a different value when the advertised list changes');
+  const maxDevice = {
+    name: 'MAXThermostat', parent: '', alias: 'MAX thermostat', type: 'MAX',
+    readings: { temperature: '16', desiredTemperature: '17', valveposition: '80' },
+    sets: `desiredTemperature:eco,comfort,boost,auto,off,${Array.from(
+      {length: 51}, (_, index) => (5 + index * 0.5).toFixed(1),
+    ).join(',')},on`,
+  };
+  widget.config = {
+    ...widget.config, device: maxDevice.name, targetCommand: '',
+    readings: {...widget.config.readings, actual: 'temperature', target: 'desiredTemperature'},
+  };
+  widget.data = [maxDevice];
+  check(!slider.disabled && widget.control.values.length === 51
+    && widget.control.values.includes(21.5) && widget.control.modeCommand === 'desiredTemperature',
+  'MAX thermostat mode options are ignored when parsing its numeric target values');
+  slider.value = String(widget.control.values.indexOf(21.5));
+  await widget.sendTarget();
+  check(commands.length === 8 && commands[7][1] === '21.5'
+    && commands[7][2] === 'MAXThermostat' && commands[7][3] === 'desiredTemperature',
+  'MAX thermostat sends only the selected numeric target');
+  widget.data = [{...maxDevice, sets: 'desiredTemperature:eco,comfort,unknown,5.0,17.0,30.0'}];
+  check(slider.disabled && root.querySelector('[data-status]').textContent.includes('nicht unterstützt'),
+    'Unknown MAX set options still disable target control');
+  await widget.sendTarget();
+  check(commands.length === 8, 'Unknown MAX set options never send a target');
   widget.closeDialog(true);
   widget.remove();
   result.textContent = JSON.stringify({checks: checks.length});
