@@ -192,6 +192,7 @@ test('isolated migration, restart, versioned draft and restore form one protecte
     for (const page of state.live.pages) assert.equal(schema5GridItems(state.live, page.id).length, page.widgets.length + 1);
     globalThis.window = { location: { href: 'https://example.test/fhem/' }, clearTimeout };
     globalThis.document = { createElement: (tag) => new Element(tag), createTreeWalker: () => ({}),
+      addEventListener() {}, removeEventListener() {},
       documentElement: new Element('html') };
     globalThis.HTMLElement = class {};
     const registry = new Map();

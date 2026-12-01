@@ -268,6 +268,7 @@ test('real versioned state reaches schema 5 view for live and draft without writ
     };
     globalThis.window = { location: { href: 'https://example.test/fhem/' }, clearTimeout };
     globalThis.document = { createElement: (tag) => new Element(tag), createTreeWalker: () => ({}),
+      addEventListener() {}, removeEventListener() {},
       documentElement: new Element('html') };
     globalThis.HTMLElement = class {};
     const registry = new Map();
