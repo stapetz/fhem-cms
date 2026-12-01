@@ -21,7 +21,7 @@ UPD 2026-12-01_09:25:21 7763 www/fhem-cms/components/cms-pin-badge.js
 UPD 2026-11-22_11:11:58 23420 www/fhem-cms/components/cms-select.js
 UPD 2026-11-22_11:11:58 20278 www/fhem-cms/components/cms-slider.js
 UPD 2026-12-01_19:23:46 32896 www/fhem-cms/components/cms-solar-energy.js
-UPD 2026-12-01_19:23:46 33765 www/fhem-cms/components/cms-solarflow.js
+UPD 2026-12-01_19:40:45 33843 www/fhem-cms/components/cms-solarflow.js
 UPD 2026-12-01_09:25:19 35781 www/fhem-cms/components/cms-switch.js
 UPD 2026-12-01_15:44:45 42410 www/fhem-cms/components/cms-system-monitor.js
 UPD 2026-12-01_09:25:21 30748 www/fhem-cms/components/cms-table.js
