@@ -15,9 +15,12 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
         with:
           fetch-depth: 0
+
+      - name: Validate release notes
+        run: python3 scripts/generate_changed.py --validate
 
       - name: Test FHEM changelog generator
         run: python3 -m unittest discover -s t -p 'test_generate_changed.py'
@@ -29,7 +32,7 @@ jobs:
         run: python3 scripts/generate_controls.py
 
       - name: Commit generated controls file
-        uses: stefanzweifel/git-auto-commit-action@v5
+        uses: stefanzweifel/git-auto-commit-action@v7
         with:
           commit_message: |
             chore: update FHEM controls and changelog [skip ci]

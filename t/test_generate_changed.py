@@ -81,6 +81,30 @@ class ChangelogTests(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("out of date", result.stderr)
 
+    def test_validate_checks_all_notes_without_writing_changed(self):
+        script_dir = self.root / "scripts"
+        script_dir.mkdir()
+        script = script_dir / "generate_changed.py"
+        script.write_bytes(SCRIPT.read_bytes())
+        filename = "2026-11-11-stable.json"
+        self.entry(filename, changes=["Word " * 30])
+        result = subprocess.run(
+            [sys.executable, str(script), "--validate"], capture_output=True, text=True
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertFalse((self.root / "CHANGED").exists())
+
+        for overrides in ({"title": "Rückkehr"}, {"changes": ["A" * 80]},
+                          {"summary": "unexpected"}):
+            with self.subTest(overrides=overrides):
+                self.entry(filename, **overrides)
+                result = subprocess.run(
+                    [sys.executable, str(script), "--validate"], capture_output=True, text=True
+                )
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(filename, result.stderr)
+                self.assertFalse((self.root / "CHANGED").exists())
+
 
 if __name__ == "__main__":
     unittest.main()
