@@ -11,7 +11,7 @@
 | Inoffizielles Modul; Installation aus externer Updatequelle.
 |- style="background-color:#FFFFFF"
 | Beschriebener Stand
-| 1.16.0
+| 1.17.0
 |- style="background-color:#EFEFFF"
 ! colspan="2" | Details
 |- style="background-color:#FFFFFF"
@@ -33,7 +33,7 @@
 
 '''fhem-cms''' macht aus FHEM-Geräten eine persönlich gestaltete Oberfläche: Temperaturen und Energieflüsse im Blick behalten, Licht und Heizung bedienen, einen Grundriss mit Live-Pins versehen oder Texte, Bilder und Dokumente zusammenstellen. Seiten und Widgets lassen sich im Browser anordnen; für eine eigene Oberfläche sind keine HTML-Kenntnisse erforderlich. Wer mehr gestalten möchte, kann Bedingungen, Live-Platzhalter und freies HTML nutzen.
 
-Die Oberfläche eignet sich für Desktop, Tablet und Smartphone. Mehrere Seiten, Themes und eine gemeinsame Navigation schaffen Ordnung; ein getrennter Entwurf erlaubt Änderungen, ohne die veröffentlichte Ansicht sofort zu verändern. Dieser Artikel beschreibt den Funktionsstand '''1.16.0'''. Vertiefende Anleitungen stehen im [https://github.com/stapetz/fhem-cms/wiki/Home GitHub-Handbuch].
+Die Oberfläche eignet sich für Desktop, Tablet und Smartphone. Mehrere Seiten, Themes und eine gemeinsame Navigation schaffen Ordnung; ein getrennter Entwurf erlaubt Änderungen, ohne die veröffentlichte Ansicht sofort zu verändern. Dieser Artikel beschreibt den Funktionsstand '''1.17.0'''. Vertiefende Anleitungen stehen im [https://github.com/stapetz/fhem-cms/wiki/Home GitHub-Handbuch].
 
 __TOC__
 
@@ -90,6 +90,8 @@ Bei einem neuen CMS bietet der Einrichtungsassistent eine leere Seite, eine gef�
 
 Die Widgetauswahl bietet Suche und Vorschauen. Device- und Readingnamen müssen zur eigenen FHEM-Installation passen; das CMS legt sie nicht automatisch an. Mehr dazu: [https://github.com/stapetz/fhem-cms/wiki/Erste-Schritte Erste Schritte].
 
+Die Gerätesuche in Widgetdialogen bietet eine Tabelle mit Suche und Spaltenfiltern. Das Lichtsteuerungs-Widget unterstützt auch einfache Schalter mit den angebotenen Befehlen <code>on</code> und <code>off</code>; bei unbekanntem oder veraltetem Status ist das Schalten gesperrt.
+
 == Editor, Entwurf und Veröffentlichung ==
 
 {| class="wikitable"
@@ -107,6 +109,8 @@ Die Widgetauswahl bietet Suche und Vorschauen. Device- und Readingnamen müssen 
 '''Speichern ist nicht Veröffentlichen:''' Dialogänderungen und Layoutaktionen landen im gemeinsamen Entwurf. '''Abbrechen''' verwirft nicht gespeicherte Dialogeingaben, '''Entwurf verwerfen''' den Entwurf. Erst '''Entwurf veröffentlichen''' übernimmt den gesamten Entwurf in die Liveansicht; der vorherige Live-Stand wird gesichert. Die Vorschau zeigt den Entwurf ohne Editorwerkzeuge. Bei gleichzeitigem Bearbeiten kann ein Konflikt auftreten: aktuellen Zustand neu laden und Änderungen erneut prüfen, statt blind zu wiederholen.
 
 Wähle ein Widget aus, um seine Werkzeuge für Einstellungen, Duplizieren, Seitenwechsel und Löschen zu öffnen. Löschen betrifft zunächst den Entwurf. '''Widgets automatisch anordnen''' ordnet die aktuelle Seite neu. Die Rasteranzeige wird für das jeweilige CMS im verwendeten Browser gemerkt. Dialoge lassen sich mit '''X''', '''Abbrechen''' oder Escape schließen; bei ungespeicherten Änderungen kann eine Rückfrage erscheinen.
+
+Die Widgetwerkzeuge bleiben auch am Bildschirmrand erreichbar. Ist der Entwurfsstatus nach einer unklaren Antwort nicht bestätigt, zeigt der Editor '''Status ungeklärt''' und bietet das erneute Laden an.
 
 '''Ausnahme Medien:''' Upload, Umbenennen, Verschieben und Löschen im Assetmanager gelten sofort und werden durch das Verwerfen des Seitenentwurfs nicht rückgängig gemacht.
 
