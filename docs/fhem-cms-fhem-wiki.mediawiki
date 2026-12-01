@@ -11,7 +11,7 @@
 | Inoffizielles Modul; Installation aus externer Updatequelle.
 |- style="background-color:#FFFFFF"
 | Beschriebener Stand
-| 1.15.0
+| 1.16.0
 |- style="background-color:#EFEFFF"
 ! colspan="2" | Details
 |- style="background-color:#FFFFFF"
@@ -33,7 +33,7 @@
 
 '''fhem-cms''' macht aus FHEM-Geräten eine persönlich gestaltete Oberfläche: Temperaturen und Energieflüsse im Blick behalten, Licht und Heizung bedienen, einen Grundriss mit Live-Pins versehen oder Texte, Bilder und Dokumente zusammenstellen. Seiten und Widgets lassen sich im Browser anordnen; für eine eigene Oberfläche sind keine HTML-Kenntnisse erforderlich. Wer mehr gestalten möchte, kann Bedingungen, Live-Platzhalter und freies HTML nutzen.
 
-Die Oberfläche eignet sich für Desktop, Tablet und Smartphone. Mehrere Seiten, Themes und eine gemeinsame Navigation schaffen Ordnung; ein getrennter Entwurf erlaubt Änderungen, ohne die veröffentlichte Ansicht sofort zu verändern. Dieser Artikel beschreibt den Funktionsstand '''1.15.0'''. Vertiefende Anleitungen stehen im [https://github.com/stapetz/fhem-cms/wiki/Home GitHub-Handbuch].
+Die Oberfläche eignet sich für Desktop, Tablet und Smartphone. Mehrere Seiten, Themes und eine gemeinsame Navigation schaffen Ordnung; ein getrennter Entwurf erlaubt Änderungen, ohne die veröffentlichte Ansicht sofort zu verändern. Dieser Artikel beschreibt den Funktionsstand '''1.16.0'''. Vertiefende Anleitungen stehen im [https://github.com/stapetz/fhem-cms/wiki/Home GitHub-Handbuch].
 
 __TOC__
 
@@ -112,7 +112,7 @@ Wähle ein Widget aus, um seine Werkzeuge für Einstellungen, Duplizieren, Seite
 
 == Seiten und Navigation ==
 
-Wähle die Navigation im Editor und öffne ihren Stift. Hier kannst du Seiten erstellen, benennen, duplizieren, sortieren und aus der Navigation ausblenden. Eine ausgeblendete Seite bleibt über ihren Link erreichbar. Vor dem Löschen einer Seite ihre Widgets verschieben oder entfernen und Seitenlinks prüfen; die letzte Seite bleibt erhalten.
+Wähle die Navigation im Editor und öffne ihren Stift. Hier kannst du Seiten erstellen, benennen, duplizieren, sortieren und aus der Navigation ausblenden. Eine ausgeblendete Seite bleibt über ihren Link erreichbar. Beim Löschen einer belegten Seite weist ein Dialog auf den Verlust ihrer Widgets hin; du kannst abbrechen und die Widgets vorher verschieben. Seitenlinks werden geprüft; die letzte Seite bleibt erhalten.
 
 Die gemeinsame Navigation lässt sich ausrichten, verschieben und skalieren. Unter '''Bearbeiten → Seiteneinstellungen''' stehen die Navigationsstile '''Klassisch''', '''Register''', '''Unterstrichen''' und '''Kacheln''' zur Auswahl. Die Vorschau zeigt den Stil sofort; gespeichert wird zunächst im Entwurf. Bei Platzmangel wird ein Menü angeboten. Gemeinsame Seitengröße und Skalierung werden auf der Startseite eingestellt. Eine Seite kann im Raster oder frei pixelgenau gestaltet werden.
 
@@ -152,9 +152,13 @@ Unter '''Einfügen → Widget hinzufügen''' stehen unter anderem folgende Baust
 |-
 | Status-Symbol || Readingwerte passenden Symbolen und Farben zuordnen.
 |-
+| Sensor-, Kontakt-, Batterie-, Geräte- und Raumklima-Karten || Readings und deren Zustand als kompakte Karte anzeigen; unbekannte Werte werden nicht als sicherer Zustand ausgegeben.
+|-
 | Thermostat || Ist- und Solltemperatur anzeigen und verfügbare Sollwerte oder Betriebsarten bedienen.
 |-
 | Schalter || Gerät mit passenden An-/Aus-Befehlen und Zustandsanzeige schalten.
+|-
+| Licht || Ein-/Ausschalten und, soweit das Device passende Befehle anbietet, Helligkeit, Farbe, Weißton und Presets bedienen.
 |-
 | Taster || Einen angebotenen Befehl ohne Parameter auslösen.
 |-
@@ -188,6 +192,8 @@ Unter '''Einfügen → Widget hinzufügen''' stehen unter anderem folgende Baust
 |}
 
 Einheiten beschriften Werte, rechnen sie aber nicht automatisch um. Befehle müssen zum jeweiligen Device passen. Das LinkWidget kann interne Seiten auch als Popup öffnen; Dokumente können aus dem Assetmanager ausgewählt werden.
+
+Viele Widgetdialoge zeigen eine Vorschau der aktuellen Einstellungen. Diese Vorschau speichert nichts und sendet keine Gerätebefehle; fehlende oder möglicherweise veraltete Daten werden kenntlich gemacht. Ein optionaler Untertitel ergänzt die Kachel, und geeignete Widgets können Zustandssymbole automatisch wählen. In den Energiefluss-Widgets lassen sich die Vorzeichenkonventionen für Netz und Speicher getrennt einstellen.
 
 Beim Wetterwidget wählst du '''DWD Online''' mit Ortssuche oder ein vorhandenes '''DWD_OpenData'''-Device. Für die aktuelle Temperatur sind automatische oder feste Stationswahl und ein eigenes FHEM-Thermometer möglich. Details und Warnungen öffnet das Informationssymbol. Das VolvoConnect-Widget benötigt ein bereits eingerichtetes VolvoConnect-Device; Fahrzeugaktionen können reale Auswirkungen haben. Siehe [https://github.com/stapetz/fhem-cms/wiki/Widgets Widgets], [https://github.com/stapetz/fhem-cms/wiki/DWD-Wetter DWD-Wetter] und [https://github.com/stapetz/fhem-cms/wiki/VolvoConnect-Widget VolvoConnect-Widget].
 
@@ -224,7 +230,7 @@ Weitere Hinweise: [https://github.com/stapetz/fhem-cms/wiki/Systemstatus-und-Eve
 
 == Text, Bedingungen und freies HTML ==
 
-Der '''Textbaustein''' bietet Formatierung, Überschriften, Listen, Tabellen, Links und Bilder. Über '''<nowiki>{{ }}</nowiki>''' ein Device und Reading suchen und einen Live-Platzhalter einsetzen. Ein Klick auf den Baustein öffnet seine Einstellungen erneut. Beispielsweise zeigt <code><nowiki>{{Garten:temperature|round(1)|suffix( °C)}}</nowiki></code> einen gerundeten Wert mit Einheit. Filter wie <code>default</code> und <code>map</code> ermöglichen Ersatztexte oder eigene Bezeichnungen; eine Einheit führt keine Umrechnung durch.
+Der '''Textbaustein''' bietet Formatierung, Überschriften, Listen, Tabellen, Links und Bilder. Über '''<nowiki>{{ }}</nowiki>''' ein Device und Reading suchen und einen Live-Platzhalter einsetzen. Der Platzhalterdialog zeigt Rohwert und formatiertes Ergebnis als möglicherweise veraltete Momentaufnahme; die Vorschau sendet keine Gerätebefehle. Ein Klick auf den Baustein öffnet seine Einstellungen erneut. Beispielsweise zeigt <code><nowiki>{{Garten:temperature|round(1)|suffix( °C)}}</nowiki></code> einen gerundeten Wert mit Einheit. Filter wie <code>default</code> und <code>map</code> ermöglichen Ersatztexte oder eigene Bezeichnungen; eine Einheit führt keine Umrechnung durch.
 
 === Reading-Bedingungen ===
 
