@@ -284,7 +284,8 @@ class FHEMCMSValue extends HTMLElement {
     tile.toggleAttribute('data-has-title', titleShown);
     const icon = this.shadowRoot.querySelector('[data-icon]');
     const url = this.widgetConfig.icon && this.services ? this.services.iconUrl(this.widgetConfig.icon)
-      : automaticWidgetIcon(this.widgetConfig, raw);
+      : automaticWidgetIcon(this.widgetConfig, raw,
+        name => this.services?.iconUrl?.(name) || '');
     icon.hidden = !url;
     this.setIconSrc(icon, url);
   }
