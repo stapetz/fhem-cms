@@ -22,7 +22,7 @@ test('schema 5 widget adapter preserves bindings and cleans up the grid', async 
   }
   globalThis.window = Object.assign(new EventTarget(), { location: { href: 'https://example.test/' } });
   globalThis.document = Object.assign(new EventTarget(), {
-    defaultView: globalThis.window, createElement: (tag) => new Element(tag),
+    defaultView: globalThis.window, createElement: (tag) => new Element(tag), createTreeWalker: () => ({}),
   });
   globalThis.HTMLElement = class {};
   const registry = new Map();

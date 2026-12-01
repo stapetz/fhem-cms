@@ -110,7 +110,8 @@ test('editor and prepared FHEM transport preserve data, reject stale tabs and ve
       addEventListener() {}, removeEventListener() {},
     };
     globalThis.document = {
-      createElement: (tag) => new Element(tag), documentElement: new Element('html'), body: new Element('body'),
+      createElement: (tag) => new Element(tag), createTreeWalker: () => ({}),
+      documentElement: new Element('html'), body: new Element('body'),
       addEventListener() {}, removeEventListener() {},
     };
     globalThis.HTMLElement = class {};
