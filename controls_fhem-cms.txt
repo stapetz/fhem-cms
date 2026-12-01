@@ -32,7 +32,7 @@ UPD 2026-11-29_01:00:01 3895 www/fhem-cms/css/cms-admin.css
 UPD 2026-11-29_01:00:01 3558 www/fhem-cms/css/eventmonitor.css
 UPD 2026-11-08_10:43:57 6060 www/fhem-cms/css/fcui-gridstack.css
 UPD 2026-11-14_22:54:57 15580 www/fhem-cms/css/fcui-map.css
-UPD 2026-12-01_19:27:22 69225 www/fhem-cms/css/fhem-cms.css
+UPD 2026-12-01_20:11:35 69371 www/fhem-cms/css/fhem-cms.css
 UPD 2026-11-29_01:00:01 2296 www/fhem-cms/eventmonitor.html
 UPD 2026-11-10_12:40:35 26290 www/fhem-cms/examples/fcui-check.html
 UPD 2026-11-08_21:07:16 4844 www/fhem-cms/examples/migration-preview.html
