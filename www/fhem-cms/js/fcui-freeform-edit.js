@@ -224,7 +224,7 @@ export function mountFreeformEditor(root, page, view, editing, navigation, editN
         }
       }
       else setFreeformBox(entries.get(change.id), change.rect);
-      fitWidgetTools(entries.get(change.id), view.canvas);
+      fitWidgetTools(entries.get(change.id));
     }
     if (handles) setFreeformBox(handles, {...rect, z: 1});
     if (handles && active && active.direction !== 'move') {

@@ -1,0 +1,8 @@
+{
+  "date": "2026-12-01",
+  "version": "1.51.2-dev",
+  "title": "Widget-Aktionen an Bildschirmraendern",
+  "changes": [
+    "Editoraktionen stehen auch bei kleinen Widgets nebeneinander und werden an sichtbare Bildschirmraender angepasst."
+  ]
+}

@@ -95,8 +95,17 @@ try {
     async edge(centerX,centerY) {
       config.pages[0].widgets[0].position={centerX,centerY};mount();await paint();drag().click();
       const box=wrapper().querySelector('.cms-widget-tools').getBoundingClientRect();
+      const bounds={left:0,right:Math.min(innerWidth,root.getBoundingClientRect().right),top:0,bottom:innerHeight};
+      const wrapperBox=wrapper().getBoundingClientRect();
+      const tools=wrapper().querySelector('.cms-widget-tools');
       check(box.left>=-.5 && box.right<=Math.min(innerWidth,root.getBoundingClientRect().right)+.5
-        && box.top>=-.5 && box.bottom<=innerHeight+.5,'edge toolbar stays within the visible Canvas');
+        && box.top>=-.5 && box.bottom<=innerHeight+.5,
+      `edge toolbar stays within the visible Canvas: ${JSON.stringify({
+        box:{left:box.left,right:box.right,top:box.top,bottom:box.bottom},bounds,
+        pin:{left:wrapperBox.left,right:wrapperBox.right,top:wrapperBox.top,bottom:wrapperBox.bottom},
+        scale:getComputedStyle(wrapper()).getPropertyValue('--cms-freeform-scale'),
+        translate:tools.style.translate, centerX,centerY,
+      })}`);
     },
     finish() {
       check(commands===0,'editor never sends device commands');
