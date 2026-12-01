@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-01",
+  "version": "1.51.2-dev",
+  "title": "Lichtsteuerung und Shelly-Schalter",
+  "changes": [
+    "Die Lichtkachel verursacht bei ausreichendem Platz keinen zusaetzlichen Scrollbalken.",
+    "Shelly-Schalter mit den FHEM-Angeboten on und off lassen sich ueber die Lichtsteuerung schalten."
+  ]
+}

@@ -23,10 +23,14 @@ export function lightSetOffers(sets) {
     const command = match[1];
     if (!isValidName(command) || seen.has(command)) continue;
     seen.add(command);
-    result.push({command, offer: match[2] || ''});
+    result.push({command, offer: match[2] || '', bare: match[2] === undefined});
     if (result.length >= 100) break;
   }
   return result;
+}
+
+export function lightPowerOffer(item) {
+  return item.offer === 'noArg' || (item.bare && (item.command === 'on' || item.command === 'off'));
 }
 
 export function lightNumericRange(offers, command, kind) {
@@ -97,8 +101,8 @@ export function suggestedLightWidget(device) {
   const readings = device?.readings && typeof device.readings === 'object' && !Array.isArray(device.readings)
     ? device.readings : {};
   const offers = lightSetOffers(device?.sets);
-  const on = offers.find(item => item.command === 'on' && item.offer === 'noArg');
-  const off = offers.find(item => item.command === 'off' && item.offer === 'noArg');
+  const on = offers.find(item => item.command === 'on' && lightPowerOffer(item));
+  const off = offers.find(item => item.command === 'off' && lightPowerOffer(item));
   if (!isValidName(device?.name) || !Object.hasOwn(readings, 'state') || !on || !off
     || !['on', 'off'].includes(String(readings.state))) return null;
 
@@ -129,7 +133,7 @@ export function isConfigurableLightDevice(device) {
   const readings = device?.readings && typeof device.readings === 'object' && !Array.isArray(device.readings)
     ? Object.keys(device.readings).filter(isValidName) : [];
   const powerCommands = lightSetOffers(device?.sets)
-    .filter(item => item.offer === 'noArg').map(item => item.command);
+    .filter(lightPowerOffer).map(item => item.command);
   return isValidName(device?.name) && readings.length > 0 && new Set(powerCommands).size >= 2;
 }
 
@@ -139,7 +143,7 @@ export function lightConfigDefaults(device) {
   if (suggestion) return suggestion;
   const readings = Object.keys(device.readings).filter(isValidName).sort();
   const offers = lightSetOffers(device.sets);
-  const commands = offers.filter(item => item.offer === 'noArg').map(item => item.command);
+  const commands = offers.filter(lightPowerOffer).map(item => item.command);
   const reading = readings.includes('state') ? 'state'
     : readings.find(name => /(?:^|_)(?:state|status)(?:_|$)/i.test(name)) || readings[0];
   const on = commands.includes('on') ? 'on' : commands[0];
