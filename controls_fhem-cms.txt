@@ -125,7 +125,7 @@ UPD 2026-12-01_09:25:21 3412 www/fhem-cms/js/pin-presentation.js
 UPD 2026-12-01_09:25:21 4750 www/fhem-cms/js/pin-reading-options.js
 UPD 2026-12-01_09:25:21 7983 www/fhem-cms/js/pin-readings.js
 UPD 2026-11-27_22:03:07 2652 www/fhem-cms/js/pin-widget-popup.js
-UPD 2026-11-27_22:03:07 14877 www/fhem-cms/js/placeholder-picker.js
+UPD 2026-12-01_11:54:59 16680 www/fhem-cms/js/placeholder-picker.js
 UPD 2026-11-27_22:03:07 44280 www/fhem-cms/js/richtext.js
 UPD 2026-11-13_11:48:14 1419 www/fhem-cms/js/select-commands.js
 UPD 2026-11-27_00:52:05 253 www/fhem-cms/js/set-command.js
