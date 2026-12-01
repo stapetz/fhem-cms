@@ -12,8 +12,10 @@ Frontend zur Erstellung grafischer Oberflächen für FHEM, einschließlich freie
 - Die Lichtsteuerung unterstützt einfache Shelly-Schalter und vermeidet bei
   ausreichend Platz einen überflüssigen Scrollbalken.
 - Bei unklaren Antworten zeigt der Editor den Entwurfsstatus als ungeklärt.
+- Release-Notizen lassen sich vor der Controls-Generierung prüfen; die
+  GitHub-Actions verwenden Node-24-kompatible Versionen.
 
-Releaseumfang: #161, #311, #312, #314, #315 und #316.
+Releaseumfang: #161, #311, #312, #314, #315, #316 und #317.
 
 ## Neu in 1.16.0
 
