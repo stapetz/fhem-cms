@@ -3285,7 +3285,11 @@ zusätzlich die tatsächliche Perl-Persistenz ohne verwaiste Widgets und ohne
 - Die `CHANGED`-Datei im Repository-Root wird vom Workflow aus den datierten
   JSON-Dateien unter `release-notes/` und dem unveränderten Archiv erzeugt.
   Neue Einträge in ASCII als `YYYY-MM-DD-<kennung>.json` mit `date`, `version`,
-  `title` und `changes` anlegen; `python3 scripts/generate_changed.py` erzeugt
+  `title` und `changes` anlegen; ein zusätzliches `summary`-Feld ist nicht
+  zulässig. Vor jedem Push prüft `python3 scripts/generate_changed.py --validate`
+  alle Einträge, ohne `CHANGED` zu schreiben; Erfolg bedeutet Exitcode 0.
+  Die erzeugten Zeilen müssen ASCII sein und dürfen nach automatischem Umbruch
+  höchstens 79 Spalten umfassen. `python3 scripts/generate_changed.py` erzeugt
   die Datei und `--check` prüft sie. `python3 -m unittest discover -s t -p
   'test_generate_changed.py'` testet das Format und die Historie.
   FHEM liest bei jedem Update die entfernte `CHANGED` bis zur ersten Leerzeile

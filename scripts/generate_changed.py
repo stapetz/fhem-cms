@@ -70,10 +70,12 @@ def main() -> None:
     if sys.argv[1:] == ["--check"]:
         if output.read_text(encoding="utf-8") != content:
             raise SystemExit("CHANGED is out of date; run scripts/generate_changed.py")
+    elif sys.argv[1:] == ["--validate"]:
+        return
     elif not sys.argv[1:]:
         output.write_text(content, encoding="utf-8")
     else:
-        raise SystemExit("Usage: python3 scripts/generate_changed.py [--check]")
+        raise SystemExit("Usage: python3 scripts/generate_changed.py [--check|--validate]")
 
 
 if __name__ == "__main__":
