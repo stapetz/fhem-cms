@@ -87,7 +87,7 @@ try {
     root.style.width = '640px';
     view = mount(makeConfig([specs[1]]));
     root.querySelector('cms-pin-badge').shadowRoot.querySelector('button').click();
-    check(!root.querySelector('dialog'), 'preview pin activation does not open an interactive full widget');
+    check(root.querySelector('dialog'), 'page-preview pin activation opens the normal widget');
     check(writes === 0, 'preview sends no device command');
     view.destroy();
     result.dataset.result = 'pass';
