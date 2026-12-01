@@ -1,2 +1,2 @@
-export { LitElement, css, html } from 'lit';
+export { LitElement, css, html, unsafeCSS } from 'lit';
 export { GridStack } from 'gridstack';

@@ -38,6 +38,11 @@ export const WIDGET_PREVIEWS = {
       {device:'Vorschau',reading:'humidity',label:'Luftfeuchte',unit:'%'}]}],
   'fhem-slider': ['Stellt einen numerischen Gerätewert über einen Schieberegler ein.',
     {device:'Vorschau',command:'pct',reading:'pct'}],
+  'fhem-light': ['Schaltet ein Licht und zeigt nur die zugeordneten Helligkeits-, Farb- und Preset-Steuerungen.',
+    {device:'Vorschau',reading:'state',on:'on',off:'off',onValue:'on',offValue:'off',
+      controls:{brightness:{reading:'brightness',command:'brightness'},
+        rgb:{reading:'rgb',command:'rgb'},colorTemp:{reading:'color_temp',command:'color_temp'},
+        preset:{reading:'preset',command:'preset'}}}],
   'fhem-select': ['Wählt einen Gerätewert aus vorgegebenen Optionen.',
     {device:'Vorschau',command:'mode',reading:'mode',mode:'dropdown'}],
   'fhem-chart': ['Zeigt den zeitlichen Verlauf eines Readings.',
@@ -66,6 +71,7 @@ export const WIDGET_PREVIEWS = {
 };
 
 const readings = {state:'on',contact:'open',batteryPercent:'75',Activity:'alive',temperature:'21.5',desiredTemperature:'22',humidity:'48',pct:'40',mode:'eco',
+  brightness:'128',rgb:'FCFFE3',color_temp:'300',preset:'2',
   pv:'2500',home:'1000',grid:'1000',battery:'500',soc:'65',status:'OK',
   hour:'1.2',day:'12',month:'120',year:'1200',total:'12345',state_batteryChargeLevel:'83',
   state_electricRange:'320',state_chargingStatus:'DONE',vehicle_descriptions_model:'Volvo EX40'};
@@ -74,7 +80,7 @@ for (let index = 1; index <= 5; index++) Object.assign(readings, {
   [`${index}-timestamp`]:'24.11.26 12:00',[`${index}-duration`]:'00:01',
 });
 const snapshots = new Map([['Vorschau',[{name:'Vorschau',readings,
-  sets:'on:noArg off:noArg pct:slider,0,1,100 mode:eco,comfort'}]]]);
+  sets:'on:noArg off:noArg pct:slider,0,1,100 brightness:colorpicker,BRI,0,1,255 rgb:colorpicker,RGB color_temp:colorpicker,CT,153,1,500 preset:selectnumbers,0,1,15,0,lin mode:eco,comfort'}]]]);
 const icon = 'data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"%3E%3Ccircle cx="16" cy="16" r="10" fill="%23f59e0b"/%3E%3C/svg%3E';
 const now = Math.floor(Date.now() / 1000);
 const services = {

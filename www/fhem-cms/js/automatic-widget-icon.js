@@ -32,10 +32,12 @@ export function isAutomaticIconUrl(url) {
   return Object.values(icons).includes(url);
 }
 
-export function automaticWidgetIcon(widget, raw) {
-  if (widget.type === 'fhem-switch') {
-    return icons[raw !== null && raw !== undefined && raw === widget.on ? 'on'
-      : raw !== null && raw !== undefined && raw === widget.off ? 'off' : 'unknown'];
+export function automaticWidgetIcon(widget, raw, iconUrlForName) {
+  if (widget.type === 'fhem-switch' || widget.type === 'fhem-light') {
+    const on = widget.type === 'fhem-light' ? widget.onValue : widget.on;
+    const off = widget.type === 'fhem-light' ? widget.offValue : widget.off;
+    return icons[raw !== null && raw !== undefined && raw === on ? 'on'
+      : raw !== null && raw !== undefined && raw === off ? 'off' : 'unknown'];
   }
   if (widget.type !== 'smart-card' && widget.type !== 'fhem-value') return '';
   const reading = widget.reading || '';

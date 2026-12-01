@@ -42,7 +42,7 @@ test('widget panel binds real draft controller, cancellation, failures and lifec
     HTMLElement: globalThis.HTMLElement, customElements: globalThis.customElements, ResizeObserver: globalThis.ResizeObserver,
   };
   globalThis.window = { location: { href: 'https://example.test/' } };
-  globalThis.document = { createElement: (tag) => new Element(tag), querySelectorAll: () => [],
+  globalThis.document = { createElement: (tag) => new Element(tag), createTreeWalker: () => ({}), querySelectorAll: () => [],
     addEventListener() {}, removeEventListener() {} };
   globalThis.HTMLElement = class {};
   globalThis.ResizeObserver = class { observe() {} disconnect() {} };
@@ -83,7 +83,7 @@ test('widget panel binds real draft controller, cancellation, failures and lifec
         HTMLElement: globalThis.HTMLElement, customElements: globalThis.customElements,
       };
       globalThis.window = { location: { href: 'https://example.test/' } };
-      globalThis.document = { createElement: (tag) => new Element(tag), querySelectorAll: () => [],
+      globalThis.document = { createElement: (tag) => new Element(tag), createTreeWalker: () => ({}), querySelectorAll: () => [],
         addEventListener() {}, removeEventListener() {} };
       globalThis.HTMLElement = class {};
       const registry = new Map();

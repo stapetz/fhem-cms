@@ -33,6 +33,8 @@ const WIDGET_TYPES = [
   ['fhem-icon', 'Status-Symbol', 'i', 2, 4, { device: '', reading: '', states: [] }],
   ['fhem-table', 'Tabelle', 'r', 6, 8, { rows: [] }],
   ['fhem-slider', 'Schieberegler', 'l', 4, 6, { device: '', command: '', reading: '' }],
+  ['fhem-light', 'Lichtsteuerung', 'lamp', 5, 6,
+    { device: '', reading: '', on: '', off: '', onValue: 'on', offValue: 'off', controls: {} }],
   ['fhem-select', 'Wert auswählen', 'q', 4, 4, { device: '', command: '', reading: '', mode: 'dropdown' }],
   ['fhem-chart', 'Diagramm', 'g', 6, 10, { device: '', reading: '' }],
   ['fhem-graph', 'Graph', 'graph', 6, 10, {series: [], chartType:'line', aggregation:'last', range:'24h', granularity:'auto'}],
@@ -401,6 +403,7 @@ export class Schema5WidgetPanel {
         saveWidget: invoke('saveWidget'), deleteWidget: invoke('deleteWidget'),
       }, new Map(), false);
       this.#host.append(item);
+      if (item.updateComplete) await item.updateComplete;
       const dialog = item.shadowRoot?.querySelector('[data-dialog]');
       const tile = item.shadowRoot?.querySelector('article');
       if (!dialog || !tile || typeof item.openConfig !== 'function') {
