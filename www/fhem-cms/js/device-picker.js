@@ -1,6 +1,13 @@
 import { showCmsModal } from './modal-dialog.js';
 // Gemeinsamer Dialog zum Suchen eines Devices (Name, Alias, Typ, Raum); liefert den Eintrag aus listAllDevices() oder null.
-const MAX_ROWS = 60;
+const MAX_ROWS = 200;
+const COLUMNS = [
+  { key: 'name', label: 'Device' },
+  { key: 'alias', label: 'Alias' },
+  { key: 'type', label: 'Typ' },
+  { key: 'room', label: 'Raum' },
+  { key: 'parent', label: 'Kanal von' },
+];
 
 const STYLE = `
   .cms-dp-dialog { border: 1px solid var(--cms-border, #43564a); border-radius: 1rem; background: var(--cms-surface, #202e27); color: var(--cms-text, #edf4ef);
@@ -12,9 +19,15 @@ const STYLE = `
   .cms-dp-dialog input { font: inherit; color: inherit; background: var(--cms-bg, #17211d); border: 1px solid var(--cms-border, #43564a);
     border-radius: 0.5rem; padding: 0.4rem 0.5rem; width: 100%; }
   .cms-dp-dialog .list { max-height: 50vh; overflow: auto; border: 1px solid var(--cms-border, #43564a); border-radius: 0.5rem; background: var(--cms-bg, #17211d); }
-  .cms-dp-dialog .list button { display: block; width: 100%; text-align: left; border: 0; border-radius: 0; background: none;
-    padding: 0.35rem 0.5rem; font-size: 0.85rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .cms-dp-dialog .list button:hover, .cms-dp-dialog .list button:focus-visible { background: var(--cms-surface-active, #3d5a49); outline: none; }
+  .cms-dp-dialog table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 0.85rem; }
+  .cms-dp-dialog th, .cms-dp-dialog td { padding: 0.3rem; text-align: left; overflow-wrap: anywhere; }
+  .cms-dp-dialog th { vertical-align: top; }
+  .cms-dp-dialog thead { position: sticky; top: 0; background: var(--cms-surface, #202e27); z-index: 1; }
+  .cms-dp-dialog .filters input { padding: 0.25rem; min-width: 0; font-size: 0.8rem; }
+  .cms-dp-dialog tbody tr { cursor: pointer; border-top: 1px solid var(--cms-border, #43564a); }
+  .cms-dp-dialog tbody tr:hover, .cms-dp-dialog tbody tr:focus-within { background: var(--cms-surface-active, #3d5a49); }
+  .cms-dp-dialog .list button { display: block; width: 100%; text-align: left; border: 0; border-radius: 0;
+    background: none; padding: 0; font-size: inherit; overflow-wrap: anywhere; }
   .cms-dp-dialog button { font: inherit; color: inherit; cursor: pointer; border: 1px solid var(--cms-border, #43564a);
     border-radius: 0.5rem; background: var(--cms-surface-raised, #2a3b32); padding: 0.35rem 0.7rem; }
   .cms-dp-dialog input:focus-visible { outline: 2px solid var(--cms-accent, #8fd0a8); outline-offset: 2px; }
@@ -32,8 +45,16 @@ export function openDevicePicker({ services, title = 'Device auswählen', accept
       <style>${STYLE}</style>
       <form method="dialog" novalidate>
         <h3></h3>
-        <input type="search" data-search autocomplete="off" spellcheck="false" placeholder="Name, Alias, Typ oder Raum" aria-label="Devices durchsuchen">
-        <div class="list" role="listbox" data-list aria-label="Devices"></div>
+        <input type="search" data-search autocomplete="off" spellcheck="false" placeholder="In allen Spalten suchen" aria-label="Devices durchsuchen">
+        <div class="list" role="listbox" data-list aria-label="Devices">
+          <table aria-label="Devices">
+            <thead>
+              <tr>${COLUMNS.map(column => `<th scope="col">${column.label}</th>`).join('')}</tr>
+              <tr class="filters">${COLUMNS.map(column => `<th><input type="search" data-filter="${column.key}" placeholder="Filter" autocomplete="off" aria-label="${column.label} filtern"></th>`).join('')}</tr>
+            </thead>
+            <tbody data-rows></tbody>
+          </table>
+        </div>
         <p class="hint" data-info></p>
         <div class="actions"><button type="button" data-cancel>Abbrechen</button></div>
       </form>`;
@@ -65,19 +86,33 @@ export function openDevicePicker({ services, title = 'Device auswählen', accept
 
     const render = () => {
       const terms = $('[data-search]').value.toLowerCase().split(/\s+/).filter(Boolean);
+      const filters = COLUMNS.map(column => ({
+        key: column.key,
+        terms: $(`[data-filter="${column.key}"]`).value.toLowerCase().split(/\s+/).filter(Boolean),
+      })).filter(filter => filter.terms.length);
       const matches = devices.filter((device) => {
         const haystack = [device.name, device.alias, device.type, device.room, device.parent].join(' ').toLowerCase();
         return accept(device) && (!(classify || loadCandidates) || classifications.get(device.name) === true)
-          && terms.every((term) => haystack.includes(term));
+          && terms.every((term) => haystack.includes(term))
+          && filters.every(filter => filter.terms.every(term =>
+            String(device[filter.key] ?? '').toLowerCase().includes(term)));
       });
       const shown = matches.slice(0, MAX_ROWS);
-      $('[data-list]').replaceChildren(...shown.map((device) => {
-        const row = document.createElement('button');
-        row.type = 'button';
-        row.setAttribute('role', 'option');
-        const alias = device.alias && device.alias !== device.name ? ` (${device.alias})` : '';
-        row.textContent = `${device.name}${alias} · ${device.type || '?'}`;
-        row.title = row.textContent;
+      $('[data-rows]').replaceChildren(...shown.map((device) => {
+        const row = document.createElement('tr');
+        for (const column of COLUMNS) {
+          const cell = document.createElement('td');
+          if (column.key === 'name') {
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.setAttribute('role', 'option');
+            button.textContent = String(device.name ?? '');
+            cell.append(button);
+          } else {
+            cell.textContent = String(device[column.key] ?? '');
+          }
+          row.append(cell);
+        }
         row.addEventListener('click', () => finish(device));
         return row;
       }));
@@ -95,6 +130,7 @@ export function openDevicePicker({ services, title = 'Device auswählen', accept
     };
 
     $('[data-search]').addEventListener('input', render);
+    for (const filter of dialog.querySelectorAll('[data-filter]')) filter.addEventListener('input', render);
     $('[data-cancel]').addEventListener('click', () => finish(null));
     $('form').addEventListener('submit', (event) => event.preventDefault());
     dialog.addEventListener('keydown', (event) => {

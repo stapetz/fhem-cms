@@ -183,8 +183,11 @@ try {
   await editor.openConfig({ isNew: true });
   editor.shadowRoot.querySelector('[name=dataSource][value=fhem_dwd]').click();
   await paint();
-  check(editor.shadowRoot.querySelector('[name=device]').options.length === 2,
-    'Editor lists DWD_OpenData devices');
+  editor.shadowRoot.querySelector('[name=device]').click();
+  await paint();
+  check(document.querySelectorAll('.cms-dp-dialog [role=option]').length === 1,
+    'Device field opens the shared picker with DWD_OpenData devices');
+  document.querySelector('.cms-dp-dialog [data-cancel]').click();
   editor.shadowRoot.querySelector('[name=dataSource][value=brightsky]').click();
   editor.shadowRoot.querySelector('[name=query]').value = 'Oldenburg';
   await editor.searchLocation();
@@ -219,7 +222,12 @@ try {
     check(dialog?.open, `Widget panel opens weather configuration (${freeform ? 'Freeform' : 'Grid'})`);
     dialog.querySelector('[name=dataSource][value=fhem_dwd]').click();
     await paint();
-    dialog.querySelector('[name=device]').value = 'DWD_Oldenburg';
+    dialog.querySelector('[data-pick-weather]').click();
+    await paint();
+    document.querySelector('.cms-dp-dialog [role=option]').click();
+    await paint();
+    check(dialog.querySelector('[name=device]').value === 'DWD_Oldenburg',
+      'Weather device selection uses the same filtered picker');
     dialog.querySelector('button[type=submit]').click();
     await paint();
     check(saved?.action === 'create' && saved.token === 'test' && saved.pageId === 'start'

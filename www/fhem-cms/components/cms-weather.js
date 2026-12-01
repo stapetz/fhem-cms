@@ -321,6 +321,7 @@ class FHEMCMSWeather extends HTMLElement {
     this.requestRevision += 1;
     this.geocodeRevision += 1;
     this.sensorPicker?.abort();
+    this.weatherPicker?.abort();
   }
 
   set config(value) {
@@ -499,7 +500,10 @@ class FHEMCMSWeather extends HTMLElement {
             <p class="hint" data-location-selected></p>
           </section>
           <section data-device-fields hidden>
-            <label>DWD_OpenData-Device<select name="device"><option value="">Device auswählen …</option></select></label>
+            <div class="sensor-row">
+              <label>DWD_OpenData-Device<input name="device" readonly placeholder="Device auswählen …"></label>
+              <button type="button" data-pick-weather>Device auswählen …</button>
+            </div>
             <p class="hint" data-device-status></p>
           </section>
           <section data-temperature-fields>
@@ -559,6 +563,9 @@ class FHEMCMSWeather extends HTMLElement {
     this.shadowRoot.querySelector('[name=temperatureLabelMode]').addEventListener('change', () => this.updateTemperatureFields());
     for (const selector of ['[data-pick-sensor]', '[name=temperatureDevice]']) {
       this.shadowRoot.querySelector(selector).addEventListener('click', () => this.pickTemperatureSensor());
+    }
+    for (const selector of ['[data-pick-weather]', '[name=device]']) {
+      this.shadowRoot.querySelector(selector).addEventListener('click', () => { void this.pickWeatherDevice(); });
     }
     this.shadowRoot.querySelector('[name=query]').addEventListener('keydown', (event) => {
       if (event.key === 'Enter') { event.preventDefault(); this.searchLocation(); }
@@ -995,9 +1002,10 @@ class FHEMCMSWeather extends HTMLElement {
   }
 
   async loadWeatherDevices(selected) {
-    const select = this.shadowRoot.querySelector('[name=device]');
+    const input = this.shadowRoot.querySelector('[name=device]');
     const status = this.shadowRoot.querySelector('[data-device-status]');
-    select.replaceChildren(new Option('Device auswählen …', ''));
+    input.value = '';
+    this.weatherDeviceChoices = [];
     status.textContent = 'DWD_OpenData-Devices werden geladen …';
     try {
       let devices;
@@ -1016,13 +1024,29 @@ class FHEMCMSWeather extends HTMLElement {
       }
       if (!this.shadowRoot.querySelector('[data-dialog]').open) return;
       const matches = devices.filter(device => device?.type === 'DWD_OpenData' && isValidName(device.name));
-      for (const item of matches) select.add(new Option(safeText(item.alias || item.name, 160), item.name));
-      if (matches.some(item => item.name === selected)) select.value = selected;
+      this.weatherDeviceChoices = matches;
+      if (matches.some(item => item.name === selected)) input.value = selected;
       status.textContent = matches.length ? `${matches.length} DWD_OpenData-Device${matches.length === 1 ? '' : 's'} gefunden.`
         : 'Kein DWD_OpenData-Device gefunden.';
     } catch (error) {
       if (!this.shadowRoot.querySelector('[data-dialog]').open) return;
       status.textContent = `Geräteliste nicht verfügbar: ${safeText(error?.message || String(error), 200)}`;
+    }
+  }
+
+  async pickWeatherDevice() {
+    this.weatherPicker?.abort();
+    this.weatherPicker = new AbortController();
+    try {
+      const device = await openDevicePicker({
+        services: {listAllDevices: async () => this.weatherDeviceChoices || []},
+        title: 'DWD_OpenData-Device auswählen',
+        signal: this.weatherPicker.signal,
+      });
+      if (!device || !this.shadowRoot.querySelector('[data-dialog]').open) return;
+      this.shadowRoot.querySelector('[name=device]').value = device.name;
+    } catch (error) {
+      this.shadowRoot.querySelector('[data-device-status]').textContent = `Geräteauswahl fehlgeschlagen: ${safeText(error.message || String(error), 200)}`;
     }
   }
 
@@ -1158,6 +1182,7 @@ class FHEMCMSWeather extends HTMLElement {
 
   closeConfig(saved) {
     this.sensorPicker?.abort();
+    this.weatherPicker?.abort();
     this.stationRevision += 1;
     this.geocodeRevision += 1;
     const editor = this.shadowRoot.querySelector('[data-dialog]');

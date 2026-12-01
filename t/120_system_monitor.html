@@ -154,6 +154,12 @@ try {
   await widget.openConfig({isNew:true});
   const form = root.querySelector('[data-form]');
   check(form.elements.systemDevice.value === 'System', 'configuration selects saved system source');
+  form.elements.systemDevice.click();
+  await wait(() => document.querySelector('.cms-dp-dialog [role=option]'));
+  check([...document.querySelectorAll('.cms-dp-dialog [role=option]')].every(item => item.textContent === 'System'),
+    'system source field opens the shared picker with only SYSMON devices');
+  document.querySelector('.cms-dp-dialog [data-cancel]').click();
+  check(form.elements.systemDevice.value === 'System', 'cancelling source selection preserves the configured system');
   check(root.querySelectorAll('[data-visible]').length===9
     && root.querySelector('[data-mappings]').textContent.includes('12 MB belegt'),
     'configuration lists recognized values and availability');

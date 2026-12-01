@@ -99,6 +99,24 @@ try {
       throw new Error(`${type}: ${dialog.querySelector('.cms-dialog-widget-preview [role=status]')?.textContent || error.message}`);
     }
     check(preview.inert, `${type}: unsaved title appears in an inactive preview`);
+    if (type === 'fhem-light') {
+      const subtitle = dialog.querySelector('[name=subtitle]');
+      subtitle.value = 'Ungespeicherter Untertitel';
+      subtitle.dispatchEvent(new Event('input',{bubbles:true}));
+      dialog.querySelector('[name=device]').click();
+      await until(() => document.querySelector('.cms-dp-dialog [role=option]'));
+      document.querySelector('.cms-dp-dialog [role=option]').click();
+      await until(() => !document.querySelector('.cms-dp-dialog'));
+      await host.updateComplete;
+      check(dialog.querySelector('[name=title]').value === 'Entwurf'
+        && dialog.querySelector('[name=subtitle]')?.value === 'Ungespeicherter Untertitel',
+      'Light device selection keeps unsaved title and subtitle');
+      dialog.querySelector('[data-pick-device]').click();
+      await until(() => document.querySelector('.cms-dp-dialog [role=option]'));
+      document.querySelector('.cms-dp-dialog [data-cancel]').click();
+      check(dialog.querySelector('[name=subtitle]')?.value === 'Ungespeicherter Untertitel',
+        'Cancelling light device selection preserves the draft');
+    }
     panel.close();
     await until(() => !root.childElementCount);
   }
