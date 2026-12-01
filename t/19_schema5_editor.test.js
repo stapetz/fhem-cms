@@ -107,6 +107,7 @@ test('editor connects view and grid draft, and suspends in-flight writes on page
   };
   globalThis.document = {
     createElement: (tag) => new Element(tag),
+    createTreeWalker: () => ({}),
     documentElement: new Element('html'),
     body: new Element('body'),
     listeners: {},
@@ -210,7 +211,12 @@ test('editor connects view and grid draft, and suspends in-flight writes on page
     };
     const root = new Element('section');
     let assetCalls = 0;
+    let deviceActionCalls = 0;
+    const liveSetCommand = async () => { deviceActionCalls += 1; };
+    const liveSetTarget = async () => { deviceActionCalls += 1; };
     editor = new Schema5Editor({ GridStack, root, controller, client, services: {
+      setCommand: liveSetCommand,
+      setTarget: liveSetTarget,
       pickAsset: async options => {
         assert.equal(options.owner, root, 'File menu Assetmanager follows editor lifecycle');
         assert.equal(options.mode, undefined, 'File menu opens management, not a filtered picker');
@@ -320,9 +326,23 @@ test('editor connects view and grid draft, and suspends in-flight writes on page
     const widgetServices = content.children[0].children[1].children[0].children[0].services;
     await assert.rejects(widgetServices.setCommand('Lamp', 'on'), /Bearbeitungsmodus deaktiviert/);
     await assert.rejects(widgetServices.setTarget({}, 20), /Bearbeitungsmodus deaktiviert/);
+    const previewToggle = viewMenu.children[1].children[0];
+    await previewToggle.fire('click');
+    await new Promise(resolve => setTimeout(resolve, 0));
+    const previewServices = content.children[0].children[1].children[0].children[0].services;
+    assert.equal(previewServices.setCommand, liveSetCommand);
+    assert.equal(previewServices.setTarget, liveSetTarget);
+    await previewServices.setCommand('Lamp', 'on');
+    await previewServices.setTarget({}, 20);
+    assert.equal(deviceActionCalls, 2, 'explicit page preview uses live device actions');
+    await previewToggle.fire('click');
+    await new Promise(resolve => setTimeout(resolve, 0));
+    const editingServices = content.children[0].children[1].children[0].children[0].services;
+    await assert.rejects(editingServices.setCommand('Lamp', 'on'), /Bearbeitungsmodus deaktiviert/);
+    await assert.rejects(editingServices.setTarget({}, 20), /Bearbeitungsmodus deaktiviert/);
     edit.fire('click');
     assert.equal(grids[0].destroyed, true);
-    assert.equal(unsubscribed, 3, 'page switches and opening settings stop the previous view');
+    assert.equal(unsubscribed, 5, 'page switches, preview-mode changes and opening settings stop the previous view');
     const panel = content.children[0];
     assert.equal(panel.children[0].textContent, edit.textContent);
     assert.equal(panel.children.length, 5, 'settings contain no separate widget grid or position form');
@@ -501,6 +521,7 @@ test('editor lifecycle and auto-arrangement use real isolated Perl draft transac
   };
   globalThis.document = {
     createElement: (tag) => new Element(tag),
+    createTreeWalker: () => ({}),
     documentElement: new Element('html'),
     body: new Element('body'),
     addEventListener() {},
