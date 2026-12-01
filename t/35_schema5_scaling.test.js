@@ -480,6 +480,8 @@ for (const [name, fixtures] of [
     [['71_device_first.html', 23]]],
   ['All widget configuration dialogs show previews without writes',
     [['134_dialog_previews.html', 100], ['134_dialog_previews.html?width=390', 100]]],
+  ['Combined light widget validates offers and preserves live controls',
+    [['135_light_widget.html', 25], ['135_light_widget.html?width=390', 25]]],
   ['Discrete set lists render configurable safe selection controls',
     [['72_selection.html', 15]]],
   ['Table labels follow actual device sources and preserve manual overrides',
@@ -1503,6 +1505,7 @@ for (const [name, fixtures] of [
             await command('Emulation.setTouchEmulationEnabled', {enabled:true});
           }
           : fixture.startsWith('114_widget_previews.html') || fixture.startsWith('134_dialog_previews.html')
+            || fixture.startsWith('135_light_widget.html')
           ? command => command('Emulation.setDeviceMetricsOverride', {
             width:Number(new URLSearchParams(fixture.split('?')[1]).get('width') || 1440),
             height:1000,deviceScaleFactor:1,mobile:false,
