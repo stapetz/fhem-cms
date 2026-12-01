@@ -1,8 +1,8 @@
 {
   "date": "2026-12-01",
   "version": "1.51.3-dev",
-  "title": "Live-Daten nach der Rückkehr aktualisieren",
+  "title": "Live-Daten nach der Rueckkehr aktualisieren",
   "changes": [
-    "Bei Rückkehr zur CMS-Seite werden vorhandene Gerätewerte bis zur erfolgreichen Aktualisierung als veraltet gekennzeichnet."
+    "Bei Rueckkehr zur CMS-Seite werden vorhandene Geraetewerte bis zur erfolgreichen Aktualisierung als veraltet gekennzeichnet."
   ]
 }
