@@ -7,6 +7,7 @@ export const PIN_TYPES = Object.freeze({
   'fhem-value': {},
   'smart-card': {},
   'fhem-switch': {},
+  'fhem-light': {},
   'fhem-button': {},
   'fhem-clock': {forceCard: true},
   'fhem-icon': {},
@@ -35,7 +36,8 @@ export function pinPresentation(widget, stale = false, snapshots = new Map(), se
   if (!Object.hasOwn(PIN_TYPES, widget.type)) throw new Error('Unbekannter Pin-Widgettyp');
   const raw = pinReadingRaw({device: widget.device, reading: widget.reading}, snapshots);
   let name = widget.icon;
-  if (widget.type === 'fhem-switch' && raw === widget.off && widget.iconOff) name = widget.iconOff;
+  if ((widget.type === 'fhem-switch' && raw === widget.off
+    || widget.type === 'fhem-light' && raw === widget.offValue) && widget.iconOff) name = widget.iconOff;
   if (widget.type === 'fhem-icon') name = widget.states?.find(state => state.value === raw)?.icon;
   if (name !== undefined && (typeof name !== 'string' || (name && !ICON_NAME.test(name)))) {
     throw new Error('Ungültiges Pin-Icon');
@@ -55,7 +57,8 @@ export function pinPresentation(widget, stale = false, snapshots = new Map(), se
         : raw !== null && raw === widget.off ? 'Aus' : 'Zustand unbekannt', unit: ''}]}
       : values.some((item, index) => item.value !== allValues[index]?.value)
         || values.length !== allValues.length ? {accessibleValues: allValues} : {}),
-    state: widget.type === 'fhem-switch' && raw === widget.on ? 'active' : 'normal',
+    state: widget.type === 'fhem-switch' && raw === widget.on
+      || widget.type === 'fhem-light' && raw === widget.onValue ? 'active' : 'normal',
     ...(widget.type === 'fhem-switch' && name
       && (raw === widget.on || raw === widget.off) ? {switchColor: raw === widget.on ? 'on' : 'off'} : {}),
     stale,

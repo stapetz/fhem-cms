@@ -8,6 +8,7 @@ import { contactReading } from './contact-status.js';
 import { batteryReading } from './battery-status.js';
 import { climateReadings } from './climate-values.js';
 import { deviceStatusReading } from './device-status.js';
+import { suggestedLightWidget } from './light-widget.js';
 
 export function deviceWidgetSuggestions(device, devices = [], logInfo = null) {
   if (!device || !isValidName(device.name) || !Array.isArray(devices)) {
@@ -72,6 +73,8 @@ export function deviceWidgetSuggestions(device, devices = [], logInfo = null) {
     add('fhem-switch', { device: device.name, reading: 'state', on: 'on', off: 'off' });
     add('light-card', { device: device.name, reading: 'state', on: 'on', off: 'off', variant: 'light', showLabel: true });
   }
+  const light = suggestedLightWidget(device);
+  if (light) add('fhem-light', light);
   const sliderReading = (command) => names.includes(command) ? command
     : command === 'dim' && names.includes('pct') ? 'pct' : '';
   const slider = sliderCommands(sets).find(({ command }) => sliderReading(command));

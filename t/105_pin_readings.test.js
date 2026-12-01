@@ -53,7 +53,10 @@ test('Pins use automatic icons only for supported semantics and retain configure
     const before = JSON.stringify(widget);
     const presentation = pinPresentation(widget,false,snapshots(),services);
     assert.equal(presentation.icon,'',`${type}: no arbitrary type symbol`);
-    if (type !== 'fhem-switch') assert.equal(presentation.iconUrl,'');
+    if (type === 'fhem-switch' || type === 'fhem-light') {
+      assert.match(presentation.iconUrl,/^data:image\/svg\+xml,/,
+        `${type}: an unknown state uses the neutral unknown icon`);
+    } else assert.equal(presentation.iconUrl,'');
     assert.equal(JSON.stringify(widget),before,'presentation adds no config defaults');
   }
   const configured = {...value,icon:'temp_temperature',unit:'°C'};

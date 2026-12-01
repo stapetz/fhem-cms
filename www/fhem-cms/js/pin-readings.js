@@ -10,7 +10,7 @@ export const PIN_READING_FIELDS = Object.freeze({
   'fhem-solar-energy': ['pv', 'home', 'grid', 'battery', 'soc', 'status', 'hour', 'day', 'month', 'year', 'total'],
 });
 export const PIN_YIELD_FIELDS = ['total', 'hour', 'day', 'month', 'previousMonth', 'year'];
-const SINGLE = new Set(['fhem-value', 'smart-card', 'fhem-switch', 'fhem-icon', 'fhem-slider', 'fhem-select']);
+const SINGLE = new Set(['fhem-value', 'smart-card', 'fhem-switch', 'fhem-light', 'fhem-icon', 'fhem-slider', 'fhem-select']);
 
 export function pinReadingFields(widget) {
   const {type} = widget;
@@ -82,6 +82,9 @@ function pinReadingValue(widget, field, snapshots) {
     const humidity = field.key === 'humidityReading';
     const value = climateValue(raw, humidity ? 'humidity' : 'temperature');
     return {value, unit:value === '–' ? '' : humidity ? '%' : '°C'};
+  }
+  if (widget.type === 'fhem-light') {
+    return {value: raw === widget.onValue ? 'An' : raw === widget.offValue ? 'Aus' : 'Unbekannt', unit: ''};
   }
   if (raw === null || raw === '') return {value: '–', unit: ''};
   const text = raw.replace(/[\u0000-\u001f\u007f]/g, '').slice(0, 256);

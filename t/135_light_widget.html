@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="de" data-cms-theme="liquid-glass">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kombiniertes Licht-Widget</title>
+<link rel="stylesheet" href="../www/fhem-cms/css/fhem-cms.css">
+<style>
+  body { margin:0; padding:16px; }
+  #stage { width:min(100%,520px); margin:auto; }
+  #result { white-space:pre-wrap; }
+</style>
+<main class="cms-shell"><div id="stage"></div></main>
+<pre id="result">RUNNING</pre>
+<script type="module">
+import { createWidgetElement } from '../www/fhem-cms/js/widget-factory.js';
+import { createWidgetPreview } from '../www/fhem-cms/js/widget-preview.js';
+import { blueprintDevices, remapBlueprintDevice } from '../www/fhem-cms/js/fcui-schema5-blueprints.js';
+import { lightConfigDefaults } from '../www/fhem-cms/js/light-widget.js';
+import { setLiquidAppearance } from '../www/fhem-cms/js/fcui-schema5-appearance.js';
+
+const output = document.querySelector('#result');
+const checks = [];
+const check = (condition, message) => {
+  if (!condition) throw new Error(message);
+  checks.push(message);
+};
+const config = {
+  id:'lamp1', type:'fhem-light', title:'Pergola', device:'dummy_RGBCCT_Test',
+  reading:'state', on:'on', off:'off', onValue:'on', offValue:'off',
+  controls:{
+    brightness:{reading:'brightness',command:'brightness'},
+    rgb:{reading:'rgb',command:'rgb'},
+    colorTemp:{reading:'color_temp',command:'color_temp'},
+    preset:{reading:'preset',command:'preset'},
+  },
+  grid:{col:1,row:2,w:5,h:6},
+};
+const device = {
+  name:'dummy_RGBCCT_Test', alias:'Testlampe RGB+CCT', type:'dummy',
+  readings:{state:'off',brightness:'128',rgb:'FCFFE3',color_temp:'300',preset:'2'},
+  sets:'on:noArg off:noArg rgb:colorpicker,RGB brightness:colorpicker,BRI,0,1,255 '
+    +'color_temp:colorpicker,CT,153,1,500 preset:selectnumbers,0,1,15,0,lin',
+};
+const calls = [];
+const services = {
+  setCommand:async (...args) => { calls.push(args); },
+  listAllDevices:async () => [device],
+  saveWidget:async () => {},
+  deleteWidget:async () => {},
+};
+const snapshots = new Map([[device.name,[device]]]);
+const host = createWidgetElement(config, services, snapshots, true);
+host.style.cssText = 'display:block;width:100%;height:280px';
+document.querySelector('#stage').append(host);
+const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
+const waitFor = async predicate => {
+  for (let index=0; index<100; index++) {
+    if (predicate()) return;
+    await pause(20);
+  }
+  throw new Error('Timed out waiting for light widget');
+};
+
+try {
+  await customElements.whenDefined('cms-light-control');
+  await host.updateComplete;
+  const $ = selector => host.shadowRoot.querySelector(selector);
+  const tile = $('[data-tile]');
+  const range = $('#brightness-range');
+  check(Boolean(tile && range), 'Lit component renders a light tile and brightness slider');
+  check($('.state[data-state]').textContent === 'Aus', 'configured off value is presented in natural language');
+  check(range.min === '0' && range.max === '255' && range.step === '1', 'brightness range follows its FHEM offer');
+  check(range.getBoundingClientRect().height >= 48, 'brightness slider meets the 48px touch target');
+  check($('[data-open-colors]').textContent === 'Farbe und Presets', 'optional color controls use progressive disclosure');
+  check(blueprintDevices(config).join(',') === 'dummy_RGBCCT_Test', 'blueprint discovers the lamp device');
+  check(remapBlueprintDevice(config,'dummy_RGBCCT_Test','other_lamp').device === 'other_lamp',
+    'blueprint device replacement preserves the widget mapping');
+  check(lightConfigDefaults({name:'custom_lamp',readings:{power_state:'standby'},
+    sets:'enable:noArg disable:noArg'})?.reading === 'power_state',
+  'configuration can start from nonstandard status readings and power command names');
+
+  await host.sendControl('brightness','255');
+  check(calls.at(-1)?.join('|') === `${device.name}|brightness|255`, 'valid brightness sends only the configured bounded value');
+  const writes = calls.length;
+  await host.sendControl('brightness','256');
+  check(calls.length === writes, 'out-of-range brightness is rejected before the FHEM service');
+  await host.sendControl('rgb','#fF12aB');
+  check(calls.at(-1)?.join('|') === `${device.name}|rgb|FF12AB`, 'RGB uses a validated six-digit value without a hash');
+  const beforeTemp = calls.length;
+  await host.sendControl('colorTemp','501');
+  check(calls.length === beforeTemp, 'out-of-range color temperature is rejected');
+  await host.sendControl('preset','2');
+  check(calls.at(-1)?.join('|') === `${device.name}|preset|2`, 'preset values are limited to offered options');
+  await host.togglePower();
+  check(calls.at(-1)?.slice(0,2).join('|') === `${device.name}|on`
+    && calls.at(-1)[2] === undefined, 'off state invokes the configured on command');
+  check($('[role=status]').textContent.includes('Bestätigung'), 'sent command remains pending device confirmation');
+
+  const updated = {...device,readings:{...device.readings,brightness:'200',state:'on'}};
+  host.data = [updated];
+  await host.updateComplete;
+  check(tile === $('[data-tile]') && range === $('#brightness-range'), 'live reading updates preserve the widget and input instances');
+  check(range.value === '200' && $('.state[data-state]').textContent === 'An', 'live brightness and power state update in place');
+
+  const preview = createWidgetPreview('fhem-light','Pergola').element;
+  preview.config = {...config,id:'preview'};
+  preview.style.cssText = 'display:block;width:100%;height:280px';
+  preview.data = [updated];
+  document.querySelector('#stage').append(preview);
+  await preview.updateComplete;
+  check(preview.inert && typeof preview.services.setCommand === 'undefined',
+    'selection preview is inert and has no write service');
+  check(preview.shadowRoot.querySelector('[data-brightness-value]').textContent
+    === host.shadowRoot.querySelector('[data-brightness-value]').textContent,
+  'same configuration and preview data produce the same brightness display');
+
+  await host.openColorControls();
+  const colorDialog = $('[data-colors]');
+  check(colorDialog.open, 'color and preset controls open in a dedicated dialog');
+  const color = colorDialog.querySelector('[type=color]');
+  check(color.getBoundingClientRect().height >= 48, 'native color picker meets the 48px touch target');
+  host.closeColorControls();
+
+  await host.openConfig();
+  const configDialog = $('[data-config]');
+  check(configDialog.open, 'configuration dialog opens for the selected device');
+  const collected = host.collectWidget();
+  check(collected.type === 'fhem-light' && collected.controls.colorTemp.command === 'color_temp',
+    'configuration collection preserves explicitly mapped controls');
+  configDialog.querySelector('[name="rgbCommand"]').value = 'on';
+  let invalidRejected = false;
+  try { host.collectWidget(); } catch { invalidRejected = true; }
+  check(invalidRejected, 'configuration rejects a command without the matching RGB offer');
+  host.closeConfig(true);
+
+  host.stale = Date.now();
+  await host.updateComplete;
+  check($('[data-power]').disabled && $('#brightness-range').disabled, 'stale data disables every live control');
+  const staleWrites = calls.length;
+  await host.togglePower();
+  check(calls.length === staleWrites, 'stale data blocks direct command calls');
+  host.stale = null;
+  for (const theme of ['light','dark','liquid-glass']) {
+    document.documentElement.dataset.cmsTheme = theme;
+    setLiquidAppearance(document.documentElement,{liquidIntensity:45,liquidTransparency:55});
+    await host.updateComplete;
+    check(getComputedStyle(tile).borderRadius !== '0px', `${theme} theme retains rounded component surfaces`);
+  }
+  host.style.width = '180px';
+  await host.updateComplete;
+  check(tile.getBoundingClientRect().width <= 180, 'tile responds to a compact GridStack-sized container');
+  check(tile.scrollWidth <= tile.clientWidth + 1, 'compact tile has no horizontal overflow');
+  output.dataset.result = 'pass';
+  output.textContent = JSON.stringify({status:'pass',checks:checks.length});
+} catch (error) {
+  output.dataset.result = 'fail';
+  output.textContent = JSON.stringify({status:'fail',error:error.stack,checks});
+} finally {
+  host.remove();
+}
+</script>

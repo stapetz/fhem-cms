@@ -21,7 +21,7 @@ test('free HTML devices receive snapshots, channel readings and live subscriptio
     clearInterval() {},
     clearTimeout() {},
   };
-  globalThis.document = { readyState: 'loading', addEventListener() {} };
+  globalThis.document = { readyState: 'loading', createTreeWalker() { return {}; }, addEventListener() {} };
   globalThis.HTMLElement = class {};
   const registry = new Map();
   globalThis.customElements = {
@@ -103,6 +103,7 @@ test('shared widget factory preserves legacy types, data and view mode', async (
   };
   globalThis.window = { location: { href: 'https://example.test/' } };
   globalThis.document = {
+    createTreeWalker() { return {}; },
     createElement(tag) {
       return { tag, attributes: {}, setAttribute(name, value) { this.attributes[name] = value; } };
     },
@@ -119,7 +120,7 @@ test('shared widget factory preserves legacy types, data and view mode', async (
     const snapshots = new Map([['Temp', { name: 'Temp' }]]);
     const types = {
       thermostat: 'cms-thermostat', 'fhem-value': 'cms-value', 'fhem-switch': 'cms-switch',
-      'fhem-button': 'cms-button', 'fhem-clock': 'cms-clock', 'fhem-icon': 'cms-icon',
+      'fhem-light': 'cms-light-control', 'fhem-button': 'cms-button', 'fhem-clock': 'cms-clock', 'fhem-icon': 'cms-icon',
       'fhem-table': 'cms-table', 'fhem-solarflow': 'cms-solarflow', 'fhem-chart': 'cms-chart',
       'fhem-slider': 'cms-slider', 'fhem-html': 'cms-html', text: 'cms-text',
     };

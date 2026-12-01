@@ -8,6 +8,7 @@ import '../components/cms-clock.js';
 import '../components/cms-icon.js';
 import '../components/cms-table.js';
 import '../components/cms-slider.js';
+import '../components/cms-light-control.js';
 import '../components/cms-select.js';
 import '../components/cms-link.js';
 import '../components/cms-chart.js';
@@ -44,6 +45,7 @@ const tags = new Map([
   ['weather', 'cms-weather'],
   ['system-monitor', 'cms-system-monitor'],
   ['fhem-slider', 'cms-slider'],
+  ['fhem-light', 'cms-light-control'],
   ['fhem-select', 'cms-select'],
   ['fhem-html', 'cms-html'],
   ['text', 'cms-text'],
@@ -77,7 +79,7 @@ export function dataFor(widget, snapshots) {
 }
 
 export function isLiveWidget(widget) {
-  return ['thermostat', 'fhem-value', 'smart-card', 'fhem-switch', 'fhem-html', 'fhem-icon', 'fhem-table', 'fhem-slider', 'fhem-select', 'fhem-solarflow', 'fhem-solar-energy', 'fhem-calllist', 'fhem-volvoconnect'].includes(widget.type)
+  return ['thermostat', 'fhem-value', 'smart-card', 'fhem-switch', 'fhem-light', 'fhem-html', 'fhem-icon', 'fhem-table', 'fhem-slider', 'fhem-select', 'fhem-solarflow', 'fhem-solar-energy', 'fhem-calllist', 'fhem-volvoconnect'].includes(widget.type)
     || (widget.type === 'text' && devicesOf(widget).length > 0);
 }
 
