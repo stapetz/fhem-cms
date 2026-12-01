@@ -45,6 +45,9 @@ class CmsPinBadge extends HTMLElement {
         :host([data-state="alarm"]) .icon { color: var(--cms-danger); }
         :host([data-stale]) .badge { border-style: dashed; }
         [role="status"] { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+        :host([data-contact-status="open"]) .badge { border-color: var(--cms-danger); }
+        :host([data-contact-status="open"]) .icon { color: var(--cms-danger); }
+        :host([data-contact-status="closed"]) .icon { color: var(--cms-contact-closed-color, #0a84ff); }
       </style>
       <button type="button" aria-haspopup="dialog">
         <span class="badge circle"><span class="icon" aria-hidden="true"></span>
@@ -102,12 +105,15 @@ class CmsPinBadge extends HTMLElement {
       || !['normal', 'active', 'alarm'].includes(value.state)
       || (value.switchColor !== undefined && !['on', 'off'].includes(value.switchColor))) {
       throw new Error('Ungültige Pin-Darstellung');
+      || (value.contactStatus !== undefined && !['open', 'closed'].includes(value.contactStatus))
     }
     this.dataset.state = value.state;
     if (value.switchColor) this.dataset.switchColor = value.switchColor;
     else delete this.dataset.switchColor;
     this.toggleAttribute('data-stale', value.stale === true);
     this.#icon.textContent = value.icon;
+    if (value.contactStatus) this.dataset.contactStatus = value.contactStatus;
+    else delete this.dataset.contactStatus;
     this.#icon.hidden = !value.icon && !value.iconUrl;
     this.#icon.classList.toggle('glyph', Boolean(value.iconUrl));
     if (value.iconUrl) this.#icon.style.setProperty('--icon-url', `url("${value.iconUrl}")`);

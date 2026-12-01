@@ -85,6 +85,9 @@ test('automatic pin icons and accessible states follow current data', () => {
   assert.notEqual(closed.iconUrl, unknown.iconUrl);
   assert.equal(open.iconUrl, '/fhem/icons/fts_window_1w_open');
   assert.equal(closed.iconUrl, '/fhem/icons/fts_window_1w');
+  assert.equal(open.contactStatus, 'open');
+  assert.equal(closed.contactStatus, 'closed');
+  assert.equal(unknown.contactStatus, undefined);
   assert.deepEqual(open.values, []);
   assert.deepEqual(open.accessibleValues, [{value:'Offen',unit:''}]);
   assert.deepEqual(unknown.values, [{value:'Unbekannt',unit:''}]);
