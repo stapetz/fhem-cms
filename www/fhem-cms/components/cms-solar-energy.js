@@ -2,11 +2,11 @@ import { showCmsModal } from '../js/modal-dialog.js';
 import { openDevicePicker } from '../js/device-picker.js';
 import { formatDateDisplay } from '../js/date-display.js';
 import { dialogGroupStyles, titleVisibilityField } from '../js/dialog-groups.js';
-import { widgetDesignCss, detailCardCss } from '../js/widget-design.js';
+import { createWidgetIconButton, widgetDesignCss, detailCardCss, widgetIconButtonCss } from '../js/widget-design.js';
 import { updateWidgetDom } from '../js/widget-dom.js';
 import { createManualFieldTracker } from '../js/device-suggestions.js';
 import { solarEnergySuggestions, suggestedSolarSource } from '../js/solar-energy-suggestions.js';
-import { formatSolarPower, solarPowerKeys, solarSourceDetails } from '../js/solar-power.js';
+import { formatSolarPower, solarPowerKeys, solarSourceDetails, solarSourceSnapshots } from '../js/solar-power.js';
 import {
   solarEnergyFields, solarYieldFields, MAX_SOLAR_SECTIONS, validateSolarEnergy,
   solarEnergyModel, solarNumber,
@@ -157,10 +157,14 @@ class FHEMCMSSolarEnergy extends HTMLElement {
         .device-row { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: .5rem; }
         .source { display: grid; gap: .4rem; padding: .5rem 0; border-top: 1px solid var(--cms-border,#43564a); }
         .hint { margin: 0; font-size: .86rem; color: var(--cms-muted,#a5c9b2); overflow-wrap: anywhere; }
-        .source-info summary { min-height: 48px; display: flex; align-items: center; cursor: pointer; }
-        .source-info summary::before { content: '▸'; margin-right: .4em; }
-        .source-info[open] summary::before { content: '▾'; }
         .source-info p { white-space: pre-wrap; overflow-wrap: anywhere; }
+        .source-info h3 { margin: 0 0 .75rem; }
+        [data-source-button] { position: absolute; top: 8px; right: 8px; z-index: 1; }
+        :host(:not([view-only])) [data-source-button] { right: 64px; }
+        :host([view-only]) .tile header { padding-right: 56px; min-height: 48px; }
+        :host(:not([view-only])) .tile header { padding-right: 112px; }
+        :host([view-only]) .tile:has(header > [data-title][hidden]):not(:has(header .badge:not([hidden]))) { padding-top: 64px; }
+        ${widgetIconButtonCss}
         .actions { display: flex; flex-wrap: wrap; gap: .5rem; justify-content: flex-end; }
         .error { min-height: 1em; color: var(--cms-danger,#ffb4a8); overflow-wrap: anywhere; }
       </style>
@@ -178,9 +182,12 @@ class FHEMCMSSolarEnergy extends HTMLElement {
               ${key === 'bat' ? '<progress max="100" aria-label="Speicher-Ladestand" hidden></progress>' : ''}</div>`).join('')}
         </div>
         <p data-balance role="status" hidden></p>
-        <details class="source-info"><summary>Messwerte und Quellen</summary><p data-source-details></p></details>
+        <span data-source-button></span>
         <div class="sections" data-sections></div><div class="totals" data-totals hidden></div>
       </article>
+      <dialog class="source-info" data-source-dialog aria-labelledby="energy-source-title">
+        <h3 id="energy-source-title">Messwerte und Quellen</h3><p data-source-details></p>
+      </dialog>
       <dialog data-dialog aria-labelledby="solar-energy-title">
         <form data-form novalidate>
           <h3 id="solar-energy-title">Solar und Energiefluss konfigurieren</h3>
@@ -212,8 +219,16 @@ class FHEMCMSSolarEnergy extends HTMLElement {
           <div class="actions"><button type="button" data-delete>Widget löschen</button>
             <button type="button" data-cancel>Abbrechen</button><button type="submit" data-save>Speichern</button></div>
         </form>
+        <section class="source-info" aria-label="Messwerte und Quellen">
+          <h3>Messwerte und Quellen</h3><p class="hint">Momentaufnahme der ausgewählten Quellen.</p>
+          <p data-config-source-details></p>
+        </section>
       </dialog>`;
     for (const element of this.shadowRoot.querySelectorAll('.flow, .node')) this.flowObserver.observe(element);
+    const info = createWidgetIconButton('info', 'Messwerte und Quellen anzeigen');
+    info.addEventListener('click', event => { event.stopPropagation(); showCmsModal(this.$('[data-source-dialog]')); });
+    this.$('[data-source-button]').append(info);
+    for (const event of ['input', 'change']) this.$('[data-form]').addEventListener(event, () => this.renderConfigSources());
     this.$('[data-open-config]').addEventListener('click', () => this.openConfig());
     this.$('[data-cancel]').addEventListener('click', () => this.closeConfig(false));
     this.$('[data-dialog]').addEventListener('cancel', event => { event.preventDefault(); this.closeConfig(false); });
@@ -300,9 +315,10 @@ class FHEMCMSSolarEnergy extends HTMLElement {
         ? 'Energiebilanz weicht ab – keine Flussanimation'
         : 'Energiebilanz unbekannt – PV, Haus, Netz und Speicher prüfen; keine Flussanimation';
       if (balance.textContent !== balanceMessage) balance.textContent = balanceMessage;
-      this.$('[data-source-details]').textContent = solarSourceDetails(config, this.snapshot, config.readings || {});
       if (key === 'grid') note.textContent = '+ Einspeisung / − Bezug';
     }
+    this.$('[data-source-details]').textContent = solarSourceDetails(config, this.snapshot, config.readings || {}) || 'Keine Quellen ausgewählt.';
+    this.renderConfigSources();
     const progress = this.$('progress');
     progress.hidden = model.soc === null;
     if (model.soc === null) progress.removeAttribute('value');
@@ -394,6 +410,26 @@ class FHEMCMSSolarEnergy extends HTMLElement {
     select.replaceChildren(new Option('– nicht verwenden –', ''), ...names.map(name => new Option(name, name)));
     select.value = reading;
     select.disabled = !device;
+    this.renderConfigSources();
+  }
+
+  renderConfigSources() {
+    if (!this.$('[data-dialog]')?.open) return;
+    const form = this.$('[data-form]');
+    const rows = [...this.$('[data-sources]').querySelectorAll('.source')];
+    const readings = Object.fromEntries(rows.flatMap(row => {
+      const device = row.querySelector('[data-device]').value;
+      const reading = row.querySelector('[data-reading]').value;
+      return device && reading ? [[row.dataset.sourceKey, { device, reading }]] : [];
+    }));
+    const powerUnits = Object.fromEntries(rows.flatMap(row => {
+      const unit = row.querySelector('[data-power-unit]')?.value;
+      return unit ? [[row.dataset.sourceKey, unit]] : [];
+    }));
+    const config = { powerUnit: form.elements.powerUnit.value, powerUnits,
+      gridSign: form.elements.gridSign.value, batterySign: form.elements.batterySign.value };
+    this.$('[data-config-source-details]').textContent = solarSourceDetails(
+      config, solarSourceSnapshots(this.snapshot, this.devices), readings) || 'Keine Quellen ausgewählt.';
   }
 
   async pickSource(row) {
@@ -502,6 +538,7 @@ class FHEMCMSSolarEnergy extends HTMLElement {
         this.sourceField(key, label, config.readings?.[key], solarPowerKeys.includes(key) ? config.powerUnits?.[key] || '' : undefined)));
       this.$('[data-section-fields]').replaceChildren();
       for (const section of config.sections || []) this.addSection(section);
+      this.renderConfigSources();
       this.manualFields.reset();
       this.manualSections = false;
       if (isNew) this.suggestSources();

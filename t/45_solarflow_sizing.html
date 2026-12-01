@@ -61,6 +61,11 @@ try {
           const titleRect = header.getBoundingClientRect();
           const graphRect = svg.getBoundingClientRect();
           const tileRect = root.querySelector('.tile').getBoundingClientRect();
+          const info = root.querySelector('[data-source-button] button').getBoundingClientRect();
+          const gear = root.querySelector('[data-open-config]').getBoundingClientRect();
+          check(info.width >= 48 && info.height >= 48, 'info button retains a touch-sized target');
+          check(graphRect.top >= info.bottom - 1, 'diagram does not overlap the info button');
+          if (!viewOnly && width >= 120) check(info.right <= gear.left + 1, 'info and configuration buttons do not overlap');
           check(header.hidden === !showTitle, 'title visibility respected');
           check(getComputedStyle(title).textAlign === alignment, 'global title alignment retained');
           check(!showTitle || graphRect.top >= titleRect.bottom, `${width}x${height}: diagram below title`);

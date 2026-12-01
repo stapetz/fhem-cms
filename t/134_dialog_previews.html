@@ -110,6 +110,22 @@ try {
       throw new Error(`${type}: ${dialog.querySelector('.cms-dialog-widget-preview [role=status]')?.textContent || error.message}`);
     }
     check(preview.inert, `${type}: unsaved title appears in an inactive preview`);
+    if (type === 'fhem-solarflow' || type === 'fhem-solar-energy') {
+      const sourceDetails = dialog.querySelector('[data-config-source-details]');
+      const previewSection = dialog.querySelector('.cms-dialog-widget-preview');
+      const visibleContent = [...dialog.children].filter(element => getComputedStyle(element).display !== 'none'
+        && getComputedStyle(element).position !== 'absolute');
+      check(sourceDetails && visibleContent.indexOf(previewSection) === visibleContent.indexOf(sourceDetails.closest('section')) + 1,
+        `${type}: source details are immediately above the preview`);
+      const unit = dialog.querySelector(type === 'fhem-solarflow'
+        ? '[name="unit-pv"]' : '[data-source-key="pv"] [data-power-unit]');
+      unit.value = 'kW';
+      unit.dispatchEvent(new Event('change', {bubbles:true}));
+      await until(() => preview.config?.powerUnits?.pv === 'kW');
+      check(sourceDetails.textContent.includes('eingestellte Einheit: kW'),
+        `${type}: source details follow the unsaved preview unit`);
+      check(preview.inert && writes === 0, `${type}: source unit updates preview without saving`);
+    }
     if (type === 'fhem-light') {
       const subtitle = dialog.querySelector('[name=subtitle]');
       subtitle.value = 'Ungespeicherter Untertitel';

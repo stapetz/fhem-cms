@@ -21,6 +21,52 @@ verbindlich. Insbesondere bleiben bestehende Daten und die beiden
 [Platzhalter-Schreibweisen](../docs/PLATZHALTER.md) erhalten; Codebeispiele des
 Styleguides ersetzen keine Validierung, Berechtigungsprüfung oder CSRF-Sicherung.
 
+## Energiequellen: Einheiten und Vorzeichen (dev, Refs #293)
+
+Beide bestehenden Energiewidgets akzeptieren optional `powerUnits` mit `pv`,
+`home`, `grid` und `battery` und den Werten `W` oder `kW`. Ohne Eintrag gilt
+die bisherige gemeinsame Einheit `powerUnit` beziehungsweise `unit`; ältere
+SolarFlow-Konfigurationen mit gemeinsamem Device und Reading-Text bleiben
+gültig. `gridSign` und `batterySign` steuern ausdrücklich die Richtung; fehlen
+sie, bleiben die bisherigen Konventionen erhalten. Die alten SolarFlow-Felder
+`invertGrid` und `invertBattery` bleiben wie bisher wirkungslos.
+
+Kachel und Pin normalisieren dieselben Quellen intern in Watt und zeigen
+Leistungen unter 1.000 W mit höchstens einer Nachkommastelle in W und ab
+1.000 W mit höchstens zwei Nachkommastellen in kW an. Unter „Messwerte und
+Quellen“ sind Device, Reading, Rohwert und eingestellte Eingabeeinheit
+zugänglich. Der Rohwert wird als Text und ohne Steuerzeichen angezeigt.
+
+Flussanimationen laufen nur bei vollständig bekannten PV-, Haus-, Netz- und
+Speicherleistungen und exakt ausgeglichener Bilanz. Nicht zugeordnete Quellen
+gelten dabei ebenfalls als unbekannt, nicht als Null. Schon eine Abweichung
+unterdrückt die Animation; die Messwerte und ein Hinweis bleiben sichtbar.
+Zeitversetzte Readings können deshalb häufig zu einem Hinweis führen. Negative
+PV- oder Hauswerte gelten als unbekannt statt zuvor auf Null geklemmt zu werden.
+Die verbleibende Verteilung der Flüsse bei ausgeglichener Bilanz ist eine
+schematische Priorisierung, keine Messung der einzelnen Verbindungen.
+
+Das gemeinsame Info-Symbol öffnet in beiden Kacheln einen Dialog mit
+„Messwerte und Quellen“. Im Konfigurator stehen die Quellendetails direkt vor
+der Vorschau und folgen den ungespeicherten Zuordnungen, Einheiten und
+Vorzeichen. Die angezeigten Rohwerte sind eine lesende Momentaufnahme; weder
+Konfigurationsvorschau noch Info-Dialog senden Gerätebefehle.
+
+SolarFlow akzeptiert
+Zahlen mit optionalem zur gewählten Einheit passendem Anhang und beim Ladestand
+`%`; andere Anhänge und nicht endliche Werte sind unbekannt. Das ist eine
+bewusste Korrektur des früheren `parseFloat`-Verhaltens, das auch ungültige
+Zahlenpräfixe als gültig übernahm. Readings werden nie zurückgeschrieben, und
+Hausverbrauch wird nicht hergeleitet.
+
+Regression: `node --test t/85_solar_energy.test.js t/105_pin_readings.test.js`,
+`prove t/01_fhemcms.t t/85_solar_energy.t t/02_refactoring_legacy.t` und
+`node --test --test-name-pattern='SolarFlow design preserves live flows|Solar und Energiefluss configures cross-device|All widget configuration dialogs show previews without writes' t/35_schema5_scaling.test.js`.
+Erwartet: gemischte Einheiten, beide Vorzeichen, ältere Konfigurationen,
+ungültige und fehlende Werte, Pins sowie Speichern und Vorschau funktionieren
+ohne Gerätebefehle. Die optionalen getrennten Netzreadings und ein Vertrag
+für die damit verbundenen asynchronen Werte bleiben offen.
+
 ## Formatvorschau für Platzhalter (dev, Refs #160)
 
 Der gemeinsame Platzhalterdialog für Textbaustein und freies HTML zeigt direkt

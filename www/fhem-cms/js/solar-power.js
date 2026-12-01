@@ -28,6 +28,14 @@ export function solarSourceDetails(config, snapshots, sources) {
   }).join('\n');
 }
 
+export function solarSourceSnapshots(snapshots, devices) {
+  const result = new Map(snapshots instanceof Map ? snapshots : []);
+  for (const device of devices || []) {
+    if (device?.name) result.set(device.name, [...(result.get(device.name) || []), device]);
+  }
+  return result;
+}
+
 export function solarPowerUnit(config, key) {
   return config.powerUnits?.[key] ?? (config.type === 'fhem-solarflow' ? config.unit : config.powerUnit) ?? 'W';
 }
