@@ -59,7 +59,8 @@ try {
       host.shadowRoot.append(surface);
       const expectedSurface = getComputedStyle(surface).backgroundColor;
       surface.remove();
-      check(getComputedStyle(tile).fontFamily.startsWith('system-ui'), `${theme}/${width}: system font`);
+      check(getComputedStyle(tile).fontFamily === getComputedStyle(document.documentElement).fontFamily,
+        `${theme}/${width}: shared system font stack`);
       check(parseFloat(getComputedStyle($('[data-title]')).fontSize) >= 22.39,
         `${theme}/${width}: legible title, not container-shrunk`);
       check(getComputedStyle(tile).backgroundColor === expectedSurface, `${theme}/${width}: exact theme surface`);

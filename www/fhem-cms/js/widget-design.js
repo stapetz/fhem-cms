@@ -19,7 +19,7 @@ export const widgetDesignCss = `
     container-type: var(--cms-widget-containment, size);
     border: 1px solid var(--cms-frame, #7f8c84); border-radius: 1.4rem;
     background: var(--cms-surface, #202e27); color: inherit;
-    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    font-family: inherit;
   }
   .tile header {
     position: relative; inset: auto; display: flex; flex: none; align-items: center;
@@ -30,7 +30,8 @@ export const widgetDesignCss = `
   .tile header[hidden] { display: none; }
   :host([view-only]) .tile header:has(> [data-title][hidden]):not(:has(.controls, .badge:not([hidden]))) { display: none; }
   .tile header h3[data-title] {
-    margin: 0; min-width: 0; font: 700 clamp(1.4rem, 4cqw, 2rem)/1.2 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    margin: 0; min-width: 0; font-size: clamp(1.4rem, 4cqw, 2rem);
+    font-weight: 700; line-height: 1.2; font-family: inherit;
     color: inherit; white-space: normal; overflow-wrap: anywhere;
     overflow: visible; text-overflow: clip; text-align: var(--cms-widget-title-align, left);
   }

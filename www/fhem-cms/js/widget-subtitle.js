@@ -19,7 +19,7 @@ export function mountWidgetSubtitle(element, widget) {
       if (!root.querySelector('[data-common-subtitle-style]')) {
         const style = document.createElement('style');
         style.dataset.commonSubtitleStyle = '';
-        style.textContent = `[data-common-subtitle] { flex: none; min-width: 0; font: 400 .75rem/1.2 system-ui, sans-serif;
+        style.textContent = `[data-common-subtitle] { flex: none; min-width: 0; font-size: .75rem; line-height: 1.2; font-weight: 400; font-family: inherit;
           color: var(--cms-muted, #a5c9b2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }`;
         root.append(style);
       }

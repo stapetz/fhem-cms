@@ -32,7 +32,7 @@ class FHEMCMSReadingsTable extends HTMLElement {
         :host { display: block; min-width: 0; min-height: 0; }
         * { box-sizing: border-box; }
         .tile { position: relative; height: var(--cms-widget-height, 100%); overflow: var(--cms-widget-overflow, auto);
-          font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+          font-family: inherit;
           color: inherit; display: flex; flex-direction: column; gap: 14px; padding: 8px;
           container-type: var(--cms-widget-containment, size);
           background: var(--cms-surface, #202e27); border: 1px solid var(--cms-frame, #7f8c84);
