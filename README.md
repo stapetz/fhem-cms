@@ -2,7 +2,25 @@
 
 Frontend zur Erstellung grafischer Oberflächen für FHEM, einschließlich freier Seiten und Inhalte wie in einem klassischen Content-Management-System.
 
-**Aktuelle stabile Version: 1.15.0**
+**Aktuelle stabile Version: 1.16.0**
+
+## Neu in 1.16.0
+
+- **Smart Cards:** kompakte Karten für Sensoren, Kontakte, Batterie- und
+  Gerätestatus, Raumklima sowie Licht und Schalter.
+- **Lampen-Widget:** Helligkeit, Farbe und Weißton abhängig von den
+  tatsächlich verfügbaren Gerätebefehlen steuern.
+- Konfigurationsvorschauen, optionale Untertitel und automatische
+  Zustandssymbole; Formatvorschau für Platzhalter in Text und freiem HTML.
+- Erweiterte Thermostat-Geräteauswahl, Vorzeichenkonventionen für Netz und
+  Speicher sowie bedienbare Seitenvorschau.
+- Verbesserte Dialoge und Glasdarstellung, zentrierte Platzierung,
+  erneuter Aufruf des Assistenten und bestätigtes Löschen belegter Seiten.
+- Das VolvoConnect-Kartenraster übernimmt die tatsächliche Zeilenhöhe der Seite.
+
+Releaseumfang: #160, #211, #256, #280, #300–310 und die freigegebenen
+Teilumfänge von #289 und #293. Die übrigen Anforderungen dieser beiden Stories
+bleiben offen; die Safari-Meldung #255 ist nicht als behoben nachgewiesen.
 
 ## Neu in 1.15.0
 
@@ -219,7 +237,7 @@ ausgeben kann. `CHANGED` wird nicht als installierbare Datei geführt und
 
 ## Version
 
-Die aktuelle stabile Version ist **1.15.0**. Die installierte Version steht im Internal `VERSION` des FHEMCMS-Devices (`list <gerät>`), auch wenn die anschließende Initialisierung fehlschlägt. Die Angabe allein bestätigt keine erfolgreiche Initialisierung. Entwicklungsstände auf `dev` tragen den Suffix `-dev`; die stabile Versionsnummer wird für jeden freigegebenen `main`-Release nach SemVer erhöht.
+Die aktuelle stabile Version ist **1.16.0**. Die installierte Version steht im Internal `VERSION` des FHEMCMS-Devices (`list <gerät>`), auch wenn die anschließende Initialisierung fehlschlägt. Die Angabe allein bestätigt keine erfolgreiche Initialisierung. Entwicklungsstände auf `dev` tragen den Suffix `-dev`; die stabile Versionsnummer wird für jeden freigegebenen `main`-Release nach SemVer erhöht.
 
 ## Installation und Update in FHEM
 
