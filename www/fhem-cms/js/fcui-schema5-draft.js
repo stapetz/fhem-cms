@@ -81,6 +81,7 @@ export class Schema5DraftController {
   #transport;
   #state = null;
   #busy = false;
+  #invalidationListeners = new Set();
 
   constructor(transport) {
     if (!transport || ['read', 'save', 'publish', 'discard'].some((name) =>
@@ -93,6 +94,17 @@ export class Schema5DraftController {
   snapshot() {
     if (!this.#state) throw new Error('Zustand ist nicht geladen; bitte erneut laden');
     return structuredClone(this.#state);
+  }
+
+  onInvalidated(listener) {
+    if (typeof listener !== 'function') throw new Error('Statusbeobachter erforderlich');
+    this.#invalidationListeners.add(listener);
+    return () => this.#invalidationListeners.delete(listener);
+  }
+
+  #invalidate() {
+    this.#state = null;
+    for (const listener of this.#invalidationListeners) listener();
   }
 
   async #run(operation) {
@@ -113,7 +125,7 @@ export class Schema5DraftController {
 
   reload() {
     return this.#run(async () => {
-      this.#state = null;
+      this.#invalidate();
       this.#state = await this.#read();
       return this.snapshot();
     });
@@ -416,7 +428,7 @@ export class Schema5DraftController {
       if (action !== 'save' && before.draft === null) {
         throw new Error('Es gibt keinen Entwurf');
       }
-      this.#state = null;
+      this.#invalidate();
       if (action === 'save') await this.#transport.save(structuredClone(candidate), before.token);
       else await this.#transport[action](before.token);
       const after = await this.#read();
