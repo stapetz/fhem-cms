@@ -955,7 +955,10 @@ Korrektur 1.51.1-dev: Die Kartenanordnung übernimmt die tatsächliche
 GridStack-Zeilenhöhe der Seite. Ohne GridStack bleibt die bisherige
 Breitenberechnung erhalten. `node --test --test-name-pattern='VolvoConnect popup reorders'
 t/35_schema5_scaling.test.js` prüft alle Rastervarianten und zusätzlich eine
-abweichende GridStack-Zeilenhöhe.
+abweichende GridStack-Zeilenhöhe. Beim erneuten Öffnen bleiben die gespeicherten
+Koordinaten unverändert; die sichtbare Platzierung wird bei anderer Rasterbreite
+entsprechend skaliert und kollisionsfrei angeordnet. Die Browserprüfung deckt
+beide Breiten sowie Maus- und Touch-Drag ab.
 
 Korrektur 1.19.4-dev: In der eingebetteten Vollansicht stehen Fahrzeugname,
 Verbindungsstatus und Aktionssymbol in einer gemeinsamen Identity-Kopfzeile.

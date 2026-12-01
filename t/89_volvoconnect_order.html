@@ -16,7 +16,7 @@ body { margin:0; }
 import { GridStack } from '../www/fhem-cms/js/fcui-runtime.js';
 import { Schema5Editor } from '../www/fhem-cms/js/fcui-schema5-editor.js';
 import { Schema5DraftController } from '../www/fhem-cms/js/fcui-schema5-draft.js';
-import { volvoGroupOrder } from '../www/fhem-cms/js/volvoconnect.js';
+import { placeVolvoCards, volvoGroupOrder } from '../www/fhem-cms/js/volvoconnect.js';
 
 const output = document.querySelector('#result');
 let checks = 0;
@@ -390,29 +390,49 @@ try {
       host().cancelArrangement();
       host().closeDetails();
       const {mountSchema5Widgets} = await import('../www/fhem-cms/js/fcui-schema5-widgets.js');
-      const root = document.createElement('div');
-      root.className = 'grid-stack cms-schema5-grid';
-      document.body.append(root);
-      const view = mountSchema5Widgets(GridStack,root,state.draft,'one',document.createElement('nav'),{},
-        new Map([['Car',snapshot()]]));
-      try {
-        const readOnly = root.querySelector('cms-volvoconnect');
-        readOnly.openDetails();
-        check(JSON.stringify(readOnly.config.cardSizes) === savedSizes
-          && readOnly.$('#top').hasAttribute('data-sized') && !readOnly.$('#top').hasAttribute('data-guides'),
-          'saved dimensions survive full readonly remount without editing guides');
-        check(readOnly.$('[data-arrange]').hidden, 'view mode has no arrangement controls');
-        check(JSON.stringify(readOnly.config.cardPositions) === JSON.stringify(savedPositions)
-          && [...readOnly.$('#top').children].every(card=>{
-            const p=savedPositions[card.dataset.group];
-            return !p || (card.style.gridColumnStart === String(p.x+1) && card.style.gridRowStart === String(p.y+1));
-          }), 'exact free coordinates survive full readonly remount');
-        readOnly.startArrangement();
-        check(!readOnly.pendingCardOrder, 'view mode rejects arrangement method');
-        check(!readOnly.$('[data-group="doors"]'), 'saved hidden group is absent in view mode');
-        check(readOnly.$('.soc') && !readOnly.$('#reading-vehicle_descriptions_model'),
-          'saved hidden readings are absent after a full view remount');
-      } finally { view.destroy(); root.remove(); }
+      for (const width of ['100%', '80%']) {
+        const root = document.createElement('div');
+        root.className = 'grid-stack cms-schema5-grid';
+        root.style.width = width;
+        document.body.append(root);
+        const view = mountSchema5Widgets(GridStack,root,state.draft,'one',document.createElement('nav'),{},
+          new Map([['Car',snapshot()]]));
+        try {
+          const readOnly = root.querySelector('cms-volvoconnect');
+          readOnly.openDetails();
+          check(JSON.stringify(readOnly.config.cardSizes) === savedSizes
+            && readOnly.$('#top').hasAttribute('data-sized') && !readOnly.$('#top').hasAttribute('data-guides'),
+            'saved dimensions survive full readonly remount without editing guides');
+          check(readOnly.$('[data-arrange]').hidden, 'view mode has no arrangement controls');
+          const grid = readOnly.cardGrid();
+          const cards = [...readOnly.$('#top').children];
+          const sizes = JSON.parse(savedSizes);
+          const scaledSizes = Object.fromEntries(cards.map(card => {
+            const size = sizes[card.dataset.group];
+            return [card.dataset.group, {
+              w:Math.max(1,Math.round((size?.w || savedGrid.columns / 3) / savedGrid.columns * grid.columns)),
+              h:Math.max(1,Math.round((size?.h || 12) * savedGrid.rowHeight / grid.rowHeight)),
+            }];
+          }));
+          const scaledPositions = Object.fromEntries(Object.entries(savedPositions).map(([key,p]) => [key, {
+            x:Math.round(p.x / savedGrid.columns * grid.columns),
+            y:Math.round(p.y * savedGrid.rowHeight / grid.rowHeight),
+          }]));
+          const expected = placeVolvoCards(cards.map(card => card.dataset.group),scaledSizes,grid.columns,
+            readOnly.config,scaledPositions);
+          check(JSON.stringify(readOnly.config.cardPositions) === JSON.stringify(savedPositions)
+            && expected.every(position => {
+              const card = cards.find(entry => entry.dataset.group === position.key);
+              return card.style.gridColumnStart === String(position.col + 1)
+                && card.style.gridRowStart === String(position.row + 1);
+            }), `readonly remount retains saved coordinates and rescales placement at ${width}`);
+          readOnly.startArrangement();
+          check(!readOnly.pendingCardOrder, 'view mode rejects arrangement method');
+          check(!readOnly.$('[data-group="doors"]'), 'saved hidden group is absent in view mode');
+          check(readOnly.$('.soc') && !readOnly.$('#reading-vehicle_descriptions_model'),
+            'saved hidden readings are absent after a full view remount');
+        } finally { view.destroy(); root.remove(); }
+      }
       output.dataset.result = 'pass';
       output.textContent = JSON.stringify({checks});
     },

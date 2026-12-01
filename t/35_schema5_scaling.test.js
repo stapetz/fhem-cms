@@ -1032,6 +1032,7 @@ for (const [name, fixtures] of [
           const touch = fixture.includes('touch=1');
           await evaluate('window.popupOrderTest.host().openDetails(); window.popupOrderTest.prepareFullWidth()');
           await evaluate('window.popupOrderTest.$(\'[data-group="state"] [data-drag-card]\').scrollIntoView({block:"center"})');
+          await evaluate('new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))');
           const fullWidthDrag = await evaluate(`(() => {
             const {$}=window.popupOrderTest,r=$('[data-group="state"] [data-drag-card]').getBoundingClientRect();
             return {x:r.x+r.width/2,y:r.y+r.height/2};
@@ -1139,6 +1140,7 @@ for (const [name, fixtures] of [
             const units = await evaluate('window.popupOrderTest.prepareFreeDrag()');
             const before = await evaluate('window.popupOrderTest.geometry()');
             await evaluate('window.popupOrderTest.$(\'[data-group="gallery"] [data-drag-card]\').scrollIntoView({block:"center"})');
+            await evaluate('new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))');
             const points = await evaluate(`(() => {
               const {$} = window.popupOrderTest;
               const a=$('[data-group="gallery"] [data-drag-card]').getBoundingClientRect();
