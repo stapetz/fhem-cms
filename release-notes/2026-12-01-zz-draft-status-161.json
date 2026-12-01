@@ -1,0 +1,8 @@
+{
+  "date": "2026-12-01",
+  "version": "1.51.3-dev",
+  "title": "Eindeutiger Entwurfsstatus",
+  "changes": [
+    "Bei ungeklaertem Speicher- oder Veroeffentlichungszustand zeigt der Editor keinen bestaetigten Live- oder Entwurfsstatus an."
+  ]
+}

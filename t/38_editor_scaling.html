@@ -62,6 +62,24 @@ try {
       subscribe() {}, unsubscribe() {} } });
   await editor.start();
   await settle();
+  const mode = root.querySelector('.cms-editor-mode');
+  check(mode.textContent === 'Live' && mode.getAttribute('role') === 'status'
+    && mode.getAttribute('aria-label') === 'Entwurfsstatus',
+  'confirmed live state is visible and exposed as an accessible status');
+  const luminance = value => {
+    const components = value.match(/\d+(?:\.\d+)?/g).slice(0, 3).map(Number);
+    return components.map(component => component / 255)
+      .map(component => component <= 0.04045 ? component / 12.92 : ((component + 0.055) / 1.055) ** 2.4)
+      .reduce((sum, component, index) => sum + component * [0.2126, 0.7152, 0.0722][index], 0);
+  };
+  for (const theme of ['light', 'dark']) {
+    document.documentElement.dataset.cmsTheme = theme;
+    const style = getComputedStyle(mode);
+    const [lighter, darker] = [luminance(style.color), luminance(style.backgroundColor)].sort((a, b) => b - a);
+    check(mode.getBoundingClientRect().width > 0 && (lighter + 0.05) / (darker + 0.05) >= 4.5,
+      `${theme}: draft status is visible with at least 4.5:1 contrast`);
+  }
+  document.documentElement.dataset.cmsTheme = 'light';
   const menuButtons = [...root.querySelectorAll('.cms-toolbar button')].map(button => button.textContent);
   check(!menuButtons.some(text => /JSON/.test(text)), 'CMS editor leaves JSON transfers exclusively to administration');
   for (const label of ['Entwurf veröffentlichen', 'Entwurf verwerfen', 'Sicherungen / Wiederherstellung', 'Assetmanager', 'Seiteneinstellungen']) {
@@ -152,6 +170,8 @@ try {
       editor.stop();
       await editor.start();
       await settle();
+      check(root.querySelector('.cms-editor-mode').textContent === 'Entwurf',
+        'reopening restores the confirmed draft indicator');
       const restored = [...root.querySelector('.cms-grid-editable').children]
         .find((widget) => widget.gridstackNode.id === '__nav').gridstackNode;
       check(restored.w === 125 && restored.h === 12, 'reopening editor restores saved navigation dimensions');

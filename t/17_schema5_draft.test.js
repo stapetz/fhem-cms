@@ -69,13 +69,22 @@ test('controller blocks concurrent and uncertain actions until explicit reload',
     discard: async () => {},
   };
   const controller = new Schema5DraftController(transport);
+  let invalidations = 0;
+  assert.throws(() => controller.onInvalidated(null), /Statusbeobachter/);
+  const unsubscribe = controller.onInvalidated(() => {
+    invalidations += 1;
+    assert.throws(() => controller.snapshot(), /nicht geladen/);
+  });
   assert.throws(() => controller.snapshot(), /nicht geladen/);
   await assert.rejects(controller.publishDraft(), /nicht geladen/);
   await controller.reload();
+  assert.equal(invalidations, 1, 'reload invalidates the previously confirmed state');
   await assert.rejects(controller.discardDraft('a'.repeat(64)), /keinen Entwurf/);
+  assert.equal(invalidations, 1, 'local validation failure leaves the confirmed state intact');
   const draft = config();
   draft.pages[0].title = 'Bearbeitet';
   const saving = controller.saveDraft(draft, 'a'.repeat(64));
+  assert.equal(invalidations, 2, 'observers are notified before the write completes');
   draft.pages[0].title = 'Späte Änderung';
   await assert.rejects(controller.publishDraft(), /läuft bereits/);
   await assert.rejects(controller.reload(), /läuft bereits/);
@@ -99,18 +108,23 @@ test('controller blocks concurrent and uncertain actions until explicit reload',
     throw new Error('Antwort verloren');
   };
   await assert.rejects(controller.publishDraft(saved.token), /Antwort verloren/);
+  assert.equal(invalidations, 3, 'ambiguous write invalidates the state');
   assert.throws(() => controller.snapshot(), /nicht geladen/);
   await assert.rejects(controller.saveDraft(config()), /nicht geladen/);
   const actual = await controller.reload();
+  assert.equal(invalidations, 4);
   assert.equal(actual.draft, null);
   assert.equal(actual.live.pages[0].title, 'Bearbeitet');
   transport.save = async (value) => {
     state = { live: state.live, draft: { ...value, theme: 'light' }, token: 'd'.repeat(64) };
   };
   await assert.rejects(controller.saveDraft(config(), actual.token), /Zustand nach der Entwurfsaktion geändert/);
+  assert.equal(invalidations, 5);
   assert.throws(() => controller.snapshot(), /nicht geladen/);
   transport.read = async () => ({ ...state, token: 'ungültig' });
+  unsubscribe();
   await assert.rejects(controller.reload(), /Ungültiger Schema-5-Zustand/);
+  assert.equal(invalidations, 5, 'unsubscribed observers are not called');
   assert.throws(() => controller.snapshot(), /nicht geladen/);
 });
 

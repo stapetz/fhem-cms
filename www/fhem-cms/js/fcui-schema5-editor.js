@@ -80,6 +80,7 @@ export class Schema5Editor {
   #layoutSaving = false;
   #layoutSavePromise = Promise.resolve();
   #freeformSelection;
+  #unsubscribeInvalidation = null;
 
   constructor({ GridStack, root, controller, client, services, browser = window,
     adminMenuEnabled = client?.adminMenuEnabled === true }) {
@@ -115,6 +116,8 @@ export class Schema5Editor {
     this.#page.textContent = 'Seiteneinstellungen';
     this.#page.disabled = true;
     this.#mode = document.createElement('span');
+    this.#mode.setAttribute('role', 'status');
+    this.#mode.setAttribute('aria-label', 'Entwurfsstatus');
     this.#publish = document.createElement('button');
     this.#publish.type = 'button';
     this.#publish.textContent = 'Entwurf veröffentlichen';
@@ -333,6 +336,11 @@ export class Schema5Editor {
     this.#browser.addEventListener('pagehide', this.#onHide);
     this.#browser.addEventListener('pageshow', this.#onShow);
     this.#browser.addEventListener('pointerdown', this.#onPointer);
+    if (typeof this.#controller.onInvalidated === 'function') {
+      this.#unsubscribeInvalidation = this.#controller.onInvalidated(() => {
+        if (this.#active && !this.#suspended) this.#mode.textContent = 'Status ungeklärt';
+      });
+    }
     try {
       await this.#reload();
     } catch (error) {
@@ -347,6 +355,7 @@ export class Schema5Editor {
     const generation = ++this.#generation;
     this.#setActions(false, false);
     this.#reloadButton.hidden = true;
+    this.#mode.textContent = 'Status ungeklärt';
     const state = await this.#controller.reload();
     if (!this.#active || this.#suspended || generation !== this.#generation) return;
     await this.#display(state, generation);
@@ -431,6 +440,7 @@ export class Schema5Editor {
             if (this.#active && !this.#suspended && generation === this.#generation) {
               this.#setActions(false, false);
               this.#reloadButton.hidden = false;
+              this.#mode.textContent = 'Status ungeklärt';
               this.#status.setAttribute('data-error', '');
               this.#status.textContent = `Anordnung nicht gespeichert: ${error.message}. Bitte Zustand erneut laden.`;
             }
@@ -575,6 +585,7 @@ export class Schema5Editor {
     if (!this.#active || this.#suspended) return;
     this.#setActions(false, false);
     this.#reloadButton.hidden = false;
+    this.#mode.textContent = 'Status ungeklärt';
     if (this.#view) this.#view.stop();
     this.#view = null;
     this.#content.replaceChildren();
@@ -936,6 +947,8 @@ export class Schema5Editor {
     this.#browser.removeEventListener('pagehide', this.#onHide);
     this.#browser.removeEventListener('pageshow', this.#onShow);
     this.#browser.removeEventListener('pointerdown', this.#onPointer);
+    this.#unsubscribeInvalidation?.();
+    this.#unsubscribeInvalidation = null;
     if (this.#view) this.#view.stop();
     if (this.#panel) this.#panel.suspend();
     this.#view = null;

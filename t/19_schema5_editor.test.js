@@ -146,6 +146,7 @@ test('editor connects view and grid draft, and suspends in-flight writes on page
     let publishCalls = 0;
     let discardCalls = 0;
     let failPublish = false;
+    let failDiscard = false;
     const controller = new Schema5DraftController({
       read: async () => structuredClone(state),
       save: async (draft, token) => {
@@ -164,6 +165,7 @@ test('editor connects view and grid draft, and suspends in-flight writes on page
       discard: async (token) => {
         assert.equal(token, state.token);
         discardCalls += 1;
+        if (failDiscard) throw new Error('Antwort verloren');
         state = { live: state.live, draft: null, token: 'e'.repeat(64) };
       },
     });
@@ -320,6 +322,8 @@ test('editor connects view and grid draft, and suspends in-flight writes on page
     assert.ok(menuEscapePrevented, 'closing the menu consumes Escape before the preview can close');
     const [edit, mode, publish, discard, reload] = toolbar.children;
     assert.equal(mode.textContent, 'Live');
+    assert.equal(mode.getAttribute('role'), 'status');
+    assert.equal(mode.getAttribute('aria-label'), 'Entwurfsstatus');
     assert.equal(edit.disabled, false);
     assert.equal(publish.disabled, true);
     assert.equal(discard.disabled, true);
@@ -368,14 +372,22 @@ test('editor connects view and grid draft, and suspends in-flight writes on page
     assert.equal(publish.disabled, true);
     assert.equal(discard.disabled, true);
     assert.equal(reload.hidden, false);
+    assert.equal(mode.textContent, 'Status ungeklärt');
     assert.match(root.children[1].textContent, /Antwort verloren.*erneut laden/);
     assert.throws(() => controller.snapshot(), /nicht geladen/);
     failPublish = false;
     await reload.fire('click');
     assert.equal(mode.textContent, 'Entwurf');
     assert.equal(publish.disabled, false);
+    failDiscard = true;
     await discard.fire('click');
-    assert.equal(discardCalls, 1);
+    assert.equal(mode.textContent, 'Status ungeklärt');
+    assert.equal(reload.hidden, false);
+    failDiscard = false;
+    await reload.fire('click');
+    assert.equal(mode.textContent, 'Entwurf');
+    await discard.fire('click');
+    assert.equal(discardCalls, 2);
     assert.equal(mode.textContent, 'Live');
     assert.equal(state.draft, null);
     assert.equal(state.live.pages[0].widgets[0].grid.row, 2);
@@ -397,6 +409,8 @@ test('editor connects view and grid draft, and suspends in-flight writes on page
     await panelButton(failedPanel, 'cms-panel-save').fire('click');
     assert.match(failedPanel.children[2].textContent, /Antwort verloren/);
     assert.equal(edit.disabled, true);
+    assert.equal(mode.textContent, 'Status ungeklärt',
+      'an ambiguous save in an open dialog invalidates the displayed draft status');
     fail = false;
     panelButton(failedPanel, 'cms-panel-close').fire('click');
     await new Promise((resolve) => setTimeout(resolve, 0));
