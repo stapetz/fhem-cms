@@ -11,6 +11,28 @@
 - Geraeteauswahldialoge zeigen Spalten und Filter wie beim Thermostat; im
   Licht-Widget oeffnet auch das Geraetefeld die Suche.
 
+2026-12-01 - 1.51.3-dev: Live-Daten nach der Rueckkehr aktualisieren
+- Bei Rueckkehr zur CMS-Seite werden vorhandene Geraetewerte bis zur
+  erfolgreichen Aktualisierung als veraltet gekennzeichnet.
+
+2026-12-01 - 1.51.2-dev: Lichtsteuerung und Shelly-Schalter
+- Die Lichtkachel verursacht bei ausreichendem Platz keinen zusaetzlichen
+  Scrollbalken.
+- Shelly-Schalter mit den FHEM-Angeboten on und off lassen sich ueber die
+  Lichtsteuerung schalten.
+
+2026-12-01 - 1.51.3-dev: Einheiten je Energiequelle
+- SolarFlow und Solar und Energiefluss erlauben W oder kW je Leistungsquelle;
+  Netz- und Speicherrichtung sind ausdruecklich einstellbar.
+- SolarFlow zeigt ungueltige oder zur gewaehlten Einheit unpassende Messwerte
+  als unbekannt an.
+- Leistungen erscheinen automatisch in W oder kW; bei unklarer oder
+  abweichender Energiebilanz pausieren die Flussanimationen.
+
+2026-12-01 - 1.51.3-dev: Eindeutiger Entwurfsstatus
+- Bei ungeklaertem Speicher- oder Veroeffentlichungszustand zeigt der Editor
+  keinen bestaetigten Live- oder Entwurfsstatus an.
+
 2026-12-01 - 1.16.0: Smart Cards und Widget-Vorschauen
 - Kompakte Karten fuer Sensoren, Kontakte, Batterie, Geraetestatus, Raumklima
   und Licht.
