@@ -2,7 +2,29 @@
 
 Frontend zur Erstellung grafischer Oberflächen für FHEM, einschließlich freier Seiten und Inhalte wie in einem klassischen Content-Management-System.
 
-**Aktuelle stabile Version: 1.17.0**
+**Aktuelle stabile Version: 1.18.0**
+
+## Neu in 1.18.0
+
+- **Einrichtungsassistent:** Magic oder geführte Auswahl mit Räumen, Geräten,
+  überschreibbaren Widgetvorschlägen und echten, aktionsfreien Vorschauen.
+  Zielgerät, Theme und Freeform-Dichte greifen in einem durchgängigen Ablauf
+  ineinander. Die Erstinstallation bleibt bis zur Veröffentlichung wiederholbar.
+- **Bild anzeigen / Slideshow:** Einzelbilder oder Bildfolgen aus lokalen
+  Assets, manuelle Auswahl oder dynamische Ordner, Übergänge, Touch-/Tastatur-
+  Navigation und unabhängige Wiedergabe mehrerer Kacheln.
+- Hintergrundfarbe mit integrierter Transparenzwahl, kompakter Autoplay-
+  Konfiguration und übersichtlicher Bildauswahl mit Thumbnails und Reihenfolge.
+- Navigation direkt am Element bearbeiten und skalieren; Assetrichtlinien
+  pro CMS in der globalen Administration verwalten.
+- Energiequellen mit expliziten Einheiten, Flussrichtungen und Detailinformationen.
+- Bebilderte Anleitungen für [Einrichtung](docs/EINRICHTUNG.md) und
+  [Bildgalerie](docs/BILDERGALERIE.md), jeweils mit animiertem Rundgang
+  und 2,5 Sekunden je Ansicht.
+
+Releaseumfang: #255, #293, #318–340. Die noch offene Gesten-Story #290
+ist nicht enthalten; #255 dokumentiert die bestätigte Geräteabnahme, keine
+neu nachgewiesene Safari-Absturzursache.
 
 ## Neu in 1.17.0
 
