@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="de">
+<meta charset="utf-8">
+<title>Asset multiple selection</title>
+<pre id="result">RUNNING</pre>
+<script type="module">
+import { openAssetManager } from '../www/fhem-cms/js/asset-manager.js';
+
+const output = document.querySelector('#result');
+const id = char => char.repeat(32);
+const makeImage = (char, folder) => ({ id: id(char), name: `${char}.png`, folder,
+  image: true, bytes: 1, href: `media/${id(char)}.png` });
+const catalog = {
+  token: 'f'.repeat(64), folders: [{ id: id('d'), name: 'Album', parent: 'root' }],
+  assets: [makeImage('a', 'root'), makeImage('b', id('d')),
+    { ...makeImage('c', 'root'), variantOf: id('a') }],
+  totalBytes: 3, policy: { types: { png: true }, imageBytes: 10, documentBytes: 10, totalBytes: 100 },
+};
+let checks = 0;
+const check = (condition, message) => { if (!condition) throw new Error(message); checks++; };
+const pause = () => new Promise(resolve => setTimeout(resolve, 30));
+const root = () => document.querySelector('[data-asset-manager]').shadowRoot;
+const click = async selector => { const node = root().querySelector(selector); if (!node) throw new Error(`Fehlt: ${selector}`); node.click(); await pause(); };
+const requests = [];
+const services = { assetAction: async request => { requests.push(request.op); return structuredClone(catalog); },
+  uploadAsset: async () => { throw new Error('Unexpected upload'); } };
+try {
+  let pending = openAssetManager(services, { mode: 'images' });
+  await pause();
+  check(root().querySelector('[data-select]').disabled, 'empty selection cannot be accepted');
+  await click(`[data-asset-id="${id('a')}"]`);
+  await click('[data-toggle-image-selection]');
+  check(root().querySelector('[data-select]').textContent.includes('(1)'), 'selection count is visible');
+  await click(`[data-open-folder="${id('d')}"]`);
+  await click(`[data-asset-id="${id('b')}"]`);
+  await click('[data-toggle-image-selection]');
+  check(root().querySelector('[data-select]').textContent.includes('(2)'), 'selection persists across folders');
+  check([...root().querySelectorAll('[data-selection] button')].every(button => {
+    const rect = button.getBoundingClientRect();
+    return rect.width >= 48 && rect.height >= 48;
+  }), 'reordering and removal targets are at least 48 pixels');
+  const dialog = root().querySelector('[data-assets-dialog]');
+  check(dialog.scrollWidth <= dialog.clientWidth, 'selection does not overflow dialog horizontally');
+  await click(`[data-selected-image="${id('b')}"] [data-move-image-up]`);
+  check(root().querySelector('[data-selection]').firstElementChild.dataset.selectedImage === id('b'),
+    'selection can be reordered across folders');
+  check(root().activeElement.closest('[data-selected-image]').dataset.selectedImage === id('b'),
+    'keyboard focus remains on reordered image');
+  await click('[data-select]');
+  const selected = await pending;
+  check(selected.map(asset => asset.id).join(',') === [id('b'), id('a')].join(','), 'selection preserves explicit order');
+  pending = openAssetManager(services, { mode: 'images', selectedIds: [id('b'), id('a')] });
+  await pause();
+  check([...root().querySelectorAll('[data-selected-image]')].map(node => node.dataset.selectedImage).join(',')
+    === [id('b'), id('a')].join(','), 'existing ordered selection is restored for editing');
+  await click('[data-select]');
+  check((await pending).map(asset => asset.id).join(',') === [id('b'), id('a')].join(','),
+    'restored selection can be accepted without changes');
+  pending = openAssetManager(services, { mode: 'folder' });
+  await pause();
+  check(!root().querySelector('[data-select]').disabled, 'root can be selected');
+  await click(`[data-open-folder="${id('d')}"]`);
+  await click('[data-select]');
+  check((await pending).folder === id('d'), 'current folder is returned');
+  pending = openAssetManager(services, { mode: 'images' });
+  await pause();
+  await click(`[data-asset-id="${id('a')}"]`);
+  await click(`[data-variant-id="${id('c')}"]`);
+  await click('[data-toggle-image-selection]');
+  await click('[data-select]');
+  check((await pending)[0].id === id('c'), 'image variants can be selected explicitly');
+  pending = openAssetManager(services, { mode: 'images' });
+  await pause();
+  await click(`[data-asset-id="${id('a')}"]`);
+  await click('[data-toggle-image-selection]');
+  catalog.assets = catalog.assets.filter(asset => asset.id !== id('a') && asset.id !== id('c'));
+  catalog.totalBytes = 1;
+  await click('[data-reload]');
+  check(root().querySelector('[data-select]').disabled, 'deleted selected image prevents stale selection');
+  check(root().querySelector('[data-status]').classList.contains('error')
+    && root().querySelector('[data-status]').textContent.includes('nicht mehr verfügbar'),
+  'deleted selection produces an explicit error');
+  await click(`[data-selected-image="${id('a')}"] [data-remove-selected-image]`);
+  check(!root().querySelector('[data-status]').classList.contains('error'), 'missing image can be removed from selection');
+  check(root().activeElement === root().querySelector('[data-mkdir]'), 'focus remains available after last removal');
+  await click('[data-close]');
+  check(await pending === null, 'cancellation returns null');
+  check(requests.every(op => op === 'list'), 'selection performs no catalog writes');
+  output.dataset.result = 'pass';
+  output.textContent = JSON.stringify({ checks });
+} catch (error) {
+  output.dataset.result = 'fail';
+  output.textContent = error.stack || String(error);
+}
+</script>

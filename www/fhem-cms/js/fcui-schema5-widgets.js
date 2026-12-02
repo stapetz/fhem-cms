@@ -43,6 +43,7 @@ export function mountSchema5Widgets(GridStack, root, config, pageId, navigation,
         rowHeight:gridRoot.gridstack?.getCellHeight()
           ?? root.getBoundingClientRect().width / Number(config.settings.gridColumns)})} : widgetServices;
     const element = createWidgetElement(widget, vehicleServices, currentSnapshots, true);
+    if (widget.type === 'fhem-slideshow' && editing) element.setAttribute('editing', '');
     if (isLiveWidget(widget)) element.stale = currentStale;
     if (widget.type === 'fhem-volvoconnect' && editing) {
       element.services = { ...vehicleServices, editing:true,

@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="de">
+<meta charset="utf-8">
+<title>WebP-Integration</title>
+<pre id="result">RUNNING</pre>
+<script type="module">
+import { createWidgetElement } from '../www/fhem-cms/js/widget-factory.js';
+import { createEditor, renderHtml } from '../www/fhem-cms/js/richtext.js';
+import { loadAssetExif } from '../www/fhem-cms/js/asset-exif.js';
+import { mountFreeform } from '../www/fhem-cms/js/fcui-freeform-view.js';
+import { checkSource } from '../www/fhem-cms/js/freehtml.js';
+import '../www/fhem-cms/components/cms-link.js';
+import '../www/fhem-cms/components/cms-html.js';
+
+const output = document.querySelector('#result');
+let checks = 0;
+const check = (condition, name) => { if (!condition) throw new Error(name); checks++; };
+const wait = async predicate => {
+  for (let i = 0; i < 150; i++) {
+    if (predicate()) return;
+    await new Promise(resolve => setTimeout(resolve, 20));
+  }
+  throw new Error('Zeitüberschreitung beim Laden von WebP');
+};
+const id = 'a'.repeat(32);
+const href = `media/${id}.webp`;
+const asset = {id, name:'Bild.webp', folder:'root', image:true, bytes:42, href};
+const catalog = {token:'b'.repeat(64), folders:[], assets:[asset], totalBytes:42,
+  policy:{types:{webp:true}, imageBytes:100, documentBytes:100, totalBytes:100}};
+let widget, editor, freeform, link, freeHtml;
+try {
+  history.replaceState(null, '', '/www/fhem-cms/CMS/index.html');
+  const expected = `/www/fhemcms-images/CMS/${id}`;
+  const html = `<p><img src="${href}" alt="WebP"></p>`;
+  const rendered = document.createElement('div');
+  rendered.append(renderHtml(html));
+  document.body.append(rendered);
+  const image = rendered.querySelector('img');
+  await wait(() => image.complete);
+  check(image.naturalWidth === 1 && image.naturalHeight === 1, 'Textwidget lädt echtes WebP');
+  check(new URL(image.src).pathname === expected, 'Textwidget nutzt MIME-Endpunkt');
+  editor = createEditor({root:document.body, services:{}, html, onError:() => {}});
+  document.body.append(editor.element);
+  const editorImage = editor.element.querySelector('.editor-area img');
+  await wait(() => editorImage.complete);
+  check(editorImage.naturalWidth === 1, 'Texteditor zeigt WebP');
+  check(editor.getHtml().includes(`src="${href}"`), 'Texteditor speichert den stabilen Medienpfad');
+  check(!editor.getHtml().includes('fhemcms-images'), 'Endpunkt wird nicht persistiert');
+  editorImage.dataset.cmsMediaSource = 'https://evil.test/image.webp';
+  let rejected = false;
+  try { editor.getHtml(); } catch { rejected = true; }
+  check(rejected, 'Manipulierte Bildquelle wird beim Speichern abgewiesen');
+  editorImage.dataset.cmsMediaSource = href;
+  const area = editor.element.querySelector('.editor-area');
+  area.focus();
+  const selection = document.getSelection();
+  const range = document.createRange();
+  range.selectNodeContents(area);
+  range.collapse(false);
+  selection.removeAllRanges();
+  selection.addRange(range);
+  document.dispatchEvent(new Event('selectionchange'));
+  const clipboard = new DataTransfer();
+  clipboard.setData('text/html', editorImage.outerHTML);
+  area.dispatchEvent(new ClipboardEvent('paste', {clipboardData:clipboard, bubbles:true, cancelable:true}));
+  check(area.querySelectorAll('img').length === 2, 'Kopiertes WebP bleibt beim Einfügen erhalten');
+  check([...area.querySelectorAll('img')].every(item => new URL(item.src).pathname === expected),
+    'Eingefügtes WebP wird über den MIME-Endpunkt angezeigt');
+  check((editor.getHtml().match(new RegExp(`src="${href}"`, 'g')) || []).length === 2,
+    'Kopierte WebP-Bilder behalten ihren stabilen Speicherpfad');
+  check((await loadAssetExif(href)).length === 0, 'EXIF-Abfrage nutzt denselben Endpunkt');
+  freeHtml = document.createElement('cms-html');
+  freeHtml.config = {id:'html', type:'fhem-html', html, devices:[], grid:{col:1,row:1,w:4,h:3}};
+  document.body.append(freeHtml);
+  const freeImage = freeHtml.shadowRoot.querySelector('[data-content] img');
+  await wait(() => freeImage?.complete);
+  check(freeImage.naturalWidth === 1 && new URL(freeImage.src).pathname === expected,
+    'Freies HTML lädt lokale WebP-Bilder über den MIME-Endpunkt');
+  check(freeHtml.config.html === html, 'Freies HTML behält den gespeicherten Medienpfad');
+  const styledHtml = `<style>.webp-bg{background-image:url('${href}')} .caption::after{content:"url(${href})"}`
+    + ` .png-bg{background-image:url(media/${id}.png)}</style>`
+    + `<div class="webp-bg" style="background-image:url(${href});width:20px;height:20px"></div>`;
+  check(!checkSource(styledHtml), 'Free-HTML-Quelltext mit WebP-CSS ist gültig');
+  freeHtml.config = {...freeHtml.config, html:styledHtml};
+  const styled = freeHtml.shadowRoot.querySelector('.webp-bg');
+  check(styled.getAttribute('style').includes(expected), 'Free-HTML-Inline-CSS nutzt den MIME-Endpunkt');
+  const css = freeHtml.shadowRoot.querySelector('[data-content] style').textContent;
+  check(css.includes(expected),
+    'Free-HTML-Stylesheets nutzen den MIME-Endpunkt');
+  check(css.includes(`content:"url(${href})"`), 'CSS-Zeichenketten bleiben unverändert');
+  check(css.includes(`url(media/${id}.png)`), 'Andere Bildformate bleiben unverändert');
+  check(getComputedStyle(styled).backgroundImage.includes(expected), 'Browser verwendet den WebP-Endpunkt für den Hintergrund');
+  styled.style.removeProperty('background-image');
+  check(getComputedStyle(styled).backgroundImage.includes(expected), 'Stylesheet-Hintergrund verwendet den WebP-Endpunkt');
+  check(freeHtml.config.html === styledHtml, 'Free-HTML-CSS behält gespeicherte Bildpfade');
+  link = document.createElement('cms-link');
+  link.setAttribute('view-only', '');
+  link.services = {pages: []};
+  link.config = {id:'links', type:'fhem-link', links:[{id:'one', kind:'external',
+    url:'https://example.test/', text:'Link', showText:true, textPosition:'overlay',
+    target:'tab', grid:{col:1,row:1,w:4,h:3}, image:href}]};
+  document.body.append(link);
+  const linkImage = link.shadowRoot.querySelector('img');
+  await wait(() => linkImage?.complete);
+  check(linkImage.naturalWidth === 1 && new URL(linkImage.src).pathname === expected,
+    'Linkwidget lädt WebP über den MIME-Endpunkt');
+  const root = document.createElement('div');
+  document.body.append(root);
+  freeform = mountFreeform(root, {widgets:[]}, document.createElement('nav'), () => {}, {background:href});
+  check(root.querySelector('.cms-freeform-viewport').style.getPropertyValue('--cms-canvas-image')
+    .includes(expected), 'Freeform-Hintergrund nutzt den MIME-Endpunkt');
+  const config = {id:'photos',type:'fhem-slideshow',source:{mode:'files',ids:[id],order:'manual'},
+    fit:'cover',background:'transparent',autoplay:false,interval:10,transition:'none',arrows:false,dots:false};
+  widget = createWidgetElement(config, {assetAction:async () => structuredClone(catalog)}, new Map(), false);
+  widget.style.width = '200px'; widget.style.height = '100px'; document.body.append(widget);
+  await wait(() => widget.current?.status === 'ready');
+  const slide = widget.shadowRoot.querySelector('img[data-frame]');
+  await wait(() => slide?.complete);
+  check(slide.naturalWidth === 1, 'Slideshow lädt echtes WebP');
+  check(new URL(slide.src).pathname === expected, 'Slideshow nutzt MIME-Endpunkt');
+  check(widget.current.source === href, 'Wiedergabe behält stabilen Katalogpfad');
+  output.dataset.result = 'pass';
+  output.textContent = JSON.stringify({checks});
+} catch (error) {
+  output.dataset.result = 'fail';
+  output.textContent = error.stack || String(error);
+} finally {
+  editor?.destroy();
+  widget?.remove();
+  link?.remove();
+  freeHtml?.remove();
+  freeform?.destroy();
+}
+</script>

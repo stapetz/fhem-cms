@@ -1,3 +1,5 @@
+import { ASSET_IMAGE, assetImageUrl } from './asset-contract.js';
+
 const labels = new Map([
   [0x010e, 'Beschreibung'], [0x010f, 'Hersteller'], [0x0110, 'Kameramodell'],
   [0x0112, 'Ausrichtung'], [0x011a, 'X-Auflösung'], [0x011b, 'Y-Auflösung'],
@@ -137,12 +139,32 @@ export function extractExif(bytes) {
     }
     invalid();
   }
+  if (bytes.length >= 4 && view.getUint32(0) === 0x52494646) {
+    if (bytes.length < 12 || view.getUint32(8) !== 0x57454250
+      || view.getUint32(4, true) + 8 !== bytes.length) invalid();
+    let offset = 12, chunks = 0, metadata;
+    while (offset < bytes.length) {
+      if (++chunks > 4096) throw new Error('Das WebP-Bild enthält zu viele Datenblöcke für die EXIF-Prüfung.');
+      if (offset + 8 > bytes.length) invalid();
+      const length = view.getUint32(offset + 4, true);
+      const data = offset + 8;
+      if (data + length + length % 2 > bytes.length) invalid();
+      if (view.getUint32(offset) === 0x45584946) {
+        if (metadata) invalid();
+        const prefix = length >= 6 && view.getUint32(data) === 0x45786966
+          && view.getUint16(data + 4) === 0 ? 6 : 0;
+        metadata = bytes.subarray(data + prefix, data + length);
+      }
+      offset = data + length + length % 2;
+    }
+    return metadata ? readTiff(metadata) : [];
+  }
   return [];
 }
 
 export async function loadAssetExif(href, { signal } = {}) {
-  if (!/^media\/[0-9a-f]{32}\.(?:png|jpg|gif)$/.test(href)) throw new Error('Ungültige EXIF-Bildadresse.');
-  const response = await fetch(href, { credentials: 'same-origin', signal });
+  if (typeof href !== 'string' || !ASSET_IMAGE.test(href)) throw new Error('Ungültige EXIF-Bildadresse.');
+  const response = await fetch(assetImageUrl(href), { credentials: 'same-origin', signal });
   if (!response.ok) throw new Error(`EXIF-Bild konnte nicht geladen werden (HTTP ${response.status}).`);
   if (!response.body) throw new Error('EXIF-Bildantwort enthält keine Daten.');
   const reader = response.body.getReader();

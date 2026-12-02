@@ -5,7 +5,7 @@ use File::Temp qw(tempdir);
 use File::Path qw(make_path);
 use File::Spec;
 use JSON::PP ();
-use MIME::Base64 qw(encode_base64);
+use MIME::Base64 qw(encode_base64 decode_base64);
 our (%attr, %defs, %data, $FW_chash, $FW_headerlines, $FW_httpRetCode, %FHEMCMS_ASSET_UPLOADS);
 my (@logs, @timers, @buffers);
 sub Log3 { push(@logs, [@_]); }
@@ -75,9 +75,34 @@ my $png = "\x89PNG\r\n\x1a\n" . ('x' x 30);
 $reply = $upload->('Solar.png', $png, $subfolder);
 ok(!$reply->{error}, 'image upload succeeds');
 my $image = $state->{assets}[0];
+ok(defined($image->{uploadedAt}) && abs(time() - $image->{uploadedAt}) < 60, 'new image records upload timestamp');
 is($image->{folder}, $subfolder, 'upload goes directly to selected folder');
 like($image->{href}, qr{\Amedia/[0-9a-f]{32}\.png\z}, 'image retains compatible stable path');
 ok(-f "$root/www/fhem-cms/CMS/$image->{href}", 'image stored in media folder');
+$defs{CMS} = {TYPE => 'FHEMCMS'};
+$FW_chash = {FD => 1};
+$FW_headerlines = '';
+@buffers = ();
+my @imageResponse = FHEMCMS_AssetImage("/fhemcms-images/CMS/$image->{id}");
+ok(!defined($imageResponse[0]), 'authorized image uses asynchronous response');
+like($buffers[0], qr{Content-Type: image/png\r\n}, 'image endpoint sets the exact content type');
+like($buffers[0], qr{Content-Disposition: inline\r\n}, 'image can be displayed inline');
+like($buffers[0], qr{X-Content-Type-Options: nosniff\r\n}, 'image response forbids MIME sniffing');
+like($buffers[0], qr{Content-Security-Policy: sandbox\r\n}, 'image response is sandboxed');
+FHEMCMS_AssetDownloadChunk($FW_chash);
+is($buffers[1], $png, 'image endpoint streams the original bytes');
+FHEMCMS_AssetDownloadChunk($FW_chash);
+ok(!exists($FW_chash->{'.fhemcmsAsset'}), 'image stream closes at EOF');
+$authorized = 0;
+@imageResponse = FHEMCMS_AssetImage("/fhemcms-images/CMS/$image->{id}");
+like($imageResponse[1], qr/nicht verfuegbar/, 'unauthorized image request is refused');
+$authorized = 1;
+@imageResponse = FHEMCMS_AssetImage('/fhemcms-images/CMS/../../etc/passwd');
+like($imageResponse[1], qr/nicht verfuegbar/, 'image path traversal is refused');
+@imageResponse = FHEMCMS_AssetImage('/fhemcms-images/CMS/' . ('0' x 32));
+like($imageResponse[1], qr/nicht verfuegbar/, 'missing image is refused');
+@imageResponse = FHEMCMS_AssetImage("/fhemcms-images/Unknown/$image->{id}");
+like($imageResponse[1], qr/nicht verfuegbar/, 'unknown CMS device is refused');
 $reply = $upload->('Duplicate.png', $png, 'root');
 ok($reply->{duplicate}, 'identical image reuses existing asset');
 is(scalar(@{$state->{assets}}), 1, 'deduplication keeps one record');
@@ -222,6 +247,59 @@ like($change->(op => 'delete', id => $image->{id})->{error}, qr/Hintergrundbild/
     'malformed background fails closed during usage check');
 write_bytes("$dir/config.json", $initial);
 write_bytes("$dir/draft.json", $initial);
+my $slideshow = $json->decode($initial);
+is(FHEMCMS_ValidateSlideshowSource({ mode => 'files', ids => [], order => 'manual' }),
+    undef, 'empty file selection is valid');
+is(FHEMCMS_ValidateSlideshowSource({ mode => 'folder', folder => 'root', order => 'date' }),
+    undef, 'root folder selection is valid');
+for my $invalid (
+    { mode => 'files', ids => [$image->{id}, $image->{id}], order => 'manual' },
+    { mode => 'files', ids => [], order => 'manual', extra => 1 },
+    { mode => 'files', ids => [1], order => 'manual' },
+    { mode => 'folder', folder => 'root', order => 'manual' },
+    { mode => 'folder', folder => '../invalid', order => 'name' },
+    { mode => 'folder', folder => 'root', order => 'name', ids => [] },
+    { mode => 'files', ids => [], order => 'unexpected' },
+) {
+    like(FHEMCMS_ValidateSlideshowSource($invalid), qr/Slideshow/, 'invalid slideshow source rejected');
+}
+push(@{$slideshow->{pages}[0]{widgets}}, {
+    id => 'slideshow', type => 'fhem-slideshow',
+    source => { mode => 'files', ids => [$image->{id}], order => 'manual' },
+});
+write_bytes("$dir/draft.json", $json->encode($slideshow));
+$reply = $change->(op => 'delete', id => $image->{id});
+like($reply->{error}, qr/verwendet/, 'slideshow image ID is protected in draft');
+is($reply->{usage}[0]{widget}, 'slideshow', 'image usage identifies slideshow');
+ok(-f "$root/www/fhem-cms/CMS/$href", 'slideshow image remains on disk');
+write_bytes("$dir/config.json", $json->encode($slideshow));
+write_bytes("$dir/draft.json", $initial);
+like($change->(op => 'delete', id => $image->{id})->{error}, qr/verwendet/,
+    'slideshow image ID is protected in live');
+$slideshow->{pages}[0]{widgets}[0]{source} = { mode => 'folder', folder => $subfolder, order => 'name' };
+write_bytes("$dir/config.json", $json->encode($slideshow));
+write_bytes("$dir/draft.json", $initial);
+$reply = $change->(op => 'rmdir', id => $subfolder);
+like($reply->{error}, qr/verwendet/, 'slideshow source folder is protected in live');
+is($reply->{usage}[0]{widget}, 'slideshow', 'folder usage identifies slideshow');
+write_bytes("$dir/config.json", $initial);
+write_bytes("$dir/draft.json", $json->encode($slideshow));
+like($change->(op => 'rmdir', id => $subfolder)->{error}, qr/verwendet/,
+    'slideshow source folder is protected in draft');
+my $folder_image = $upload->('Dynamisch.png', $png . 'folder', $subfolder);
+ok(!$folder_image->{error}, 'image can be uploaded to a referenced folder');
+ok(!$change->(op => 'delete', id => $folder_image->{selected})->{error},
+    'referencing a folder does not prevent deleting its dynamic contents');
+like($change->(op => 'rmdir', id => $subfolder)->{error}, qr/verwendet/,
+    'source folder remains protected after its last image is deleted');
+$slideshow->{pages}[0]{widgets}[0]{source} = { mode => 'files', ids => ['../invalid'], order => 'manual' };
+write_bytes("$dir/draft.json", $json->encode($slideshow));
+like($change->(op => 'delete', id => $image->{id})->{error}, qr/Slideshow-Dateiauswahl/,
+    'malformed slideshow source fails closed for deletion');
+like($change->(op => 'rmdir', id => $subfolder)->{error}, qr/verwendet|Slideshow-Dateiauswahl/,
+    'malformed slideshow source fails closed for folder deletion');
+write_bytes("$dir/config.json", $initial);
+write_bytes("$dir/draft.json", $initial);
 $reply = $change->(op => 'delete', id => $image->{id});
 ok(!$reply->{error}, 'unreferenced image can be deleted');
 ok(!-e "$root/www/fhem-cms/CMS/$href", 'file removed only from Assetmanager deletion');
@@ -232,6 +310,21 @@ ok(!$change->(op => 'rmdir', id => $subfolder)->{error}, 'empty subfolder can be
 my $loaded = $call->({op => 'list'});
 is_deeply($loaded, $state, 'catalog reload retains all metadata and policy');
 my ($catalog) = FHEMCMS_AssetLoad('CMS');
+my $legacyCatalog = $json->decode($json->encode($catalog));
+delete($_->{uploadedAt}) for @{$legacyCatalog->{assets}};
+FHEMCMS_AssetSave($dir, $legacyCatalog);
+my ($legacyLoaded) = FHEMCMS_AssetLoad('CMS');
+ok(!grep(exists($_->{uploadedAt}), @{$legacyLoaded->{assets}}), 'legacy assets remain undated instead of guessing');
+for my $invalid (-1, 1.5, '123', undef, 253402300800) {
+    my $bad = $json->decode($json->encode($legacyCatalog));
+    $bad->{assets}[0]{uploadedAt} = $invalid;
+    FHEMCMS_AssetSave($dir, $bad);
+    my $success = eval { FHEMCMS_AssetLoad('CMS'); 1 };
+    my $error = $@;
+    ok(!$success && $error =~ /Uploadzeitpunkt/, 'invalid timestamp is rejected');
+}
+FHEMCMS_AssetSave($dir, $catalog);
+is_deeply($call->({op => 'list'}), $state, 'catalog restored after timestamp checks');
 my $oversized = $json->decode($json->encode($catalog));
 $oversized->{assets} = [map { +{%{$catalog->{assets}[0]}, name => chr(0x1f600) x 180 . '.pdf'} } 1..2000];
 eval { FHEMCMS_AssetSave($dir, $oversized); };
@@ -241,6 +334,9 @@ my ($doc) = grep { !$_->{image} } @{$state->{assets}};
 $defs{CMS} = {TYPE => 'FHEMCMS'};
 $FW_chash = {FD => 1};
 $FW_headerlines = "X-FHEM-csrfToken: test\r\n";
+@buffers = ();
+@imageResponse = FHEMCMS_AssetImage("/fhemcms-images/CMS/$doc->{id}");
+like($imageResponse[1], qr/nicht verfuegbar/, 'documents cannot be served through the image endpoint');
 my @download = FHEMCMS_AssetDownload("/fhemcms-assets/CMS/$doc->{id}");
 ok(!defined($download[0]), 'download uses asynchronous response');
 like($buffers[0], qr{Content-Type: application/octet-stream}, 'documents never execute as web content');
@@ -270,4 +366,47 @@ like($change->(op => 'delete', id => $doc->{id})->{error}, qr/JSON/, 'deletion f
 ok(-f "$dir/assets/$doc->{file}", 'invalid config does not lose asset');
 ok(!grep(index(join(' ', @{$_}), 'private content') >= 0, @logs), 'parser error logs never include uploaded/config contents');
 write_bytes("$dir/draft.json", $initial);
+ok($state->{policy}{types}{webp}, 'new catalogs allow WebP by default');
+my $webp = decode_base64('UklGRiIAAABXRUJQVlA4IBYAAAAwAQCdASoBAAEADsD+JaQAA3AAAAAA');
+my $oldPolicy = $json->decode($json->encode($state->{policy}));
+delete($oldPolicy->{types}{webp});
+ok(!$change->(op => 'policy', policy => $oldPolicy)->{error}, 'existing policy without WebP remains valid');
+ok(!exists($call->({op => 'list'})->{policy}{types}{webp}), 'legacy policy is not changed on load');
+ok($upload->('test.webp', $webp)->{error}, 'legacy policy blocks WebP upload until explicitly enabled');
+$oldPolicy->{types}{webp} = JSON::PP::true;
+ok(!$change->(op => 'policy', policy => $oldPolicy)->{error}, 'WebP can be explicitly enabled');
+$reply = $upload->('test.webp', $webp);
+ok(!$reply->{error}, 'WebP image upload succeeds');
+my ($webpAsset) = grep { $_->{id} eq $reply->{selected} } @{$state->{assets}};
+like($webpAsset->{href}, qr{\Amedia/[0-9a-f]{32}\.webp\z}, 'WebP uses stable media reference');
+ok($webpAsset->{image}, 'WebP is classified as an image');
+@buffers = ();
+$FW_chash = {FD => 1};
+$authorized = 1;
+@imageResponse = FHEMCMS_AssetImage("/fhemcms-images/CMS/$webpAsset->{id}");
+ok(!defined($imageResponse[0]), 'WebP is streamed asynchronously');
+like($buffers[0], qr{Content-Type: image/webp\r\n}, 'WebP response declares correct MIME type');
+FHEMCMS_AssetDownloadChunk($FW_chash);
+is($buffers[1], $webp, 'WebP stream preserves bytes');
+FHEMCMS_AssetDownloadChunk($FW_chash);
+like($upload->('bad.webp', 'RIFF' . pack('V', 16) . 'WEBPVP8L' . pack('V', 4) . 'no')->{error},
+    qr/Bildformat/, 'WebP with incorrect RIFF size is rejected');
+like($upload->('bad.webp', 'RIFF' . pack('V', 16) . 'WEBPVP8L' . pack('V', 100) . 'test')->{error},
+    qr/Bildformat/, 'WebP with first chunk extending past the container is rejected');
+my $withWebp = $json->decode($initial);
+$withWebp->{pages}[0]{background} = $webpAsset->{href};
+is(FHEMCMS_ValidateConfig($withWebp, 5), undef, 'WebP background is schema-valid');
+my ($beforeWebpImport, $beforeWebpError) = FHEMCMS_ReadVersion5State($dir, 1);
+is($beforeWebpError, undef, 'configuration state before WebP JSON roundtrip is readable');
+my $webpJson = $json->encode($withWebp);
+is(FHEMCMS_WriteVersion5Draft($dir, $json->decode($webpJson), $beforeWebpImport->{token}, 1), undef,
+    'JSON-imported WebP background saves as a draft');
+my ($afterWebpImport, $afterWebpError) = FHEMCMS_ReadVersion5State($dir, 1);
+is($afterWebpError, undef, 'WebP draft is readable after JSON import');
+is_deeply($afterWebpImport->{draft}, $withWebp, 'JSON roundtrip preserves the WebP reference');
+is_deeply($afterWebpImport->{live}, $beforeWebpImport->{live}, 'WebP JSON import does not publish');
+like($change->(op => 'delete', id => $webpAsset->{id})->{error}, qr/verwendet/,
+    'referenced WebP background is protected from deletion');
+write_bytes("$dir/draft.json", $initial);
+ok(!$change->(op => 'delete', id => $webpAsset->{id})->{error}, 'unreferenced WebP can be deleted');
 done_testing();

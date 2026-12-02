@@ -1,3 +1,5 @@
+import { assetImageUrl } from './asset-contract.js';
+
 const MAX_BYTES = 50 * 1048576;
 const MAX_DIMENSION = 8192;
 const MAX_PIXELS = 16000000;
@@ -11,6 +13,11 @@ export function inspectImage(bytes) {
   const check = (at, length) => { if (!fits(at, length)) invalid(); };
   const u16 = at => { check(at, 2); return view.getUint16(at); };
   const u32 = at => { check(at, 4); return view.getUint32(at); };
+  const checkDimensions = (w, h) => {
+    if (!w || !h || w > MAX_DIMENSION || h > MAX_DIMENSION || w * h > MAX_PIXELS) {
+      throw new Error('Das Bild überschreitet die Bearbeitungsgrenze von 8192 Pixeln je Seite oder 16 Megapixeln.');
+    }
+  };
   let width, height, type;
   if (bytes[0] === 0x89 && String.fromCharCode(...bytes.subarray(1, 8)) === 'PNG\r\n\x1a\n') {
     check(8, 25);
@@ -57,6 +64,47 @@ export function inspectImage(bytes) {
       if (++frames > 1) throw new Error('Animierte GIFs können nicht bearbeitet werden.');
     }
     if (!ended || frames !== 1) invalid();
+  } else if (String.fromCharCode(...bytes.subarray(0, 4)) === 'RIFF'
+    && String.fromCharCode(...bytes.subarray(8, 12)) === 'WEBP') {
+    check(0, 12);
+    if (view.getUint32(4, true) + 8 !== bytes.length) invalid();
+    type = 'image/webp';
+    let at = 12, chunks = 0, canvas, image;
+    while (at < bytes.length) {
+      if (++chunks > 4096) throw new Error('Das WebP-Bild enthält zu viele Datenblöcke für die Bearbeitung.');
+      check(at, 8);
+      const tag = String.fromCharCode(...bytes.subarray(at, at + 4));
+      const length = view.getUint32(at + 4, true);
+      const data = at + 8;
+      check(data, length + (length % 2));
+      if (tag === 'VP8X') {
+        if (canvas || image || at !== 12 || length !== 10 || (bytes[data] & 0xc1)
+          || bytes[data + 1] || bytes[data + 2] || bytes[data + 3]) invalid();
+        if (bytes[data] & 2) throw new Error('Animierte Bilder können nicht bearbeitet werden.');
+        const u24 = offset => bytes[offset] | (bytes[offset + 1] << 8) | (bytes[offset + 2] << 16);
+        canvas = {width: u24(data + 4) + 1, height: u24(data + 7) + 1};
+        checkDimensions(canvas.width, canvas.height);
+      } else if (tag === 'ANIM' || tag === 'ANMF') {
+        throw new Error('Animierte Bilder können nicht bearbeitet werden.');
+      } else if (tag === 'VP8 ' || tag === 'VP8L') {
+        if (image) invalid();
+        if (tag === 'VP8 ') {
+          if (length < 10 || bytes[data] & 1 || bytes[data + 3] !== 0x9d
+            || bytes[data + 4] !== 1 || bytes[data + 5] !== 0x2a) invalid();
+          image = {width:view.getUint16(data + 6, true) & 0x3fff,
+            height:view.getUint16(data + 8, true) & 0x3fff};
+        } else {
+          if (length < 5 || bytes[data] !== 0x2f) invalid();
+          const bits = view.getUint32(data + 1, true);
+          if (bits >>> 29) invalid();
+          image = {width:(bits & 0x3fff) + 1, height:((bits >>> 14) & 0x3fff) + 1};
+        }
+        checkDimensions(image.width, image.height);
+      }
+      at = data + length + (length % 2);
+    }
+    if (!image || (canvas && (canvas.width !== image.width || canvas.height !== image.height))) invalid();
+    ({width, height} = image);
   } else if (bytes[0] === 0xff && bytes[1] === 0xd8) {
     type = 'image/jpeg';
     let at = 2;
@@ -77,15 +125,13 @@ export function inspectImage(bytes) {
       at += length;
     }
   } else invalid();
-  if (!width || !height || width > MAX_DIMENSION || height > MAX_DIMENSION || width * height > MAX_PIXELS) {
-    throw new Error('Das Bild überschreitet die Bearbeitungsgrenze von 8192 Pixeln je Seite oder 16 Megapixeln.');
-  }
+  checkDimensions(width, height);
   return { width, height, type };
 }
 
 export async function fetchEditableImage(asset, signal) {
   if (!asset.image || asset.bytes > MAX_BYTES) throw new Error('Dieses Bild ist zu groß für die Bearbeitung.');
-  const response = await fetch(asset.href, { signal, credentials: 'same-origin' });
+  const response = await fetch(assetImageUrl(asset.href), { signal, credentials: 'same-origin' });
   if (!response.ok || !response.body) throw new Error('Bild konnte nicht geladen werden.');
   const reader = response.body.getReader();
   const chunks = [];

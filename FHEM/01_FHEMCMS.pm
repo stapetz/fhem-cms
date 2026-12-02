@@ -44,7 +44,7 @@ our $FHEMCMS_MAGIC_MEDIA_CLEANUP_MAX = 64;
 our $FHEMCMS_MAGIC_MEDIA_CLEANUP_LEASE_MAX = 128;
 our $FHEMCMS_MAX_ICONS = 5000;
 my $FHEMCMS_ICON_NAME = qr{\A(?!.*\.\.)[A-Za-z0-9_][A-Za-z0-9_./-]{0,79}\z};
-my $FHEMCMS_MEDIA_NAME = qr/\A[0-9a-f]{32}\.(?:png|jpg|gif)\z/;
+my $FHEMCMS_MEDIA_NAME = qr/\A[0-9a-f]{32}\.(?:png|jpg|gif|webp)\z/;
 
 sub FHEMCMS_Initialize {
     my ($modHash) = @_;
@@ -57,6 +57,7 @@ sub FHEMCMS_Initialize {
     $modHash->{FW_summaryFn} = 'FHEMCMS_Summary';
     $modHash->{AttrList} = 'adminMenu:0,1 dbLog fileLog historySource:auto,dblog,filelog ' . ($readingFnAttributes // '');
     $data{FWEXT}{'/fhemcms-assets'}{FUNC} = 'FHEMCMS_AssetDownload';
+    $data{FWEXT}{'/fhemcms-images'}{FUNC} = 'FHEMCMS_AssetImage';
     $data{FWEXT}{'/fhemcms-admin'}{FUNC} = 'FHEMCMS_AdminEndpoint';
 }
 
@@ -1145,7 +1146,7 @@ sub FHEMCMS_ValidateConfig {
         }
         return 'Ungueltiges Hintergrundbild'
             if (exists($page->{background}) && (ref($page->{background}) || !defined($page->{background})
-                || $page->{background} !~ m{\Amedia/[0-9a-f]{32}\.(?:png|jpg|gif)\z}));
+                || $page->{background} !~ m{\Amedia/[0-9a-f]{32}\.(?:png|jpg|gif|webp)\z}));
         return 'Ungueltige Seiten-ID'
             if (ref($page->{id}) || !defined($page->{id}) || $page->{id} !~ $id);
         return "Doppelte Seiten-ID '$page->{id}'" if ($pageIds{$page->{id}}++);
@@ -1211,7 +1212,7 @@ sub FHEMCMS_ValidateConfig {
                             || $widget->{type} eq 'fhem-solar-energy' || $widget->{type} eq 'fhem-volvoconnect'
                             || $widget->{type} eq 'weather' || $widget->{type} eq 'fhem-graph'
                             || $widget->{type} eq 'system-monitor' || $widget->{type} eq 'smart-card'
-                            || $widget->{type} eq 'fhem-light'))));
+                            || $widget->{type} eq 'fhem-light' || $widget->{type} eq 'fhem-slideshow'))));
 
             if ($widget->{type} eq 'text') {
                 my $body = exists($widget->{html}) ? 'html' : 'markdown';
@@ -1236,6 +1237,10 @@ sub FHEMCMS_ValidateConfig {
                     ['title', 'showTitle', 'label', 'icon', 'showLabel']);
             } elsif ($widget->{type} eq 'fhem-clock') {
                 $err = $widgetExact->($widget, 'Widget', ['id', 'type', 'style', 'showSeconds', 'showDate', 'showWeekday', 'grid'],
+                    ['title', 'showTitle']);
+            } elsif ($widget->{type} eq 'fhem-slideshow') {
+                $err = $widgetExact->($widget, 'Widget',
+                    ['id', 'type', 'source', 'fit', 'background', 'autoplay', 'interval', 'transition', 'arrows', 'dots', 'grid'],
                     ['title', 'showTitle']);
             } elsif ($widget->{type} eq 'weather') {
                 $err = $widgetExact->($widget, 'Widget', ['id', 'type', 'config', 'grid'], []);
@@ -1401,7 +1406,7 @@ sub FHEMCMS_ValidateConfig {
                         if (ref($widget->{hiddenMetrics}) ne 'ARRAY' || @{$widget->{hiddenMetrics}} > 21
                            || grep { !defined($_) || ref($_) || !$allowed{$_} || $seen{$_}++ } @{$widget->{hiddenMetrics}});
                 }
-            } elsif ($widget->{type} ne 'fhem-clock' && $widget->{type} ne 'fhem-table' && $widget->{type} ne 'fhem-solar-energy'
+            } elsif ($widget->{type} ne 'fhem-clock' && $widget->{type} ne 'fhem-slideshow' && $widget->{type} ne 'fhem-table' && $widget->{type} ne 'fhem-solar-energy'
                 && $widget->{type} ne 'fhem-graph'
                 && !($widget->{type} eq 'fhem-solarflow' && !exists($widget->{device}))) {
                 return 'Ungueltiger Wert fuer device' if (!$isName->($widget->{device}));
@@ -1696,6 +1701,23 @@ sub FHEMCMS_ValidateConfig {
                 for my $field ('showSeconds', 'showDate', 'showWeekday') {
                     return "Ungueltiger Wert fuer $field" if (!$isBool->($widget->{$field}));
                 }
+            } elsif ($widget->{type} eq 'fhem-slideshow') {
+                $err = FHEMCMS_ValidateSlideshowSource($widget->{source});
+                return $err if (defined($err));
+                for my $spec (['fit', qr/\A(?:cover|contain)\z/],
+                    ['background', qr/\A(?:transparent|#[0-9a-fA-F]{6})\z/],
+                    ['transition', qr/\A(?:fade|slide|none)\z/]) {
+                    my ($field, $pattern) = @{$spec};
+                    return "Ungueltiger Slideshow-Wert fuer $field"
+                        if (!defined($widget->{$field}) || ref($widget->{$field})
+                            || $scalarJson->encode($widget->{$field}) !~ /\A"/
+                            || $widget->{$field} !~ $pattern);
+                }
+                for my $field ('autoplay', 'arrows', 'dots') {
+                    return "Ungueltiger Slideshow-Wert fuer $field" if (!$isBool->($widget->{$field}));
+                }
+                return 'Ungueltiges Slideshow-Intervall'
+                    if (!$isPixelInt->($widget->{interval}, 1, 3600));
             } elsif ($widget->{type} eq 'fhem-solar-energy') {
                 my %seenSource;
                 my $checkSources = sub {
@@ -1992,7 +2014,7 @@ sub FHEMCMS_ValidateLinks {
             return 'Ungueltiges externes Linkziel' if ($link->{target} !~ /\A(?:self|tab|window)\z/);
         }
         return 'Ungueltiges Linkbild' if (exists($link->{image}) && (!defined($link->{image}) || ref($link->{image})
-            || $link->{image} !~ m{\Amedia/[0-9a-f]{32}\.(?:png|jpg|gif)\z}));
+            || $link->{image} !~ m{\Amedia/[0-9a-f]{32}\.(?:png|jpg|gif|webp)\z}));
         my $grid = $link->{grid};
         return 'Ungueltiges Linkraster' if (ref($grid) ne 'HASH' || join(',', sort keys %{$grid}) ne 'col,h,row,w');
         for my $key (qw(col row w h)) {
@@ -2425,7 +2447,7 @@ sub FHEMCMS_ValidateHtml {
                         if ($decoded !~ m{\A(?:https?://[A-Za-z0-9._~:/?\#\[\]\@!\$&'()*+,;=%-]{1,2000}|mailto:[A-Za-z0-9._%+-]{1,64}\@[A-Za-z0-9.-]{1,255}|\#/[A-Za-z0-9_-]{1,64}|\.\./\.\./fhemcms-assets/[A-Za-z0-9_.-]{1,128}/[0-9a-f]{32})\z});
                 } elsif ($attr eq 'src') {
                     return 'ungueltige Bildquelle'
-                        if ($decoded !~ m{\Amedia/[0-9a-f]{32}\.(?:png|jpg|gif)\z});
+                        if ($decoded !~ m{\Amedia/[0-9a-f]{32}\.(?:png|jpg|gif|webp)\z});
                 } elsif ($attr eq 'style') {
                     return 'ungueltige Farbe'
                         if ($value !~ /\A(?:color:\#[0-9a-f]{6}(?:;background-color:\#[0-9a-f]{6})?|background-color:\#[0-9a-f]{6})\z/);

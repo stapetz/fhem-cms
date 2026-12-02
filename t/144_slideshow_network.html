@@ -1,0 +1,125 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Slideshow Netzwerkregression</title>
+<pre id="result">RUNNING</pre>
+<script type="module">
+import { createWidgetElement } from '../www/fhem-cms/js/widget-factory.js';
+
+const output = document.querySelector('#result');
+let checks = 0;
+const check = (condition, message) => { if (!condition) throw new Error(message); checks++; };
+const waitFor = async predicate => {
+  for (let index = 0; index < 200; index++) {
+    if (await predicate()) return;
+    await new Promise(resolve => setTimeout(resolve, 20));
+  }
+  throw new Error('Zeitüberschreitung beim Netzwerk-Slideshowtest');
+};
+const id = index => `d${index.toString(16).padStart(31, '0')}`;
+const assets = Array.from({length: 1000}, (_, offset) => ({
+  id:id(offset + 1), name:`Bild ${String(offset + 1).padStart(4, '0')}.png`, folder:'root',
+  image:true, bytes:1, href:`media/${id(offset + 1)}.png`,
+}));
+const catalog = {token:'f'.repeat(64), folders:[], assets, totalBytes:assets.length,
+  policy:{types:{png:true}, imageBytes:10, documentBytes:10, totalBytes:2000}};
+const traffic = async () => {
+  const response = await fetch('/t/slideshow-traffic', {cache:'no-store'});
+  if (!response.ok) throw new Error(`Netzwerkmessung: HTTP ${response.status}`);
+  return response.json();
+};
+let item;
+try {
+  item = createWidgetElement({id:'slideshow', type:'fhem-slideshow', title:'Fotos',
+    grid:{col:1,row:2,w:6,h:8}, source:{mode:'folder', folder:'root', order:'name'},
+    fit:'cover', background:'transparent', autoplay:false, interval:10,
+    transition:'none', arrows:true, dots:true},
+  {listSlideshowAssets:async () => structuredClone(catalog)}, new Map(), false);
+  item.style.width = '300px';
+  item.style.height = '180px';
+  document.body.append(item);
+  await waitFor(async () => item.current?.source === assets[0].href
+    && item.current?.failed?.includes(assets[1].href)
+    && (await traffic()).requests.includes(assets[2].id) && (await traffic()).active === 0);
+  await item.updateComplete;
+  const initial = await traffic();
+  check(initial.requests.length === 3, 'only current image and next usable image are requested');
+  check(new Set(initial.requests).size === 3, 'each image is downloaded only once');
+  check(initial.peak <= 2, 'at most two image downloads are active concurrently');
+  check(item.shadowRoot.querySelectorAll('.dots button').length === 5, 'indicators remain bounded for large folders');
+  check(item.shadowRoot.textContent.includes('1 Bilder konnten nicht geladen werden'), 'broken image is reported');
+  item.shadowRoot.querySelector('[aria-label="Nächstes Bild"]').click();
+  await waitFor(async () => item.current?.source === assets[2].href
+    && (await traffic()).requests.includes(assets[3].id) && (await traffic()).active === 0);
+  const after = await traffic();
+  check(after.requests.length === 4, 'navigation downloads only the subsequent image');
+  check(after.peak <= 2, 'navigation keeps concurrent downloads bounded');
+  item.shadowRoot.querySelector('[aria-label="Nächstes Bild"]').click();
+  await waitFor(async () => {
+    const state = await traffic();
+    return state.requests.includes(assets[4].id) && state.active > 0;
+  });
+  const player = item.playback;
+  item.remove();
+  check(player.disposed && item.refreshTimer === null, 'removing the widget disposes resources');
+  await waitFor(async () => (await traffic()).active === 0);
+  const removed = await traffic();
+  await new Promise(resolve => setTimeout(resolve, 150));
+  check((await traffic()).requests.length === removed.requests.length, 'unmount causes no retry or further download');
+  check(removed.requests.length === 5, 'unmount does not start additional preloads');
+  const brokenAssets = Array.from({length:3}, (_, index) => {
+    const brokenId = `e${(index + 1).toString(16).padStart(31, '0')}`;
+    return {id:brokenId, name:`Kaputt ${index}.png`, folder:'root',
+      image:true, bytes:1, href:`media/${brokenId}.png`};
+  });
+  const brokenCatalog = {...catalog, assets:brokenAssets, totalBytes:brokenAssets.length};
+  item = createWidgetElement({id:'broken', type:'fhem-slideshow',
+    grid:{col:1,row:2,w:6,h:8}, source:{mode:'folder', folder:'root', order:'name'},
+    fit:'cover', background:'transparent', autoplay:true, interval:1,
+    transition:'none', arrows:true, dots:true},
+  {listSlideshowAssets:async () => structuredClone(brokenCatalog)}, new Map(), false);
+  document.body.append(item);
+  await waitFor(async () => item.current?.status === 'error' && (await traffic()).active === 0);
+  await item.updateComplete;
+  const broken = await traffic();
+  check(item.shadowRoot.textContent.includes('Keines der Slideshow-Bilder konnte geladen werden'),
+    'all-broken catalog displays an explicit error');
+  check(broken.requests.length - removed.requests.length === 3, 'all-broken catalog requests each image once');
+  await new Promise(resolve => setTimeout(resolve, 1200));
+  check((await traffic()).requests.length === broken.requests.length, 'all-broken catalog does not retry on autoplay');
+  item.remove();
+  const focusAssets = assets.slice(10, 20);
+  const focusCatalog = {...catalog, assets:focusAssets, totalBytes:focusAssets.length};
+  item = createWidgetElement({id:'focus', type:'fhem-slideshow',
+    grid:{col:1,row:2,w:6,h:8}, source:{mode:'folder', folder:'root', order:'name'},
+    fit:'cover', background:'transparent', autoplay:false, interval:10,
+    transition:'none', arrows:true, dots:true},
+  {listSlideshowAssets:async () => structuredClone(focusCatalog)}, new Map(), false);
+  document.body.append(item);
+  await waitFor(() => item.current?.source === focusAssets[0].href);
+  await item.updateComplete;
+  const dot = item.shadowRoot.querySelectorAll('.dots button')[3];
+  dot.focus();
+  dot.click();
+  await waitFor(() => item.current?.index === 3);
+  await item.updateComplete;
+  check(item.shadowRoot.activeElement?.getAttribute('aria-current') === 'true',
+    'focus follows the selected dot when the indicator window shifts');
+  check(item.shadowRoot.activeElement?.getAttribute('aria-label') === 'Bild 4 von 10',
+    'focused indicator retains the selected image label');
+  const nextDot = item.shadowRoot.querySelectorAll('.dots button')[4];
+  nextDot.focus();
+  nextDot.click();
+  const tile = item.shadowRoot.querySelector('article');
+  tile.focus();
+  await waitFor(() => item.current?.index === 5);
+  await item.updateComplete;
+  check(item.shadowRoot.activeElement === tile, 'loading must not steal focus moved elsewhere by the user');
+  output.dataset.result = 'pass';
+  output.textContent = JSON.stringify({checks});
+} catch (error) {
+  output.dataset.result = 'fail';
+  output.textContent = error.stack || String(error);
+} finally {
+  item?.remove();
+}
+</script>

@@ -31,6 +31,9 @@ export const WIDGET_PREVIEWS = {
     {devices:[],html:'<p>Eigene Anzeige</p><p>Temperatur: 21,5 °C</p>'}],
   'fhem-clock': ['Zeigt Uhrzeit und Datum.',
     {style:'digital',showDate:true,showWeekday:true}],
+  'fhem-slideshow': ['Zeigt ausgewählte Bilder oder einen Asset-Ordner als Slideshow.',
+    {source:{mode:'files',ids:[],order:'manual'},fit:'cover',background:'transparent',
+      autoplay:true,interval:10,transition:'fade',arrows:true,dots:false}],
   'fhem-icon': ['Zeigt ein Symbol abhängig vom Readingwert.',
     {device:'Vorschau',reading:'state',states:[{value:'on',icon:'demo'}]}],
   'fhem-table': ['Zeigt mehrere Readings verschiedener Geräte in einer Tabelle.',
@@ -84,6 +87,11 @@ const snapshots = new Map([['Vorschau',[{name:'Vorschau',readings,
 const icon = 'data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"%3E%3Ccircle cx="16" cy="16" r="10" fill="%23f59e0b"/%3E%3C/svg%3E';
 const now = Math.floor(Date.now() / 1000);
 const services = {
+  assetAction: async request => {
+    if (request.op !== 'list') throw new Error('Assetänderungen sind in der Vorschau gesperrt');
+    return {token:'0'.repeat(64),folders:[],assets:[],totalBytes:0,
+      policy:{types:{},imageBytes:1,documentBytes:1,totalBytes:1}};
+  },
   pages:[{id:'start',title:'Start'}],
   iconUrl:() => icon,
   systemMonitorDevices: async () => [

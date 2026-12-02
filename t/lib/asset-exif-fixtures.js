@@ -26,6 +26,15 @@ export function jpegFixture(tiff = tiffFixture()) {
   return bytes;
 }
 
+export function webpFixture(tiff = tiffFixture(), prefix = false) {
+  const exif = Buffer.concat([prefix ? Buffer.from('Exif\0\0') : Buffer.alloc(0), tiff]);
+  const chunk = Buffer.alloc(8 + exif.length + exif.length % 2);
+  chunk.write('EXIF'); chunk.writeUInt32LE(exif.length, 4); chunk.set(exif, 8);
+  const bytes = Buffer.alloc(12);
+  bytes.write('RIFF'); bytes.writeUInt32LE(4 + chunk.length, 4); bytes.write('WEBP', 8);
+  return Buffer.concat([bytes, chunk]);
+}
+
 export function pngFixture(tiff = tiffFixture()) {
   const original = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jrJkAAAAASUVORK5CYII=', 'base64');
   const chunk = Buffer.alloc(tiff.length + 12);

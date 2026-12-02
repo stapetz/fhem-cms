@@ -25,6 +25,7 @@
     [".panel{width:calc(10px * sin(30deg));height:round(nearest,12px,5px);opacity:abs(-1)}", true],
     ["@import \"https://example.test/style.css\";.panel{color:red}", true],
     ["@import url('http://grafana.local/style.css') screen;", true],
+    [".photo{background-image:url('media/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.webp')}", true],
     ["background:url(/camera/frame.jpg);position:absolute;z-index:99", true],
     ["z-index:100!important", true],
     ["z-index:-1000", true],

@@ -90,3 +90,47 @@ test('condition preview reads only valid selected devices and their channels', a
   assert.throws(() => services.conditionSnapshots(['Demo,.*']), /Ungültige Geräte/);
   assert.throws(() => services.conditionSnapshots(Array(21).fill('Demo')), /Ungültige Geräte/);
 });
+
+test('slideshow catalog reads are coalesced, invalidated on writes and retried after errors', async () => {
+  let reads = 0;
+  let fail = false;
+  let finish;
+  const services = createSchema5WidgetServices({
+    assetAction: request => {
+      if (request.op !== 'list') return Promise.resolve({ok:true});
+      reads++;
+      if (fail) return Promise.reject(new Error('offline'));
+      if (reads === 1) return new Promise(resolve => { finish = resolve; });
+      return Promise.resolve({revision:reads});
+    },
+  });
+  const first = services.listSlideshowAssets();
+  const concurrent = services.listSlideshowAssets();
+  await Promise.resolve();
+  assert.equal(reads, 1, 'simultaneous widgets share one catalog request');
+  await services.assetAction({op:'move'});
+  finish({revision:1});
+  assert.deepEqual(await first, {revision:2}, 'read started before mutation is refreshed');
+  assert.deepEqual(await concurrent, {revision:2});
+  assert.deepEqual(await services.listSlideshowAssets(), {revision:2}, 'recent result is reused');
+  await services.assetAction({op:'delete'});
+  fail = true;
+  await assert.rejects(services.listSlideshowAssets(), /offline/);
+  fail = false;
+  assert.deepEqual(await services.listSlideshowAssets(), {revision:4}, 'failed read does not poison retry');
+});
+
+test('slideshow catalog read during a pending mutation is invalidated when it completes', async () => {
+  let finishWrite;
+  let revision = 0;
+  const services = createSchema5WidgetServices({
+    assetAction: request => request.op === 'list'
+      ? Promise.resolve({revision})
+      : new Promise(resolve => { finishWrite = () => { revision++; resolve({ok:true}); }; }),
+  });
+  const write = services.assetAction({op:'move'});
+  assert.deepEqual(await services.listSlideshowAssets(), {revision:0});
+  finishWrite();
+  await write;
+  assert.deepEqual(await services.listSlideshowAssets(), {revision:1});
+});

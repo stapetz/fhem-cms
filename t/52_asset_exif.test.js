@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { extractExif, loadAssetExif } from '../www/fhem-cms/js/asset-exif.js';
-import { jpegFixture, pngFixture, tiffFixture } from './lib/asset-exif-fixtures.js';
+import { jpegFixture, pngFixture, tiffFixture, webpFixture } from './lib/asset-exif-fixtures.js';
 
 test('EXIF extraction reads JPEG/PNG, both byte orders, nested date and GPS without changing pixels', () => {
   for (const little of [true, false]) {
@@ -17,6 +17,31 @@ test('EXIF extraction reads JPEG/PNG, both byte orders, nested date and GPS with
   }
   assert.deepEqual(extractExif(Uint8Array.from([0xff, 0xd8, 0xff, 0xd9])), []);
   assert.deepEqual(extractExif(new TextEncoder().encode('GIF89a')), []);
+});
+
+test('EXIF extraction reads WebP metadata without concealing GPS and rejects corrupt chunks', () => {
+  for (const little of [true, false]) {
+    for (const prefix of [false, true]) {
+      const bytes = webpFixture(tiffFixture(little), prefix);
+      const before = Buffer.from(bytes);
+      const rows = extractExif(bytes);
+      assert.deepEqual(rows.map(row => row.value), ['Test Camera', '2026:11:10 12:34:56', '52/1 (52), 30/1 (30), 15/2 (7.5)']);
+      assert.match(rows[2].name, /GPS: Breitengrad/);
+      assert.deepEqual(bytes, before);
+    }
+  }
+  assert.throws(() => extractExif(webpFixture().subarray(0, 40)), /beschädigt/);
+  assert.throws(() => extractExif(webpFixture().subarray(0, 10)), /beschädigt/);
+  const badLength = webpFixture(); badLength.writeUInt32LE(0xffffffff, 16);
+  assert.throws(() => extractExif(badLength), /beschädigt/);
+  const withMetadata = webpFixture();
+  const duplicate = Buffer.concat([withMetadata, withMetadata.subarray(12)]);
+  duplicate.writeUInt32LE(duplicate.length - 8, 4);
+  assert.throws(() => extractExif(duplicate), /beschädigt/);
+  const manyChunks = Buffer.concat([withMetadata.subarray(0, 12),
+    ...Array.from({length:4097}, () => Buffer.from('JUNK\0\0\0\0'))]);
+  manyChunks.writeUInt32LE(manyChunks.length - 8, 4);
+  assert.throws(() => extractExif(manyChunks), /zu viele Datenblöcke/);
 });
 
 test('EXIF rejects truncated markers, offsets, IFD cycles and oversized counts explicitly', () => {

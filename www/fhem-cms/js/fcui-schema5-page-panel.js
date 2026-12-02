@@ -2,7 +2,7 @@ import { resizeSchema5Grid, schema5GridItems, SCHEMA5_GRID_COLUMNS } from './fcu
 import { changePageLayout } from './fcui-schema5-layout.js';
 import { DEFAULT_CANVAS, applyCmsPageCanvas, cmsPageCanvas, isFreeform, validateFreeformCanvas } from './fcui-freeform-layout.js';
 import { NAVIGATION_STYLES, navigationStyle, schema5PageBackground } from './fcui-schema5-appearance.js';
-import { ASSET_IMAGE, assetPathText, validateAssetState } from './asset-contract.js';
+import { ASSET_IMAGE, assetImageUrl, assetPathText, validateAssetState } from './asset-contract.js';
 import { LIQUID_DEFAULTS } from './fcui-schema5-appearance.js';
 import { FREEFORM_DEVICE_GROUPS, deviceSize } from './device-preview.js';
 
@@ -510,7 +510,7 @@ export class Schema5PagePanel {
         }
       };
       image.onerror = () => this.#message('Hintergrundbild konnte nicht geladen werden.', true);
-      image.src = new URL(background, this.#browser.location.href).href;
+      image.src = new URL(assetImageUrl(background, this.#browser.location.href), this.#browser.location.href).href;
     });
     if (!inherited) extras.append(element('p', 'Diese Einstellungen gelten für alle Seiten dieses CMS.'));
     section.addEventListener('change', update);

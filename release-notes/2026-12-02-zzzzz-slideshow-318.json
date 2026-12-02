@@ -1,0 +1,10 @@
+{
+  "date": "2026-12-02",
+  "version": "1.53.0-dev",
+  "title": "Slideshow-Widget mit lokaler Bild- und Ordnerauswahl",
+  "changes": [
+    "Slideshow im Widgetkatalog: lokale Bilder oder Assetordner, Autoplay, Uebergaenge und Touch-/Tastaturnavigation.",
+    "Mehrfachauswahl im Assetmanager, WebP-Bilder ueber validierte Bildroute und begrenztes Vorladen grosser Bildsammlungen.",
+    "Bildauswahl und Widgetvorschau ohne schreibende Nebenwirkungen; gemeinsame Assetaktualisierung und robuste Fehleranzeige."
+  ]
+}

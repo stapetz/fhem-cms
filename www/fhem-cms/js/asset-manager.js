@@ -1,5 +1,5 @@
 import { showCmsModal } from './modal-dialog.js';
-import { ASSET_BLOCKED, assetFolderPath, validateAssetState } from './asset-contract.js';
+import { ASSET_BLOCKED, assetFolderPath, assetImageUrl, validateAssetState } from './asset-contract.js';
 import { loadAssetExif } from './asset-exif.js';
 import { editAssetImage } from './asset-image-editor.js';
 
@@ -11,11 +11,16 @@ const element = (tag, text) => {
 };
 const sizeText = bytes => `${(bytes / MiB).toLocaleString('de-DE', { maximumFractionDigits: 2 })} MiB`;
 
-export async function openAssetManager(services, { mode = null, owner = document.body } = {}) {
+export async function openAssetManager(services, { mode = null, owner = document.body, selectedIds = [] } = {}) {
   if (!services || typeof services.assetAction !== 'function' || typeof services.uploadAsset !== 'function') {
     throw new Error('Assetmanager-Dienste fehlen');
   }
-  if (![null, 'image', 'document'].includes(mode)) throw new Error('Ungültiger Assetauswahlmodus');
+  if (![null, 'image', 'document', 'images', 'folder'].includes(mode)) throw new Error('Ungültiger Assetauswahlmodus');
+  if (!Array.isArray(selectedIds) || selectedIds.length > 2000
+    || selectedIds.some(id => typeof id !== 'string' || !/^[0-9a-f]{32}$/.test(id))
+    || new Set(selectedIds).size !== selectedIds.length || (mode !== 'images' && selectedIds.length)) {
+    throw new Error('Ungültige vorausgewählte Bilder');
+  }
   const host = element('div');
   host.dataset.assetManager = '';
   const root = host.attachShadow({ mode: 'open' });
@@ -79,6 +84,10 @@ export async function openAssetManager(services, { mode = null, owner = document
       details { border:1px solid var(--cms-border,#43564a); padding:.5rem; border-radius:.5rem; }
       summary { cursor:pointer; margin-bottom:.4rem; }
       .footer { display:flex; justify-content:flex-end; gap:.5rem; }
+      .selection { display:grid; gap:.3rem; padding:0; list-style:none; }
+      .selection li { display:flex; flex-wrap:wrap; align-items:center; gap:.3rem; }
+      .selection li span { flex:1; min-width:8rem; overflow-wrap:anywhere; }
+      .selection button { min-width:48px; min-height:48px; }
       .detail[hidden] { display:none; }
       @media(max-width:650px) { .layout.has-detail { grid-template-columns:minmax(0,1fr); } .assets { max-height:30vh; } }
     </style>
@@ -89,6 +98,8 @@ export async function openAssetManager(services, { mode = null, owner = document
       <form data-form>
         <div class="row"><label>Dateien in diesen Ordner hochladen<input type="file" multiple data-upload></label></div>
         <div class="path" data-path aria-label="Aktueller Ordner"></div>
+        <div data-selection-panel hidden><strong>Ausgewählte Bilder</strong>
+          <ol class="selection" data-selection aria-label="Ausgewählte Bilder in Wiedergabereihenfolge"></ol></div>
         <div class="row"><button type="button" data-mkdir>Ordner erstellen</button></div>
         <p class="hint">Mehrere Dateien auswählen oder hier in die Ordneransicht ziehen.
           Uploads landen direkt im aktuell geöffneten Ordner.</p>
@@ -125,6 +136,7 @@ export async function openAssetManager(services, { mode = null, owner = document
   let folder = 'root';
   let selected = null;
   let selectedFolder = null;
+  const selectedImages = new Set(selectedIds);
   let busy = false;
   let closed = false;
   let uploadController;
@@ -147,7 +159,20 @@ export async function openAssetManager(services, { mode = null, owner = document
     if (!list.children.length) list.append(element('li', 'Keine Verwendung in Live oder Entwurf gefunden.'));
     showInfo('Verwendungen', [list], 'usage');
   };
-  const allowed = asset => !mode || (mode === 'image' ? asset.image : !asset.image);
+  const allowed = asset => !mode || (mode === 'document' ? !asset.image : asset.image);
+  const selectionReady = () => {
+    if (!state) return false;
+    if (mode === 'folder') return true;
+    if (mode === 'images') return selectedImages.size > 0
+      && [...selectedImages].every(id => state.assets.some(asset => asset.id === id && asset.image));
+    return state.assets.some(asset => asset.id === selected && allowed(asset));
+  };
+  const updateSelectionButton = () => {
+    const select = $('[data-select]');
+    select.disabled = busy || !selectionReady();
+    if (mode === 'images') select.textContent = `Bilder auswählen (${selectedImages.size})`;
+    else if (mode === 'folder') select.textContent = 'Diesen Ordner auswählen';
+  };
   const folderName = id => id === 'root' ? 'Stammordner' : state.folders.find(item => item.id === id)?.name;
   const children = parent => state.folders.filter(item => item.parent === parent)
     .sort((a, b) => a.name.localeCompare(b.name, 'de'));
@@ -208,7 +233,7 @@ export async function openAssetManager(services, { mode = null, owner = document
       for (const asset of state.assets.filter(item => item.folder === current)) {
         const preview = element('div'); preview.className = 'asset'; preview.dataset.folderPreview = asset.id;
         if (asset.image) {
-          const image = element('img'); image.src = asset.href; image.alt = ''; preview.append(image);
+          const image = element('img'); image.src = assetImageUrl(asset.href); image.alt = ''; preview.append(image);
         }
         preview.append(element('span', asset.name)); content.append(preview);
       }
@@ -294,9 +319,9 @@ export async function openAssetManager(services, { mode = null, owner = document
   };
   const imagePreview = (asset, box, revision) => {
     const preview = element('div'); preview.className = 'preview'; preview.dataset.imagePreview = '';
-    const link = element('a'); link.href = asset.href; link.target = '_blank'; link.rel = 'noopener noreferrer';
+    const link = element('a'); link.href = assetImageUrl(asset.href); link.target = '_blank'; link.rel = 'noopener noreferrer';
     link.title = 'Bild in voller Größe anschauen'; link.setAttribute('aria-label', link.title);
-    const image = element('img'); image.src = asset.href; image.alt = asset.name;
+    const image = element('img'); image.src = assetImageUrl(asset.href); image.alt = asset.name;
     image.addEventListener('error', () => {
       if (revision === detailRevision && !closed) status('Bildvorschau konnte nicht geladen werden.', true);
     });
@@ -351,7 +376,7 @@ export async function openAssetManager(services, { mode = null, owner = document
       $('[data-admin]').inert = false;
       $('[data-close]').disabled = false;
       $('[data-reload]').disabled = false;
-      $('[data-select]').disabled = !state?.assets.some(asset => asset.id === selected && allowed(asset));
+      updateSelectionButton();
     }
   };
   const button = (text, action, attribute) => {
@@ -367,7 +392,7 @@ export async function openAssetManager(services, { mode = null, owner = document
     const box = $('[data-detail]');
     box.replaceChildren();
     const asset = state.assets.find(item => item.id === selected);
-    $('[data-select]').disabled = busy || !asset || !allowed(asset);
+    updateSelectionButton();
     const directory = state.folders.find(item => item.id === selectedFolder);
     box.hidden = !asset && !directory;
     box.parentElement.classList.toggle('has-detail', !box.hidden);
@@ -401,6 +426,18 @@ export async function openAssetManager(services, { mode = null, owner = document
     const details = element('p', `${asset.image ? 'Bild' : 'Dokument'} · ${sizeText(asset.bytes)}`);
     details.dataset.assetSize = '';
     box.append(element('strong', asset.name), details);
+    if (mode === 'images' && asset.image) {
+      const add = element('button', selectedImages.has(asset.id) ? 'Aus Auswahl entfernen' : 'Zur Auswahl hinzufügen');
+      add.type = 'button'; add.dataset.toggleImageSelection = '';
+      add.setAttribute('aria-pressed', String(selectedImages.has(asset.id)));
+      add.addEventListener('click', () => {
+        if (selectedImages.has(asset.id)) selectedImages.delete(asset.id);
+        else selectedImages.add(asset.id);
+        render();
+        $('[data-toggle-image-selection]')?.focus();
+      });
+      box.append(add);
+    }
     if (asset.image) {
       const original = state.assets.find(item => item.id === (asset.variantOf || asset.id));
       const variants = [original, ...state.assets.filter(item => item.variantOf === original.id)
@@ -412,7 +449,7 @@ export async function openAssetManager(services, { mode = null, owner = document
         const radio = element('input'); radio.type = 'radio'; radio.name = 'asset-variant';
         radio.checked = item.id === asset.id; radio.dataset.variantId = item.id;
         radio.addEventListener('change', () => { selected = item.id; render(); });
-        const preview = element('img'); preview.src = item.href; preview.alt = '';
+        const preview = element('img'); preview.src = assetImageUrl(item.href); preview.alt = '';
         const description = element('span', `${item.id === original.id ? 'Original · ' : 'Variante · '}${item.name}`);
         const dimensions = element('small', sizeText(item.bytes));
         preview.addEventListener('load', () => {
@@ -500,6 +537,46 @@ export async function openAssetManager(services, { mode = null, owner = document
   }
   function render() {
     breadcrumbs($('[data-path]'), folder, navigate);
+    const selectionPanel = $('[data-selection-panel]');
+    selectionPanel.hidden = mode !== 'images';
+    const selectedList = $('[data-selection]');
+    selectedList.replaceChildren();
+    if (mode === 'images') {
+      const ids = [...selectedImages];
+      ids.forEach((id, index) => {
+        const asset = state.assets.find(entry => entry.id === id && entry.image);
+        const row = element('li'); row.dataset.selectedImage = id;
+        row.append(element('span', asset ? asset.name : `Nicht mehr verfügbar: ${id}`));
+        const reorder = (label, target) => {
+          const control = element('button', label === 'nach oben' ? '↑' : '↓');
+          control.type = 'button'; control.disabled = target < 0 || target >= ids.length;
+          control.setAttribute('aria-label', `${asset?.name || id} ${label}`);
+          control.dataset[label === 'nach oben' ? 'moveImageUp' : 'moveImageDown'] = '';
+          control.addEventListener('click', () => {
+            [ids[index], ids[target]] = [ids[target], ids[index]];
+            selectedImages.clear();
+            ids.forEach(value => selectedImages.add(value));
+            render();
+            const row = selectedList.querySelector(`[data-selected-image="${id}"]`);
+            const next = row.querySelector(label === 'nach oben' ? '[data-move-image-up]' : '[data-move-image-down]');
+            (next.disabled ? row.querySelector('[data-remove-selected-image]') : next).focus();
+          });
+          return control;
+        };
+        const remove = element('button', 'Entfernen');
+        remove.type = 'button'; remove.dataset.removeSelectedImage = '';
+        remove.setAttribute('aria-label', `${asset?.name || id} aus Auswahl entfernen`);
+        remove.addEventListener('click', () => {
+          selectedImages.delete(id);
+          render();
+          const nextId = ids[index + 1] || ids[index - 1];
+          (nextId ? selectedList.querySelector(`[data-selected-image="${nextId}"] [data-remove-selected-image]`)
+            : $('[data-mkdir]')).focus();
+        });
+        row.append(reorder('nach oben', index - 1), reorder('nach unten', index + 1), remove);
+        selectedList.append(row);
+      });
+    }
     const box = $('[data-assets]'); box.replaceChildren();
     folderTiles(box, folder, navigate, new Set(), true);
     const assets = state.assets.filter(asset => asset.folder === folder && allowed(asset) && !asset.variantOf)
@@ -507,10 +584,11 @@ export async function openAssetManager(services, { mode = null, owner = document
     for (const asset of assets) {
       const choose = element('button');
       choose.type = 'button'; choose.className = 'asset'; choose.dataset.assetId = asset.id;
-      choose.setAttribute('aria-pressed', String(asset.id === selected
-        || state.assets.some(item => item.id === selected && item.variantOf === asset.id)));
+      choose.setAttribute('aria-pressed', String(mode === 'images'
+        ? selectedImages.has(asset.id) || state.assets.some(item => item.variantOf === asset.id && selectedImages.has(item.id))
+        : asset.id === selected || state.assets.some(item => item.id === selected && item.variantOf === asset.id)));
       if (asset.image) {
-        const image = element('img'); image.src = asset.href; image.alt = ''; choose.append(image);
+        const image = element('img'); image.src = assetImageUrl(asset.href); image.alt = ''; choose.append(image);
       } else {
         const icon = element('span', '▤'); icon.className = 'document'; choose.append(icon);
       }
@@ -533,9 +611,13 @@ export async function openAssetManager(services, { mode = null, owner = document
       $(`[data-limit="${key}"]`).value = String(state.policy[key] / MiB);
     }
     const types = Object.entries(state.policy.types).filter(([, enabled]) => enabled).map(([ext]) => `.${ext}`);
-    $('[data-upload]').accept = mode === 'image' ? types.filter(ext => /\.(png|jpe?g|gif)$/.test(ext)).join(',') : types.join(',');
+    $('[data-upload]').accept = ['image', 'images', 'folder'].includes(mode)
+      ? types.filter(ext => /\.(png|jpe?g|gif|webp)$/.test(ext)).join(',') : types.join(',');
     detail();
-    status(`${state.assets.length} Assets · ${sizeText(state.totalBytes)} / ${sizeText(state.policy.totalBytes)}`);
+    const missing = mode === 'images' && [...selectedImages].some(id =>
+      !state.assets.some(asset => asset.id === id && asset.image));
+    if (missing) status('Ausgewählte Bilder sind nicht mehr verfügbar. Bitte aus der Auswahl entfernen.', true);
+    else status(`${state.assets.length} Assets · ${sizeText(state.totalBytes)} / ${sizeText(state.policy.totalBytes)}`);
   }
   async function reload() {
     state = validateAssetState(await services.assetAction({ op: 'list' }));
@@ -567,6 +649,18 @@ export async function openAssetManager(services, { mode = null, owner = document
   $('[data-close]').addEventListener('click', () => close(null));
   $('[data-select]').hidden = !mode;
   $('[data-select]').addEventListener('click', () => {
+    if (!selectionReady()) {
+      status('Die Auswahl ist nicht mehr verfügbar. Bitte den Assetkatalog neu laden und die Auswahl prüfen.', true);
+      return;
+    }
+    if (mode === 'folder') {
+      close({ folder });
+      return;
+    }
+    if (mode === 'images') {
+      close([...selectedImages].map(id => structuredClone(state.assets.find(asset => asset.id === id))));
+      return;
+    }
     const asset = state?.assets.find(item => item.id === selected && allowed(item));
     if (asset) close(structuredClone(asset));
   });

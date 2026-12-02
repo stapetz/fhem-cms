@@ -9,6 +9,7 @@ import '../components/cms-icon.js';
 import '../components/cms-table.js';
 import '../components/cms-slider.js';
 import '../components/cms-light-control.js';
+import '../components/cms-slideshow.js';
 import '../components/cms-select.js';
 import '../components/cms-link.js';
 import '../components/cms-chart.js';
@@ -46,12 +47,13 @@ const tags = new Map([
   ['system-monitor', 'cms-system-monitor'],
   ['fhem-slider', 'cms-slider'],
   ['fhem-light', 'cms-light-control'],
+  ['fhem-slideshow', 'cms-slideshow'],
   ['fhem-select', 'cms-select'],
   ['fhem-html', 'cms-html'],
   ['text', 'cms-text'],
   ['fhem-link', 'cms-link'],
 ]);
-const withoutSnapshots = new Set(['fhem-button', 'fhem-clock', 'fhem-chart', 'fhem-graph', 'fhem-link', 'weather', 'system-monitor']);
+const withoutSnapshots = new Set(['fhem-button', 'fhem-clock', 'fhem-chart', 'fhem-graph', 'fhem-link', 'fhem-slideshow', 'weather', 'system-monitor']);
 const groupedSnapshots = new Set(['fhem-html', 'text', 'fhem-table', 'fhem-solarflow', 'fhem-solar-energy']);
 
 function contentDevicesOf(widget) {
@@ -59,7 +61,7 @@ function contentDevicesOf(widget) {
     return [...new Set((widget.rows || []).map((row) => row.device).filter(isValidName))];
   }
   if (widget.type === 'fhem-chart' || widget.type === 'fhem-graph' || widget.type === 'fhem-link' || widget.type === 'weather'
-    || widget.type === 'system-monitor') return [];
+    || widget.type === 'system-monitor' || widget.type === 'fhem-slideshow') return [];
   if (widget.type === 'fhem-solarflow') return devicesOfSolarFlow(widget);
   if (widget.type === 'fhem-solar-energy') return solarEnergyDevices(widget);
   if (widget.type === 'fhem-html') return [...new Set([...(widget.devices || []), ...markupConditionDevices(widget.html || '')])];

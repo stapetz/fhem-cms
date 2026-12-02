@@ -1,0 +1,47 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Slideshow playback regression</title>
+<pre id="result">RUNNING</pre>
+<script type="module">
+import { loadSlideshowImage, SlideshowPlayback } from '../www/fhem-cms/js/slideshow-playback.js';
+
+const output = document.querySelector('#result');
+const path = char => `media/${char.repeat(32)}.png`;
+const waitFor = async predicate => {
+  for (let index = 0; index < 100; index++) {
+    if (predicate()) return;
+    await new Promise(resolve => setTimeout(resolve, 20));
+  }
+  throw new Error('Zeitüberschreitung bei Slideshow-Test');
+};
+let checks = 0;
+const check = (condition, message) => { if (!condition) throw new Error(message); checks++; };
+let player;
+try {
+  const calls = [];
+  const changes = [];
+  player = new SlideshowPlayback({
+    load: (source, signal) => { calls.push(source); return loadSlideshowImage(source, signal); },
+    onChange: state => changes.push(state),
+  });
+  await player.configure({ sources: [path('a'), path('b'), path('c')], autoplay: false, interval: 10 });
+  await waitFor(() => calls.length >= 2);
+  check(changes.at(-1).source === path('a'), 'first actual image loads');
+  check(calls.join(',') === [path('a'), path('b')].join(','), 'only current and next images requested');
+  await player.move(1);
+  await waitFor(() => calls.includes(path('c')));
+  check(changes.at(-1).source === path('b'), 'manual navigation loads the next image');
+  await player.configure({ sources: [path('f')], autoplay: true, interval: 1 });
+  check(changes.at(-1).status === 'error', 'HTTP 404 produces an explicit error');
+  check(player.timer === null, 'failed images leave no active timer');
+  player.dispose();
+  check(player.disposed, 'disposal succeeds');
+  output.dataset.result = 'pass';
+  output.textContent = JSON.stringify({ checks });
+} catch (error) {
+  output.dataset.result = 'fail';
+  output.textContent = error.stack || String(error);
+} finally {
+  player?.dispose();
+}
+</script>

@@ -1,7 +1,17 @@
-export const ASSET_IMAGE = /^media\/[0-9a-f]{32}\.(?:png|jpg|gif)$/;
+export const ASSET_IMAGE = /^media\/[0-9a-f]{32}\.(?:png|jpg|gif|webp)$/;
 export const ASSET_DOCUMENT = /^\.\.\/\.\.\/fhemcms-assets\/[A-Za-z0-9_.-]{1,128}\/[0-9a-f]{32}$/;
 export const ASSET_BLOCKED = /^(?:html?|xhtml|svgz?|xml|js|mjs|cjs|jsx|ts|tsx|css|php\d*|phtml|pl|pm|py|rb|sh|bash|zsh|bat|cmd|ps1|exe|dll|com|msi|jar|wasm|vbs|vbe|wsf|hta|lnk|url|swf|shtml|cgi|asp|aspx|jsp|docm|xlsm|pptm)$/;
 const ID = /^[0-9a-f]{32}$/;
+
+export function assetImageUrl(href, base = globalThis.document?.baseURI) {
+  if (typeof href !== 'string' || !ASSET_IMAGE.test(href)) throw new Error('Ungültiger Bildpfad');
+  if (!href.endsWith('.webp')) return href;
+  if (typeof base !== 'string') throw new Error('CMS-Bildadresse nicht verfügbar');
+  const page = new URL(base);
+  const match = page.pathname.match(/^(.*\/)fhem-cms\/([A-Za-z0-9_.-]{1,128})\/(?:index\.html)?$/);
+  if (!match || match[2] === '.' || match[2] === '..') throw new Error('CMS-Bildadresse nicht verfügbar');
+  return new URL(`${match[1]}fhemcms-images/${match[2]}/${href.slice(6, 38)}`, page.origin).href;
+}
 
 export function assetFolderPath(state, id) {
   const path = [];
@@ -55,6 +65,8 @@ export function validateAssetState(state) {
     if (!asset || !ID.test(asset.id) || ids.has(asset.id) || !folders.has(asset.folder)
       || typeof asset.name !== 'string' || typeof asset.image !== 'boolean'
       || !Number.isSafeInteger(asset.bytes) || asset.bytes < 0
+      || (Object.hasOwn(asset, 'uploadedAt')
+        && (!Number.isSafeInteger(asset.uploadedAt) || asset.uploadedAt < 0 || asset.uploadedAt > 253402300799))
       || typeof asset.href !== 'string' || !(asset.image ? ASSET_IMAGE : ASSET_DOCUMENT).test(asset.href)) {
       throw new Error('Ungültiger Asseteintrag');
     }

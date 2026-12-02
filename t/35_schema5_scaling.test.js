@@ -380,13 +380,45 @@ async function browserResult(profile, url, child, interact, beforeNavigate) {
 }
 
 async function testServer() {
+  const slideshowTraffic = {requests: [], active: 0, peak: 0};
   const server = createServer(async (request, response) => {
+    const pathname = new URL(request.url, 'http://localhost').pathname;
+    if (pathname === '/t/slideshow-traffic') {
+      response.setHeader('Content-Type', 'application/json');
+      response.end(JSON.stringify(slideshowTraffic));
+      return;
+    }
+    const performanceImage = /^\/t\/media\/([de][0-9a-f]{31})\.png$/.exec(pathname);
+    if (performanceImage) {
+      slideshowTraffic.requests.push(performanceImage[1]);
+      slideshowTraffic.active++;
+      slideshowTraffic.peak = Math.max(slideshowTraffic.peak, slideshowTraffic.active);
+      response.once('close', () => { slideshowTraffic.active--; });
+      setTimeout(() => {
+        if (response.destroyed) return;
+        if (performanceImage[1].startsWith('e') || performanceImage[1].endsWith('0002')) {
+          response.writeHead(404).end();
+          return;
+        }
+        response.setHeader('Content-Type', 'image/png');
+        response.setHeader('Cache-Control', 'public, max-age=3600');
+        response.end(pngFixture());
+      }, 50);
+      return;
+    }
+    if (new URL(request.url, 'http://localhost').pathname === `/www/fhemcms-images/CMS/${'a'.repeat(32)}`) {
+      response.setHeader('Content-Type', 'image/webp');
+      response.setHeader('X-Content-Type-Options', 'nosniff');
+      response.end(Buffer.from('UklGRiIAAABXRUJQVlA4IBYAAAAwAQCdASoBAAEADsD+JaQAA3AAAAAA', 'base64'));
+      return;
+    }
     if (new URL(request.url, 'http://localhost').pathname === '/fhem/icons/temp_temperature') {
       response.setHeader('Content-Type', 'image/svg+xml');
       response.end('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20"><path d="M8 2h4v11a4 4 0 1 1-4 0z"/></svg>');
       return;
     }
-    if ([`/t/media/${'a'.repeat(32)}.png`, `/t/media/${'b'.repeat(32)}.png`]
+    if ([`/t/media/${'a'.repeat(32)}.png`, `/t/media/${'b'.repeat(32)}.png`,
+      `/t/media/${'c'.repeat(32)}.png`]
       .includes(new URL(request.url, 'http://localhost').pathname)) {
       response.setHeader('Content-Type', 'image/png');
       response.end(pngFixture());
@@ -411,6 +443,17 @@ async function testServer() {
 }
 
 for (const [name, fixtures] of [
+  ['Slideshow widget renders, configures and handles navigation',
+    [['142_slideshow_widget.html', 62], ['142_slideshow_widget.html?width=390', 62],
+      ['142_slideshow_widget.html?reduced=1', 62]]],
+  ['Slideshow bounds real image network requests for large catalogs',
+    [['144_slideshow_network.html', 16]]],
+  ['Slideshow indicators scroll by touch in narrow tiles',
+    [['145_slideshow_indicator_touch.html', 5]]],
+  ['Assetmanager selects multiple images and folders',
+    [['140_asset_multiple.html', 17], ['140_asset_multiple.html?width=390', 17]]],
+  ['Slideshow playback loads local images and handles missing files',
+    [['139_slideshow_playback.html', 6]]],
   ['FHEM system monitor displays safe source data and configuration',
     [['120_system_monitor.html', 10], ['120_system_monitor.html?width=390', 10]]],
   ['Eventmonitor popup, standalone window and live event controls',
@@ -457,6 +500,7 @@ for (const [name, fixtures] of [
   ['shared Assetmanager handles folders, administration and widget insertion', [['51_asset_manager.html', 207]]],
   ['image variants crop, resize and select without changing original',
     [['61_asset_image.html', 75], ['61_asset_image.html?touch=1', 75]]],
+  ['WebP renders in slideshow and rich text without changing stored paths', [['143_webp_integration.html', 25]]],
   ['modal page preserves the main page and closes by keyboard and backdrop', [['62_page_modal.html', 35]]],
   ['thermostat picker and target commands follow device capabilities', [['34_thermostat_device.html', 18]]],
   ['themes use and restore page backgrounds', [['55_liquid_glass.html', 63]]],
@@ -470,7 +514,7 @@ for (const [name, fixtures] of [
   ['Widget-Vorlagen speichern, Device-Referenzen ersetzen und als Entwurf einfügen',
     [['67_blueprints.html', 16]]],
   ['CMS-Verwaltung bestaetigt Sammelloeschung und trennt verwaiste Dateien',
-    [['69_cms_admin.html', 28]]],
+    [['69_cms_admin.html', 68]]],
   ['Einrichtungsassistent zeigt echten Fortschritt ohne historische Serienabfragen',
     [['53_schema5_setup_wizard.html', 133], ['53_schema5_setup_wizard.html?width=390', 133]]],
   ['direct widget deletion preserves the draft and handles errors', [['60_direct_widget_delete.html', 15]]],
@@ -503,8 +547,10 @@ for (const [name, fixtures] of [
       ['85_solar_energy.html?width=768&reduced=1', 100]]],
   ['Solar und Energiefluss fills large scaled shared-canvas tiles in live view and editor',
     [['113_solar_fill.html', 100]]],
-  ['widget selection sorts and previews every widget without live services',
-    [['114_widget_previews.html', 100], ['114_widget_previews.html?width=390', 100]]],
+  ['widget selection sorts and previews every widget without live services on desktop',
+    [['114_widget_previews.html', 100]]],
+  ['widget selection sorts and previews every widget without live services at 390 px',
+    [['114_widget_previews.html?width=390', 100]]],
   ['graph supports multiple log series and previews every chart type',
     [['115_graph.html', 10], ['115_graph.html?width=390', 10]]],
   ['condition wizard validates rules and previews current readings',
@@ -548,7 +594,7 @@ for (const [name, fixtures] of [
   let stderr = '';
   child.stdout.resume();
   child.stderr.on('data', (chunk) => { stderr += chunk; });
-  const closed = new Promise((resolve, reject) => { child.on('error', reject); child.on('close', resolve); });
+  const exited = new Promise((resolve, reject) => { child.on('error', reject); child.on('exit', resolve); });
   const timeout = setTimeout(() => child.kill('SIGTERM'), 60000);
   try {
     for (const [fixture, minimum] of fixtures) {
@@ -556,7 +602,7 @@ for (const [name, fixtures] of [
         '49_link_widget.html', '51_asset_manager.html', '61_asset_image.html', '62_page_modal.html',
         '63_responsive_edges.html', '65_widget_dialogs.html', '88_volvoconnect.html',
         '89_volvoconnect_order.html', '95_weather.html', '96_popup_scroll.html', '111_close_buttons.html', '119_eventmonitor.html',
-        '122_freeform_groups.html','123_floorplan_groups.html'].includes(fixture.split('?')[0]);
+        '122_freeform_groups.html','123_floorplan_groups.html','145_slideshow_indicator_touch.html'].includes(fixture.split('?')[0]);
       const interact = !interactive ? undefined : async command => {
         const evaluate = async expression => {
           const reply = await command('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true, timeout: 20000 });
@@ -571,6 +617,31 @@ for (const [name, fixtures] of [
         const failure = await evaluate(`document.querySelector('#result').dataset.result === 'fail'
           ? document.querySelector('#result').textContent : null`);
         assert.equal(failure, null, failure);
+        if (fixture === '145_slideshow_indicator_touch.html') {
+          const point = await evaluate('window.slideshowIndicator.point()');
+          for (let swipe = 0; swipe < 2; swipe++) {
+            await command('Input.dispatchTouchEvent', {type:'touchStart',touchPoints:[{...point,id:1}]});
+            for (let step = 1; step <= 8; step++) {
+              await command('Input.dispatchTouchEvent', {type:'touchMove',
+                touchPoints:[{x:point.x - 76 * step / 8,y:point.y,id:1}]});
+              await new Promise(resolve => setTimeout(resolve, 25));
+            }
+            await command('Input.dispatchTouchEvent', {type:'touchEnd',touchPoints:[]});
+            await new Promise(resolve => setTimeout(resolve, 500));
+            if (swipe === 0) await evaluate('window.slideshowIndicator.checkHorizontalProgress()');
+          }
+          await evaluate('window.slideshowIndicator.checkHorizontal()');
+          await command('Input.dispatchTouchEvent', {type:'touchStart',touchPoints:[{...point,id:1}]});
+          for (let step = 1; step <= 8; step++) {
+            await command('Input.dispatchTouchEvent', {type:'touchMove',
+              touchPoints:[{x:point.x,y:point.y - 76 * step / 8,id:1}]});
+            await new Promise(resolve => setTimeout(resolve, 25));
+          }
+          await command('Input.dispatchTouchEvent', {type:'touchEnd',touchPoints:[]});
+          await new Promise(resolve => setTimeout(resolve, 500));
+          await evaluate('window.slideshowIndicator.finish()');
+          return;
+        }
         if (fixture.startsWith('95_weather.html')) {
           const escape = async () => {
             await command('Input.dispatchKeyEvent',{type:'keyDown',key:'Escape',code:'Escape',windowsVirtualKeyCode:27});
@@ -1444,11 +1515,26 @@ for (const [name, fixtures] of [
           ? command => command('Emulation.setDeviceMetricsOverride', {
             width:fixture.includes('width=390') ? 390 : 1440,height:1000,deviceScaleFactor:1,mobile:false,
           })
-          : fixture.startsWith('120_system_monitor.html')
-          ? command => command('Emulation.setDeviceMetricsOverride', {
-            width:Number(new URLSearchParams(fixture.split('?')[1]).get('width') || 1440),
-            height:1000,deviceScaleFactor:1,mobile:false,
-          })
+          : fixture.startsWith('53_schema5_setup_wizard.html') || fixture.startsWith('57_settings_preview.html')
+            || fixture.startsWith('120_system_monitor.html') || fixture.startsWith('140_asset_multiple.html')
+            || fixture.startsWith('142_slideshow_widget.html')
+          ? async command => {
+            await command('Emulation.setDeviceMetricsOverride', {
+              width:Number(new URLSearchParams(fixture.split('?')[1]).get('width') || 1440),
+              height:1000,deviceScaleFactor:1,mobile:false,
+            });
+            if (fixture.startsWith('142_slideshow_widget.html')) {
+              await command('Emulation.setEmulatedMedia', {features: [{
+                name:'prefers-reduced-motion', value:fixture.includes('reduced=1') ? 'reduce' : 'no-preference',
+              }]});
+            }
+          }
+          : fixture === '145_slideshow_indicator_touch.html'
+          ? async command => {
+            await command('Emulation.setDeviceMetricsOverride',
+              {width:390,height:844,deviceScaleFactor:1,mobile:true});
+            await command('Emulation.setTouchEmulationEnabled', {enabled:true});
+          }
           : fixture === '111_close_buttons.html'
           ? command => command('Emulation.setFocusEmulationEnabled', { enabled: true })
           : fixture === '102_widget_editor_tools.html?touch=1' || fixture === '102_widget_editor_tools.html?phone=1'
@@ -1544,7 +1630,14 @@ for (const [name, fixtures] of [
     throw new Error(`${error.message}\nChrome stderr:\n${stderr}`, { cause: error });
   } finally {
     child.kill('SIGTERM');
-    await closed;
+    const forceClose = setTimeout(() => {
+      if (child.exitCode === null && child.signalCode === null) child.kill('SIGKILL');
+    }, 5000);
+    try { await exited; } finally {
+      clearTimeout(forceClose);
+      child.stdout.destroy();
+      child.stderr.destroy();
+    }
     clearTimeout(timeout);
     await rm(profile, { recursive: true, force: true });
     await new Promise((resolve) => server.close(resolve));
@@ -1731,7 +1824,7 @@ test('editor tools require activation and Freeform navigation supports real poin
         return result.value;
     };
     const assertPortraitBackground = view => {
-      assert.match(view.image, /data:image\/svg\+xml/);
+      assert.match(view.image, /\/media\/a{32}\.png/);
       assert.equal(view.imageSize, 'cover');
       assert.equal(view.imagePosition, '50% 50%');
       assert.equal(view.imageRepeat, 'no-repeat');
@@ -1752,7 +1845,7 @@ test('editor tools require activation and Freeform navigation supports real poin
       }
       assert.equal(desktop.image, 'none', 'desktop keeps the background on the canvas');
       const tallLandscape = await resize(1000, 990);
-      assert.match(tallLandscape.image, /data:image\/svg\+xml/);
+      assert.match(tallLandscape.image, /\/media\/a{32}\.png/);
       assert.equal(tallLandscape.imagePosition, '50% 0%');
       assert.ok(tallLandscape.bottom < 990 && tallLandscape.frameBottom >= 990, 'background fills below a short canvas');
       const portrait = await resize(820, 1180);

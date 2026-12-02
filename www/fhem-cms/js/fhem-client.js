@@ -559,7 +559,7 @@ export class FhemClient {
       throw new Error(text || 'Die Bilder konnten nicht gelesen werden');
     }
     return Array.isArray(list)
-      ? list.filter((name) => typeof name === 'string' && /^[0-9a-f]{32}\.(png|jpg|gif)$/.test(name)).map((name) => `media/${name}`)
+      ? list.filter((name) => typeof name === 'string' && /^[0-9a-f]{32}\.(png|jpg|gif|webp)$/.test(name)).map((name) => `media/${name}`)
       : [];
   }
 

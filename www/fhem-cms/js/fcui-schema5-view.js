@@ -6,6 +6,7 @@ import { mountSchema5Widgets } from './fcui-schema5-widgets.js';
 import { observeSchema5Navigation } from './fcui-schema5-navigation-fit.js';
 import { navigationStyle, schema5PageBackground, setLiquidAppearance } from './fcui-schema5-appearance.js';
 import { cmsPageCanvas } from './fcui-freeform-layout.js';
+import { assetImageUrl } from './asset-contract.js';
 
 export class Schema5View {
   constructor({ GridStack, root, status, config, client, services, browser = window, editing, onPageChange }) {
@@ -140,7 +141,7 @@ export class Schema5View {
       else this.root.removeAttribute('data-kiosk');
       const background = schema5PageBackground(this.config, pageId);
       const image = background
-        ? `url("${new URL(background, this.browser.location.href).href}")` : 'none';
+        ? `url("${new URL(assetImageUrl(background, this.browser.location.href), this.browser.location.href).href}")` : 'none';
       document.documentElement.style.setProperty('--cms-page-image', cmsPageCanvas(this.config) ? 'none' : image);
       setLiquidAppearance(document.documentElement, this.config.settings);
       const navigation = this.navigation(pageId);
@@ -212,7 +213,7 @@ export class Schema5View {
     dialog.dataset.size = size;
     dialog.setAttribute('aria-labelledby', 'cms-modal-title');
     const background = schema5PageBackground(this.config, pageId);
-    if (background && !cmsPageCanvas(this.config)) dialog.style.backgroundImage = `url("${new URL(background, this.browser.location.href).href}")`;
+    if (background && !cmsPageCanvas(this.config)) dialog.style.backgroundImage = `url("${new URL(assetImageUrl(background, this.browser.location.href), this.browser.location.href).href}")`;
     const header = document.createElement('header');
     const title = document.createElement('h2');
     title.id = 'cms-modal-title'; title.textContent = page.title;
