@@ -4672,6 +4672,15 @@ use FHEMWEB and FHEM permissions.</p>
   <b>Vorschau</b> zeigt den Entwurf, ohne ihn zu veroeffentlichen.
   <b>Verwerfen</b> entfernt nur den Entwurf. Der Bearbeitungsparameter ist
   keine Zugriffssperre.</p>
+  <p>Der <b>Einrichtungsassistent</b> bietet Magic sowie gefuehrte Raum- und
+  Geraeteauswahl mit waehlbaren Widgets und aktionsfreien Vorschauen.
+  Wiederholen ersetzt nach Bestaetigung alle Entwurfsseiten samt Layout.
+  Nach Veroeffentlichung wird der Assistent nicht mehr angeboten.
+  <b>Bild anzeigen / Slideshow</b> zeigt Einzelbilder oder Bildfolgen aus
+  lokalen Assets. Auswahlreihenfolge, Ordner, Hintergrund und automatischer
+  Bildwechsel werden im Widgetdialog eingestellt. Bebilderte Anleitungen:
+  <a href="https://github.com/stapetz/fhem-cms/wiki/Einrichtungsassistent">Einrichtung</a>
+  und <a href="https://github.com/stapetz/fhem-cms/wiki/Bild-anzeigen-und-Slideshow">Bildgalerie</a>.</p>
   <p>Seiteneinstellungen enthalten Theme, Rahmen, Rasterdichte und globale
   Titelausrichtung. Bilder werden im jeweiligen CMS-Device gespeichert:
   Der gemeinsame <b>Assetmanager</b> unter <b>Datei</b> verwaltet Bilder und
