@@ -1,0 +1,10 @@
+{
+  "date": "2026-12-02",
+  "version": "1.53.1-dev",
+  "title": "Assetrichtlinien in der globalen CMS-Administration",
+  "changes": [
+    "Assetmanager verwalten je aktivem CMS: Dateitypen und Speichergrenzen im eigenen Administrationspopup.",
+    "Richtlinieneditor aus dem Assetmanager entfernt; Uploadauswahl, Quotenanzeige und Neu laden bleiben erhalten.",
+    "Explizites Speichern, Konflikt- und Fehleranzeige sowie Schutz ungespeicherter Aenderungen."
+  ]
+}

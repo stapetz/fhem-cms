@@ -16,8 +16,38 @@ test('admin entry points and directly imported helpers have matching cache versi
     assert.ok(html.includes(`${asset}?v=${version}`), asset);
   }
   const imports = [...script.matchAll(/from '\.\/([^']+)'/g)];
-  assert.equal(imports.length, 6);
+  assert.equal(imports.length, 7);
   for (const [, path] of imports) assert.ok(path.endsWith(`?v=${version}`), path);
+});
+
+test('admin asset actions retain per-CMS FHEMWEB routing, CSRF, tokens and errors', async () => {
+  const previous = globalThis.fetch;
+  const calls = [];
+  const state = {token:'a'.repeat(64), assets:[], folders:[], totalBytes:0,
+    policy:{imageBytes:3145728, documentBytes:20971520, totalBytes:524288000, types:{png:true}}};
+  globalThis.fetch = async (url, options) => {
+    if (options.method !== 'POST') return new Response('', {headers:{'X-FHEM-csrfToken':'fresh'}});
+    calls.push({url:String(url), options});
+    const command = options.body.get('cmd');
+    return Response.json(command.startsWith('get ') ? state : {state});
+  };
+  try {
+    const client = new CmsAdminClient('https://example.test/custom/');
+    assert.deepEqual(await client.assetAction('CMS_A', {op:'list'}), state);
+    assert.equal(calls[0].options.body.get('cmd'), 'get CMS_A assets');
+    const request = {op:'policy', token:state.token, policy:state.policy};
+    assert.deepEqual(await client.assetAction('CMS_B', request), {state});
+    assert.equal(calls[1].url, 'https://example.test/custom');
+    assert.equal(calls[1].options.body.get('fwcsrf'), 'fresh');
+    assert.equal(calls[1].options.credentials, 'same-origin');
+    const encoded = calls[1].options.body.get('cmd').replace('set CMS_B assets ', '');
+    assert.deepEqual(JSON.parse(Buffer.from(encoded, 'base64').toString('utf8')), request);
+    await assert.rejects(client.assetAction('../CMS', {op:'list'}), /Ungültig/);
+    assert.equal(calls.length, 2);
+    globalThis.fetch = async (_url, options) => options.method === 'POST'
+      ? Response.json({error:'Zugriff verweigert'}) : new Response('');
+    await assert.rejects(client.assetAction('CMS_A', request), /Zugriff verweigert/);
+  } finally { globalThis.fetch = previous; }
 });
 
 test('administration accepts bounded themes and local CMS backgrounds and rejects injected appearance', () => {

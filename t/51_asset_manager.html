@@ -94,12 +94,10 @@ try {
   check(root.querySelector('[data-assets-dialog]').open, 'manager opens as modal');
   check(root.querySelectorAll('[data-asset-id]').length === 2, 'images and documents share catalog');
   check(root.querySelector('[data-select]').hidden, 'File menu management has no insertion action');
-  for (const selector of ['[data-close]', '[data-select]']) {
-    check(root.querySelector(selector).compareDocumentPosition(root.querySelector('[data-admin]'))
-      & Node.DOCUMENT_POSITION_FOLLOWING, 'primary action precedes administration');
-  }
-  check(root.querySelector('[data-admin]').contains(root.querySelector('[data-reload]')),
-    'manual catalog reload belongs to administration, not primary actions');
+  check(!root.querySelector('[data-admin], [data-types], [data-policy], [data-limit], [data-add-type]'),
+    'asset manager contains no administrative policy controls');
+  check(root.querySelector('[data-reload]').isConnected, 'manual catalog reload remains available');
+  check(root.textContent.includes('Assetmanager verwalten'), 'policy management points to global administration');
   check(!root.querySelector('[data-folder-tools]'), 'no separate folder management area');
   check(!root.querySelector('[data-folders]') && !root.querySelector('nav'), 'no left folder tree');
   check(!root.querySelector('[data-search]') && !root.querySelector('input[type=search]'), 'search removed until later version');
@@ -296,21 +294,13 @@ try {
   equal(uploads, 4, 'cancel stops current batch and later files');
   check(root.querySelector('[data-status]').textContent.includes('abgebrochen'), 'cancellation visible');
   check(root.querySelector('[data-detail]').hidden, 'error and cancellation do not reopen details');
-  root.querySelector('[data-type=pdf]').checked = false;
-  set(root, '[data-limit=documentBytes]', '30');
-  set(root, '[data-limit=totalBytes]', '600');
-  await click(root, '[data-policy]');
-  equal(state.policy.types.pdf, false, 'type can be disabled');
-  equal(state.policy.documentBytes, 30 * 1048576, 'document quota configurable');
-  equal(state.policy.totalBytes, 600 * 1048576, 'total quota configurable');
-  check(state.assets.some(asset => asset.id === pdf.id), 'disabling a type does not delete existing documents');
-  set(root, '[data-new-type]', 'epub');
-  await click(root, '[data-add-type]');
-  check(state.policy.types.epub, 'new passive extension enabled');
-  set(root, '[data-new-type]', 'svg');
-  await click(root, '[data-add-type]');
-  check(!state.policy.types.svg, 'active types cannot be added');
-  check(root.querySelector('[data-status]').classList.contains('error'), 'invalid admin setting explicitly reported');
+  state.policy.types.pdf = false;
+  state.policy.types.epub = true;
+  await click(root, '[data-reload]');
+  check(!root.querySelector('[data-upload]').accept.includes('.pdf')
+    && root.querySelector('[data-upload]').accept.includes('.epub'),
+    'catalog reload applies externally changed type policy to uploads');
+  check(state.assets.some(asset => asset.id === pdf.id), 'disabled types keep existing documents');
   inUse = false;
   const uploaded = state.assets.filter(item => item.id !== image.id && item.id !== pdf.id);
   for (const item of uploaded.slice(1)) {

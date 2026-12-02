@@ -34,13 +34,33 @@ try {
   const items = [
     {name: 'Keep', kind: 'device', blocked: null, files: [{path: 'fhem-cms-data/Keep', directory: true}]},
     {name: 'Drop', kind: 'device', blocked: null, files: []},
+    {name: 'Blocked', kind: 'device', blocked: 'Verzeichnis gesperrt', files: []},
     {name: 'Orphan', kind: 'orphan', blocked: null, files: []},
     {name: 'Foreign', kind: 'orphan', blocked: 'Keine CMS-Daten', files: []},
   ];
+  const assetStates = Object.fromEntries(['Keep', 'Drop'].map(device => [device, {
+    token:'a'.repeat(64), assets:[], folders:[], totalBytes:0,
+    policy:{imageBytes:3145728, documentBytes:20971520, totalBytes:524288000, types:{png:true, pdf:true}},
+  }]));
+  const assetCalls = [];
+  let assetError = '';
+  let finishAssetSave;
+  let mismatchAssetReply = false;
   const client = {
     base: new URL('http://example.test/custom/'),
     inventory: async () => ({token: 'a'.repeat(64), items: items.filter(item => !removed.includes(item.name))}),
     cacheStatus: async () => ({status: 'ready'}),
+    assetAction: async (device, request) => {
+      assetCalls.push({device, request:structuredClone(request)});
+      if (assetError) throw new Error(assetError);
+      if (request.op === 'list') return structuredClone(assetStates[device]);
+      if (request.token !== assetStates[device].token) throw new Error('Zustand ist veraltet');
+      await new Promise(resolve => { finishAssetSave = resolve; });
+      if (mismatchAssetReply) return {state:structuredClone(assetStates[device])};
+      assetStates[device].policy = structuredClone(request.policy);
+      assetStates[device].token = 'b'.repeat(64);
+      return {state:structuredClone(assetStates[device])};
+    },
     cacheContents: async offset => ({offset, total: 51, warnings: [], items: offset === 0
       ? [{name: 'Alpha', alias: '<b>Garage</b>', readings: [
         {name: 'energy', sources: [{type: 'dblog', name: 'DB'}]},
@@ -87,10 +107,11 @@ try {
   };
   let closeCalls = 0;
   const exportedBlobs = [];
+  let discardPolicy = true;
   const browser = {
     closed: false,
     close: () => { closeCalls++; },
-    confirm: () => true,
+    confirm: () => discardPolicy,
     setTimeout: frame.contentWindow.setTimeout.bind(frame.contentWindow),
     Blob: frame.contentWindow.Blob,
     URL: {
@@ -130,8 +151,8 @@ try {
   check(!doc.querySelector('#configuration-device, #configuration-page, #settings-dialog, #embedded-editor, .cms-admin-toolbar'),
     'inventory has no global CMS selection, settings panels, toolbar or embedded editor');
   check(loadedDevices.length === 0, 'initial inventory never loads a CMS configuration');
-  check($('#devices').querySelectorAll('[data-config-action="import"]').length === 2
-    && $('#devices').querySelectorAll('[data-config-action="export"]').length === 2
+  check($('#devices').querySelectorAll('[data-config-action="import"]').length === 3
+    && $('#devices').querySelectorAll('[data-config-action="export"]').length === 3
     && !$('#orphans').querySelector('[data-config-action]'), 'only device rows have JSON actions');
   const anchorClick = frame.contentWindow.HTMLAnchorElement.prototype.click;
   const anchorDownloads = [];
@@ -246,12 +267,125 @@ try {
   check(body.style.getPropertyValue('--cms-liquid-opacity') === '0.7',
     'appearance survives repeated initialization with the same URL context');
   applyCmsAdminAppearance(body, '#theme=dark');
-  check($('#devices').querySelectorAll('input[data-kind]').length === 2, 'active devices listed');
+  check($('#devices').querySelectorAll('input[data-kind]').length === 3, 'active devices listed');
   check($('#orphans').querySelectorAll('input[data-kind]').length === 2, 'orphans separately listed');
   check($('input[value="Foreign"]').disabled, 'foreign structures cannot be selected');
   check($('#delete-devices').disabled && $('#delete-orphans').disabled, 'no preselection');
   check($('#devices a').getAttribute('href') === '/custom/fhem-cms/Keep/index.html?mode=edit', 'device link uses FHEMWEB prefix');
   const row = name => $(`input[data-kind="device"][value="${name}"]`).closest('article');
+  check($('#devices').querySelectorAll('[data-config-action="assets"]').length === 3
+    && !$('#orphans').querySelector('[data-config-action="assets"]'),
+  'asset management belongs to active CMS rows only');
+  check(row('Blocked').querySelector('[data-config-action="assets"]').disabled,
+    'blocked CMS cannot open asset management');
+  const assetOpen = async device => {
+    row(device).querySelector('[data-config-action="assets"]').click();
+    await wait(() => $('#asset-policy-dialog').open && !$('#refresh').disabled);
+  };
+  const assetInput = (selector, value) => {
+    const input = $(selector);
+    if (input.type === 'checkbox') input.checked = value;
+    else input.value = value;
+    input.dispatchEvent(new Event('input', {bubbles:true}));
+  };
+  await assetOpen('Keep');
+  check($('#asset-policy-title').textContent.endsWith('Keep') && loadedDevices.length === 0,
+    'asset settings use the selected device without a schema/configuration session');
+  check($('[data-asset-limit="imageBytes"]').value === '3'
+    && $('[data-asset-type="pdf"]').checked, 'current asset limits and types are loaded');
+  check($('#asset-policy-close svg') && $('#asset-policy-close').getBoundingClientRect().width === 48,
+    'asset popup uses the shared 48px SVG close button');
+  check($('#asset-policy-dialog').scrollWidth <= $('#asset-policy-dialog').clientWidth + 1,
+    'asset popup does not overflow horizontally');
+  for (const width of [1024, 768, 390]) {
+    frame.style.width = `${width}px`;
+    for (const theme of ['dark', 'light']) {
+      applyCmsAdminAppearance(body, `#theme=${theme}`);
+      const popup = $('#asset-policy-dialog');
+      check(popup.getBoundingClientRect().width <= frame.contentWindow.innerWidth
+        && popup.scrollWidth <= popup.clientWidth + 1,
+        `asset popup fits ${width}px in ${theme} theme`);
+      check([...popup.querySelectorAll('button, input:not([type="checkbox"]), #asset-policy-types label')]
+        .every(node => node.getBoundingClientRect().height >= 48),
+        `asset controls retain 48px targets at ${width}px in ${theme} theme`);
+    }
+  }
+  frame.style.width = '360px';
+  applyCmsAdminAppearance(body, '#theme=dark');
+  assetInput('[data-asset-limit="imageBytes"]', '4');
+  discardPolicy = false;
+  $('#asset-policy-close').click();
+  check($('#asset-policy-dialog').open, 'dirty close can be refused');
+  discardPolicy = true;
+  $('#asset-policy-cancel').click();
+  check(!$('#asset-policy-dialog').open && assetStates.Keep.policy.imageBytes === 3145728
+    && assetCalls.every(call => call.request.op === 'list'), 'cancel never saves edited asset policy');
+  await assetOpen('Drop');
+  for (const ext of ['svg', 'js', 'php', 'pdf']) {
+    assetInput('#asset-policy-new-type', ext);
+    $('#asset-policy-add-type').click();
+    check($('#asset-policy-status').hasAttribute('data-error'), `${ext} blocked or duplicate type is explicit`);
+  }
+  assetInput('#asset-policy-new-type', '.EPUB');
+  $('#asset-policy-add-type').click();
+  check($('[data-asset-type="epub"]').checked && !assetStates.Drop.policy.types.epub,
+    'adding a passive extension edits only the unsaved form');
+  assetInput('[data-asset-limit="imageBytes"]', '4');
+  assetInput('[data-asset-limit="documentBytes"]', '30');
+  assetInput('[data-asset-limit="totalBytes"]', '2');
+  $('#asset-policy-save').click();
+  check($('#asset-policy-status').textContent.includes('Gesamtspeichergrenze')
+    && !assetCalls.some(call => call.request.op === 'policy'), 'inconsistent size limits never reach server');
+  assetInput('[data-asset-limit="totalBytes"]', '600');
+  assetInput('[data-asset-type="pdf"]', false);
+  $('#asset-policy-save').click();
+  await wait(() => finishAssetSave);
+  $('#asset-policy-close').click();
+  check($('#asset-policy-fields').disabled && $('#asset-policy-save').disabled
+    && $('#asset-policy-dialog').open, 'pending save disables all edits and closing');
+  finishAssetSave();
+  await wait(() => !$('#asset-policy-save').disabled);
+  check($('#asset-policy-status').textContent.includes('gespeichert')
+    && assetStates.Drop.policy.documentBytes === 30 * 1048576
+    && assetStates.Drop.policy.totalBytes === 600 * 1048576
+    && assetStates.Drop.policy.types.epub && !assetStates.Drop.policy.types.pdf,
+    'selected CMS persists all type and size settings from confirmed response');
+  check(assetCalls.filter(call => call.request.op === 'policy').length === 1
+    && assetStates.Keep.policy.imageBytes === 3145728, 'save touches only the selected CMS once');
+  assetInput('[data-asset-limit="imageBytes"]', '5');
+  assetStates.Drop.token = 'c'.repeat(64);
+  $('#asset-policy-save').click();
+  await wait(() => !$('#asset-policy-save').disabled);
+  check($('#asset-policy-status').textContent.includes('veraltet')
+    && $('#asset-policy-status').hasAttribute('data-error'), 'conflict stays visible with reload guidance');
+  $('#asset-policy-reload').click();
+  await wait(() => !$('#refresh').disabled);
+  check($('[data-asset-limit="imageBytes"]').value === '4', 'reload reads confirmed values and fresh token');
+  mismatchAssetReply = true;
+  finishAssetSave = null;
+  assetInput('[data-asset-limit="imageBytes"]', '5');
+  $('#asset-policy-save').click();
+  await wait(() => finishAssetSave);
+  finishAssetSave();
+  await wait(() => !$('#asset-policy-save').disabled);
+  check($('#asset-policy-status').textContent.includes('weichen')
+    && $('#asset-policy-status').hasAttribute('data-error'),
+    'a response with different stored values is never reported as a successful save');
+  mismatchAssetReply = false;
+  assetError = 'Zugriff verweigert';
+  assetInput('[data-asset-limit="imageBytes"]', '5');
+  $('#asset-policy-save').click();
+  await wait(() => !$('#asset-policy-save').disabled);
+  check($('#asset-policy-status').textContent.includes('Zugriff verweigert')
+    && assetStates.Drop.policy.imageBytes === 4 * 1048576, 'denied writes are explicit without changing policy');
+  $('#asset-policy-dialog').dispatchEvent(new frame.contentWindow.KeyboardEvent('keydown',
+    {key:'Escape', bubbles:true, cancelable:true}));
+  check(!$('#asset-policy-dialog').open && closeCalls === 0, 'Escape closes asset dialog, not admin window');
+  row('Keep').querySelector('[data-config-action="assets"]').click();
+  await wait(() => !$('#refresh').disabled);
+  check(!$('#asset-policy-dialog').open && $('#status').textContent.includes('Zugriff verweigert'),
+    'failed load reports error without displaying stale policy from another device');
+  assetError = '';
   const exportRow = async name => {
     const count = exportedBlobs.length;
     row(name).querySelector('[data-config-action="export"]').click();

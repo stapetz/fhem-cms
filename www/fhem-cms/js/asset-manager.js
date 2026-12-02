@@ -1,5 +1,5 @@
 import { showCmsModal } from './modal-dialog.js';
-import { ASSET_BLOCKED, assetFolderPath, assetImageUrl, validateAssetState } from './asset-contract.js';
+import { assetFolderPath, assetImageUrl, validateAssetState } from './asset-contract.js';
 import { loadAssetExif } from './asset-exif.js';
 import { editAssetImage } from './asset-image-editor.js';
 
@@ -79,9 +79,6 @@ export async function openAssetManager(services, { mode = null, owner = document
       .error { color:var(--cms-danger,#ffb4a8); }
       .usage { padding-left:1.3rem; margin:.2rem 0; }
       .hint { font-size:.85rem; color:var(--cms-muted,#a5c9b2); }
-      .types { display:flex; flex-wrap:wrap; gap:.5rem 1rem; }
-      .types label { display:flex; align-items:center; gap:.25rem; }
-      details { border:1px solid var(--cms-border,#43564a); padding:.5rem; border-radius:.5rem; }
       summary { cursor:pointer; margin-bottom:.4rem; }
       .footer { display:flex; justify-content:flex-end; gap:.5rem; }
       .selection { display:grid; gap:.3rem; padding:0; list-style:none; }
@@ -111,22 +108,11 @@ export async function openAssetManager(services, { mode = null, owner = document
         <button type="button" data-abort hidden>Upload abbrechen</button>
         <button type="button" data-close>Schließen</button>
         <button type="button" data-select hidden>Auswählen</button></div>
-        <details data-admin><summary>Administration: Dateitypen und Speichergrenzen</summary>
-          <p class="hint">Eigene Änderungen erscheinen automatisch. „Neu laden“ liest Änderungen
-            aus anderen Fenstern ein oder wiederholt das Laden nach einem Verbindungsfehler.</p>
-          <button type="button" data-reload>Neu laden</button>
-          <p class="hint">Vorerst darf jeder CMS-Bearbeiter diese Einstellungen ändern.
-          Gesperrte Typen verhindern neue Uploads; bestehende Assets bleiben erhalten.
-          Web-/Skriptformate bleiben immer gesperrt. Dokumente werden nur als Download ausgeliefert.
-          Uploads werden nicht auf Schadsoftware geprüft; nur vertrauenswürdige Dokumente öffnen.</p>
-          <div class="types" data-types></div>
-          <div class="row"><input data-new-type placeholder="Weitere Endung, z. B. epub" aria-label="Neuer Dateityp">
-            <button type="button" data-add-type>Dateityp ergänzen</button></div>
-          <label>Maximale Bildgröße (MiB, höchstens 50)<input type="number" step="0.001" min="0.001" max="50" data-limit="imageBytes"></label>
-          <label>Maximale Dokumentgröße (MiB, höchstens 50)<input type="number" step="0.001" min="0.001" max="50" data-limit="documentBytes"></label>
-          <label>Gesamtspeicher (MiB, höchstens 2048)<input type="number" step="0.001" min="0.001" max="2048" data-limit="totalBytes"></label>
-          <button type="button" data-policy>Administration speichern</button>
-        </details>
+      <button type="button" data-reload>Neu laden</button>
+      <p class="hint">Dateitypen und Speichergrenzen werden je CMS in der globalen
+        CMS-Administration unter „Assetmanager verwalten“ eingestellt.
+        „Neu laden“ übernimmt Änderungen aus anderen Fenstern.
+        Dokumente werden nur als Download ausgeliefert und nicht auf Schadsoftware geprüft.</p>
       <p class="hint">Löschen ist bei Verwendung in Live oder Entwurf gesperrt. Frühere Sicherungen enthalten
         keine Assetdateien: Nach dem Löschen können Bild-/Dokumentverweise aus alten Sicherungen fehlen.
         Nur leere Ordner lassen sich löschen. Grenzen: 200 Ordner, 10 Ebenen, 2000 Assets.</p>
@@ -361,7 +347,6 @@ export async function openAssetManager(services, { mode = null, owner = document
     if (busy || closed) return;
     busy = true;
     $('[data-form]').inert = true;
-    $('[data-admin]').inert = true;
     $('[data-close]').disabled = true;
     $('[data-reload]').disabled = true;
     $('[data-select]').disabled = true;
@@ -373,7 +358,6 @@ export async function openAssetManager(services, { mode = null, owner = document
     } finally {
       busy = false;
       $('[data-form]').inert = false;
-      $('[data-admin]').inert = false;
       $('[data-close]').disabled = false;
       $('[data-reload]').disabled = false;
       updateSelectionButton();
@@ -597,18 +581,9 @@ export async function openAssetManager(services, { mode = null, owner = document
       box.append(choose);
     }
     if (!box.children.length) box.append(element('p', 'Dieser Ordner ist leer.'));
-    $('[data-types]').replaceChildren();
-    for (const [ext, enabled] of Object.entries(state.policy.types).sort(([a], [b]) => a.localeCompare(b))) {
-      const label = element('label', ext);
-      const check = element('input'); check.type = 'checkbox'; check.checked = enabled; check.dataset.type = ext;
-      label.prepend(check); $('[data-types]').append(label);
-    }
     function navigate(id) {
       if (busy || closed) return;
       folder = id; selected = null; selectedFolder = null; render();
-    }
-    for (const key of ['imageBytes', 'documentBytes', 'totalBytes']) {
-      $(`[data-limit="${key}"]`).value = String(state.policy[key] / MiB);
     }
     const types = Object.entries(state.policy.types).filter(([, enabled]) => enabled).map(([ext]) => `.${ext}`);
     $('[data-upload]').accept = ['image', 'images', 'folder'].includes(mode)
@@ -635,14 +610,6 @@ export async function openAssetManager(services, { mode = null, owner = document
     host.remove();
     originalFocus?.focus?.();
     resolveClosed(value);
-  };
-  const policyFromForm = () => {
-    const policy = structuredClone(state.policy);
-    for (const check of root.querySelectorAll('[data-type]')) policy.types[check.dataset.type] = check.checked;
-    for (const key of ['imageBytes', 'documentBytes', 'totalBytes']) {
-      policy[key] = Math.round(Number($(`[data-limit="${key}"]`).value) * MiB);
-    }
-    return policy;
   };
   $('[data-form]').addEventListener('submit', event => event.preventDefault());
   $('[data-assets-dialog]').addEventListener('cancel', event => { event.preventDefault(); close(null); });
@@ -676,18 +643,6 @@ export async function openAssetManager(services, { mode = null, owner = document
     }
     selected = null; selectedFolder = null; detail();
     status(`Ordner „${name}“ erstellt in ${pathText(parent)}.`);
-  }));
-  $('[data-add-type]').addEventListener('click', () => operation(async () => {
-    const ext = $('[data-new-type]').value.trim().toLowerCase().replace(/^\./, '');
-    if (!/^[a-z][a-z0-9]{0,9}$/.test(ext) || ASSET_BLOCKED.test(ext)) throw new Error('Dieser Dateityp ist nicht erlaubt.');
-    const policy = policyFromForm();
-    policy.types[ext] = true;
-    await mutate({ op: 'policy', policy });
-    $('[data-new-type]').value = '';
-  }));
-  $('[data-policy]').addEventListener('click', () => operation(async () => {
-    const policy = policyFromForm();
-    await mutate({ op: 'policy', policy }); status('Asset-Administration gespeichert.');
   }));
   const uploadFiles = files => {
     if (!files.length) return;

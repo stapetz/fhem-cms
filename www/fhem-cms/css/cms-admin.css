@@ -30,7 +30,8 @@
 :root[data-cms-theme="liquid-glass"] .cms-admin article,
 :root[data-cms-theme="liquid-glass"] #confirmation,
 :root[data-cms-theme="liquid-glass"] #import-confirmation,
-:root[data-cms-theme="liquid-glass"] #cache-dialog {
+:root[data-cms-theme="liquid-glass"] #cache-dialog,
+:root[data-cms-theme="liquid-glass"] #asset-policy-dialog {
   background: rgb(19 34 52 / var(--cms-liquid-opacity, .88));
   -webkit-backdrop-filter: blur(var(--cms-liquid-blur, 14.1px));
   backdrop-filter: blur(var(--cms-liquid-blur, 14.1px));
@@ -104,7 +105,8 @@
 }
 #confirmation,
 #import-confirmation,
-#cache-dialog {
+#cache-dialog,
+#asset-policy-dialog {
   max-width: min(36rem, calc(100vw - 2rem));
   max-height: calc(100dvh - 2rem);
   overflow: auto;
@@ -125,7 +127,8 @@
   background: #000a;
 }
 #import-confirmation::backdrop,
-#cache-dialog::backdrop {
+#cache-dialog::backdrop,
+#asset-policy-dialog::backdrop {
   background: #000a;
 }
 .cms-admin-cache-actions,
@@ -135,6 +138,18 @@
   align-items: center;
   gap: .5rem;
 }
+#asset-policy-dialog { position: relative; width: min(36rem, calc(100vw - 2rem)); }
+#asset-policy-dialog h2 { overflow-wrap: anywhere; }
+#asset-policy-dialog fieldset { display: grid; min-width: 0; gap: 12px; border: 0; padding: 0; }
+#asset-policy-dialog label { display: grid; gap: 8px; min-width: 0; }
+#asset-policy-dialog input:not([type="checkbox"]) { width: 100%; box-sizing: border-box; }
+#asset-policy-dialog button, #asset-policy-dialog input:not([type="checkbox"]),
+#asset-policy-types label { min-width: 48px; min-height: 48px; }
+#asset-policy-types { display: grid; grid-template-columns: repeat(auto-fit, minmax(100px, 1fr)); gap: 8px; }
+#asset-policy-types label { display: flex; align-items: center; gap: 8px; cursor: pointer; }
+#asset-policy-types input { width: 24px; height: 24px; }
+#asset-policy-dialog .cms-panel-footer { flex-wrap: wrap; }
+#asset-policy-status[data-error] { color: var(--cms-alert-text, #ffb4ab); }
 .cms-admin-cache-header {
   justify-content: space-between;
 }
