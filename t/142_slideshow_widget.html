@@ -207,19 +207,49 @@ try {
   check(item.collectWidget().source.ids.join(',') === [id('b'),id('a')].join(','), 'selection is retained in dialog');
   check(item.collectWidget().title === 'Meine Fotos', 'picker rerender retains unsaved form input');
   const form = item.shadowRoot.querySelector('form');
-  check(form.elements.background.type === 'color' && form.elements.transparent.checked
-    && form.elements.background.disabled, 'transparent background uses a disabled native color picker');
-  form.elements.transparent.click();
-  await item.updateComplete;
-  check(!form.elements.background.disabled, 'unchecking transparency enables the color picker');
+  check(form.elements.background.type === 'color' && !form.elements.transparent
+    && !form.elements.background.disabled, 'color picker includes transparency without a separate checkbox');
+  const transparent = form.querySelector('button[aria-label="Transparent"]');
+  check(transparent.closest('.color-picker') && transparent.getAttribute('aria-pressed') === 'true',
+    'transparent swatch belongs to the color picker and shows the selected state');
   form.elements.background.value = '#abcdef';
   form.elements.background.dispatchEvent(new Event('input',{bubbles:true}));
-  form.elements.transparent.click();
+  await item.updateComplete;
+  check(item.collectWidget().background === '#abcdef', 'choosing a color turns off transparency');
+  transparent.click();
   await item.updateComplete;
   check(item.collectWidget().background === 'transparent', 'transparent choice serializes the existing transparent value');
-  form.elements.transparent.click();
+  form.elements.background.dispatchEvent(new MouseEvent('click',{bubbles:true}));
   await item.updateComplete;
-  check(form.elements.background.value === '#abcdef', 'transparency toggle retains the selected opaque color');
+  check(item.collectWidget().background === '#abcdef', 'returning to the color retains the selected opaque value');
+  const interval = form.elements.interval;
+  check(interval.hidden && interval.disabled && !form.elements.autoplay.checked,
+    'autoplay duration is hidden and disabled while autoplay is off');
+  form.elements.autoplay.click();
+  await item.updateComplete;
+  check(!interval.hidden && !interval.disabled, 'enabling autoplay reveals the duration');
+  const autoplayLabel = form.elements.autoplay.closest('label').getBoundingClientRect();
+  const intervalBox = interval.getBoundingClientRect();
+  check(intervalBox.left >= autoplayLabel.right && intervalBox.top < autoplayLabel.bottom
+    && intervalBox.bottom > autoplayLabel.top, 'autoplay duration is beside its checkbox text');
+  const arrowsBox = form.elements.arrows.closest('label').getBoundingClientRect();
+  const dotsBox = form.elements.dots.closest('label').getBoundingClientRect();
+  check(Math.abs(arrowsBox.top - dotsBox.top) < 1 && dotsBox.left >= arrowsBox.right,
+    'arrow and dot options share one line');
+  check(form.scrollWidth <= form.clientWidth + 1, 'compact options do not overflow the dialog');
+  interval.value = '23';
+  form.elements.autoplay.click();
+  await item.updateComplete;
+  check(interval.hidden && interval.disabled && item.collectWidget().autoplay === false,
+    'disabling autoplay hides the duration and serializes the disabled mode');
+  interval.value = '';
+  check(form.checkValidity() && item.collectWidget().interval === widget.interval,
+    'an invalid hidden duration cannot block saving with autoplay disabled');
+  interval.value = '23';
+  form.elements.autoplay.click();
+  await item.updateComplete;
+  check(interval.value === '23' && item.collectWidget().interval === 23,
+    'autoplay duration survives disabling and re-enabling');
   form.elements.fit.value = 'contain';
   form.elements.background.value = '#123456';
   form.requestSubmit();
@@ -255,6 +285,9 @@ try {
   await item.openConfig();
   await item.updateComplete;
   const sourceSummary = () => item.shadowRoot.querySelector('[data-source-summary]').textContent;
+  check(form.elements.interval.hidden && form.elements.interval.value === String(widget.interval)
+    && !form.querySelector('.color-picker').open,
+  'reopening restores configured duration and closes the color palette');
   check(sourceSummary() === 'Ordner: Stammordner', 'root folder uses its Assetmanager name instead of root ID');
   const originalPicker = services.pickAsset;
   catalog = {...catalog, folders:[{id:id('d'),name:'Urlaub <b>Nordsee</b>',parent:'root'}]};

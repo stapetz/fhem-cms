@@ -1,0 +1,10 @@
+{
+  "date": "2026-12-02",
+  "version": "1.54.2-dev",
+  "title": "Slideshow-Dialog kompakter gestalten",
+  "changes": [
+    "Transparenz als durchgestrichenes Farbfeld direkt in der Farbauswahl statt als separate Checkbox anbieten.",
+    "Pfeile anzeigen und Punkte anzeigen nebeneinander darstellen.",
+    "Abspieldauer nur bei aktiviertem automatischem Abspielen direkt neben der Checkbox anzeigen; Eingabe beim Umschalten erhalten."
+  ]
+}
