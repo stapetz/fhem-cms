@@ -4254,6 +4254,22 @@ zusätzlich die tatsächliche Perl-Persistenz ohne verwaiste Widgets und ohne
 - Nach einer freigegebenen Veröffentlichung werden die Branches wieder synchronisiert, damit die Weiterentwicklung auf `dev` auf dem freigegebenen Stand aufsetzt.
 - Die Repository-Standardeinstellung bleibt `main`, damit veröffentlichte Inhalte für Nutzer der stabile Bezugspunkt sind.
 
+## Gemeinsame Gestenbasis (lokaler Teilumfang #290)
+
+`bindCardGesture` in `pin-gesture.js` ist dieselbe Implementierung wie der
+kompatible Export `bindPinGesture`, keine zweite Long-Press-Pipeline.
+400 ms Halten und 6 px Bewegungsschwelle bleiben erhalten.
+Scrollen, Fenster-Blur, Pagehide, Hash-/Historynavigation, verstecktes Dokument,
+Freeze, Escape und ein zweiter Pointer auch ausserhalb des Ziels brechen
+laufende Gesten ab. Eingebettete Controls werden nicht als Card-Aktion
+interpretiert; Abbruch und Dispose entfernen Timer, Capture und Listener.
+Keine Scroll-/Zoomsperre. Die neue Smart-Card-Anbindung und Detailansicht
+bleiben Folgeumfang von #290/#291; dieser Teilumfang fuehrt keine zusaetzliche
+Geraeteaktion ein. `node --test t/107_pin_gestures.test.js t/109_pin_editor.test.js`
+prueft Grenzen, Abbruch, native Controls und Listenerfreigabe. Der Browserfall
+`Pin interactions use` prueft bestehende Pins einschliesslich echter
+Maus-/Touch-Eingabe und aktionsfreier Seiteneinstellungsvorschau.
+
 ## Änderungen, Tests und Pushes
 
 - `dev` ist der lokale Arbeits- und Testbranch, kein automatisch freigegebener
