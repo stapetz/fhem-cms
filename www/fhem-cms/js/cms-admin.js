@@ -1,11 +1,13 @@
-import { showCmsModal } from './modal-dialog.js?v=admin-20261126-9';
-import { installCloseStyles, styleCloseButton, requestWindowClose } from './close-button.js?v=admin-20261126-9';
-import { FhemClient, isValidName } from './fhem-client.js?v=admin-20261126-9';
-import { createSchema5Transport } from './fcui-schema5-transport.js?v=admin-20261126-9';
-import { Schema5DraftController } from './fcui-schema5-draft.js?v=admin-20261126-9';
-import { applyCmsAdminAppearance } from './cms-admin-link.js?v=admin-20261126-9';
+import { showCmsModal } from './modal-dialog.js?v=admin-20261202-333';
+import { installCloseStyles, styleCloseButton, requestWindowClose } from './close-button.js?v=admin-20261202-333';
+import { FhemClient, isValidName } from './fhem-client.js?v=admin-20261202-333';
+import { createSchema5Transport } from './fcui-schema5-transport.js?v=admin-20261202-333';
+import { Schema5DraftController } from './fcui-schema5-draft.js?v=admin-20261202-333';
+import { applyCmsAdminAppearance } from './cms-admin-link.js?v=admin-20261202-333';
+import { ASSET_BLOCKED, validateAssetState } from './asset-contract.js?v=admin-20261202-333';
 
 const CONFIG_LIMIT = 1048576;
+const MiB = 1048576;
 
 export function validateInventory(value) {
   if (!value || typeof value.token !== 'string' || !/^[0-9a-f]{64}$/.test(value.token) || !Array.isArray(value.items)
@@ -64,6 +66,10 @@ export class CmsAdminClient {
   }
 
   async inventory() { return validateInventory(await this.request()); }
+  async assetAction(device, request) {
+    if (!isValidName(device)) throw new Error('Ungültiger CMS-Device-Name');
+    return new FhemClient(device, this.base).assetAction(request);
+  }
   async cacheStatus() { return this.request(null, 'cache-status'); }
   async rebuildCache() { return this.request({}, 'cache-rebuild'); }
   async cacheContents(offset) {
@@ -103,6 +109,9 @@ export async function mountCmsAdmin(root, client = new CmsAdminClient(),
   const dialog = $('#confirmation');
   const importDialog = $('#import-confirmation');
   const cacheDialog = $('#cache-dialog');
+  const assetDialog = $('#asset-policy-dialog');
+  let assetSession;
+  let assetDirty = false;
   let cacheRequest = 0;
   let cacheOffset = 0;
   let inventory;
@@ -123,7 +132,10 @@ export async function mountCmsAdmin(root, client = new CmsAdminClient(),
       $(`#delete-${kind}s`).disabled = busy || !count || count > 20;
     }
     for (const input of root.querySelectorAll('input[data-kind]')) input.disabled = busy || !!input.dataset.blocked;
-    for (const button of root.querySelectorAll('button[data-config-action]')) button.disabled = busy;
+    for (const button of root.querySelectorAll('button[data-config-action]')) button.disabled = busy || !!button.dataset.blocked;
+    $('#asset-policy-fields').disabled = busy;
+    for (const id of ['save', 'reload', 'cancel', 'close']) $(`#asset-policy-${id}`).disabled = busy;
+    assetDialog.setAttribute('aria-busy', String(busy));
     status.setAttribute('aria-busy', String(busy));
   };
   const message = (text, error = false) => {
@@ -140,6 +152,114 @@ export async function mountCmsAdmin(root, client = new CmsAdminClient(),
     busy = false;
     actions();
   };
+  const assetMessage = (text, error = false) => {
+    $('#asset-policy-status').textContent = text;
+    $('#asset-policy-status').toggleAttribute('data-error', error);
+  };
+  const assetType = (ext, enabled) => {
+    const label = element('label', ext);
+    const check = element('input');
+    check.type = 'checkbox';
+    check.checked = enabled;
+    check.dataset.assetType = ext;
+    label.prepend(check);
+    $('#asset-policy-types').append(label);
+  };
+  const loadAssetPolicy = async device => {
+    if (busy) return;
+    begin(`Assetrichtlinien für ${device} werden geladen …`);
+    assetMessage('Assetrichtlinien werden geladen …');
+    try {
+      const state = validateAssetState(await client.assetAction(device, {op: 'list'}));
+      assetSession = {device, state};
+      $('#asset-policy-title').textContent = `Assetmanager verwalten: ${device}`;
+      $('#asset-policy-types').replaceChildren();
+      for (const [ext, enabled] of Object.entries(state.policy.types).sort(([a], [b]) => a.localeCompare(b))) {
+        assetType(ext, enabled);
+      }
+      for (const key of ['imageBytes', 'documentBytes', 'totalBytes']) {
+        $(`[data-asset-limit="${key}"]`).value = String(state.policy[key] / MiB);
+      }
+      $('#asset-policy-new-type').value = '';
+      assetDirty = false;
+      assetMessage(`${state.assets.length} Assets · ${(state.totalBytes / MiB).toLocaleString('de-DE')} MiB belegt.`);
+      message(`Assetrichtlinien für ${device} geladen.`);
+      if (!assetDialog.open) showCmsModal(assetDialog);
+    } catch (error) {
+      const text = `Assetrichtlinien für ${device} konnten nicht geladen werden: ${error.message}`;
+      assetMessage(text, true);
+      message(text, true);
+    } finally { finish(); }
+  };
+  const discardAssetChanges = () => !assetDirty || browser.confirm('Ungespeicherte Assetrichtlinien verwerfen?');
+  const closeAssetPolicy = () => {
+    if (busy || !discardAssetChanges()) return;
+    assetDialog.close();
+    assetSession = null;
+    assetDirty = false;
+  };
+  $('#asset-policy-fields').addEventListener('input', () => { assetDirty = true; });
+  $('#asset-policy-fields').addEventListener('change', () => { assetDirty = true; });
+  $('#asset-policy-add-type').addEventListener('click', () => {
+    if (busy || !assetSession) return;
+    const input = $('#asset-policy-new-type');
+    const ext = input.value.trim().toLowerCase().replace(/^\./, '');
+    if (!/^[a-z][a-z0-9]{0,9}$/.test(ext) || ASSET_BLOCKED.test(ext)) {
+      assetMessage('Dieser Dateityp ist nicht erlaubt.', true);
+      return;
+    }
+    if ([...root.querySelectorAll('[data-asset-type]')].some(check => check.dataset.assetType === ext)) {
+      assetMessage('Dieser Dateityp ist bereits vorhanden.', true);
+      return;
+    }
+    if ($('#asset-policy-types').children.length >= 80) {
+      assetMessage('Höchstens 80 Dateitypen sind erlaubt.', true);
+      return;
+    }
+    assetType(ext, true);
+    input.value = '';
+    assetDirty = true;
+    assetMessage('Dateityp ergänzt. Zum Übernehmen Speichern wählen.');
+  });
+  $('#asset-policy-form').addEventListener('submit', async event => {
+    event.preventDefault();
+    if (busy || !assetSession) return;
+    const {device, state} = assetSession;
+    const policy = {types: {}};
+    for (const check of root.querySelectorAll('[data-asset-type]')) policy.types[check.dataset.assetType] = check.checked;
+    for (const key of ['imageBytes', 'documentBytes', 'totalBytes']) {
+      policy[key] = Math.round(Number($(`[data-asset-limit="${key}"]`).value) * MiB);
+    }
+    try {
+      validateAssetState({...state, policy});
+      if (policy.imageBytes > policy.totalBytes || policy.documentBytes > policy.totalBytes) {
+        throw new Error('Eine Einzeldateigrenze darf die Gesamtspeichergrenze nicht überschreiten.');
+      }
+    } catch (error) { assetMessage(error.message, true); return; }
+    begin(`Assetrichtlinien für ${device} werden gespeichert …`);
+    assetMessage('Speichern läuft …');
+    try {
+      const response = await client.assetAction(device, {op: 'policy', token: state.token, policy});
+      const result = validateAssetState(response.state);
+      if (['imageBytes', 'documentBytes', 'totalBytes'].some(key => result.policy[key] !== policy[key])
+        || Object.keys(result.policy.types).length !== Object.keys(policy.types).length
+        || Object.entries(policy.types).some(([ext, enabled]) => result.policy.types[ext] !== enabled)) {
+        throw new Error('Gespeicherte Richtlinien weichen von der Anfrage ab.');
+      }
+      assetSession = {device, state: result};
+      assetDirty = false;
+      assetMessage('Assetrichtlinien gespeichert.');
+      message(`Assetrichtlinien für ${device} gespeichert.`);
+    } catch (error) {
+      assetMessage(`Speichern nicht bestätigt: ${error.message}. Vor erneutem Speichern neu laden und den aktuellen Stand prüfen.`, true);
+    } finally { finish(); }
+  });
+  $('#asset-policy-reload').addEventListener('click', () => {
+    if (!busy && assetSession && discardAssetChanges()) void loadAssetPolicy(assetSession.device);
+  });
+  $('#asset-policy-cancel').addEventListener('click', closeAssetPolicy);
+  $('#asset-policy-close').addEventListener('click', closeAssetPolicy);
+  assetDialog.addEventListener('cancel', event => { event.preventDefault(); closeAssetPolicy(); });
   const exportConfiguration = async device => {
     if (busy) return;
     begin(`Konfiguration für ${device} wird geladen …`);
@@ -206,11 +326,12 @@ export async function mountCmsAdmin(root, client = new CmsAdminClient(),
           configActions.className = 'cms-admin-config-actions';
           const importButton = element('button', 'JSON importieren …');
           const exportButton = element('button', 'JSON exportieren');
+          const assetButton = element('button', 'Assetmanager verwalten');
           const fileInput = element('input');
           fileInput.type = 'file';
           fileInput.accept = 'application/json,.json';
           fileInput.hidden = true;
-          for (const [button, action] of [[importButton, 'import'], [exportButton, 'export']]) {
+          for (const [button, action] of [[importButton, 'import'], [exportButton, 'export'], [assetButton, 'assets']]) {
             button.type = 'button';
             button.className = 'cms-button';
             button.dataset.configAction = action;
@@ -223,7 +344,9 @@ export async function mountCmsAdmin(root, client = new CmsAdminClient(),
             if (file) void prepareImport(item.name, file);
           });
           exportButton.addEventListener('click', () => { void exportConfiguration(item.name); });
-          configActions.append(importButton, exportButton, fileInput);
+          if (item.blocked) assetButton.dataset.blocked = 'true';
+          assetButton.addEventListener('click', () => { if (!item.blocked) void loadAssetPolicy(item.name); });
+          configActions.append(importButton, exportButton, assetButton, fileInput);
           row.append(configActions);
         }
         if (item.blocked) row.append(element('p', `Gesperrt: ${item.blocked}`));
@@ -377,14 +500,16 @@ export async function mountCmsAdmin(root, client = new CmsAdminClient(),
   styleCloseButton($('#close-window'), 'Fenster schließen');
   if (embedded) $('#close-window').style.display = 'none';
   styleCloseButton($('#cache-close'), 'Schließen');
+  styleCloseButton($('#asset-policy-close'), 'Assetrichtlinien schließen');
   $('#close-window').addEventListener('click', closeWindow);
   root.addEventListener('keydown', event => {
     if (event.key !== 'Escape' || event.defaultPrevented) return;
     const activeDialog = event.target.closest?.('dialog[open]') || root.querySelector('dialog[open]');
     if (activeDialog) {
-      if (![importDialog, dialog, cacheDialog].includes(activeDialog)) return;
+      if (![importDialog, dialog, cacheDialog, assetDialog].includes(activeDialog)) return;
       event.preventDefault();
       if (activeDialog === importDialog) cancelImport();
+      else if (activeDialog === assetDialog) closeAssetPolicy();
       else if (activeDialog === cacheDialog) cacheDialog.close();
       else activeDialog.close('cancel');
       return;

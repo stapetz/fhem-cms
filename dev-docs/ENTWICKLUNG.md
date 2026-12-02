@@ -8,6 +8,24 @@ Die Bestandsaufnahme und Gruppierung der Widget-Konfigurationsdialoge steht in
 
 ## Führendes Zielbild und bisheriger Stand
 
+### Assetrichtlinien in der globalen Administration (Refs #333, lokal)
+
+Der Assetmanager enthaelt keine Richtlinieneditoren mehr. Uploadaccept und
+Quotenanzeige nutzen weiterhin den geladenen Katalog; Neu laden bleibt erhalten.
+Die globale Administration bietet je aktivem CMS **Assetmanager verwalten**.
+Verwaiste Verzeichnisse bieten die Aktion nicht an, gesperrte CMS keine
+schreibbare Aktion. Das Popup laedt den Katalog fuer genau dieses CMS ohne
+Schema-/Konfigurationsimport, bearbeitet Endungen und Bytegrenzen lokal und
+speichert erst nach explizitem Speichern. Abbruch/X/Escape pruefen Dirty/Busy.
+
+Der bestehende FhemClient-Assetpfad bleibt massgeblich: FHEMWEB-Rechte und CSRF,
+Katalogtoken, serverseitige Typ-/Groessenvalidierung und feste Sperre aktiver
+Web-/Skriptformate bleiben unveraendert. Es wird keine neue Adminrolle behauptet.
+Speichern ist erst bestaetigt, wenn response.state den angefragten Richtlinien
+entspricht. Fehler bleiben sichtbar; Neu laden aktualisiert Konflikttoken und
+Katalog, ohne automatischen Schreibretry. Tests: t/51_asset_manager.html,
+t/69_cms_admin.html, bestehende Asset-Perl-/Clienttests; Chrome auch bei 390px.
+
 Für neue CMS-Entwicklungen und das Refactoring ist die
 [Entwicklerdoku und der Styleguide](./entwicklerdoku_und_styleguides.md) führend.
 Bei abweichenden Architektur- und Gestaltungsvorgaben in dieser Datei gilt das

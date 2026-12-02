@@ -3,8 +3,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Globale FHEM-CMS Administration</title>
-<link rel="stylesheet" href="css/fhem-cms.css?v=admin-20261126-9">
-<link rel="stylesheet" href="css/cms-admin.css?v=admin-20261126-9">
+<link rel="stylesheet" href="css/fhem-cms.css?v=admin-20261202-333">
+<link rel="stylesheet" href="css/cms-admin.css?v=admin-20261202-333">
 <main class="cms-admin">
   <header class="cms-admin-header">
     <h1>Globale FHEM-CMS Administration</h1>
@@ -80,5 +80,37 @@
     </div>
   </form>
 </dialog>
-<script type="module" src="js/cms-admin.js?v=admin-20261126-9"></script>
+<dialog id="asset-policy-dialog" aria-labelledby="asset-policy-title">
+  <button type="button" id="asset-policy-close" aria-label="Schließen"></button>
+  <h2 id="asset-policy-title">Assetmanager verwalten</h2>
+  <p>Gesperrte Dateitypen verhindern neue Uploads; bestehende Assets bleiben erhalten.
+    Web- und Skriptformate bleiben immer gesperrt. Dokumente werden nur zum Download
+    angeboten und nicht auf Schadsoftware geprüft.</p>
+  <form id="asset-policy-form">
+    <fieldset id="asset-policy-fields">
+      <legend>Erlaubte Dateitypen und Speichergrenzen</legend>
+      <div id="asset-policy-types"></div>
+      <label>Weitere Endung, z. B. epub
+        <input id="asset-policy-new-type" maxlength="11" autocomplete="off">
+      </label>
+      <button class="cms-button" id="asset-policy-add-type" type="button">Dateityp ergänzen</button>
+      <label>Maximale Bildgröße (MiB, höchstens 50)
+        <input type="number" step="any" min="0.00000095367431640625" max="50" required data-asset-limit="imageBytes">
+      </label>
+      <label>Maximale Dokumentgröße (MiB, höchstens 50)
+        <input type="number" step="any" min="0.00000095367431640625" max="50" required data-asset-limit="documentBytes">
+      </label>
+      <label>Gesamtspeicher (MiB, höchstens 2048)
+        <input type="number" step="any" min="0.00000095367431640625" max="2048" required data-asset-limit="totalBytes">
+      </label>
+    </fieldset>
+    <p id="asset-policy-status" role="status" aria-live="polite"></p>
+    <div class="cms-panel-footer">
+      <button class="cms-button" id="asset-policy-cancel" type="button">Abbrechen</button>
+      <button class="cms-button" id="asset-policy-reload" type="button">Neu laden</button>
+      <button class="cms-button" id="asset-policy-save" type="submit">Speichern</button>
+    </div>
+  </form>
+</dialog>
+<script type="module" src="js/cms-admin.js?v=admin-20261202-333"></script>
 </html>

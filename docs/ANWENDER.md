@@ -271,6 +271,12 @@ Browsercaches.
   werden angezeigt. Ist eine Speicherung nicht bestätigt, kann sie dennoch
   erfolgt sein: Vor einem erneuten Import den aktuellen Stand über den
   JSON-Export prüfen. Jede Aktion lädt den Zustand des Devices erneut.
+- **Assetmanager verwalten** öffnet je aktivem, nicht gesperrtem CMS ein
+  Popup für erlaubte Dateitypen sowie Bild-, Dokument- und Gesamtspeichergrenzen.
+  Änderungen werden erst mit **Speichern** übernommen; **Abbrechen** und
+  **×** fragen bei ungespeicherten Änderungen nach. **Neu laden** übernimmt
+  den aktuellen Serverstand, etwa nach einem Bearbeitungskonflikt.
+  Diese Einstellungen sind nicht mehr im normalen Assetmanager enthalten.
 - **×** oben rechts und `Esc` schließen das Popup. Laufende Vorgänge und
   geöffnete Bestätigungsdialoge müssen vorher abgeschlossen werden. Im separat
   geöffneten Fenster versuchen **×** und `Esc`, das Fenster zu schließen.
@@ -1719,8 +1725,10 @@ FHEMWEB. Alle dort berechtigten Bearbeiter arbeiten am selben CMS-Datenbestand;
 gleichzeitige Bearbeitungen können zu Konflikten führen. Schütze den Zugriff
 deshalb mit den passenden FHEMWEB-Rechten.
 
-Unter **Administration: Dateitypen und Speichergrenzen** gelten die
-Administrationsfunktionen für alle berechtigten CMS-Bearbeiter gleich.
+Die Richtlinien werden in der **globalen FHEM-CMS Administration** über
+**Assetmanager verwalten** beim jeweiligen CMS eingestellt. Die bestehenden
+FHEMWEB-Berechtigungen gelten unverändert; der Verwaltungsbutton führt keine
+zusätzliche Benutzerrolle ein.
 
 | Vorgabe | Standard |
 |---|---|
@@ -1731,7 +1739,7 @@ Administrationsfunktionen für alle berechtigten CMS-Bearbeiter gleich.
 
 Typen können per Checkbox für neue Uploads gesperrt/freigegeben werden.
 In bestehenden Assetkatalogen bleibt die bisherige Dateitypen-Einstellung
-unverändert; fehlt dort WebP, kann die Endung `webp` unter Administration
+unverändert; fehlt dort WebP, kann die Endung `webp` unter **Assetmanager verwalten**
 ergänzt und freigegeben werden.
 In freiem HTML können lokale WebP-Bilder auch in CSS-Hintergründen über
 `url(media/<Asset-ID>.webp)` eingebunden werden; der gespeicherte Pfad bleibt
