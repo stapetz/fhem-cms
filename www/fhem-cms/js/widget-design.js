@@ -1,3 +1,22 @@
+export const widgetInteractionCss = `
+  :host .tile button:not([type="hidden"]), :host dialog button:not([type="hidden"]),
+  :host .tile select:not([type="hidden"]), :host dialog select:not([type="hidden"]),
+  :host .tile input:not([type="hidden"]), :host dialog input:not([type="hidden"]) { min-height: 48px; }
+  :host .tile button:not([type="hidden"]), :host dialog button:not([type="hidden"]),
+  :host .tile select:not([type="hidden"]), :host dialog select:not([type="hidden"]) {
+    min-width: 48px;
+    transition: transform .2s cubic-bezier(.2,.8,.2,1), background-color .25s ease;
+  }
+  :host .tile button:active:not(:disabled), :host dialog button:active:not(:disabled),
+  :host .tile select:active:not(:disabled), :host dialog select:active:not(:disabled) { transform: scale(.97); }
+  @media (prefers-reduced-motion: reduce) {
+    :host .tile button:not([type="hidden"]), :host dialog button:not([type="hidden"]),
+    :host .tile select:not([type="hidden"]), :host dialog select:not([type="hidden"]) { transition: none; }
+    :host .tile button:active:not(:disabled), :host dialog button:active:not(:disabled),
+    :host .tile select:active:not(:disabled), :host dialog select:active:not(:disabled) { transform: none; }
+  }
+`;
+
 export const widgetTypographyCss = `
   :host(:not(cms-html):not(cms-text)) { container-type: inline-size; }
   :host(:not(cms-html):not(cms-text)) .tile {
@@ -48,6 +67,7 @@ export const widgetDesignCss = `
   }
   .tile > .msg { position: relative; inset: auto; flex: none; }
   .tile > .msg:empty, .tile > .status:empty { display: none; }
+  ${widgetInteractionCss}
   ${widgetTypographyCss}
 `;
 

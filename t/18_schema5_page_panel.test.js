@@ -453,7 +453,7 @@ test('freeform presets resize only freeform pages proportionally from the open b
     const f = fixture();
     f.live.schemaVersion = 6;
     f.live.pages[0].layoutMode = 'freeform';
-    f.live.pages[0].canvas = {width: 1000, height: 800, scaling: 'fit', snapGrid: 5, mobileBehavior: 'stack'};
+    f.live.pages[0].canvas = {width: 1000, height: 800, scaling: 'fit', snapGrid: 20, mobileBehavior: 'stack'};
     f.live.pages[0].widgets[0].rect = {x: 100, y: 200, w: 300, h: 100, z: 2};
     f.live.pages[0].widgets[1].rect = {x: 600, y: 400, w: 200, h: 100};
     f.live.pages[0].navigationRect = {x: 50, y: 50, w: 100, h: 100};
@@ -483,6 +483,10 @@ test('freeform presets resize only freeform pages proportionally from the open b
     assert.equal(modeLabel.children[0].value, 'freeform');
     const presetLabel = byClass('cms-freeform-preset');
     assert.ok(presetLabel, 'device presets are grouped in the settings control');
+    const snap = descendants(root).find(node => node.className === 'cms-freeform-advanced'
+      && node.textContent.trim() === 'Fangraster').children[0];
+    assert.ok(snap.children.some(option => String(option.value) === '20'));
+    assert.equal(String(snap.value), '20');
     assert.deepEqual(presetLabel.children[0].children.slice(1).map(group => group.label),
       ['iPhone', 'iPad', 'Desktop / Monitor']);
     assert.equal(byClass('cms-freeform-apply-all'), undefined);

@@ -5,7 +5,7 @@ import { dialogGroupStyles, titleVisibilityField } from '../js/dialog-groups.js'
 import { createManualFieldTracker, suggestedReading } from '../js/device-suggestions.js';
 import { updateWidgetDom } from '../js/widget-dom.js';
 import { formatDateDisplay } from '../js/date-display.js';
-import { widgetTypographyCss } from '../js/widget-design.js';
+import { widgetInteractionCss, widgetTypographyCss } from '../js/widget-design.js';
 
 const MAX_ROWS = 40;
 
@@ -103,6 +103,7 @@ class FHEMCMSReadingsTable extends HTMLElement {
           background-repeat: no-repeat; background-position: right 0.5em center; background-size: 0.65em;
           padding-right: 1.6em; }
         ${unitInputCss}
+        ${widgetInteractionCss}
         ${widgetTypographyCss}
       </style>
       <article class="tile" data-tile>

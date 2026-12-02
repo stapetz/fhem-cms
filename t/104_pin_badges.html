@@ -281,12 +281,19 @@ try {
       pin.presentation = {label:'Sehr breiter Pin',icon:'≡',state:'active',
         values:[{value:'1234567890123456789012345678901234567890',unit:'W'},
           {value:'98.7',unit:'%'},{value:'24.5',unit:'°C'}]};
-      await paint();
+      await until(() => {
+        const target = pin.shadowRoot.querySelector('button').getBoundingClientRect();
+        const bounds = root.querySelector('.cms-freeform-canvas').getBoundingClientRect();
+        return target.left >= bounds.left-.1 && target.right <= bounds.right+.1
+          && target.top >= bounds.top-.1 && target.bottom <= bounds.bottom+.1;
+      }, `${scale}/${x}/${y}: wide pin did not settle inside Canvas`);
       const target = pin.shadowRoot.querySelector('button').getBoundingClientRect();
       const bounds = root.querySelector('.cms-freeform-canvas').getBoundingClientRect();
       check(target.left >= bounds.left-.1 && target.right <= bounds.right+.1
         && target.top >= bounds.top-.1 && target.bottom <= bounds.bottom+.1,
-        `${scale}/${x}/${y}: wide multi-pill and complete target remain inside all Canvas edges`);
+        `${scale}/${x}/${y}: wide multi-pill and complete target remain inside all Canvas edges `
+          + `(target ${target.left},${target.top},${target.right},${target.bottom}; `
+          + `canvas ${bounds.left},${bounds.top},${bounds.right},${bounds.bottom})`);
       for (const divider of pin.shadowRoot.querySelectorAll('.separator')) {
         const rect = divider.getBoundingClientRect();
         check(Math.abs(rect.width - 1) < .1 && Math.abs(rect.height - 12) < .1

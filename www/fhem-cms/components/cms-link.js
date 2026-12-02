@@ -1,7 +1,7 @@
 import { showCmsModal } from '../js/modal-dialog.js';
 import { LINK_COLUMNS, MAX_LINKS, LINK_MEDIA, linkBounds, linkHref, validateLinkItems } from '../js/link-widget.js';
 import { dialogGroupStyles, titleVisibilityField } from '../js/dialog-groups.js';
-import { widgetTypographyCss } from '../js/widget-design.js';
+import { widgetInteractionCss, widgetTypographyCss } from '../js/widget-design.js';
 import { assetImageUrl } from '../js/asset-contract.js';
 
 function node(tag, text) {
@@ -54,7 +54,12 @@ class FHEMCMSLink extends HTMLElement {
           border:1px solid rgba(128,128,128,.18); border-radius:14px; color:inherit;
           background:rgba(128,128,128,.08); text-decoration:none; container-type:size; }
         .link-tile:hover { border-color:currentColor; }
-        .link-tile:active { transform:scale(.96); }
+        .link-tile { transition: transform .2s cubic-bezier(.2,.8,.2,1); }
+        .link-tile:active { transform:scale(.97); }
+        @media (prefers-reduced-motion: reduce) {
+          .link-tile { transition: none; }
+          .link-tile:active { transform: none; }
+        }
         .link-tile img { display:block; flex:1; min-height:0; width:100%; object-fit:cover; }
         .link-text { flex:none; margin:0; padding:.25em .4em; text-align:center; overflow-wrap:anywhere;
           font-size:1.2em; line-height:1.35; }
@@ -110,6 +115,7 @@ class FHEMCMSLink extends HTMLElement {
         @media (max-width:650px) {
           .editor,.layout-comparison { grid-template-columns:minmax(0,1fr); }
         }
+        ${widgetInteractionCss}
         ${widgetTypographyCss}
       </style>
       <article class="tile">

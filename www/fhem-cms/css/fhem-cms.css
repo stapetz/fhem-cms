@@ -29,7 +29,7 @@
   --cms-alert-bg: #2a1f1d;
   --cms-alert-text: #f3e3df;
   --cms-alert-border: #c0392b;
-  font-family: system-ui, sans-serif;
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, sans-serif;
   color: var(--cms-text);
   background: var(--cms-bg);
   background-image: var(--cms-page-image, none);
@@ -1811,7 +1811,9 @@ body:has(.cms-schema5-grid) {
   background: #176b32;
   color: #fff;
   text-align: center;
-  font: 700 14px sans-serif;
+  font-size: 14px;
+  font-weight: 700;
+  font-family: inherit;
 }
 
 .cms-toolbar {
@@ -2653,7 +2655,9 @@ body:has(> .cms-shell .cms-freeform-landscape-full) {
   border-radius: .25rem;
   color: var(--cms-text);
   background: var(--cms-surface-raised);
-  font: 14px/1.4 system-ui, sans-serif;
+  font-size: 14px;
+  line-height: 1.4;
+  font-family: inherit;
   white-space: nowrap;
   pointer-events: none;
 }

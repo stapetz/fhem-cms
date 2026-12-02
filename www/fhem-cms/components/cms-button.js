@@ -6,6 +6,7 @@ import { fittedContentCss, fitWidgetContent } from '../js/widget-content-fit.js'
 import { actionIconUrl, actionPresentationFields, collectActionPresentation } from '../js/action-presentation.js';
 import { dialogGroupStyles, titleVisibilityField } from '../js/dialog-groups.js';
 import { createManualFieldTracker, suggestedChoice } from '../js/device-suggestions.js';
+import { widgetInteractionCss } from '../js/widget-design.js';
 
 const NAME_PATTERN = /^[A-Za-z0-9_.-]+$/;
 const FEEDBACK_MS = 1500;
@@ -81,6 +82,7 @@ class FHEMCMSButton extends HTMLElement {
         .hint { margin: 0; color: var(--cms-muted, #a5c9b2); font-size: 0.8rem; }
         .actions { display: flex; flex-wrap: wrap; gap: 0.5rem; justify-content: flex-end; }
         .danger { margin-right: auto; border-color: var(--cms-danger-border, #7f3b33); }
+        ${widgetInteractionCss}
         .error { margin: 0; color: var(--cms-danger, #ffb4a8); min-height: 1.2em; }
         /* Einheitliche Auswahllisten: eigener Pfeil statt Systemdarstellung (Safari). */
         select { appearance: none; -webkit-appearance: none;

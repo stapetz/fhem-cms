@@ -541,7 +541,7 @@ for (const [name, fixtures] of [
   ['Widget design follows page themes and live Liquid Glass appearance',
     [['83_widget_theme_design.html', 600]]],
   ['All remaining widget designs inherit themes and preserve responsive content',
-    [['84_widget_design.html', 600]]],
+    [['84_widget_design.html', 600], ['84_widget_design.html?motion=reduce', 600]]],
   ['Solar und Energiefluss configures cross-device sources and preserves responsive live data',
     [['85_solar_energy.html', 100], ['85_solar_energy.html?width=390', 100],
       ['85_solar_energy.html?width=768&reduced=1', 100]]],
@@ -1557,6 +1557,10 @@ for (const [name, fixtures] of [
           : fixture.startsWith('82_solarflow_design.html')
           ? command => command('Emulation.setEmulatedMedia', { features: [{
             name: 'prefers-reduced-motion', value: fixture.includes('reduced=1') ? 'reduce' : 'no-preference',
+          }] })
+          : fixture.startsWith('84_widget_design.html')
+          ? command => command('Emulation.setEmulatedMedia', { features: [{
+            name: 'prefers-reduced-motion', value: fixture.includes('motion=reduce') ? 'reduce' : 'no-preference',
           }] })
           : fixture.startsWith('99_widget_typography.html')
           ? command => command('Emulation.setDeviceMetricsOverride', {

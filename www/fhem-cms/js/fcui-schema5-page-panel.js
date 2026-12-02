@@ -1,7 +1,7 @@
 import { resizeSchema5Grid, schema5GridItems, SCHEMA5_GRID_COLUMNS } from './fcui-schema5-layout.js';
 import { changePageLayout } from './fcui-schema5-layout.js';
 import { DEFAULT_CANVAS, applyCmsPageCanvas, cmsPageCanvas, isFreeform, validateFreeformCanvas } from './fcui-freeform-layout.js';
-import { NAVIGATION_STYLES, navigationStyle, schema5PageBackground } from './fcui-schema5-appearance.js';
+import { CMS_THEMES, NAVIGATION_STYLES, navigationStyle, schema5PageBackground } from './fcui-schema5-appearance.js';
 import { ASSET_IMAGE, assetImageUrl, assetPathText, validateAssetState } from './asset-contract.js';
 import { LIQUID_DEFAULTS } from './fcui-schema5-appearance.js';
 import { FREEFORM_DEVICE_GROUPS, deviceSize } from './device-preview.js';
@@ -109,8 +109,7 @@ export class Schema5PagePanel {
     if (freeformSupported) this.#addFreeformControls(page, measurements);
     const themeLabel = element('label', 'Darstellung ');
     this.#theme = element('select');
-    for (const [value, title] of [['dark', 'Forest Green'], ['light', 'Hell'], ['liquid-glass', 'Liquid Glass'],
-      ['oled-black', 'OLED Black'], ['catppuccin-mocha', 'Catppuccin Mocha']]) {
+    for (const [value, title] of CMS_THEMES) {
       const option = element('option', title);
       option.value = value;
       this.#theme.append(option);

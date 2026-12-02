@@ -113,9 +113,8 @@ try {
     - fields.querySelector('[data-reading]').getBoundingClientRect().height) < 1,
     'row text and select controls have equal heights');
   const controls = [...fields.querySelectorAll('input:not([type=checkbox]),select')];
-  check(controls.every(control => Math.abs(control.getBoundingClientRect().height
-    - (control.hasAttribute('data-device') ? 44 : 40)) < 1),
-    'row inputs and selects have consistent heights, with a touch-friendly device picker');
+  check(controls.every(control => control.getBoundingClientRect().height >= 47.5),
+    'row inputs and selects retain the 48px touch target');
   const axisLeft = form.elements.axisLabelLeft.getBoundingClientRect();
   const axisRight = form.elements.axisLabelRight.getBoundingClientRect();
   check(axisLeft.top !== axisRight.top || axisRight.left - axisLeft.right >= 11,

@@ -2,7 +2,7 @@ import { showCmsModal } from '../js/modal-dialog.js';
 import { openDevicePicker } from '../js/device-picker.js';
 import { dialogGroupStyles, titleVisibilityField } from '../js/dialog-groups.js';
 import { suggestedSolarSource } from '../js/solar-energy-suggestions.js';
-import { createWidgetIconButton, widgetIconButtonCss, widgetTypographyCss } from '../js/widget-design.js';
+import { createWidgetIconButton, widgetIconButtonCss, widgetInteractionCss, widgetTypographyCss } from '../js/widget-design.js';
 import { formatSolarPower, normalizeSolarPower, parseSolarFlowNumber, solarBalance, solarPowerUnit,
   solarSourceDetails, solarSourceSnapshots, validateSolarPowerUnits } from '../js/solar-power.js';
 
@@ -224,6 +224,7 @@ class FHEMCMSSolarFlow extends HTMLElement {
         :host([view-only]) header { padding-right: 56px; min-height: 48px; }
         :host(:not([view-only])) header { padding-right: 112px; }
         :host([view-only]) .tile:has(header[hidden]) { padding-top: 64px; }
+        ${widgetInteractionCss}
         ${widgetTypographyCss}
         ${widgetIconButtonCss}
         button.cms-icon-button svg, button.cms-close-button svg { position: static; inset: auto; }

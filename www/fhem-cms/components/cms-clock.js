@@ -1,7 +1,7 @@
 import { showCmsModal } from '../js/modal-dialog.js';
 import { titleVisibilityField, titleVisibilityStyles } from '../js/dialog-groups.js';
 import { formatDateDisplay } from '../js/date-display.js';
-import { widgetTypographyCss } from '../js/widget-design.js';
+import { widgetInteractionCss, widgetTypographyCss } from '../js/widget-design.js';
 
 const STYLES = ['digital', 'date', 'analog'];
 const timeFormatter = new Intl.DateTimeFormat('de-DE', {
@@ -95,6 +95,7 @@ class FHEMCMSClock extends HTMLElement {
         .actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0.5rem; }
         .danger { margin-right: auto; border-color: var(--cms-danger-border, #7f3b33); }
         .error { min-height: 1.2em; margin: 0; color: var(--cms-danger, #ffb4a8); }
+        ${widgetInteractionCss}
         ${widgetTypographyCss}
       </style>
       <article class="tile">

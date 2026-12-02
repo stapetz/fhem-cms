@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-02",
+  "version": "1.53.4-dev",
+  "title": "Gemeinsame UI-Vertraege und fuehrender Design-Skill",
+  "changes": [
+    "UI-Skill konsolidiert, ueberholte Stilvorgaben entfernt und Entwicklungsdokumentation abgeglichen.",
+    "Gemeinsame Systemschrift, 48px-Interaktionsziele und Reduced-Motion-Verhalten angeglichen; gespeicherte Layouts bleiben erhalten."
+  ]
+}
