@@ -1,15 +1,61 @@
 import { isValidName } from './fhem-client.js';
-import { arrangeSchema5Widgets } from './fcui-schema5-layout.js';
-import { syncSharedFreeformSize } from './fcui-freeform-layout.js';
+import { arrangeSchema5Widgets, schema5GridItems } from './fcui-schema5-layout.js';
 import { READING_PRESETS, suggestedReading, thermostatTargetCommand } from './device-suggestions.js';
 import { solarPowerReadings, suggestedSolarSource } from './solar-energy-suggestions.js';
+import { defaultWizardWidgetRegistry } from './wizard-widget-registry.js';
+import { planWizardBento } from './wizard-bento-layout.js';
+import { CMS_THEMES } from './fcui-schema5-appearance.js';
+import { cmsPageCanvas, cmsPageNavigationRect, fitFreeformRect } from './fcui-freeform-layout.js';
+import { sliderCommandReading, sliderCommands, sliderReadingNumber } from './slider-commands.js';
+import { deviceContactCandidates } from './contact-status.js';
 const MAGIC_DEVICE_TYPES = new Set(['CUL_HM', 'MAX', 'HMCCUCHN', 'HMCCUDEV', 'LaCrosse', 'Shelly', 'IT', 'MQTT2_DEVICE', 'MQTT_DEVICE', 'SolaxModbus', 'VolvoConnect']);
-const MAGIC_MAX_ROOMS = 8;
-const MAGIC_MAX_WIDGETS = 8;
+const MAGIC_SYSTEM_TYPES = new Set([
+  'fhemweb', 'filelog', 'dblog', 'autocreate', 'notify', 'at', 'doif',
+  'telnet', 'eventtypes', 'svg', 'allowed',
+]);
+const MAGIC_MAX_ROOMS = 50;
+const MAGIC_MAX_WIDGETS = 200;
+const GUIDED_PURPOSES = Object.freeze([
+  ['house', 'Ganzes Haus'], ['room', 'Ein Raum'], ['energy', 'Energie'], ['security', 'Sicherheit'],
+]);
+const WIZARD_TARGETS = Object.freeze({
+  phone: {width: 390, height: 844, columns: 2, rotatedColumns: 4, margin: 16, gap: 12},
+  tablet: {width: 1024, height: 768, columns: 8, rotatedColumns: 6, margin: 24, gap: 16},
+  'tablet-large': {width: 1280, height: 800, columns: 8, rotatedColumns: 6, margin: 24, gap: 16},
+  desktop: {width: 1920, height: 1080, columns: 12, margin: 24, gap: 16},
+});
 const MAGIC_TECHNICAL_ROOMS = new Set([
   ...[...MAGIC_DEVICE_TYPES].map((type) => type.toLowerCase()),
   'at', 'dblog', 'filelog', 'fhem cms', 'fhem-cms', 'hidden', 'notify', 'unsorted',
 ]);
+
+function magicSystemDevice(device) {
+  return MAGIC_SYSTEM_TYPES.has(typeof device?.type === 'string' ? device.type.toLowerCase() : '');
+}
+
+function magicBackgroundUpload(result) {
+  if (typeof result === 'string') return {path:result, cleanupToken:undefined};
+  if (!result || typeof result !== 'object'
+    || typeof result.path !== 'string' || !/^media\/[0-9a-f]{32}\.(?:png|jpg|gif)$/.test(result.path)
+    || typeof result.cleanupToken !== 'string' || !/^[0-9a-f]{32}$/.test(result.cleanupToken)) {
+    throw new Error('Ungültige Antwort auf Magic-Hintergrundupload');
+  }
+  return result;
+}
+
+export function wizardTargetLayout(name, rotate) {
+  if (typeof name !== 'string' || !Object.hasOwn(WIZARD_TARGETS, name) || typeof rotate !== 'boolean') {
+    throw new Error('Ungültiges Wizard-Zielgerät.');
+  }
+  const target = WIZARD_TARGETS[name];
+  const rotated = rotate && name !== 'desktop';
+  return {
+    canvas: {width:rotated ? target.height : target.width, height:rotated ? target.width : target.height,
+      scaling:'fit', snapGrid:20, mobileBehavior:'stack'},
+    layout: {columns:rotated ? target.rotatedColumns : target.columns,
+      margin:target.margin, gap:target.gap, top:48 + target.gap},
+  };
+}
 
 function element(tag, text) {
   const result = document.createElement(tag);
@@ -739,24 +785,46 @@ export class Schema5SetupWizard {
   #fitNavigation;
   #status;
   #rooms = new Map();
+  #devices = null;
+  #roomsInitialized = false;
+  #guidedPages = new Map();
+  #guidedStartRoom = null;
+  #roomOrder = [];
   #selectedRooms = new Set();
   #selectedDevices = new Map();
+  #contactChoices = new Map();
   #roomNames = [];
   #roomIndex = 0;
   #pages = [];
   #startRoom = '';
   #loggedReadings = new Map();
   #temperatureWarnings = [];
+  #magicOmittedRooms = [];
+  #magicUnassigned = [];
   #temperatureFailures = [];
   #busy = false;
   #saving = false;
   #closed = false;
   #suspended = false;
   #requiresReload = false;
+  #freeformSupported = false;
+  #layoutMode = 'grid';
+  #target = 'tablet';
+  #rotateTarget = false;
+  #density = 'comfortable';
+  #guidedPurpose = 'house';
+  #cockpitScanned = false;
+  #theme = null;
+  #createSettingsPreview;
+  #registry;
+  #preview = null;
+  #renderGeneration = 0;
 
-  constructor({ root, controller, client, onClose, onComplete, onDismiss, fitNavigation }) {
+  constructor({ root, controller, client, onClose, onComplete, onDismiss, fitNavigation, freeformSupported = false,
+    createSettingsPreview, registry = defaultWizardWidgetRegistry }) {
     if (!root || root.children.length || !controller || typeof controller.snapshot !== 'function'
-      || !client || typeof client.jsonlist !== 'function' || typeof onClose !== 'function') {
+      || !client || typeof client.jsonlist !== 'function' || typeof onClose !== 'function'
+      || !registry || ['require', 'fields', 'extraSuggestions'].some(name => typeof registry[name] !== 'function')) {
       throw new Error('Dienste und leerer Container für den Einrichtungsassistenten erforderlich');
     }
     this.#root = root;
@@ -767,6 +835,9 @@ export class Schema5SetupWizard {
     this.#onComplete = onComplete;
     this.#onDismiss = onDismiss;
     this.#fitNavigation = fitNavigation;
+    this.#freeformSupported = freeformSupported === true;
+    this.#createSettingsPreview = createSettingsPreview;
+    this.#registry = registry;
     this.#status = element('p');
     this.#status.className = 'cms-status cms-setup-wizard-status';
     this.#status.setAttribute('role', 'status');
@@ -776,6 +847,9 @@ export class Schema5SetupWizard {
 
   #render(title, description, content, actions) {
     if (this.#closed || this.#suspended) return;
+    this.#renderGeneration += 1;
+    this.#preview?.close();
+    this.#preview = null;
     this.#status.removeAttribute('data-error');
     this.#status.removeAttribute('data-loading');
     this.#status.setAttribute('aria-busy', 'false');
@@ -792,10 +866,12 @@ export class Schema5SetupWizard {
     const content = element('div');
     content.className = 'cms-setup-wizard-content';
     const config = this.#state.draft || this.#state.live;
+    const existingFreeform = hasExistingCanvas(config);
+    let updateCockpitPreview = () => {};
     content.append(
       element('p', 'Der Assistent erstellt eine erste Oberfläche aus FHEM-Räumen und ausgewählten Geräten. Vorhandene Seiten und Widgets bleiben erhalten.'),
-      element('p', 'Für unterstützte Geräte werden passende Widgets vorgeschlagen. Schalter und Thermostate können Geräte steuern. Magic erstellt nach einem Klick automatisch einen Entwurf; eine Veröffentlichung erfolgt nicht.'),
-      element('p', 'Magic berücksichtigt höchstens acht Räume mit je acht Widgets und nur ausgewählte Gerätetypen. Weitere Räume und Geräte können später manuell hinzugefügt werden.'),
+      element('p', 'Für unterstützte Geräte werden passende Widgets vorgeschlagen. Schalter und Thermostate können Geräte steuern. Magic erstellt einen Entwurf; eine Veröffentlichung erfolgt nicht. Bei Freeform wird das Ergebnis vor dem Speichern gezeigt.'),
+      element('p', 'Magic berücksichtigt geeignete Räume und Geräte innerhalb der CMS-Grenzen von 50 Seiten und 200 Widgets pro Seite. Geräte werden anhand unterstützter Readings und Befehlen vorgeschlagen; Systemgeräte und technische Räume bleiben ausgeschlossen.'),
     );
     if (this.#freeformSupported && (isSchema5InitialSetup(config) || existingFreeform)) {
       const layoutLabel = element('label', 'Layout für neue Seiten ');

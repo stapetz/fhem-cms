@@ -12,6 +12,7 @@ import { Schema5Editor } from '../www/fhem-cms/js/fcui-schema5-editor.js';
 import { Schema5DraftController } from '../www/fhem-cms/js/fcui-schema5-draft.js';
 import { measureSchema5Navigation } from '../www/fhem-cms/js/fcui-schema5-navigation-fit.js';
 import { arrangeSchema5Widgets } from '../www/fhem-cms/js/fcui-schema5-layout.js';
+import { Schema5SetupWizard } from '../www/fhem-cms/js/fcui-schema5-setup-wizard.js';
 
 const root = document.querySelector('#editor');
 const output = document.querySelector('#result');
@@ -38,11 +39,18 @@ try {
     pages: [{ id: 'start', title: 'Start', widgets: [] }] };
   const devices = Array.from({ length: 18 }, (_, i) => ({
     name: `Device${i}`, type: 'Shelly', rooms: [`Raum ${String(i + 1).padStart(2, '0')}`],
+    ...(i === 1 ? {groups:['Lampen'], genericDeviceType:'light'} : {}),
     readings: i === 17 ? { temperature: '21', desiredTemperature: '22' } : { state: 'off' },
     sets: i === 17 ? 'desiredTemperature:slider,5,0.5,30' : 'on:noArg off:noArg',
   }));
   devices.push({ name: 'RoomSensor', type: 'LaCrosse', rooms: ['Raum 01'],
     readings: { temperature: '21', humidity: '40' }, sets: '' });
+  devices.push({ name: 'OtherHumidity', type: 'LaCrosse', rooms: ['Raum 01'],
+    readings: { humidity: '45' }, sets: '' });
+  devices.push({ name: 'ClimateTemp', type: 'LaCrosse', rooms: ['Raum 02'],
+    readings: { temperature: '21' }, sets: '' });
+  devices.push({ name: 'ClimateHumidity', type: 'LaCrosse', rooms: ['Raum 02'],
+    readings: { humidity: '48' }, sets: '' });
   devices.push({ name: 'Solar', type: 'SolaxModbus', rooms: ['Raum 01'],
     readings: { pv_total_power: '1200 W', batteryPower: '200', batterySOC: '60' }, sets: '' });
   devices.push(...Array.from({ length: 8 }, (_, i) => ({
@@ -65,7 +73,9 @@ try {
   });
   localStorage.removeItem(storageKey);
   editor = new Schema5Editor({ GridStack, root, controller, browser: window,
-    services: { iconUrl: () => '', setCommand: async () => { throw new Error('No device commands'); } },
+    services: { iconUrl: () => '', setCommand: async () => { throw new Error('No device commands'); },
+      createSettingsPreview: ({onStatus}) => ({element:document.createElement('div'),
+        update: () => onStatus?.('updated'), close: () => {}}) },
     client: { endpoint: { pathname: '/wizard-test' }, cmsDevice: 'WizardTest',
       jsonlist: async () => devices,
       logReadings: async (device) => ({
@@ -77,17 +87,103 @@ try {
   check(!!root.querySelector('[data-panel="setup"]'), 'first-run wizard opens');
   check(![...root.querySelectorAll('button')].some((entry) => entry.textContent === 'Abbrechen'),
     'welcome has no cancel button');
+  const purposeLabel = [...root.querySelectorAll('[data-panel="setup"] label')]
+    .find(label => label.textContent.includes('Einsatzzweck für die geführte Auswahl'));
+  const purpose = purposeLabel?.querySelector('select');
+  check(purpose?.value === 'house' && purpose.options.length === 4,
+    'guided purpose selector offers four clearly labeled use cases');
+  const purposeBounds = purpose.getBoundingClientRect();
+  check(purposeBounds.left >= 0 && purposeBounds.right <= innerWidth,
+    'guided purpose selector is horizontally accessible');
+  check(purposeBounds.width >= 48 && purposeBounds.height >= 48,
+    'guided purpose selector has a touch-sized target');
+  purpose.focus();
+  check(document.activeElement === purpose, 'guided purpose selector is keyboard focusable');
   button('Räume und Geräte auswählen');
   await waitFor(() => root.textContent.includes('Räume auswählen'));
+  const roomUp = root.querySelector('[aria-label="Raum 02 nach oben"]');
+  check(roomUp && roomUp.getBoundingClientRect().width >= 48 && roomUp.getBoundingClientRect().height >= 48,
+    'room ordering is accessible with touch-sized controls');
+  const secondRoomChoice = roomUp.closest('.cms-setup-wizard-room').querySelector('input');
+  secondRoomChoice.checked = false;
+  secondRoomChoice.dispatchEvent(new Event('change'));
+  roomUp.focus();
+  roomUp.click();
+  check(root.querySelector('.cms-setup-wizard-room').textContent.includes('Raum 02'),
+    'moving a room up changes the selected order');
+  const movedChoice = root.querySelector('.cms-setup-wizard-room input');
+  check(!movedChoice.checked, 'moving a room preserves its selection');
+  movedChoice.checked = true;
+  movedChoice.dispatchEvent(new Event('change'));
+  check(root.querySelector('[data-panel="setup"]').contains(document.activeElement),
+    'room ordering keeps keyboard focus in the wizard');
+  const dragHandle = root.querySelector('[data-room-drag]');
+  const dropRoom = root.querySelectorAll('.cms-setup-wizard-room')[1];
+  const transfer = new DataTransfer();
+  dropRoom.dispatchEvent(new DragEvent('drop', {bubbles:true, cancelable:true, dataTransfer:transfer}));
+  check(root.querySelector('.cms-setup-wizard-room').textContent.includes('Raum 02'),
+    'external drops cannot reorder rooms');
+  check(dragHandle.getBoundingClientRect().width >= 48 && dragHandle.getBoundingClientRect().height >= 48,
+    'drag handle has a touch-sized target');
+  dragHandle.dispatchEvent(new DragEvent('dragstart', {bubbles:true, dataTransfer:transfer}));
+  dropRoom.dispatchEvent(new DragEvent('dragover', {bubbles:true, cancelable:true, dataTransfer:transfer}));
+  dropRoom.dispatchEvent(new DragEvent('drop', {bubbles:true, cancelable:true, dataTransfer:transfer}));
+  check(root.querySelectorAll('.cms-setup-wizard-room')[1].textContent.includes('Raum 02'),
+    'dragging moves the room to the target position');
+  check(root.querySelectorAll('.cms-setup-wizard-room')[1].querySelector('input').checked,
+    'dragging preserves room selection');
+  const secondTransfer = new DataTransfer();
+  root.querySelectorAll('[data-room-drag]')[1]
+    .dispatchEvent(new DragEvent('dragstart', {bubbles:true, dataTransfer:secondTransfer}));
+  root.querySelector('.cms-setup-wizard-room')
+    .dispatchEvent(new DragEvent('drop', {bubbles:true, cancelable:true, dataTransfer:secondTransfer}));
+  check(root.querySelector('.cms-setup-wizard-room').textContent.includes('Raum 02'),
+    'dragging can also move a room earlier');
+  check(root.querySelector('[data-panel="setup"]').contains(document.activeElement),
+    'after dragging, keyboard focus remains on the moved room controls');
   button('Weiter');
+  check(root.textContent.includes('Geräte in „Raum 02“ auswählen'),
+    'the first room in the selected order is processed first');
+  check(root.textContent.includes('Gruppe: Lampen') && root.textContent.includes('Hinweis: light'),
+    'guided selection displays the validated group and generic device hint');
   for (let i = 0; i < 17; i++) button('Nächster Raum');
   button('Zusammenfassung');
   await waitFor(() => root.querySelector('.cms-setup-wizard-preview select'));
   const select = root.querySelector('.cms-setup-wizard-preview select');
+  check(select.value === 'Raum 02', 'the first selected room is the initial start-page suggestion');
+  const ambiguousPage = [...root.querySelectorAll('.cms-setup-wizard-page')]
+    .find(section => section.textContent.includes('Seite für „Raum 01“'));
+  check(ambiguousPage.textContent.includes('Mehrere Temperatur- oder Luftfeuchtequellen sind möglich')
+    && ambiguousPage.textContent.includes('Geräteauswahl kann im vorherigen Schritt angepasst werden'),
+  'ambiguous climate sources are explained with a correction path');
   select.value = 'Raum 18';
   select.dispatchEvent(new Event('change'));
+  let roomPage = [...root.querySelectorAll('.cms-setup-wizard-page')]
+    .find(section => section.textContent.includes('Seite für „Raum 02“'));
+  const roomTitle = roomPage.querySelector('input[type=text]');
+  roomTitle.value = 'Klimaraum';
+  roomTitle.dispatchEvent(new Event('input'));
+  const roomWidget = roomPage.querySelectorAll('input[type=checkbox]')[1];
+  roomWidget.checked = false;
+  roomWidget.dispatchEvent(new Event('change'));
+  button('Zurück');
+  button('Zusammenfassung');
+  await waitFor(() => root.querySelector('.cms-setup-wizard-preview select'));
+  check(root.querySelector('.cms-setup-wizard-preview select').value === 'Raum 18',
+    'start-room selection survives returning from the summary');
+  roomPage = [...root.querySelectorAll('.cms-setup-wizard-page')]
+    .find(section => section.textContent.includes('Seite für „Raum 02“'));
+  check(roomPage.querySelector('input[type=text]').value === 'Klimaraum'
+    && !roomPage.querySelectorAll('input[type=checkbox]')[1].checked,
+  'summary retains edited title and deselected widget');
+  roomPage.querySelector('input[type=text]').value = 'Raum 02';
+  roomPage.querySelector('input[type=text]').dispatchEvent(new Event('input'));
+  roomPage.querySelectorAll('input[type=checkbox]')[1].checked = true;
+  roomPage.querySelectorAll('input[type=checkbox]')[1].dispatchEvent(new Event('change'));
   check(root.textContent.includes('Thermostat') && root.textContent.includes('Schalter'),
     'preview displays actual widget types');
+  check(root.textContent.includes('ClimateTemp, ClimateHumidity · Raumklima'),
+    'combined climate proposal identifies both devices');
   check(writes === 0, 'preview does not save');
   button('Als Entwurf übernehmen');
   await waitFor(() => writes === 1 && root.querySelector('.cms-nav'));
@@ -106,7 +202,15 @@ try {
   check(!state.draft.pages.some((page) => page.widgets.some((widget) => widget.type === 'fhem-chart'
     && widget.device === 'RoomSensor')),
   'temperature without historical data does not get a chart');
-  check(state.draft.pages[1].widgets[0].type === 'fhem-switch', 'switch on another page');
+  check(state.draft.pages[1].widgets.some(widget => widget.type === 'fhem-switch'), 'switch on another page');
+  check(state.draft.pages[1].title === 'Raum 02' && state.draft.pages[2].title === 'Raum 01',
+    'generated room pages preserve the chosen order after the selected start page');
+  const climate = state.draft.pages.find(page => page.title === 'Raum 02').widgets
+    .find(widget => widget.title === 'Raumklima');
+  check(climate.type === 'fhem-table'
+    && climate.rows.map(row => `${row.device}:${row.reading}`).join(',') ===
+      'ClimateTemp:temperature,ClimateHumidity:humidity',
+  'combined climate widget persists both readings');
   check(location.hash === '#/start', 'chosen start page displayed');
   check(nav.clientWidth + 0.5 >= required.width && nav.clientHeight + 0.5 >= required.height,
     `navigation has enough space: ${nav.clientWidth}x${nav.clientHeight} vs ${required.width}x${required.height}`);
@@ -182,10 +286,11 @@ try {
   check(progress().getAttribute('aria-valuenow') === '5'
     && progress().querySelectorAll('[data-complete]').length === 25,
     'confirmed save completes dotted progress');
-  check(state.draft.pages.length === 8, 'magic limits the number of pages');
+  check(state.draft.pages.length === 18, 'magic keeps all eligible rooms within the CMS limit');
   check(state.draft.pages.every((page) => page.background === `media/${'a'.repeat(32)}.jpg`),
     'all Magic pages use the uploaded default background');
-  check(state.draft.pages.every((page) => page.widgets.length <= 8), 'magic limits widgets per page');
+  check(state.draft.pages.flatMap(page => page.widgets).some(widget => widget.device === 'Device17'),
+    'magic keeps supported devices beyond the previous eight-room limit');
   check(state.draft.pages[0].widgets.some((widget) => widget.type === 'fhem-solarflow'
     && widget.readings.pv.reading === 'pv_total_power' && widget.deriveHome === false),
   'magic adds conservative SolaxModbus solar mapping');
@@ -198,8 +303,12 @@ try {
   for (const host of root.querySelectorAll('cms-table')) {
     const table = host.shadowRoot.querySelector('table');
     const tile = host.shadowRoot.querySelector('[data-tile]');
-    check(table.getBoundingClientRect().bottom <= tile.getBoundingClientRect().bottom + 1,
-      'sensor table fits its automatically sized widget');
+    const card = host.shadowRoot.querySelector('.table-card');
+    if (innerWidth < 600) card.scrollTop = card.scrollHeight;
+    check(table.getBoundingClientRect().bottom <= tile.getBoundingClientRect().bottom + 1
+      || (innerWidth < 600 && card.scrollHeight > card.clientHeight
+        && table.getBoundingClientRect().bottom <= card.getBoundingClientRect().bottom + 1),
+    'sensor table fits or is scrollable to its final row');
   }
   check(live.pages[0].widgets.length === 0, 'magic does not modify live');
   const menus = [...root.querySelectorAll('.cms-menu')];
@@ -223,6 +332,197 @@ try {
   check(!root.querySelector('[data-panel="setup"]'), 'empty setup closes without invoking Magic');
   check(writes === 2 && state.draft === null && live.pages[0].background === undefined,
     'empty setup neither saves a draft nor assigns a background');
+  editor.stop();
+  state = {live, draft:null, token:'a'.repeat(64), setupIdentity:'d'.repeat(64)};
+  let latestPreview;
+  editor = new Schema5Editor({GridStack, root, controller, browser:window,
+    services:{freeformSupported:true, iconUrl:() => '', setCommand:async () => { throw new Error('No device commands'); },
+      createSettingsPreview: ({onStatus}) => ({element:document.createElement('div'),
+        update: candidate => { latestPreview = structuredClone(candidate); onStatus?.('updated'); }, close: () => {}})},
+    client:{endpoint:{pathname:'/wizard-test'},cmsDevice:'WizardTest',
+      jsonlist:async () => devices.slice(0, 1),
+      subscribe() {},unsubscribe() {}}});
+  await editor.start();
+  const setup = root.querySelector('[data-panel="setup"]');
+  const [layout, target, theme] = setup.querySelectorAll('select');
+  layout.value = 'freeform'; layout.dispatchEvent(new Event('change'));
+  target.value = 'phone'; target.dispatchEvent(new Event('change'));
+  theme.value = 'light'; theme.dispatchEvent(new Event('change'));
+  button('Räume und Geräte auswählen');
+  check(setup.querySelector('h2')?.textContent === 'Einsatzzweck wählen', 'purpose is a separate guided step');
+  button('Weiter zur Raumauswahl');
+  await waitFor(() => root.textContent.includes('Räume auswählen'));
+  check(setup.textContent.includes('Vorläufige Vorschau der Auswahl ohne historische Daten')
+    && latestPreview.pages[0].widgets.length === 1, 'rooms display the provisional widget candidate');
+  button('Weiter');
+  const guidedDevice = setup.querySelector('.cms-setup-wizard-list input[type=checkbox]');
+  guidedDevice.checked = false; guidedDevice.dispatchEvent(new Event('change'));
+  check(latestPreview.pages[0].widgets.length === 0, 'deselecting a device updates the provisional preview');
+  guidedDevice.checked = true; guidedDevice.dispatchEvent(new Event('change'));
+  check(latestPreview.pages[0].widgets.length === 1 && state.draft === null,
+    'restoring a device updates the preview without saving');
+  button('Vorschläge prüfen');
+  await waitFor(() => root.querySelector('.cms-setup-wizard-preview select'));
+  check(state.draft === null, 'freeform guided preview does not save');
+  check(setup.querySelector('h2')?.textContent === 'Highlights auswählen', 'guided flow starts with highlight selection');
+  button('Layoutdichte wählen');
+  check(setup.querySelector('h2')?.textContent === 'Layoutdichte', 'density is a separate guided step');
+  const density = [...setup.querySelectorAll('label')].find(label => label.textContent.includes('Layoutdichte'))?.querySelector('select');
+  check(density?.value === 'comfortable', 'density is available in its guided step');
+  const densityBounds = density.getBoundingClientRect();
+  check(densityBounds.left >= 0 && densityBounds.right <= innerWidth,
+    'density control remains horizontally accessible in the viewport');
+  const comfortableHeight = latestPreview.pages[0].widgets[0].rect.h;
+  density.value = 'compact';
+  density.dispatchEvent(new Event('change'));
+  check(latestPreview.pages[0].widgets[0].rect.h < comfortableHeight, 'density changes real preview geometry');
+  button('Zurück');
+  check(setup.querySelector('h2')?.textContent === 'Highlights auswählen', 'density back returns to highlights');
+  button('Layoutdichte wählen');
+  check([...setup.querySelectorAll('label')].find(label => label.textContent.includes('Layoutdichte'))
+    ?.querySelector('select')?.value === 'compact', 'density survives backward navigation');
+  button('Zur Zusammenfassung');
+  check(setup.querySelector('h2')?.textContent === 'Zusammenfassung', 'summary follows density selection');
+  const previewDraft = structuredClone(latestPreview);
+  button('Als Entwurf übernehmen');
+  await waitFor(() => state.draft?.schemaVersion === 6 && root.querySelector('.cms-freeform-widget cms-switch'));
+  check(state.draft.pages[0].canvas.width === 390, 'selected phone width reaches the stored draft');
+  check(state.draft.theme === 'light', 'selected theme reaches the stored draft');
+  check(JSON.stringify(state.draft) === JSON.stringify(previewDraft), 'saved draft matches the chosen preview');
+  check(root.querySelectorAll('.cms-freeform-widget').length === 1,
+    'generated widget is mounted in the real freeform editor');
+  check(live.pages[0].widgets.length === 0, 'freeform draft leaves live untouched');
+  editor.stop();
+  state = {live, draft:null, token:'a'.repeat(64), setupIdentity:'e'.repeat(64)};
+  latestPreview = null;
+  editor = new Schema5Editor({GridStack, root, controller, browser:window,
+    services:{freeformSupported:true, iconUrl:() => '', setCommand:async () => { throw new Error('No device commands'); },
+      createSettingsPreview: ({onStatus}) => ({element:document.createElement('div'),
+        update: candidate => { latestPreview = structuredClone(candidate); onStatus?.('updated'); }, close: () => {}})},
+    client:{endpoint:{pathname:'/wizard-test'},cmsDevice:'WizardTest',
+      jsonlist:async () => devices.slice(0, 2), subscribe() {},unsubscribe() {}}});
+  await editor.start();
+  const magicLayout = root.querySelector('[data-panel="setup"] select');
+  magicLayout.value = 'freeform'; magicLayout.dispatchEvent(new Event('change'));
+  button('Magic - auf gut Glück');
+  await waitFor(() => latestPreview && root.textContent.includes('Magic-Vorschau'));
+  check(state.draft === null, 'magic home preview has no persistence side effects');
+  check(root.textContent.includes('Startübersicht zeigt 2 von 2 erkannten Widgets'),
+    'magic preview explains home highlights and room pages');
+  check(latestPreview.pages.map(page => page.title).join('|') === 'Start|Raum 01|Raum 02',
+    'magic preview includes home and both separate rooms');
+  check(latestPreview.pages[0].widgets.length === 2, 'home contains highlights from both rooms');
+  const magicDraft = structuredClone(latestPreview);
+  button('Als Entwurf übernehmen');
+  await waitFor(() => state.draft?.schemaVersion === 6 && root.querySelector('.cms-freeform-widget cms-switch'));
+  check(JSON.stringify(state.draft) === JSON.stringify(magicDraft), 'magic home draft matches its preview');
+  check([...root.querySelectorAll('.cms-nav-link')].some(link => link.textContent.includes('Raum 01'))
+    && [...root.querySelectorAll('.cms-nav-link')].some(link => link.textContent.includes('Raum 02')),
+    'both room pages are linked from navigation');
+  const secondRoom = [...root.querySelectorAll('.cms-nav-link')].find(link => link.textContent === 'Raum 02');
+  secondRoom.click();
+  await waitFor(() => root.querySelector('.cms-nav-link[aria-current="page"]')?.textContent === 'Raum 02');
+  check(root.querySelectorAll('.cms-freeform-widget cms-switch').length === 1,
+    'navigation opens the selected room with its own widget');
+  [...root.querySelectorAll('.cms-nav-link')].find(link => link.textContent === 'Start').click();
+  await waitFor(() => root.querySelector('.cms-nav-link[aria-current="page"]')?.textContent === 'Start');
+  check(root.querySelectorAll('.cms-freeform-widget cms-switch').length === 2,
+    'navigation returns to the home overview');
+  check(live.pages.length === 1 && live.pages[0].widgets.length === 0, 'magic leaves live unchanged');
+  editor.stop();
+  editor = null;
+  const beforePurposeScan = JSON.stringify(state);
+  const purposeRoot = document.createElement('section');
+  root.append(purposeRoot);
+  let purposeReads = 0;
+  const purposeWizard = new Schema5SetupWizard({root:purposeRoot,
+    controller:{snapshot:() => ({live,draft:null,token:'token'})},
+    client:{jsonlist:async () => { purposeReads++; return [
+      {name:'Window',type:'Sensor',rooms:['A'],readings:{contact:'open'},sets:''},
+      {name:'Multi',type:'Sensor',rooms:['A'],readings:{door:'open',window:'closed'},sets:''},
+      {name:'Unclear',type:'Sensor',rooms:['B'],readings:{state:'open'},sets:''},
+      {name:'Meter',type:'Sensor',rooms:['B'],readings:{power:'300'},sets:''},
+    ]; }},onClose:() => {}});
+  const purposeChoice = [...purposeRoot.querySelectorAll('label')]
+    .find(label => label.textContent.includes('Einsatzzweck')).querySelector('select');
+  purposeChoice.value = 'security'; purposeChoice.dispatchEvent(new Event('change'));
+  [...purposeRoot.querySelectorAll('button')]
+    .find(entry => entry.textContent === 'Räume und Geräte prüfen').click();
+  await waitFor(() => purposeRoot.textContent.includes('Geräteübersicht geladen'));
+  const scanSummary = purposeRoot.querySelector('summary');
+  check(scanSummary.textContent.includes('Gefundene Räume: 2')
+    && purposeRoot.textContent.includes('Multi, Window'), 'cockpit scan displays actual room and device names');
+  check(scanSummary.getBoundingClientRect().height >= 48, 'scan overview summary has a touch-sized target');
+  check(JSON.stringify(state) === beforePurposeScan, 'cockpit scan does not persist any data');
+  [...purposeRoot.querySelectorAll('button')]
+    .find(entry => entry.textContent === 'Räume und Geräte auswählen').click();
+  await waitFor(() => purposeRoot.textContent.includes('Räume auswählen'));
+  check(purposeReads === 1, 'guided mode reuses the successful cockpit scan');
+  const purposeRooms = [...purposeRoot.querySelectorAll('.cms-setup-wizard-room input')];
+  check(purposeRooms.length === 2 && purposeRooms[0].checked && !purposeRooms[1].checked,
+    'security initially selects only the room with a confirmed contact');
+  [...purposeRoot.querySelectorAll('button')].find(entry => entry.textContent === 'Weiter').click();
+  const securityChoices = [...purposeRoot.querySelectorAll('.cms-setup-wizard-choice')];
+  const confirmedContact = securityChoices.find(label => label.textContent.includes('Window'));
+  const ambiguousContact = securityChoices.find(label => label.textContent.includes('Multi'));
+  check(confirmedContact.querySelector('input').checked && !ambiguousContact.querySelector('input').checked,
+    'confirmed contact is selected and ambiguous contact is not selected');
+  const initialContactSelect = [...purposeRoot.querySelectorAll('label')]
+    .find(label => label.textContent.includes('Kontakt-Reading für Multi')).querySelector('select');
+  check(initialContactSelect.disabled, 'contact selection is disabled while its device is not selected');
+  const multiInput = ambiguousContact.querySelector('input');
+  multiInput.checked = true; multiInput.dispatchEvent(new Event('change'));
+  check(!initialContactSelect.disabled, 'selecting the device enables contact selection');
+  [...purposeRoot.querySelectorAll('button')].find(entry => entry.textContent === 'Zusammenfassung').click();
+  await waitFor(() => purposeRoot.textContent.includes('Mehrere Kontakt-Readings'));
+  check(purposeRoot.textContent.includes('Multi: Mehrere Kontakt-Readings')
+    && purposeRoot.textContent.includes('door, window'), 'ambiguous contact choices are explained');
+  [...purposeRoot.querySelectorAll('button')].find(entry => entry.textContent === 'Zurück').click();
+  const contactSelect = [...purposeRoot.querySelectorAll('label')]
+    .find(label => label.textContent.includes('Kontakt-Reading für Multi')).querySelector('select');
+  check(contactSelect.value === '' && contactSelect.options.length === 3,
+    'ambiguous contacts require an explicit reading');
+  const contactBounds = contactSelect.getBoundingClientRect();
+  check(contactBounds.width >= 48 && contactBounds.height >= 48
+    && contactBounds.left >= 0 && contactBounds.right <= innerWidth,
+  'contact selection is touch-sized and accessible at this viewport');
+  contactSelect.focus();
+  check(document.activeElement === contactSelect, 'contact selection is keyboard focusable');
+  contactSelect.value = 'window'; contactSelect.dispatchEvent(new Event('change'));
+  [...purposeRoot.querySelectorAll('button')].find(entry => entry.textContent === 'Zusammenfassung').click();
+  await waitFor(() => purposeRoot.querySelector('h2')?.textContent === 'Zusammenfassung');
+  check(!purposeRoot.textContent.includes('Multi: Mehrere Kontakt-Readings')
+    && purposeRoot.textContent.includes('Tür-/Fensterkontakt'),
+  'explicit contact choice resolves the ambiguity in the proposal');
+  check(JSON.stringify(state) === beforePurposeScan && live.pages[0].widgets.length === 0,
+    'purpose discovery does not write or publish anything');
+  purposeWizard.close();
+  const savingRoot = document.createElement('section');
+  root.append(savingRoot);
+  let releaseSave, savingOutcome;
+  const savingWizard = new Schema5SetupWizard({root:savingRoot,
+    controller:{snapshot:() => ({live,draft:null,token:'token'}),
+      saveDraft:() => new Promise(resolve => {releaseSave = resolve;})},
+    client:{jsonlist:async () => [{name:'Lamp',rooms:['A'],readings:{state:'off'},
+      sets:'on:noArg off:noArg'}]},onClose:value => {savingOutcome = value;}});
+  const savingAction = text => [...savingRoot.querySelectorAll('button')]
+    .find(entry => entry.textContent === text).click();
+  savingAction('Räume und Geräte auswählen');
+  await waitFor(() => savingRoot.textContent.includes('Räume auswählen'));
+  savingAction('Weiter');
+  savingAction('Zusammenfassung');
+  await waitFor(() => savingRoot.querySelector('h2')?.textContent === 'Zusammenfassung');
+  savingAction('Als Entwurf übernehmen');
+  check(savingRoot.children[3].inert && [...savingRoot.children[4].children].every(entry => entry.disabled),
+    'pending save disables proposal controls and navigation');
+  savingAction('Zurück');
+  savingAction('Abbrechen');
+  check(savingRoot.querySelector('h2')?.textContent === 'Zusammenfassung' && !savingOutcome,
+    'back and cancel cannot hide an unconfirmed save');
+  releaseSave({draft:live});
+  await waitFor(() => savingOutcome?.saved);
+  check(savingOutcome.saved === true, 'save confirmation closes the wizard');
+  savingWizard.close();
   output.dataset.result = 'pass';
   output.textContent = JSON.stringify({ checks });
 } catch (error) {
