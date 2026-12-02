@@ -209,8 +209,9 @@ export function schema5TemperatureChartSuggestion(device, logInfo) {
   }];
 }
 
-export function schema5WidgetSuggestions(device, logInfo) {
+export function schema5WidgetSuggestions(device, logInfo, registry = defaultWizardWidgetRegistry) {
   const base = schema5BaseWidgetSuggestions(device);
+  const extra = registry.extraSuggestions(device, logInfo);
   const charts = schema5TemperatureChartSuggestion(device, logInfo);
   const matchingValue = (widget, chart) => widget.type === 'fhem-value'
     && widget.device === chart.device && widget.reading === chart.reading;
@@ -218,9 +219,17 @@ export function schema5WidgetSuggestions(device, logInfo) {
     const chart = charts.find((entry) => matchingValue(widget, entry));
     return chart ? [chart] : [widget];
   });
+  const light = extra.find(widget => widget.type === 'fhem-light' && widget.device === device.name);
   return [
-    ...suggestions,
+    ...suggestions.filter(widget => !extra.some(contact => contact.type === 'smart-card'
+      && contact.variant === 'contact' && widget.type === 'fhem-value'
+      && widget.device === contact.device && widget.reading === contact.reading)
+      && !(light && widget.device === light.device
+        && (widget.type === 'fhem-switch' || (widget.type === 'fhem-slider'
+          && widget.command === light.controls.brightness?.command
+          && widget.reading === light.controls.brightness?.reading)))),
     ...charts.filter((chart) => !base.some((widget) => matchingValue(widget, chart))),
+    ...extra,
   ];
 }
 
@@ -352,6 +361,15 @@ function uniqueId(prefix, used) {
   return id;
 }
 
+function hasExistingFreeform(config) {
+  return Boolean(config.settings?.sharedFreeformSize
+    || config.pages.some(page => page.layoutMode === 'freeform'));
+}
+
+function hasExistingCanvas(config) {
+  return Boolean(config.settings?.pageCanvas || config.pages.some(page => page.layoutMode === 'freeform'));
+}
+
 function firstFreeRow(config, page) {
   return Math.max(
     Number(config.navigation.grid.row) + Number(config.navigation.grid.h),
@@ -359,13 +377,15 @@ function firstFreeRow(config, page) {
   );
 }
 
-export function arrangeSchema5SetupPages(config) {
+export function arrangeSchema5SetupPages(config, pageIds = null) {
   let result = config;
-  for (const page of config.pages) result = arrangeSchema5Widgets(result, page.id);
+  for (const page of config.pages) {
+    if (!pageIds || pageIds.has(page.id)) result = arrangeSchema5Widgets(result, page.id);
+  }
   return result;
 }
 
-export function buildSchema5SetupConfig(source, plans, startRoom = '') {
+export function buildSchema5SetupConfig(source, plans, startRoom = '', registry = defaultWizardWidgetRegistry) {
   const pages = Array.isArray(plans) ? plans.filter(({ included }) => included) : [];
   if (!source || !Array.isArray(source.pages) || !Array.isArray(pages) || !pages.length) {
     throw new Error('Bitte mindestens eine Seite auswählen.');
@@ -374,7 +394,10 @@ export function buildSchema5SetupConfig(source, plans, startRoom = '') {
   if (startRoom && !startPlan) throw new Error('Bitte einen ausgewählten Raum als Startseite wählen.');
   const initialPage = source.pages.find(({ id }) => id === 'start');
   const reuseStart = Boolean(startPlan && initialPage && initialPage.title === 'Start'
-    && initialPage.widgets.length === 0);
+    && initialPage.layoutMode !== 'freeform' && initialPage.widgets.length === 0);
+  if (startPlan && (!reuseStart || source.pages[0] !== initialPage) && hasExistingFreeform(source)) {
+    throw new Error('Die bestehende Startseite kann bei vorhandenen Freeform-Seiten nicht automatisch ersetzt werden. Bitte die Startseite beibehalten.');
+  }
   if (source.pages.length + pages.length - (reuseStart ? 1 : 0) > 50) {
     throw new Error('Die Konfiguration darf höchstens 50 Seiten enthalten.');
   }
@@ -395,29 +418,30 @@ export function buildSchema5SetupConfig(source, plans, startRoom = '') {
   }
 
   const config = structuredClone(source);
-  config.navigation.orientation = 'vertical';
+  if (isSchema5InitialSetup(source)) config.navigation.orientation = 'vertical';
   const pageIds = new Set(config.pages.map(({ id }) => id));
   const widgetIds = new Set(config.pages.flatMap(({ widgets }) => widgets.map(({ id }) => id)));
   const columns = Number(config.settings.gridColumns);
   const scale = columns / 12;
   const widgetWidth = 4 * scale;
-  const widgetHeight = 2 * scale;
   const firstRow = firstFreeRow(config, { widgets: [] });
   pages.forEach((plan, pageIndex) => {
     const page = reuseStart && plan === startPlan
       ? config.pages.find(({ id }) => id === 'start')
-      : { id: uniqueId(`setup-${Date.now().toString(36)}-${pageIndex + 1}`, pageIds),
+      : { id: uniqueId(`setup-${pageIndex + 1}`, pageIds),
         title: plan.title.trim(), widgets: [] };
     const included = plan.widgets.filter(({ included }) => included);
     let row = firstRow;
     let col = 1;
     let rowHeight = 0;
     included.forEach((suggestion, index) => {
-      const width = suggestion.type === 'fhem-chart' ? columns : widgetWidth;
-      const height = suggestion.type === 'fhem-volvoconnect' ? 4 * scale : suggestion.type === 'fhem-chart' ? 6 * scale
-        : suggestion.type === 'fhem-table'
-          ? Math.max(2, Math.ceil((suggestion.rows.length + 2) / 2)) * scale
-          : suggestion.type === 'fhem-solarflow' ? 4 * scale : widgetHeight;
+      const type = suggestion.type || 'fhem-value';
+      const adapter = registry.require(type);
+      const width = adapter.fullWidth ? columns : widgetWidth;
+      const height = adapter.gridHeight(suggestion) * scale;
+      if (!Number.isInteger(height) || height < 1 || height > 1000) {
+        throw new Error(`Ungültige Rasterhöhe für „${type}“`);
+      }
       if (col > 1 && col + width - 1 > columns) {
         row += rowHeight;
         col = 1;
@@ -425,9 +449,10 @@ export function buildSchema5SetupConfig(source, plans, startRoom = '') {
       }
       rowHeight = Math.max(rowHeight, height);
       const widget = {
+        ...registry.fields(type, suggestion),
         id: uniqueId(`setup-${pageIndex + 1}-${index + 1}`, widgetIds),
-        type: suggestion.type || 'fhem-value',
-        title: suggestion.title,
+        type,
+        ...(adapter.titleField === false ? {} : {title: suggestion.title}),
         grid: {
           col,
           row,
@@ -435,30 +460,6 @@ export function buildSchema5SetupConfig(source, plans, startRoom = '') {
           h: height,
         },
       };
-      if (widget.type === 'fhem-volvoconnect') {
-        widget.device = suggestion.device;
-        widget.showGallery = true;
-      }
-      else if (widget.type === 'fhem-table') widget.rows = structuredClone(suggestion.rows);
-      else if (widget.type === 'fhem-solarflow') {
-        widget.readings = structuredClone(suggestion.readings);
-        widget.deriveHome = false;
-      }
-      else {
-        widget.device = suggestion.device;
-        if (widget.type === 'thermostat') widget.readings = { ...suggestion.readings };
-        else {
-          widget.reading = suggestion.reading;
-          if (widget.type === 'fhem-chart') {
-            widget.source = suggestion.source;
-            if (suggestion.unit) widget.unit = suggestion.unit;
-          }
-          else if (widget.type === 'fhem-switch') {
-            widget.on = suggestion.on;
-            widget.off = suggestion.off;
-          } else if (suggestion.unit) widget.unit = suggestion.unit;
-        }
-      }
       page.widgets.push(widget);
       col += width;
       if (col > columns) {
@@ -494,7 +495,6 @@ export function buildSchema5SetupConfig(source, plans, startRoom = '') {
       }
     }
   });
-  syncSharedFreeformSize(config);
   return config;
 }
 
