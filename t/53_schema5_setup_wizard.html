@@ -500,6 +500,40 @@ try {
     'regeneration replaces the draft without changing live pages');
   editor.stop();
   const publishedWizard = structuredClone(state.draft);
+  state.draft.settings.gridColumns = 24;
+  state.draft.settings.sharedFreeformSize = true;
+  state.draft.settings.pageCanvas = {width:1600,height:1200};
+  state.draft.settings.pageNavigationRect = {x:0,y:0,w:1600,h:400};
+  for (const page of state.draft.pages) page.canvas = {width:1600,height:1200};
+  const beforeGridReset = structuredClone(state.draft);
+  editor = new Schema5Editor({GridStack,root,controller,browser:window,services:restartServices,client:restartClient});
+  await editor.start();
+  setupAction().click();
+  check(root.textContent.includes('Auch Raster, Seitenformat und Navigation werden neu aufgebaut'),
+    'wizard explains that restarting discards prior layout settings too');
+  check(root.querySelector('[data-panel="setup"] select').selectedOptions[0].textContent === 'Neues Raster',
+    'initial setup offers a fresh grid rather than reusing the previous draft grid');
+  button('Magic - auf gut Glück');
+  await waitFor(() => root.textContent.includes('Vorhandenen Entwurf ersetzen'));
+  check(root.textContent.includes('vorhandene Assets bleiben unverändert'),
+    'replacement confirmation does not promise a destructive asset purge');
+  check(JSON.stringify(state.draft) === JSON.stringify(beforeGridReset),
+    'preview and confirmation preserve the old grid and canvas until accepted');
+  button('Entwurf ersetzen');
+  await waitFor(() => !root.querySelector('[data-panel="setup"]'));
+  check(state.draft.schemaVersion === 6 && state.draft.pages.length === 2,
+    'replacing a Freeform draft with raster keeps the schema6 storage format');
+  check(state.draft.settings.gridColumns === 12 && !state.draft.settings.pageCanvas
+    && !state.draft.settings.pageNavigationRect && !state.draft.settings.sharedFreeformSize,
+    'new draft resets custom grid columns and shared Freeform frame');
+  check(state.draft.pages.every(page => !page.canvas && !page.navigationRect && page.layoutMode !== 'freeform'
+    && page.widgets.every(widget => widget.grid && !widget.rect)),
+    'new grid contains no prior Freeform page or widget geometry');
+  check(!!root.querySelector('.grid-stack') && !root.querySelector('.cms-freeform-canvas'),
+    'editor remounts the newly created raster instead of retaining the old Freeform view');
+  check(state.live.schemaVersion === 5 && state.live.pages[0].widgets.length === 0,
+    'complete draft layout reset never purges the live configuration');
+  editor.stop();
   const oldActiveCms = structuredClone(live);
   oldActiveCms.pages[0].widgets = [{id:'old',type:'text',markdown:'Existing CMS',
     grid:{col:1,row:2,w:4,h:2}}];

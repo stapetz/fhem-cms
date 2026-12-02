@@ -909,7 +909,7 @@ export class Schema5SetupWizard {
     let updateCockpitPreview = () => {};
     content.append(
       element('p', this.#state.draft && isSchema5InitialSetup(this.#state.live)
-        ? 'Alle bisher erstellten Seiten im Entwurf werden bei der Übernahme gelöscht und neu angelegt. Bis zur Bestätigung bleibt Ihr Entwurf unverändert.'
+        ? 'Alle bisher erstellten Seiten im Entwurf werden bei der Übernahme gelöscht und neu angelegt. Auch Raster, Seitenformat und Navigation werden neu aufgebaut. Bis zur Bestätigung bleibt Ihr Entwurf unverändert.'
         : 'Der Assistent erstellt eine erste Oberfläche aus FHEM-Räumen und ausgewählten Geräten.'),
       element('p', 'Für unterstützte Geräte werden passende Widgets vorgeschlagen. Schalter und Thermostate können Geräte steuern. Magic erstellt einen Entwurf; eine Veröffentlichung erfolgt nicht. Bei Freeform wird das Ergebnis vor dem Speichern gezeigt.'),
       element('p', 'Magic berücksichtigt geeignete Räume und Geräte innerhalb der CMS-Grenzen von 50 Seiten und 200 Widgets pro Seite. Geräte werden anhand unterstützter Readings und Befehlen vorgeschlagen; Systemgeräte und technische Räume bleiben ausgeschlossen.'),
@@ -917,7 +917,8 @@ export class Schema5SetupWizard {
     if (this.#freeformSupported && (isSchema5InitialSetup(config) || existingFreeform)) {
       const layoutLabel = element('label', 'Layout für neue Seiten ');
       const layout = element('select');
-      for (const [value, text] of [['grid', 'Bestehendes Raster'], ['freeform', 'Freeform (Bento, experimentell)']]) {
+      for (const [value, text] of [['grid', isSchema5InitialSetup(config) ? 'Neues Raster' : 'Bestehendes Raster'],
+        ['freeform', 'Freeform (Bento, experimentell)']]) {
         const option = element('option', text);
         option.value = value;
         layout.append(option);
@@ -2063,7 +2064,8 @@ export class Schema5SetupWizard {
     content.className = 'cms-setup-wizard-content';
     content.append(
       element('p', 'Alle bisher erstellten Seiten im Entwurf werden gelöscht und neu angelegt. '
-        + 'Die veröffentlichte Oberfläche bleibt unverändert.'),
+        + 'Raster, Seitenformat und Navigation werden vollständig neu aufgebaut. '
+        + 'Die veröffentlichte Oberfläche und vorhandene Assets bleiben unverändert.'),
       element('p', 'Die Wizard-Erstellung kann anschließend im Datei-Menü rückgängig gemacht werden, '
         + 'solange der Entwurf nicht anderweitig verändert wurde.'),
     );
@@ -2099,6 +2101,8 @@ export class Schema5SetupWizard {
         ({config} = this.#buildFreeform(source));
       } else {
         config = buildSchema5SetupConfig(source, this.#pages, this.#startRoom, this.#registry);
+        // Schema 6 also stores grid pages; changing layout must not downgrade its storage format.
+        if ((state.draft || state.live).schemaVersion === 6) config.schemaVersion = 6;
       }
       if (this.#theme !== null) {
         if (!isSchema5InitialSetup(source)

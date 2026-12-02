@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-02",
+  "version": "1.53.2-dev",
+  "title": "Wizard-Neustart baut Raster und Seitenformat vollstaendig neu auf",
+  "changes": [
+    "Rasterentwurf nach einem Freeform-Entwurf ohne unzulaessigen Schema-Downgrade speichern.",
+    "Neustart setzt Raster, Seitenformat und Navigation neu auf; Live, Assets und Wizard-Ruecknahme bleiben erhalten."
+  ]
+}
