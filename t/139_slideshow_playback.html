@@ -31,6 +31,12 @@ try {
   await player.move(1);
   await waitFor(() => calls.includes(path('c')));
   check(changes.at(-1).source === path('b'), 'manual navigation loads the next image');
+  await player.configure({ sources: [path('a'), path('b')], autoplay: true, interval: 1 });
+  check(player.timer !== null, 'native browser timer schedules autoplay');
+  await waitFor(() => player.index === 1);
+  check(changes.at(-1).source === path('b'), 'native browser timer advances playback');
+  await player.configure({ sources: [path('a'), path('b')], autoplay: false, interval: 1 });
+  check(player.timer === null, 'pausing cancels the native browser timer');
   await player.configure({ sources: [path('f')], autoplay: true, interval: 1 });
   check(changes.at(-1).status === 'error', 'HTTP 404 produces an explicit error');
   check(player.timer === null, 'failed images leave no active timer');

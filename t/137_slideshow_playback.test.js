@@ -4,6 +4,40 @@ import { loadSlideshowImage, SlideshowPlayback } from '../www/fhem-cms/js/slides
 
 const image = index => `media/${index.toString(16).padStart(32, '0')}.png`;
 
+test('default playback timers preserve the browser global receiver on autoplay and disposal', async () => {
+  const originalSetTimeout = globalThis.setTimeout;
+  const originalClearTimeout = globalThis.clearTimeout;
+  const timers = new Map();
+  let nextTimer = 0;
+  let player;
+  globalThis.setTimeout = function (callback, delay) {
+    assert.equal(this, globalThis, 'setTimeout requires the Window receiver');
+    const id = ++nextTimer;
+    timers.set(id, { callback, delay });
+    return id;
+  };
+  globalThis.clearTimeout = function (id) {
+    assert.equal(this, globalThis, 'clearTimeout requires the Window receiver');
+    timers.delete(id);
+  };
+  try {
+    player = new SlideshowPlayback({ load: async () => {}, onChange: () => {} });
+    await player.configure({ sources: [image(1), image(2)], autoplay: true, interval: 1 });
+    const [id, timer] = [...timers][0];
+    assert.equal(timer.delay, 1000);
+    timers.delete(id);
+    timer.callback();
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(player.index, 1, 'autoplay advances to the next image');
+    assert.equal(timers.size, 1);
+    player.dispose();
+    assert.equal(timers.size, 0, 'disposal cancels the next timer');
+  } finally {
+    globalThis.setTimeout = originalSetTimeout;
+    globalThis.clearTimeout = originalClearTimeout;
+  }
+});
+
 test('image loader permits only local image paths and releases handlers on load, failure and abort', async () => {
   const previous = globalThis.Image;
   const instances = [];

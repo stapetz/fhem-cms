@@ -1,0 +1,8 @@
+{
+  "date": "2026-12-02",
+  "version": "1.53.3-dev",
+  "title": "Slideshow-Timer mit korrektem Browserkontext",
+  "changes": [
+    "Automatischen Bildwechsel und Timerabbruch bei strikter Window-Pruefung in Safari/WebKit korrigiert."
+  ]
+}
