@@ -156,6 +156,14 @@ test('editor connects view and grid draft, and suspends in-flight writes on page
         if (fail) throw new Error('Antwort verloren');
         state = { live, draft, token: writes === 1 ? 'b'.repeat(64) : 'c'.repeat(64) };
       },
+      wizardSave: async (draft, token) => {
+        assert.equal(token, state.token);
+        state = { live: state.live, draft, token: 'f'.repeat(64), wizardRollback: true };
+      },
+      wizardUndo: async (token) => {
+        assert.equal(token, state.token);
+        state = { live: state.live, draft: null, token: 'e'.repeat(64), wizardRollback: false };
+      },
       publish: async (token) => {
         assert.equal(token, state.token);
         publishCalls += 1;
@@ -281,6 +289,10 @@ test('editor connects view and grid draft, and suspends in-flight writes on page
     assert.equal(root.children[0].className, 'cms-editor-toolbar-row');
     assert.equal(root.children[0].children[0].className, 'cms-toolbar');
     const [fileMenu, editMenu, insertMenu, viewMenu] = root.children[0].children[0].children;
+    const undoWizard = fileMenu.children[1].children
+      .find(item => item.textContent === 'Wizard-Erstellung rückgängig machen');
+    assert.ok(undoWizard);
+    assert.equal(undoWizard.hidden, true, 'undo is hidden without an active wizard snapshot');
     assert.ok(!fileMenu.children[1].children.some(item => item.textContent === 'Globale FHEM-CMS Administration'),
       'administration entry is absent without explicit CMS opt-in');
     assert.deepEqual([fileMenu, editMenu, insertMenu, viewMenu].map((menu) => menu.children[0].textContent),
@@ -393,8 +405,22 @@ test('editor connects view and grid draft, and suspends in-flight writes on page
     assert.equal(state.live.pages[0].widgets[0].grid.row, 2);
     assert.equal(discard.disabled, true);
 
+    const wizardDraft = structuredClone(state.live);
+    wizardDraft.pages[0].title = 'Wizard';
+    await controller.saveWizardDraft(wizardDraft, state.token);
+    await reload.fire('click');
+    await new Promise(resolve => setTimeout(resolve, 0));
+    assert.equal(undoWizard.hidden, false, 'a successful wizard save exposes undo in the File menu');
+    assert.equal(undoWizard.disabled, false);
+    await undoWizard.fire('click');
+    assert.equal(state.draft, null);
+    assert.equal(state.live.pages[0].title, live.pages[0].title, 'undo leaves live untouched');
+    assert.equal(undoWizard.hidden, true, 'undo removes the one-step recovery action');
+
+    assert.equal(edit.disabled, false, 'editor actions remain available after wizard undo');
     edit.fire('click');
     const anotherPanel = content.children[0];
+    assert.ok(anotherPanel, 'page settings open after wizard undo');
     await panelButton(anotherPanel, 'cms-panel-save').fire('click');
     await new Promise((resolve) => setTimeout(resolve, 0));
     await publish.fire('click');

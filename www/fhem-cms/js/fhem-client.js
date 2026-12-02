@@ -756,19 +756,52 @@ export class FhemClient {
     if (!response.ok) throw new Error(`Magic-Hintergrund: HTTP ${response.status}`);
     const bytes = new Uint8Array(await response.arrayBuffer());
     if (!bytes.length || bytes.length > 3 * 1024 * 1024) throw new Error('Ungültige Größe des Magic-Hintergrundbilds');
-    return this.uploadMedia(bytes);
+    if (typeof globalThis.crypto?.getRandomValues !== 'function') {
+      throw new Error('Sichere Bereinigungskennung ist nicht verfügbar');
+    }
+    const tokenBytes = globalThis.crypto.getRandomValues(new Uint8Array(16));
+    const cleanupToken = Array.from(tokenBytes, byte => byte.toString(16).padStart(2, '0')).join('');
+    const path = await this.#uploadMedia(bytes, 'magicmedia', cleanupToken);
+    return {path, cleanupToken};
   }
 
   async uploadMedia(bytes) {
+    return this.#uploadMedia(bytes, 'media');
+  }
+
+  async #uploadMedia(bytes, commandName, cleanupToken) {
     let binary = '';
     for (let i = 0; i < bytes.length; i += 0x8000) {
       binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
     }
-    const result = await this.command(`set ${this.cmsDevice} media ${btoa(binary)}`);
+    const tokenArgument = cleanupToken === undefined ? '' : ` ${cleanupToken}`;
+    const result = await this.command(`set ${this.cmsDevice} ${commandName} ${btoa(binary)}${tokenArgument}`);
     if (!/^media\/[0-9a-f]{32}\.(png|jpg|gif)$/.test(result)) {
       throw new Error(result || 'Der Bild-Upload ist fehlgeschlagen');
     }
     return result;
+  }
+
+  async cleanupMagicBackground(path, cleanupToken) {
+    if (typeof path !== 'string' || !/^media\/[0-9a-f]{32}\.(png|jpg|gif)$/.test(path)) {
+      throw new Error('Ungültiger Magic-Hintergrundpfad');
+    }
+    if (typeof cleanupToken !== 'string' || !/^[0-9a-f]{32}$/.test(cleanupToken)) {
+      throw new Error('Ungültige Magic-Bereinigungskennung');
+    }
+    const result = await this.command(`set ${this.cmsDevice} magicmediacleanup ${path} ${cleanupToken}`);
+    if (result) throw new Error(result);
+  }
+
+  async releaseMagicBackground(path, cleanupToken) {
+    if (typeof path !== 'string' || !/^media\/[0-9a-f]{32}\.(png|jpg|gif)$/.test(path)) {
+      throw new Error('Ungültiger Magic-Hintergrundpfad');
+    }
+    if (typeof cleanupToken !== 'string' || !/^[0-9a-f]{32}$/.test(cleanupToken)) {
+      throw new Error('Ungültige Magic-Bereinigungskennung');
+    }
+    const result = await this.command(`set ${this.cmsDevice} magicmediarelease ${path} ${cleanupToken}`);
+    if (result) throw new Error(result);
   }
 
   async setReading(device, command, value) {

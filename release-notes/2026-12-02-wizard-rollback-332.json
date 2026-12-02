@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-02",
+  "version": "1.52.0-dev",
+  "title": "Wizard-Erstellung atomar rueckgaengig machen",
+  "changes": [
+    "Wizard-Speichern sichert den vorherigen Entwurf transaktionssicher.",
+    "Live bleibt unveraendert; Medien der Ruecksicherung bleiben geschuetzt. Refs #332"
+  ]
+}

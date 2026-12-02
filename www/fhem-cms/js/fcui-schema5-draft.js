@@ -25,7 +25,8 @@ function validateConfig(config) {
 function validateState(state) {
   if (!state || typeof state !== 'object' || Array.isArray(state)
     || typeof state.token !== 'string' || !/^[0-9a-f]{64}$/.test(state.token)
-    || !Object.prototype.hasOwnProperty.call(state, 'draft')) {
+    || !Object.prototype.hasOwnProperty.call(state, 'draft')
+    || (Object.hasOwn(state, 'wizardRollback') && typeof state.wizardRollback !== 'boolean')) {
     throw new Error('Ungültiger Schema-5-Zustand');
   }
   validateConfig(state.live);
@@ -135,6 +136,34 @@ export class Schema5DraftController {
     validateConfig(config);
     const candidate = normalizeWidgetIds(config);
     return this.#change('save', candidate, expectedToken);
+  }
+
+  saveWizardDraft(config, expectedToken) {
+    validateConfig(config);
+    const candidate = normalizeWidgetIds(config);
+    if (typeof this.#transport.wizardSave !== 'function') {
+      return this.saveDraft(candidate, expectedToken);
+    }
+    return this.#change('wizard-save', candidate, expectedToken);
+  }
+
+  undoWizard(expectedToken) {
+    return this.#run(async () => {
+      const before = this.snapshot();
+      requireToken(before, expectedToken);
+      if (before.wizardRollback !== true || typeof this.#transport.wizardUndo !== 'function') {
+        throw new Error('Es gibt keine rueckgaengig zu machende Wizard-Erstellung');
+      }
+      this.#invalidate();
+      await this.#transport.wizardUndo(before.token);
+      const after = await this.#read();
+      if (!sameConfig(after.live, before.live) || after.token === before.token
+        || after.wizardRollback === true) {
+        throw new Error('Wizard-Erstellung konnte nicht sicher zurückgenommen werden; bitte erneut laden');
+      }
+      this.#state = after;
+      return this.snapshot();
+    });
   }
 
   saveLayout(pageId, items, expectedToken) {
@@ -425,15 +454,17 @@ export class Schema5DraftController {
     return this.#run(async () => {
       const before = this.snapshot();
       requireToken(before, expectedToken);
-      if (action !== 'save' && before.draft === null) {
+      const savesDraft = action === 'save' || action === 'wizard-save';
+      if (!savesDraft && before.draft === null) {
         throw new Error('Es gibt keinen Entwurf');
       }
       this.#invalidate();
       if (action === 'save') await this.#transport.save(structuredClone(candidate), before.token);
+      else if (action === 'wizard-save') await this.#transport.wizardSave(structuredClone(candidate), before.token);
       else await this.#transport[action](before.token);
       const after = await this.#read();
       const expectedLive = action === 'publish' ? normalizeWidgetIds(before.draft) : before.live;
-      const expectedDraft = action === 'save' ? candidate : null;
+      const expectedDraft = savesDraft ? candidate : null;
       if (!sameConfig(after.live, expectedLive) || !sameConfig(after.draft, expectedDraft)) {
         throw new Error('Zustand nach der Entwurfsaktion geändert; bitte erneut laden');
       }

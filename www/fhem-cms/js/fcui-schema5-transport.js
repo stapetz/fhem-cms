@@ -25,7 +25,7 @@ export function createSchema5Transport(client) {
   async function change(action, token, config) {
     requireToken(token);
     let payload = '';
-    if (action === 'save') {
+    if (action === 'save' || action === 'wizard-save') {
       if (!config || typeof config !== 'object' || Array.isArray(config)) {
         throw new Error('Ungültige Konfiguration');
       }
@@ -39,6 +39,8 @@ export function createSchema5Transport(client) {
   return {
     read: () => client.getVersion5State(),
     save: (config, token) => change('save', token, config),
+    wizardSave: (config, token) => change('wizard-save', token, config),
+    wizardUndo: (token) => change('wizard-undo', token),
     publish: (token) => change('publish', token),
     discard: (token) => change('discard', token),
   };

@@ -22,19 +22,52 @@ test('Magic background loads the bundled JPEG and uploads exact bytes through th
   const client = new FhemClient('cms', 'https://fhem.example/fhem/');
   const background = `media/${'a'.repeat(32)}.jpg`;
   let uploads = 0;
+  let ordinaryUploads = 0;
+  let cleanups = 0;
+  let releases = 0;
+  let cleanupToken;
   client.command = async command => {
-    uploads += 1;
-    assert.ok(command.startsWith('set cms media '));
-    assert.deepEqual(Buffer.from(command.slice('set cms media '.length), 'base64'), image);
-    return background;
+    if (command.startsWith('set cms magicmedia ')) {
+      uploads += 1;
+      const match = /^set cms magicmedia ([A-Za-z0-9+/=]+) ([0-9a-f]{32})$/.exec(command);
+      assert.ok(match, 'Magic upload carries a unique cleanup lease');
+      cleanupToken = match[2];
+      assert.deepEqual(Buffer.from(match[1], 'base64'), image);
+      return background;
+    }
+    if (command.startsWith('set cms media ')) {
+      ordinaryUploads += 1;
+      assert.deepEqual(Buffer.from(command.slice('set cms media '.length), 'base64'), image);
+      return background;
+    }
+    if (command === `set cms magicmediacleanup ${background} ${cleanupToken}`) {
+      cleanups += 1;
+      return '';
+    }
+    if (command === `set cms magicmediarelease ${background} ${cleanupToken}`) {
+      releases += 1;
+      return '';
+    }
+    throw new Error(`Unexpected command: ${command}`);
   };
   globalThis.fetch = async (url, options) => {
     assert.ok(String(url).endsWith('/images/sunnybeach.jpg'));
     assert.equal(options.credentials, 'same-origin');
     return new Response(image);
   };
-  assert.equal(await client.uploadMagicBackground(), background);
+  const uploaded = await client.uploadMagicBackground();
+  assert.equal(uploaded.path, background);
+  assert.match(uploaded.cleanupToken, /^[0-9a-f]{32}$/);
   assert.equal(uploads, 1);
+  await client.cleanupMagicBackground(uploaded.path, uploaded.cleanupToken);
+  assert.equal(cleanups, 1);
+  await client.releaseMagicBackground(uploaded.path, uploaded.cleanupToken);
+  assert.equal(releases, 1);
+  assert.equal(await client.uploadMedia(image), background);
+  assert.equal(ordinaryUploads, 1, 'ordinary media uploads retain their existing command contract');
+  await assert.rejects(client.cleanupMagicBackground('../unsafe.png', uploaded.cleanupToken), /Hintergrundpfad/);
+  await assert.rejects(client.cleanupMagicBackground(background, 'invalid'), /Bereinigungskennung/);
+  assert.equal(cleanups, 1, 'invalid cleanup paths never reach FHEMWEB');
   globalThis.fetch = async () => new Response('', { status: 404 });
   await assert.rejects(client.uploadMagicBackground(), /Magic-Hintergrund: HTTP 404/);
   globalThis.fetch = async () => new Response('');

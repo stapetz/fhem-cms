@@ -10,7 +10,7 @@ use File::Copy qw(copy);
 use File::Path qw(make_path remove_tree);
 use File::Spec;
 use File::Basename ();
-use File::Temp qw(tempdir);
+use File::Temp qw(tempdir tempfile);
 use IO::Handle ();
 use JSON::PP ();
 use MIME::Base64 qw(decode_base64 encode_base64);
@@ -40,6 +40,10 @@ our $FHEMCMS_MAX_HTML = 50000;
 our $FHEMCMS_MAX_FREE_HTML = 50000;
 our $FHEMCMS_MAX_MEDIA_BYTES = 3145728;
 our $FHEMCMS_MAX_MEDIA_FILES = 200;
+our %FHEMCMS_MAGIC_MEDIA_CLEANUP;
+our $FHEMCMS_MAGIC_MEDIA_CLEANUP_TTL = 600;
+our $FHEMCMS_MAGIC_MEDIA_CLEANUP_MAX = 64;
+our $FHEMCMS_MAGIC_MEDIA_CLEANUP_LEASE_MAX = 128;
 our $FHEMCMS_MAX_ICONS = 5000;
 my $FHEMCMS_ICON_NAME = qr{\A(?!.*\.\.)[A-Za-z0-9_][A-Za-z0-9_./-]{0,79}\z};
 my $FHEMCMS_MEDIA_NAME = qr/\A[0-9a-f]{32}\.(?:png|jpg|gif)\z/;
@@ -324,7 +328,7 @@ sub FHEMCMS_Set {
     my ($hash, $name, $cmd, @args) = @_;
     my $result = FHEMCMS_SetCommand($hash, $name, $cmd, @args);
     if (defined($result) && length($result) && defined($cmd)
-        && $cmd =~ /\A(?:config|draft|restore|publish|discard|media|purge|rebuild|version[56]draft|version5blueprints|migrationcommit|layoutupgrade)\z/
+        && $cmd =~ /\A(?:config|draft|restore|publish|discard|media|magicmedia|magicmediacleanup|magicmediarelease|purge|rebuild|version[56]draft|version5blueprints|migrationcommit|layoutupgrade)\z/
         && !($cmd eq 'layoutupgrade' && $result =~ /\A\{.*"schemaVersion":5\}\z/)
         && !($cmd eq 'migrationcommit'
             && $result =~ /\A\{"backup":"config\.json\.\d{8}-\d{6}(?:-\d+)?\.bak"\}\z/)
@@ -415,6 +419,32 @@ sub FHEMCMS_SetCommand {
         my ($error, $file) = FHEMCMS_StoreMedia($name, $args[0]);
         return $error if (defined($error));
         return "media/$file";
+    }
+
+    if ($cmd eq 'magicmedia') {
+        return 'magicmedia erwartet Base64-Daten und Bereinigungskennung' if (@args != 2);
+        return 'Ungueltiges Device' if (!FHEMCMS_ValidName($name));
+        return 'Ungueltige Bereinigungskennung'
+            if (!defined($args[1]) || ref($args[1]) || $args[1] !~ /\A[0-9a-f]{32}\z/);
+        my $capacityError = FHEMCMS_MagicMediaCleanupCapacity($args[1]);
+        return $capacityError if (defined($capacityError));
+        my ($error, $file, $created, $digest) = FHEMCMS_StoreMedia($name, $args[0]);
+        return $error if (defined($error));
+        my $registerError = FHEMCMS_RegisterMagicMediaCleanup($name, $file, $created, $digest, $args[1]);
+        return $registerError if (defined($registerError));
+        return "media/$file";
+    }
+
+    if ($cmd eq 'magicmediacleanup') {
+        return 'magicmediacleanup erwartet Medienpfad und Bereinigungskennung' if (@args != 2);
+        return 'Ungueltiges Device' if (!FHEMCMS_ValidName($name));
+        return FHEMCMS_CleanupMagicMedia($name, $args[0], $args[1]);
+    }
+
+    if ($cmd eq 'magicmediarelease') {
+        return 'magicmediarelease erwartet Medienpfad und Bereinigungskennung' if (@args != 2);
+        return 'Ungueltiges Device' if (!FHEMCMS_ValidName($name));
+        return FHEMCMS_ReleaseMagicMedia($name, $args[0], $args[1]);
     }
 
     if ($cmd eq 'publish' || $cmd eq 'discard') {
@@ -2527,7 +2557,7 @@ sub FHEMCMS_StoreMedia {
 
     my $file = md5_hex($data) . ".$ext";
     my $target = File::Spec->catfile($mediaDir, $file);
-    return (undef, $file) if (-f $target && !-l $target);
+    return (undef, $file, 0, sha256_hex($data)) if (-f $target && !-l $target);
     return ('Es sind hoechstens ' . $FHEMCMS_MAX_MEDIA_FILES . ' Bilder pro Device erlaubt')
         if (scalar(FHEMCMS_ListMedia($mediaDir)) >= $FHEMCMS_MAX_MEDIA_FILES);
 
@@ -2542,7 +2572,114 @@ sub FHEMCMS_StoreMedia {
         unlink($tmp);
         return ("Bild konnte nicht gespeichert werden: $reason");
     }
-    return (undef, $file);
+    return (undef, $file, 1, sha256_hex($data));
+}
+
+sub FHEMCMS_RegisterMagicMediaCleanup {
+    my ($name, $file, $created, $digest, $token) = @_;
+    my $now = time();
+    FHEMCMS_PruneMagicMediaCleanup($now);
+    my $key = "$name\0$file";
+    my $entry = $FHEMCMS_MAGIC_MEDIA_CLEANUP{$key};
+    return if (!$created && !$entry);
+    $entry //= $FHEMCMS_MAGIC_MEDIA_CLEANUP{$key} = {name => $name, file => $file, leases => {}};
+    return 'Ungueltige oder bereits verwendete Bereinigungskennung'
+        if (exists($entry->{leases}{$token}));
+    $entry->{leases}{$token} = {digest => $digest, expires => $now + $FHEMCMS_MAGIC_MEDIA_CLEANUP_TTL};
+    return undef;
+}
+
+sub FHEMCMS_PruneMagicMediaCleanup {
+    my ($now) = @_;
+    for my $key (keys %FHEMCMS_MAGIC_MEDIA_CLEANUP) {
+        my $entry = $FHEMCMS_MAGIC_MEDIA_CLEANUP{$key};
+        delete($entry->{leases}{$_})
+            for grep { $entry->{leases}{$_}{expires} <= $now } keys %{$entry->{leases}};
+        delete($FHEMCMS_MAGIC_MEDIA_CLEANUP{$key}) if (!keys(%{$entry->{leases}}));
+    }
+}
+
+sub FHEMCMS_MagicMediaCleanupCapacity {
+    my ($token) = @_;
+    return 'Ungueltige Bereinigungskennung' if (!defined($token) || ref($token) || $token !~ /\A[0-9a-f]{32}\z/);
+    my $now = time();
+    FHEMCMS_PruneMagicMediaCleanup($now);
+    my $count = 0;
+    for my $entry (values %FHEMCMS_MAGIC_MEDIA_CLEANUP) {
+        return 'Ungueltige oder bereits verwendete Bereinigungskennung' if (exists($entry->{leases}{$token}));
+        $count += keys(%{$entry->{leases}});
+    }
+    return 'Zu viele ausstehende Magic-Bildbereinigungen' if ($count >= $FHEMCMS_MAGIC_MEDIA_CLEANUP_LEASE_MAX);
+    return 'Zu viele ausstehende Magic-Bildbereinigungen'
+        if (keys(%FHEMCMS_MAGIC_MEDIA_CLEANUP) >= $FHEMCMS_MAGIC_MEDIA_CLEANUP_MAX);
+    return undef;
+}
+
+sub FHEMCMS_CleanupMagicMedia {
+    my ($name, $relative, $token) = @_;
+    return 'Ungueltiger Medienpfad' if (!defined($relative) || ref($relative));
+    my ($file) = $relative =~ m{\Amedia/([0-9a-f]{32}\.(?:png|jpg|gif))\z};
+    return 'Ungueltiger Medienpfad' if (!defined($file));
+    return 'Ungueltige Bereinigungskennung'
+        if (!defined($token) || ref($token) || $token !~ /\A[0-9a-f]{32}\z/);
+    my $key = "$name\0$file";
+    FHEMCMS_PruneMagicMediaCleanup(time());
+    my $entry = $FHEMCMS_MAGIC_MEDIA_CLEANUP{$key};
+    return undef if (!$entry || !exists($entry->{leases}{$token}));
+    my $pending = $entry->{leases}{$token};
+    if (keys(%{$entry->{leases}}) > 1) {
+        delete($entry->{leases}{$token});
+        return undef;
+    }
+
+    my ($error, $mediaDir) = FHEMCMS_MediaDir($name);
+    return $error if (defined($error));
+    my $path = File::Spec->catfile($mediaDir, $file);
+    return 'Magic-Hintergrund ist ein Symlink; Bereinigung abgelehnt' if (-l $path);
+    if (!-e $path) {
+        delete($FHEMCMS_MAGIC_MEDIA_CLEANUP{$key});
+        return undef;
+    }
+    return 'Magic-Hintergrund ist keine regulaere Datei; Bereinigung abgelehnt' if (!-f $path);
+    return 'Magic-Hintergrund ist zu gross; Bereinigung abgelehnt' if (-s $path > $FHEMCMS_MAX_MEDIA_BYTES);
+    open(my $in, '<:raw', $path) or return "Magic-Hintergrund konnte nicht geprueft werden: $!";
+    local $/;
+    my $bytes = <$in>;
+    my $closed = close($in);
+    return "Magic-Hintergrund konnte nicht geprueft werden: $!" if (!$closed);
+    return 'Magic-Hintergrund wurde seit dem Upload veraendert; bleibt erhalten'
+        if (sha256_hex($bytes // '') ne $pending->{digest});
+
+    my $usage = eval { FHEMCMS_AssetUsage($name, {image => 1, file => $file}) };
+    if ($@) {
+        my $reason = "$@";
+        $reason =~ s/[\x00-\x1f\x7f]/ /g;
+        return "Magic-Hintergrund konnte nicht sicher als unbenutzt bestaetigt werden: "
+            . substr($reason, 0, 200);
+    }
+    if (@{$usage}) {
+        delete($FHEMCMS_MAGIC_MEDIA_CLEANUP{$key});
+        return undef;
+    }
+    return "Magic-Hintergrund konnte nicht entfernt werden: $!" if (!unlink($path));
+    delete($FHEMCMS_MAGIC_MEDIA_CLEANUP{$key});
+    return undef;
+}
+
+sub FHEMCMS_ReleaseMagicMedia {
+    my ($name, $relative, $token) = @_;
+    return 'Ungueltiger Medienpfad' if (!defined($relative) || ref($relative));
+    my ($file) = $relative =~ m{\Amedia/([0-9a-f]{32}\.(?:png|jpg|gif))\z};
+    return 'Ungueltiger Medienpfad' if (!defined($file));
+    return 'Ungueltige Bereinigungskennung'
+        if (!defined($token) || ref($token) || $token !~ /\A[0-9a-f]{32}\z/);
+    my $key = "$name\0$file";
+    FHEMCMS_PruneMagicMediaCleanup(time());
+    my $entry = $FHEMCMS_MAGIC_MEDIA_CLEANUP{$key};
+    return undef if (!$entry || !exists($entry->{leases}{$token}));
+    delete($entry->{leases}{$token});
+    delete($FHEMCMS_MAGIC_MEDIA_CLEANUP{$key}) if (!keys(%{$entry->{leases}}));
+    return undef;
 }
 
 # Verlauf aus DbLog oder FileLog (wie TemperatureCollector); Zeitraum, Punktezahl und gelesene Zeilen sind begrenzt.
@@ -3345,6 +3482,8 @@ sub FHEMCMS_PreviewLayoutMigration {
 sub FHEMCMS_ReadVersion5State {
     my ($dataDir, $allowFreeform) = @_;
     return (undef, FHEMCMS_UpgradePending($dataDir)) if (FHEMCMS_UpgradePending($dataDir));
+    my $rollbackError = FHEMCMS_RecoverWizardRollback($dataDir);
+    return (undef, $rollbackError) if (defined($rollbackError));
     my $json = JSON::PP->new->utf8->canonical;
     my @entries;
     for my $file ('config.json', 'draft.json') {
@@ -3380,8 +3519,324 @@ sub FHEMCMS_ReadVersion5State {
         return (undef, "Live-Konfiguration konnte nicht identifiziert werden: $!") if (!@liveStat);
         $setupIdentity = sha256_hex(join(':', @liveStat[0, 1, 10]));
     }
+    my ($rollback, $rollbackReadError) = FHEMCMS_ReadWizardRollback($dataDir, $token);
+    return (undef, $rollbackReadError) if (defined($rollbackReadError));
     return ({live => $live->{config}, draft => defined($draft) ? $draft->{config} : undef,
-        token => $token, setupIdentity => $setupIdentity}, undef);
+        token => $token, setupIdentity => $setupIdentity, wizardRollback => $rollback ? JSON::PP::true : JSON::PP::false}, undef);
+}
+
+sub FHEMCMS_WizardAtomicWrite {
+    my ($path, $bytes) = @_;
+    return 'Symlink fuer Wizard-Datei ist nicht erlaubt' if (-l $path);
+    my ($out, $tmp);
+    eval { ($out, $tmp) = tempfile('.wizard-XXXXXXXX', DIR => File::Basename::dirname($path), UNLINK => 0); 1 }
+        or return 'Temporäre Wizard-Datei konnte nicht angelegt werden';
+    binmode($out, ':raw');
+    my $written = print {$out} $bytes;
+    my $permissioned = $written && chmod(0640, $tmp);
+    my $synced = $permissioned && $out->sync();
+    my $closed = close($out);
+    if (!$written || !$synced || !$closed) {
+        my $reason = "$!";
+        unlink($tmp) or Log3('FHEMCMS', 1, "FHEMCMS: temporaere Wizard-Datei konnte nicht entfernt werden: $!");
+        return "Wizard-Datei konnte nicht geschrieben werden: $reason";
+    }
+    if (!rename($tmp, $path)) {
+        my $reason = "$!";
+        unlink($tmp) or Log3('FHEMCMS', 1, "FHEMCMS: temporaere Wizard-Datei konnte nicht entfernt werden: $!");
+        return "Wizard-Datei konnte nicht gespeichert werden: $reason";
+    }
+    return undef;
+}
+
+sub FHEMCMS_WizardTokenFromBytes {
+    my ($live, $draft, $draftPresent) = @_;
+    return sha256_hex(length($live) . ':' . $live
+        . ($draftPresent ? '1:' . length($draft) . ':' . $draft : '0:'));
+}
+
+sub FHEMCMS_WizardRawToken {
+    my ($dataDir) = @_;
+    my $livePath = File::Spec->catfile($dataDir, 'config.json');
+    my $draftPath = File::Spec->catfile($dataDir, 'draft.json');
+    return (undef, 'Symlink fuer config.json ist nicht erlaubt') if (-l $livePath);
+    return (undef, 'Symlink fuer draft.json ist nicht erlaubt') if (-l $draftPath);
+    my ($live, $liveError) = FHEMCMS_ReadFile($livePath);
+    return (undef, $liveError) if (defined($liveError));
+    my $draftPresent = -e $draftPath ? 1 : 0;
+    my $draft = '';
+    if ($draftPresent) {
+        my ($bytes, $draftError) = FHEMCMS_ReadFile($draftPath);
+        return (undef, $draftError) if (defined($draftError));
+        $draft = $bytes;
+    }
+    return ({token => FHEMCMS_WizardTokenFromBytes($live, $draft, $draftPresent),
+        live => $live, draft => $draft, draftPresent => $draftPresent}, undef);
+}
+
+sub FHEMCMS_WizardManifest {
+    my ($dataDir, $filename, $actions) = @_;
+    my $path = File::Spec->catfile($dataDir, $filename);
+    return (undef, undef) if (!-e $path && !-l $path);
+    return (undef, "Symlink fuer $filename ist nicht erlaubt") if (-l $path);
+    my ($bytes, $readError) = FHEMCMS_ReadFile($path);
+    return (undef, $readError) if (defined($readError));
+    my $manifest = eval { JSON::PP->new->utf8->decode($bytes) };
+    return (undef, "Ungueltiges $filename") if ($@ || ref($manifest) ne 'HASH'
+        || join(',', sort keys %{$manifest}) ne 'action,afterToken,beforeToken,draftPresent,generation'
+        || !defined($manifest->{action}) || ref($manifest->{action})
+        || !$actions->{$manifest->{action}}
+        || !defined($manifest->{generation}) || ref($manifest->{generation})
+        || $manifest->{generation} !~ /\Awizard-rollback-[A-Za-z0-9_-]{1,64}\z/
+        || !defined($manifest->{beforeToken}) || ref($manifest->{beforeToken})
+        || $manifest->{beforeToken} !~ /\A[0-9a-f]{64}\z/
+        || !defined($manifest->{afterToken}) || ref($manifest->{afterToken})
+        || $manifest->{afterToken} !~ /\A[0-9a-f]{64}\z/
+        || !defined($manifest->{draftPresent}) || ref($manifest->{draftPresent})
+        || $manifest->{draftPresent} !~ /\A[01]\z/);
+    return (undef, "Ungueltige Wizard-Transaktion in $filename")
+        if ($manifest->{beforeToken} eq $manifest->{afterToken});
+    return ($manifest, undef);
+}
+
+sub FHEMCMS_WizardGenerationPath {
+    my ($dataDir, $generation) = @_;
+    return undef if (!defined($generation) || $generation !~ /\Awizard-rollback-[A-Za-z0-9_-]{1,64}\z/);
+    return File::Spec->catdir($dataDir, $generation);
+}
+
+sub FHEMCMS_WizardRemoveGeneration {
+    my ($dataDir, $generation) = @_;
+    my $path = FHEMCMS_WizardGenerationPath($dataDir, $generation);
+    return 'Ungueltiger Wizard-Sicherungsname' if (!defined($path));
+    return 'Wizard-Sicherung darf kein Symlink sein' if (-l $path);
+    return undef if (!-e $path);
+    my $errors;
+    remove_tree($path, {safe => 1, error => \$errors});
+    return 'Wizard-Sicherung konnte nicht entfernt werden' if ($errors && @{$errors});
+    return undef;
+}
+
+sub FHEMCMS_WizardCleanupGenerations {
+    my ($dataDir, $keep) = @_;
+    opendir(my $dh, $dataDir) or return "Wizard-Sicherungen konnten nicht gelesen werden: $!";
+    my @generations = grep { /\Awizard-rollback-[A-Za-z0-9_-]{1,64}\z/ && $_ ne $keep } readdir($dh);
+    closedir($dh) or return "Wizard-Sicherungen konnten nicht geschlossen werden: $!";
+    for my $generation (@generations) {
+        my $error = FHEMCMS_WizardRemoveGeneration($dataDir, $generation);
+        return $error if (defined($error));
+    }
+    return undef;
+}
+
+sub FHEMCMS_WizardReadSnapshot {
+    my ($dataDir, $manifest, $liveBytes) = @_;
+    my $directory = FHEMCMS_WizardGenerationPath($dataDir, $manifest->{generation});
+    return (undef, 'Wizard-Sicherung ist nicht verfügbar') if (!defined($directory) || -l $directory || !-d $directory);
+    my $draftPath = File::Spec->catfile($directory, 'draft.json');
+    if ($manifest->{draftPresent}) {
+        return (undef, 'Wizard-Entwurfssicherung ist nicht verfügbar') if (-l $draftPath || !-f $draftPath);
+        my ($bytes, $readError) = FHEMCMS_ReadFile($draftPath);
+        return (undef, $readError) if (defined($readError));
+        return (undef, 'Wizard-Sicherung stimmt nicht mit dem vorherigen Zustand ueberein')
+            if (FHEMCMS_WizardTokenFromBytes($liveBytes, $bytes, 1) ne $manifest->{beforeToken});
+        my $config = eval { JSON::PP->new->utf8->decode($bytes) };
+        return (undef, 'Wizard-Entwurfssicherung ist ungueltig') if ($@ || !defined($config));
+        my $schema = ref($config) eq 'HASH' && defined($config->{schemaVersion})
+            && !ref($config->{schemaVersion}) && $config->{schemaVersion} eq '6' ? 6 : 5;
+        my $validation = FHEMCMS_ValidateConfig($config, $schema);
+        return (undef, "Wizard-Entwurfssicherung ist ungueltig: $validation") if (defined($validation));
+        return ({config => $config, bytes => $bytes}, undef);
+    }
+    return (undef, 'Wizard-Sicherung stimmt nicht mit dem vorherigen Zustand ueberein')
+        if (FHEMCMS_WizardTokenFromBytes($liveBytes, '', 0) ne $manifest->{beforeToken});
+    return ({config => undef, bytes => ''}, undef);
+}
+
+sub FHEMCMS_ReadWizardRollback {
+    my ($dataDir, $currentToken) = @_;
+    my ($manifest, $error) = FHEMCMS_WizardManifest($dataDir, 'wizard-rollback.json', {save => 1});
+    return (undef, $error) if (defined($error));
+    return (undef, undef) if (!$manifest);
+    my ($raw, $rawError) = FHEMCMS_WizardRawToken($dataDir);
+    return (undef, $rawError) if (defined($rawError));
+    return (undef, 'Zustand wurde waehrend der Wizard-Rollback-Pruefung geaendert')
+        if ($raw->{token} ne $currentToken);
+    if ($manifest->{afterToken} ne $currentToken) {
+        my $removeError = FHEMCMS_WizardRemoveGeneration($dataDir, $manifest->{generation});
+        return (undef, $removeError) if (defined($removeError));
+        my $pointerPath = File::Spec->catfile($dataDir, 'wizard-rollback.json');
+        return (undef, "Veralteter Wizard-Rollback-Marker konnte nicht entfernt werden: $!")
+            if (!unlink($pointerPath));
+        return (undef, undef);
+    }
+    my ($snapshot, $snapshotError) = FHEMCMS_WizardReadSnapshot($dataDir, $manifest, $raw->{live});
+    return (undef, $snapshotError) if (defined($snapshotError));
+    return ({manifest => $manifest, %{$snapshot}}, undef);
+}
+
+sub FHEMCMS_RecoverWizardRollback {
+    my ($dataDir) = @_;
+    my ($pending, $pendingError) = FHEMCMS_WizardManifest($dataDir, 'wizard-rollback.pending.json',
+        {save => 1, undo => 1});
+    return $pendingError if (defined($pendingError));
+    return undef if (!$pending);
+    my ($raw, $rawError) = FHEMCMS_WizardRawToken($dataDir);
+    return $rawError if (defined($rawError));
+    my $pointerPath = File::Spec->catfile($dataDir, 'wizard-rollback.json');
+    if ($pending->{action} eq 'undo') {
+        my ($pointer, $pointerError) = FHEMCMS_WizardManifest($dataDir, 'wizard-rollback.json', {save => 1});
+        return $pointerError if (defined($pointerError));
+        return 'Wizard-Rollback-Journal passt nicht zur Sicherung'
+            if (($pointer && ($pointer->{generation} ne $pending->{generation}
+                    || $pointer->{afterToken} ne $pending->{beforeToken}
+                    || $pointer->{beforeToken} ne $pending->{afterToken}
+                    || $pointer->{draftPresent} != $pending->{draftPresent}))
+                || (!$pointer && $raw->{token} eq $pending->{beforeToken}));
+    }
+    if ($raw->{token} eq $pending->{afterToken}) {
+        if ($pending->{action} eq 'save') {
+            my (undef, $snapshotError) = FHEMCMS_WizardReadSnapshot($dataDir, $pending, $raw->{live});
+            return $snapshotError if (defined($snapshotError));
+            my $pointer = {action => 'save', %{$pending}};
+            my $writeError = FHEMCMS_WizardAtomicWrite($pointerPath,
+                JSON::PP->new->utf8->canonical->encode($pointer));
+            return $writeError if (defined($writeError));
+            my $cleanupError = FHEMCMS_WizardCleanupGenerations($dataDir, $pending->{generation});
+            return $cleanupError if (defined($cleanupError));
+        } else {
+            my $removeError = FHEMCMS_WizardRemoveGeneration($dataDir, $pending->{generation});
+            return $removeError if (defined($removeError));
+            return "Wizard-Rollback-Marker konnte nicht entfernt werden: $!" if (-e $pointerPath && !unlink($pointerPath));
+        }
+    } elsif ($raw->{token} ne $pending->{beforeToken}) {
+        return 'Wizard-Transaktion weicht vom gespeicherten Zustand ab; bitte Zustand sichern und manuell pruefen';
+    } elsif ($pending->{action} eq 'save') {
+        my $removeError = FHEMCMS_WizardRemoveGeneration($dataDir, $pending->{generation});
+        return $removeError if (defined($removeError));
+    }
+    my $pendingPath = File::Spec->catfile($dataDir, 'wizard-rollback.pending.json');
+    return "Wizard-Journal konnte nicht entfernt werden: $!" if (!unlink($pendingPath));
+    return undef;
+}
+
+sub FHEMCMS_WizardRollbackDraft {
+    my ($dataDir) = @_;
+    my $recoveryError = FHEMCMS_RecoverWizardRollback($dataDir);
+    return (undef, $recoveryError) if (defined($recoveryError));
+    my ($raw, $rawError) = FHEMCMS_WizardRawToken($dataDir);
+    return (undef, $rawError) if (defined($rawError));
+    my ($rollback, $error) = FHEMCMS_ReadWizardRollback($dataDir, $raw->{token});
+    return (undef, $error) if (defined($error));
+    return ($rollback ? $rollback->{config} : undef, undef);
+}
+
+sub FHEMCMS_WriteWizardVersion5Draft {
+    my ($dataDir, $encoded, $expectedToken) = @_;
+    my ($raw, $rawError) = FHEMCMS_WizardRawToken($dataDir);
+    return $rawError if (defined($rawError));
+    return 'Zustand ist veraltet; bitte erneut laden' if ($raw->{token} ne $expectedToken);
+    my $afterToken = FHEMCMS_WizardTokenFromBytes($raw->{live}, $encoded, 1);
+    return 'Wizard-Erstellung hat keine Aenderung am Entwurf' if ($afterToken eq $expectedToken);
+
+    my $snapshot = eval { tempdir('wizard-rollback-XXXXXXXX', DIR => $dataDir, CLEANUP => 0) };
+    return 'Wizard-Sicherung konnte nicht angelegt werden' if ($@ || !defined($snapshot));
+    my $generation = File::Basename::basename($snapshot);
+    if ($raw->{draftPresent}) {
+        my $snapshotError = FHEMCMS_WizardAtomicWrite(File::Spec->catfile($snapshot, 'draft.json'), $raw->{draft});
+        if (defined($snapshotError)) {
+            my $removeError = FHEMCMS_WizardRemoveGeneration($dataDir, $generation);
+            Log3('FHEMCMS', 1, "FHEMCMS: unvollstaendige Wizard-Sicherung konnte nicht entfernt werden: $removeError")
+                if (defined($removeError));
+            return $snapshotError;
+        }
+    }
+
+    my $pending = {
+        action => 'save', generation => $generation, beforeToken => $expectedToken,
+        afterToken => $afterToken, draftPresent => $raw->{draftPresent},
+    };
+    my $pendingPath = File::Spec->catfile($dataDir, 'wizard-rollback.pending.json');
+    my $pendingError = FHEMCMS_WizardAtomicWrite($pendingPath,
+        JSON::PP->new->utf8->canonical->encode($pending));
+    if (defined($pendingError)) {
+        my $removeError = FHEMCMS_WizardRemoveGeneration($dataDir, $generation);
+        Log3('FHEMCMS', 1, "FHEMCMS: unvollstaendige Wizard-Sicherung konnte nicht entfernt werden: $removeError")
+            if (defined($removeError));
+        return $pendingError;
+    }
+
+    my ($checkRaw, $checkError) = FHEMCMS_WizardRawToken($dataDir);
+    return $checkError if (defined($checkError));
+    if ($checkRaw->{token} ne $expectedToken && $checkRaw->{token} ne $afterToken) {
+        return "Wizard-Journal konnte nach einer konkurrierenden Aenderung nicht entfernt werden: $!"
+            if (!unlink($pendingPath));
+        my $removeError = FHEMCMS_WizardRemoveGeneration($dataDir, $generation);
+        return $removeError if (defined($removeError));
+        return 'Zustand ist veraltet; bitte erneut laden';
+    }
+
+    my $writeError = FHEMCMS_WizardAtomicWrite(File::Spec->catfile($dataDir, 'draft.json'), $encoded);
+    if (defined($writeError)) {
+        my $recoveryError = FHEMCMS_RecoverWizardRollback($dataDir);
+        return "$writeError; Wizard-Journal konnte nicht bereinigt werden: $recoveryError"
+            if (defined($recoveryError));
+        return $writeError;
+    }
+    return FHEMCMS_RecoverWizardRollback($dataDir);
+}
+
+sub FHEMCMS_UndoWizardDraft {
+    my ($dataDir, $expectedToken) = @_;
+    return 'Ungueltige Zustandskennung'
+        if (!defined($expectedToken) || ref($expectedToken) || $expectedToken !~ /\A[0-9a-f]{64}\z/);
+    my ($state, $stateError) = FHEMCMS_ReadVersion5State($dataDir, 1);
+    return $stateError if (defined($stateError));
+    return 'Zustand ist veraltet; bitte erneut laden' if ($state->{token} ne $expectedToken);
+    return 'Es gibt keine rueckgaengig zu machende Wizard-Erstellung' if (!$state->{wizardRollback});
+    my ($rollback, $rollbackError) = FHEMCMS_ReadWizardRollback($dataDir, $state->{token});
+    return $rollbackError if (defined($rollbackError));
+    return 'Wizard-Sicherung ist nicht verfügbar' if (!$rollback);
+
+    my ($raw, $rawError) = FHEMCMS_WizardRawToken($dataDir);
+    return $rawError if (defined($rawError));
+    my $previousToken = FHEMCMS_WizardTokenFromBytes(
+        $raw->{live}, $rollback->{bytes}, $rollback->{manifest}{draftPresent});
+    my $pending = {
+        action => 'undo', generation => $rollback->{manifest}{generation},
+        beforeToken => $state->{token}, afterToken => $previousToken,
+        draftPresent => $rollback->{manifest}{draftPresent},
+    };
+    my $pendingPath = File::Spec->catfile($dataDir, 'wizard-rollback.pending.json');
+    my $pendingError = FHEMCMS_WizardAtomicWrite($pendingPath,
+        JSON::PP->new->utf8->canonical->encode($pending));
+    return $pendingError if (defined($pendingError));
+
+    my ($checkRaw, $checkError) = FHEMCMS_WizardRawToken($dataDir);
+    return $checkError if (defined($checkError));
+    if ($checkRaw->{token} ne $pending->{beforeToken}
+        && $checkRaw->{token} ne $pending->{afterToken}) {
+        return "Wizard-Journal konnte nach einer konkurrierenden Aenderung nicht entfernt werden: $!"
+            if (!unlink($pendingPath));
+        return 'Zustand ist veraltet; bitte erneut laden';
+    }
+    return FHEMCMS_RecoverWizardRollback($dataDir)
+        if ($checkRaw->{token} eq $pending->{afterToken});
+
+    my $draftPath = File::Spec->catfile($dataDir, 'draft.json');
+    my $restoreError;
+    if ($pending->{draftPresent}) {
+        $restoreError = FHEMCMS_WizardAtomicWrite($draftPath, $rollback->{bytes});
+    } elsif (!unlink($draftPath)) {
+        $restoreError = "Wizard-Entwurf konnte nicht entfernt werden: $!";
+    }
+    if (defined($restoreError)) {
+        my $recoveryError = FHEMCMS_RecoverWizardRollback($dataDir);
+        return "$restoreError; Wizard-Journal konnte nicht bereinigt werden: $recoveryError"
+            if (defined($recoveryError));
+        return $restoreError;
+    }
+    return FHEMCMS_RecoverWizardRollback($dataDir);
 }
 
 sub FHEMCMS_NormalizeWidgetIds {
@@ -3461,7 +3916,7 @@ sub FHEMCMS_SaveFreeformRollback {
 }
 
 sub FHEMCMS_WriteVersion5Draft {
-    my ($dataDir, $config, $expectedToken, $allowFreeform) = @_;
+    my ($dataDir, $config, $expectedToken, $allowFreeform, $wizardRollback) = @_;
     return 'Ungueltige Zustandskennung'
         if (!defined($expectedToken) || ref($expectedToken) || $expectedToken !~ /\A[0-9a-f]{64}\z/);
     my $schema = $allowFreeform && ref($config) eq 'HASH' && defined($config->{schemaVersion})
@@ -3485,6 +3940,8 @@ sub FHEMCMS_WriteVersion5Draft {
             return $snapshotError if (defined($snapshotError));
         }
     }
+    return FHEMCMS_WriteWizardVersion5Draft($dataDir, $encoded, $expectedToken)
+        if ($wizardRollback);
 
     my $tmp = File::Spec->catfile($dataDir, 'draft.json.v5.tmp');
     my $out;
@@ -3591,13 +4048,13 @@ sub FHEMCMS_LayoutDraftCommand {
     return 'version5draft ist ein interner Befehl; bitte den CMS-Editor verwenden'
         if (!defined($action) || (!ref($action) && $action eq ''));
     return 'Unbekannte versionierte Entwurfsaktion'
-        if (!defined($action) || ref($action) || $action !~ /\A(?:save|publish|discard)\z/);
-    my $required = $action eq 'save' ? 2 : 1;
+        if (!defined($action) || ref($action) || $action !~ /\A(?:save|wizard-save|wizard-undo|publish|discard)\z/);
+    my $required = $action eq 'save' || $action eq 'wizard-save' ? 2 : 1;
     return "Versionierte Aktion $action erwartet $required Parameter" if (@args != $required);
     my $token = $args[0];
     return 'Ungueltige Zustandskennung'
         if (!defined($token) || ref($token) || $token !~ /\A[0-9a-f]{64}\z/);
-    if ($action eq 'save') {
+    if ($action eq 'save' || $action eq 'wizard-save') {
         my $encoded = $args[1];
         return 'Konfiguration ist nicht Base64-kodiert'
             if (!defined($encoded) || ref($encoded));
@@ -3608,8 +4065,10 @@ sub FHEMCMS_LayoutDraftCommand {
         return 'Konfiguration ist zu gross' if (length($bytes) > $FHEMCMS_MAX_CONFIG_BYTES);
         my $config = eval { JSON::PP->new->utf8->decode($bytes) };
         return 'Konfiguration ist kein gueltiges JSON' if ($@ || !defined($config));
-        return FHEMCMS_WriteVersion5Draft($dataDir, $config, $token, $allowFreeform);
+        return FHEMCMS_WriteVersion5Draft($dataDir, $config, $token, $allowFreeform,
+            $action eq 'wizard-save');
     }
+    return FHEMCMS_UndoWizardDraft($dataDir, $token) if ($action eq 'wizard-undo');
     return FHEMCMS_DiscardVersion5Draft($dataDir, $token, $allowFreeform) if ($action eq 'discard');
     my (undef, $error) = FHEMCMS_PublishVersion5Draft($dataDir, $token, $allowFreeform);
     return $error;
