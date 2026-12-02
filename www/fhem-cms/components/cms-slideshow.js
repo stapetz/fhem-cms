@@ -19,6 +19,7 @@ export class FHEMCMSSlideshow extends LitElement {
     assetFolders: {state: true},
     draftColor: {state: true},
     backgroundTransparent: {state: true},
+    draftAutoplay: {state: true},
   };
 
   static styles = css`
@@ -51,7 +52,8 @@ export class FHEMCMSSlideshow extends LitElement {
     button { font:inherit; min-width:48px; min-height:48px; padding:8px; cursor:pointer;
       border:1px solid var(--cms-border,#43564a); border-radius:999px;
       color:var(--cms-text,#edf4ef); background:var(--cms-surface-raised,#2a3b32); }
-    button:focus-visible, input:focus-visible, select:focus-visible { outline:2px solid var(--cms-accent,#8fd0a8); }
+    button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-visible {
+      outline:2px solid var(--cms-accent,#8fd0a8); }
     .dots { position:absolute; bottom:0; left:0; right:0; display:flex;
       overflow-x:auto; touch-action:pan-x pan-y; }
     .dots button { border:0; padding:0; background:transparent; }
@@ -67,7 +69,26 @@ export class FHEMCMSSlideshow extends LitElement {
     form { display:grid; gap:12px; }
     label { display:grid; gap:4px; }
     label.check { display:flex; align-items:center; gap:8px; }
-    .background-color { display:grid; grid-template-columns:64px minmax(0,1fr); align-items:center; gap:12px; }
+    .color-picker { position:relative; width:64px; }
+    .color-picker summary { display:block; width:64px; height:48px; padding:8px;
+      border:1px solid var(--cms-border,#43564a); border-radius:12px; cursor:pointer; list-style:none; }
+    .color-picker summary::-webkit-details-marker { display:none; }
+    .color-swatch { display:block; width:100%; height:100%; border-radius:4px; }
+    .transparent-swatch { background:linear-gradient(135deg,transparent 46%,var(--cms-danger,#ff453a) 47% 53%,transparent 54%),
+      conic-gradient(#888 25%,#ddd 0 50%,#888 0 75%,#ddd 0) 0 0 / 12px 12px; }
+    .color-options { position:absolute; z-index:2; top:100%; left:0; display:flex; align-items:center;
+      gap:8px; padding:8px; border:1px solid var(--cms-border,#43564a); border-radius:12px;
+      background:var(--cms-dialog-surface,var(--cms-surface,#202e27)); }
+    .color-options button { width:48px; border-radius:8px; }
+    .color-options label { white-space:nowrap; }
+    .color-options input { min-width:64px; }
+    .options-row { display:flex; align-items:center; gap:8px; min-width:0; }
+    label.check { min-height:48px; cursor:pointer; }
+    .options-row label { white-space:nowrap; gap:4px; }
+    .options-row input[type="checkbox"] { margin:0; }
+    .autoplay-row { gap:8px; }
+    .autoplay-row input[type="number"] { width:72px; min-width:0; }
+    [hidden] { display:none !important; }
     input[type="color"] { padding:4px; cursor:pointer; }
     input:not([type="checkbox"]), select { width:100%; min-height:48px; font:inherit; color:inherit;
       border:1px solid var(--cms-border,#43564a); border-radius:12px; padding:8px;
@@ -91,6 +112,7 @@ export class FHEMCMSSlideshow extends LitElement {
     this.assetFolders = null;
     this.draftColor = '#000000';
     this.backgroundTransparent = true;
+    this.draftAutoplay = false;
     this.catalogGeneration = 0;
     this.refreshTimer = null;
     this.loopRefresh = null;
@@ -257,22 +279,45 @@ export class FHEMCMSSlideshow extends LitElement {
             <option value="contain" ?selected=${config.fit === 'contain'}>Vollständig</option>
           </select></label>
           <div>
-            <label for="background-color">Hintergrundfarbe</label>
-            <div class="background-color">
-              <input id="background-color" name="background" type="color" .value=${this.draftColor}
-                ?disabled=${this.backgroundTransparent} @input=${event => { this.draftColor = event.currentTarget.value; }}>
-              <label class="check"><input name="transparent" type="checkbox" .checked=${this.backgroundTransparent}
-                @change=${event => { this.backgroundTransparent = event.currentTarget.checked; }}> Transparent</label>
-            </div>
+            <span>Hintergrundfarbe</span>
+            <details class="color-picker">
+              <summary aria-label=${`Hintergrundfarbe: ${this.backgroundTransparent ? 'Transparent' : this.draftColor}`}>
+                <span class=${`color-swatch${this.backgroundTransparent ? ' transparent-swatch' : ''}`}
+                  style=${this.backgroundTransparent ? '' : `background:${this.draftColor}`}></span>
+              </summary>
+              <div class="color-options">
+                <button type="button" aria-label="Transparent" title="Transparent"
+                  aria-pressed=${String(this.backgroundTransparent)} @click=${event => {
+                    this.backgroundTransparent = true;
+                    const picker = event.currentTarget.closest('details');
+                    picker.open = false;
+                    picker.querySelector('summary').focus();
+                  }}><span class="color-swatch transparent-swatch" style="height:28px"></span></button>
+                <label>Farbe wählen<input name="background" type="color" .value=${this.draftColor}
+                  @click=${() => { this.backgroundTransparent = false; }}
+                  @input=${event => {
+                    this.draftColor = event.currentTarget.value;
+                    this.backgroundTransparent = false;
+                  }}></label>
+              </div>
+            </details>
           </div>
-          <label class="check"><input name="autoplay" type="checkbox" .checked=${config.autoplay === true}> Automatisch abspielen</label>
-          <label>Intervall in Sekunden<input name="interval" type="number" min="1" max="3600" required .value=${String(config.interval || 10)}></label>
+          <div class="options-row autoplay-row">
+            <label class="check"><input name="autoplay" type="checkbox" .checked=${this.draftAutoplay}
+              @change=${event => { this.draftAutoplay = event.currentTarget.checked; }}> Automatisch abspielen</label>
+            <input name="interval" type="number" min="1" max="3600" required
+              aria-label="Intervall in Sekunden" ?hidden=${!this.draftAutoplay}
+              ?disabled=${!this.draftAutoplay} .value=${String(config.interval || 10)}>
+            <span ?hidden=${!this.draftAutoplay}>s</span>
+          </div>
           <label>Übergang<select name="transition">
             ${[['fade','Überblenden'],['slide','Schieben'],['none','Keine']].map(([value,label]) =>
               html`<option value=${value} ?selected=${config.transition === value}>${label}</option>`)}
           </select></label>
-          <label class="check"><input name="arrows" type="checkbox" .checked=${config.arrows === true}> Pfeile anzeigen</label>
-          <label class="check"><input name="dots" type="checkbox" .checked=${config.dots === true}> Punkte anzeigen</label>
+          <div class="options-row">
+            <label class="check"><input name="arrows" type="checkbox" .checked=${config.arrows === true}> Pfeile anzeigen</label>
+            <label class="check"><input name="dots" type="checkbox" .checked=${config.dots === true}> Punkte anzeigen</label>
+          </div>
           <p class="error" role="alert">${this.dialogError}</p>
           <div class="actions">
             <button class="danger" type="button" ?hidden=${this.isNew} @click=${this.deleteWidget}>Entfernen</button>
@@ -287,10 +332,13 @@ export class FHEMCMSSlideshow extends LitElement {
     this.isNew = isNew;
     this.backgroundTransparent = !this.config.background || this.config.background === 'transparent';
     this.draftColor = /^#[0-9a-f]{6}$/i.test(this.config.background || '') ? this.config.background : '#000000';
+    this.draftAutoplay = this.config.autoplay === true;
     this.dialogError = '';
     this.draftSource = structuredClone(this.config.source);
     await this.updateComplete;
     const dialog = this.renderRoot.querySelector('[data-dialog]');
+    dialog.querySelector('.color-picker').open = false;
+    dialog.querySelector('[name="interval"]').value = String(this.config.interval || 10);
     showCmsModal(dialog);
     if (this.draftSource?.mode === 'folder') {
       const source = this.draftSource;
@@ -342,8 +390,8 @@ export class FHEMCMSSlideshow extends LitElement {
     const values = form.elements;
     const source = {...this.draftSource, order: values.order.value};
     validateSlideshowSelection(source);
-    const background = values.transparent.checked ? 'transparent' : values.background.value;
-    const interval = Number(values.interval.value);
+    const background = this.backgroundTransparent ? 'transparent' : values.background.value;
+    const interval = values.autoplay.checked ? Number(values.interval.value) : (this.config.interval || 10);
     const title = values.title.value.trim();
     if (!/^(?:transparent|#[0-9a-f]{6})$/i.test(background)) throw new Error('Hintergrund muss transparent oder eine Farbe #RRGGBB sein');
     if (!Number.isInteger(interval) || interval < 1 || interval > 3600) throw new Error('Intervall muss zwischen 1 und 3600 Sekunden liegen');

@@ -8,14 +8,25 @@ Die Bestandsaufnahme und Gruppierung der Widget-Konfigurationsdialoge steht in
 
 ## Führendes Zielbild und bisheriger Stand
 
-### Bild anzeigen / Slideshow (lokal, 1.54.1-dev, Refs #340)
+### Bild anzeigen / Slideshow (lokal, 1.54.2-dev, Refs #340)
 
 Widgetauswahl und Konfiguration heissen jetzt „Bild anzeigen / Slideshow“.
 Typ, gespeicherte IDs und Konfigurationsschema bleiben unveraendert.
-Die Hintergrundfarbe verwendet einen nativen Color-Picker und eine separate
-Transparent-Auswahl statt einer Texteingabe. Transparenz deaktiviert den Picker,
-erhaelt aber die im offenen Dialog zuletzt gewaehlte Farbe. Gespeichert wird
-weiterhin ausschliesslich `transparent` oder `#RRGGBB`.
+Die Hintergrundfarbe verwendet eine aufklappbare Farbauswahl mit einem
+durchgestrichenen Transparent-Farbfeld und nativer Farbeingabe. Keine separate
+Transparent-Checkbox. Der eingebettete Browser unterstuetzt `input[type=color]`
+mit `alpha` nicht (Probe: `#12345600` wird auf `#123456` gekuerzt);
+deshalb ist das transparente Feld innerhalb der Farbauswahl implementiert,
+statt einen nicht uebermittelten nativen Leerwert vorauszusetzen.
+Die zuletzt gewaehlte Farbe bleibt beim Umschalten im offenen Dialog erhalten.
+Gespeichert wird weiterhin ausschliesslich `transparent` oder `#RRGGBB`.
+
+Pfeile und Punkte stehen als Checkboxen in einer gemeinsamen Zeile.
+Das Intervall steht nur bei aktivem Autoplay neben dessen Checkboxtext.
+Bei ausgeschaltetem Autoplay ist die Eingabe versteckt und deaktiviert;
+eine ungueltige versteckte Eingabe blockiert das Speichern nicht.
+Aus-/Einschalten erhaelt den eingegebenen Wert; erneutes Oeffnen verwirft
+ungespeicherte Eingaben und stellt die konfigurierte Dauer wieder her.
 
 Am Ende einer Ordner-Bildliste darf ein ausstehender Katalogabruf den
 Bildwechsel nicht blockieren. Der Abruf laeuft im Hintergrund; solange er
@@ -32,9 +43,10 @@ loescht weiterhin nur den Auswahlverweis. Fehlende Assets bleiben erkennbar
 und verhindern unveraendert das Bestaetigen einer ungueltigen Auswahl.
 
 Regression: `node --test --test-name-pattern='Slideshow|Assetmanager selects multiple|shared Assetmanager handles|All widget configuration dialogs show previews without writes' t/35_schema5_scaling.test.js`
-prueft 7 Browserfaelle mit insgesamt 892 Checks. Darin enthalten sind echte
+prueft 7 Browserfaelle mit insgesamt 922 Checks. Darin enthalten sind echte
 parallele Einzelbild-/Mehrbild-Widgets, ein ueber mehrere Durchlaeufe
-zurueckgehaltener Katalogabruf, Color-/Transparenzserialisierung, Tastaturfokus,
+zurueckgehaltener Katalogabruf, Color-/Transparenzserialisierung, die integrierte
+Transparent-Auswahl, bedingtes Intervall, einzeilige Optionen, Tastaturfokus,
 Reihenfolge und die Auswahl auf Desktop/390px. Dazu kommen 19 Node-Checks
 aus `t/137_slideshow_playback.test.js` und `t/138_slideshow_sources.test.js`
 sowie 28 Perl-Checks aus `t/141_slideshow_validation.t`.
@@ -540,7 +552,7 @@ Animationsframe. Slide und harter Schnitt bleiben unveraendert.
 `t/142_slideshow_widget.html` prueft drei aufeinanderfolgende Wechsel,
 laufende Animationen, die echte Zwischen-Deckkraft nach 300 ms und
 unterschiedliche alte/neue Bildquellen; Reduced Motion bleibt animationsfrei.
-Desktop und 390px haben aktuell je 88, Reduced Motion 82 Browserchecks.
+Desktop und 390px haben aktuell je 98, Reduced Motion 92 Browserchecks.
 Die bisherige reine Animationsnamen-Pruefung war kein Nachweis fuer einen
 wahrnehmbaren Verlauf. Die konkrete Safari-Rueckmeldung ist durch lokale
 Chrome-Tests allein nicht abschliessend als behoben nachgewiesen.
