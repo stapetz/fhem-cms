@@ -233,7 +233,53 @@ export function schema5WidgetSuggestions(device, logInfo, registry = defaultWiza
   ];
 }
 
-export function createSchema5MagicPlan(devices, loggedReadingsByDevice = new Map()) {
+function combineClimateSensors(suggestions) {
+  const climateInTable = suggestions.some(widget => widget.type === 'fhem-table' && Array.isArray(widget.rows)
+    && widget.rows.some(row => row.label === 'Temperatur' || row.label === 'Luftfeuchtigkeit'));
+  if (climateInTable) return suggestions;
+  const temperature = suggestions.filter(widget =>
+    (widget.type === 'fhem-value' && widget.label === 'Temperatur')
+    || (widget.type === 'fhem-chart' && widget.label === 'Temperaturverlauf'));
+  const humidity = suggestions.filter(widget => widget.type === 'fhem-value' && widget.label === 'Luftfeuchtigkeit');
+  if (temperature.length !== 1 || humidity.length !== 1 || temperature[0].device === humidity[0].device) {
+    return suggestions;
+  }
+  const selected = [temperature[0], humidity[0]];
+  const combined = {type:'fhem-table', device:selected[0].device, title:'Raumklima', label:'Raumklima',
+    rows:selected.map(({device, reading, label, unit}) => ({
+      device, reading, label:label === 'Temperaturverlauf' ? 'Temperatur' : label, ...(unit ? {unit} : {}),
+    }))};
+  const index = Math.min(...selected.map(widget => suggestions.indexOf(widget)));
+  return suggestions.flatMap((widget, position) => [
+    ...(position === index ? [combined] : []),
+    ...(!selected.includes(widget) || widget.type === 'fhem-chart' ? [widget] : []),
+  ]);
+}
+
+function ambiguousClimateSources(suggestions) {
+  const temperature = new Set();
+  const humidity = new Set();
+  for (const widget of suggestions) {
+    const readings = widget.type === 'fhem-table' ? widget.rows
+      : ['fhem-value', 'fhem-chart'].includes(widget.type) ? [widget] : [];
+    for (const reading of readings || []) {
+      const target = ['Temperatur', 'Temperaturverlauf'].includes(reading.label) ? temperature
+        : reading.label === 'Luftfeuchtigkeit' ? humidity : null;
+      if (target) target.add(JSON.stringify([reading.device, reading.reading]));
+    }
+
+  }
+  return temperature.size > 0 && humidity.size > 0 && (temperature.size > 1 || humidity.size > 1);
+}
+
+function ambiguousContacts(devices) {
+  return devices.flatMap(device => {
+    const readings = deviceContactCandidates(device);
+    return readings.length > 1 ? [{device:device.name, readings}] : [];
+  });
+}
+
+function magicRoomDevices(devices, registry = defaultWizardWidgetRegistry) {
   const grouped = groupSchema5DevicesByRoom(devices);
   const childrenByParent = new Map();
   for (const device of devices) {
@@ -325,18 +371,74 @@ export function createSchema5MagicPlan(devices, loggedReadingsByDevice = new Map
   return { pages: candidates, startRoom: candidates[0].room };
 }
 
-export function createSchema5RoomPlan(room, devices, selectedNames, loggedReadingsByDevice = new Map()) {
+export function createSchema5RoomPlan(room, devices, selectedNames, loggedReadingsByDevice = new Map(),
+  registry = defaultWizardWidgetRegistry, contactChoices = new Map()) {
   const selected = devices.filter(({ name }) => selectedNames.has(name));
-  const widgets = selected.flatMap((device) =>
-    schema5WidgetSuggestions(device, loggedReadingsByDevice.get(device.name)))
+  const suggestions = selected.flatMap((device) =>
+    schema5WidgetSuggestions(device, loggedReadingsByDevice.get(device.name), registry));
+  for (const device of selected) {
+    const reading = contactChoices.get(device.name);
+    if (!reading) continue;
+    const candidates = deviceContactCandidates(device);
+    if (candidates.length < 2 || !candidates.includes(reading)) {
+      throw new Error(`Die Kontaktauswahl für „${device.name}“ ist nicht mehr gültig.`);
+    }
+    const selectedDevice = {...device, readings:{[reading]:device.readings[reading]}};
+    const contacts = registry.extraSuggestions(selectedDevice, loggedReadingsByDevice.get(device.name),
+      {type:'smart-card'})
+      .filter(widget => widget.type === 'smart-card' && widget.variant === 'contact' && widget.reading === reading);
+    if (!contacts.length) {
+      throw new Error(`Das Kontakt-Reading „${reading}“ von „${device.name}“ hat keinen erkannten Kontaktzustand.`);
+    }
+    suggestions.push(...contacts);
+  }
+  const widgets = combineClimateSensors(suggestions)
     .map((suggestion) => ({ ...suggestion, included: true }));
-  const supportedDevices = new Set(widgets.map(({ device }) => device));
+  const supportedDevices = new Set(widgets.flatMap(({ device, rows }) =>
+    [device, ...(rows || []).map(row => row.device)]));
   return {
     room,
     title: room,
     included: true,
     widgets,
+    ambiguousClimate: ambiguousClimateSources(suggestions),
+    ambiguousContacts: ambiguousContacts(selected).filter(({device}) => !contactChoices.has(device)),
     unsupported: selected.filter(({ name }) => !supportedDevices.has(name)).map(({ name }) => name),
+  };
+}
+
+export function magicHomePlans(plans) {
+  if (!Array.isArray(plans) || !plans.length) throw new Error('Magic benötigt mindestens einen Raum.');
+  const pages = structuredClone(plans);
+  const names = new Set(pages.map(page => page.room));
+  let homeRoom = '__magic_home__';
+  while (names.has(homeRoom)) homeRoom += '_';
+  const titles = new Set(['start']);
+  for (const page of pages) {
+    let title = page.title;
+    let suffix = 2;
+    while (titles.has(title.toLocaleLowerCase())) {
+      const ending = ` (${suffix++})`;
+      title = `${page.title.slice(0, 128 - ending.length)}${ending}`;
+    }
+    page.title = title;
+    titles.add(title.toLocaleLowerCase());
+  }
+  const widgets = [];
+  for (let index = 0; widgets.length < 12; index++) {
+    let found = false;
+    for (const page of pages) {
+      const widget = page.widgets.filter(entry => entry.included)[index];
+      if (!widget) continue;
+      found = true;
+      widgets.push(structuredClone(widget));
+      if (widgets.length === 12) break;
+    }
+    if (!found) break;
+  }
+  return {
+    startRoom: homeRoom,
+    pages: [{room: homeRoom, title: 'Start', included: true, widgets}, ...pages],
   };
 }
 
