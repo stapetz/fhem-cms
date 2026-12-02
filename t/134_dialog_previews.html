@@ -39,7 +39,8 @@ try {
   const openPanel = () => new Schema5WidgetPanel({root,controller,services,pageId:'start',token:'test',onClose() {}});
   panel = openPanel();
   const names = [...root.querySelectorAll('.cms-widget-choice')].map(button => button.textContent);
-  check(names.length === 28 && names.includes('Slideshow'), 'All 28 widget choices, including Slideshow, are covered');
+  check(names.length === 28 && names.includes('Bild anzeigen / Slideshow'),
+    'All 28 widget choices, including Bild anzeigen / Slideshow, are covered');
   panel.close();
   for (const name of names) {
     panel = openPanel();

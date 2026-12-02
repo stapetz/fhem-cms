@@ -17,6 +17,8 @@ export class FHEMCMSSlideshow extends LitElement {
     draftSource: {state: true},
     dialogError: {state: true},
     assetFolders: {state: true},
+    draftColor: {state: true},
+    backgroundTransparent: {state: true},
   };
 
   static styles = css`
@@ -65,6 +67,8 @@ export class FHEMCMSSlideshow extends LitElement {
     form { display:grid; gap:12px; }
     label { display:grid; gap:4px; }
     label.check { display:flex; align-items:center; gap:8px; }
+    .background-color { display:grid; grid-template-columns:64px minmax(0,1fr); align-items:center; gap:12px; }
+    input[type="color"] { padding:4px; cursor:pointer; }
     input:not([type="checkbox"]), select { width:100%; min-height:48px; font:inherit; color:inherit;
       border:1px solid var(--cms-border,#43564a); border-radius:12px; padding:8px;
       background:var(--cms-bg,#17211d); }
@@ -85,8 +89,11 @@ export class FHEMCMSSlideshow extends LitElement {
     this.draftSource = null;
     this.dialogError = '';
     this.assetFolders = null;
+    this.draftColor = '#000000';
+    this.backgroundTransparent = true;
     this.catalogGeneration = 0;
     this.refreshTimer = null;
+    this.loopRefresh = null;
     this.generation = 0;
     this.playback = null;
     this.playbackKey = '';
@@ -106,7 +113,14 @@ export class FHEMCMSSlideshow extends LitElement {
         }
         this.current = current;
       },
-      onLoop: () => this.config?.source?.mode === 'folder' ? this.refresh({preserveCurrent: false}) : undefined});
+      onLoop: () => {
+        if (this.config?.source?.mode !== 'folder' || this.loopRefresh) return;
+        const request = this.refresh();
+        this.loopRefresh = request;
+        void request.finally(() => {
+          if (this.loopRefresh === request) this.loopRefresh = null;
+        });
+      }});
     this.refreshTimer = setInterval(() => { void this.refresh(); }, REFRESH_MS);
     if (this.hasUpdated) void this.refresh();
   }
@@ -117,6 +131,7 @@ export class FHEMCMSSlideshow extends LitElement {
     this.catalogGeneration++;
     clearInterval(this.refreshTimer);
     this.refreshTimer = null;
+    this.loopRefresh = null;
     this.playback?.dispose();
     this.playback = null;
     this.playbackKey = '';
@@ -192,7 +207,7 @@ export class FHEMCMSSlideshow extends LitElement {
     const dotCount = Math.min(current.total || 0, 5);
     const firstDot = Math.max(0, Math.min(current.index - 2, current.total - dotCount));
     return html`
-      <article class="tile" tabindex=${this.hasAttribute('editing') ? '-1' : '0'} aria-label=${config.title || 'Slideshow'}
+      <article class="tile" tabindex=${this.hasAttribute('editing') ? '-1' : '0'} aria-label=${config.title || 'Bild anzeigen / Slideshow'}
         style=${`background:${background}`}
         @keydown=${this.onKey} @pointerdown=${this.onPointerDown} @pointerup=${this.onPointerUp}
         @pointercancel=${() => { this.pointer = null; }}>
@@ -217,9 +232,9 @@ export class FHEMCMSSlideshow extends LitElement {
               @click=${() => this.select(index)}></button>`)}
         </div>` : ''}
       </article>
-      <dialog data-dialog @cancel=${this.onCancel} aria-label="Slideshow konfigurieren">
+      <dialog data-dialog @cancel=${this.onCancel} aria-label="Bild anzeigen / Slideshow konfigurieren">
         <form @submit=${this.saveConfig}>
-          <h3>Slideshow konfigurieren</h3>
+          <h3>Bild anzeigen / Slideshow konfigurieren</h3>
           <label>Titel (optional)<input name="title" maxlength="64" .value=${config.title || ''}></label>
           <label class="check cms-title-visibility"><input name="showTitle" type="checkbox"
             .checked=${config.showTitle !== false}> Titel anzeigen</label>
@@ -241,7 +256,15 @@ export class FHEMCMSSlideshow extends LitElement {
             <option value="cover" ?selected=${config.fit === 'cover'}>Füllend</option>
             <option value="contain" ?selected=${config.fit === 'contain'}>Vollständig</option>
           </select></label>
-          <label>Hintergrund (transparent oder #RRGGBB)<input name="background" .value=${config.background || 'transparent'}></label>
+          <div>
+            <label for="background-color">Hintergrundfarbe</label>
+            <div class="background-color">
+              <input id="background-color" name="background" type="color" .value=${this.draftColor}
+                ?disabled=${this.backgroundTransparent} @input=${event => { this.draftColor = event.currentTarget.value; }}>
+              <label class="check"><input name="transparent" type="checkbox" .checked=${this.backgroundTransparent}
+                @change=${event => { this.backgroundTransparent = event.currentTarget.checked; }}> Transparent</label>
+            </div>
+          </div>
           <label class="check"><input name="autoplay" type="checkbox" .checked=${config.autoplay === true}> Automatisch abspielen</label>
           <label>Intervall in Sekunden<input name="interval" type="number" min="1" max="3600" required .value=${String(config.interval || 10)}></label>
           <label>Übergang<select name="transition">
@@ -262,6 +285,8 @@ export class FHEMCMSSlideshow extends LitElement {
 
   async openConfig({isNew = false} = {}) {
     this.isNew = isNew;
+    this.backgroundTransparent = !this.config.background || this.config.background === 'transparent';
+    this.draftColor = /^#[0-9a-f]{6}$/i.test(this.config.background || '') ? this.config.background : '#000000';
     this.dialogError = '';
     this.draftSource = structuredClone(this.config.source);
     await this.updateComplete;
@@ -317,7 +342,7 @@ export class FHEMCMSSlideshow extends LitElement {
     const values = form.elements;
     const source = {...this.draftSource, order: values.order.value};
     validateSlideshowSelection(source);
-    const background = values.background.value.trim();
+    const background = values.transparent.checked ? 'transparent' : values.background.value;
     const interval = Number(values.interval.value);
     const title = values.title.value.trim();
     if (!/^(?:transparent|#[0-9a-f]{6})$/i.test(background)) throw new Error('Hintergrund muss transparent oder eine Farbe #RRGGBB sein');
@@ -341,7 +366,7 @@ export class FHEMCMSSlideshow extends LitElement {
   }
 
   async deleteWidget() {
-    if (!window.confirm('Dieses Slideshow-Widget entfernen?')) return;
+    if (!window.confirm('Dieses Bild-/Slideshow-Widget entfernen?')) return;
     try {
       if (typeof this.services?.deleteWidget !== 'function') throw new Error('Löschdienst nicht verfügbar');
       await this.services.deleteWidget(this.config.id);
