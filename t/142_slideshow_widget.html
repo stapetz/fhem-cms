@@ -237,6 +237,61 @@ try {
   for (let index = 0; index < 8; index++) await item.refresh();
   check(item.playback.sources.join(',') === shuffled && item.playback.generation === before,
     'unchanged shuffled catalog does not restart playback during refresh');
+  await item.openConfig();
+  await item.updateComplete;
+  const sourceSummary = () => item.shadowRoot.querySelector('[data-source-summary]').textContent;
+  check(sourceSummary() === 'Ordner: Stammordner', 'root folder uses its Assetmanager name instead of root ID');
+  const originalPicker = services.pickAsset;
+  catalog = {...catalog, folders:[{id:id('d'),name:'Urlaub <b>Nordsee</b>',parent:'root'}]};
+  services.pickAsset = async options => {
+    check(options.mode === 'folder', 'folder picker receives folder mode');
+    return {folder:id('d')};
+  };
+  await item.pickSource();
+  await item.updateComplete;
+  check(sourceSummary() === 'Ordner: Urlaub <b>Nordsee</b>' && !sourceSummary().includes(id('d')),
+    'newly selected folder shows the catalog name rather than its internal ID');
+  check(!item.shadowRoot.querySelector('[data-source-summary] b'), 'folder names are rendered as text, not markup');
+  check(JSON.stringify(item.collectWidget().source) === JSON.stringify({mode:'folder',folder:id('d'),order:'shuffle'}),
+    'persisted folder source still contains only its stable ID and selection settings');
+  item.closeConfig(false);
+  item.config = {...widget,source:{mode:'folder',folder:id('d'),order:'name'}};
+  await item.updateComplete;
+  catalog = {...catalog,folders:[{id:id('d'),name:'Nordsee 2026',parent:'root'}]};
+  await item.openConfig();
+  await item.updateComplete;
+  check(sourceSummary() === 'Ordner: Nordsee 2026', 'reopened configuration resolves current renamed folder');
+  item.closeConfig(false);
+  catalog = {...catalog,folders:[]};
+  await item.refresh();
+  await item.openConfig();
+  await item.updateComplete;
+  check(sourceSummary() === 'Ordner: Ordner nicht mehr vorhanden'
+    && item.message.includes('existiert nicht mehr'), 'deleted folders are explicit without exposing an ID as their name');
+  item.closeConfig(false);
+  const originalList = services.listSlideshowAssets;
+  services.listSlideshowAssets = async () => { throw new Error('Katalog offline'); };
+  await item.openConfig();
+  await item.updateComplete;
+  check(sourceSummary() === 'Ordner: Ordnername nicht verfügbar'
+    && item.dialogError.includes('Katalog offline'), 'catalog failure is reported rather than displaying an ID');
+  item.closeConfig(false);
+  services.listSlideshowAssets = originalList;
+  services.pickAsset = originalPicker;
+  let releaseOldCatalog;
+  services.listSlideshowAssets = () => new Promise(resolve => { releaseOldCatalog = resolve; });
+  const oldCatalog = item.loadAssetCatalog();
+  const namedCatalog = {...catalog,folders:[{id:id('d'),name:'Aktueller Name',parent:'root'}]};
+  services.listSlideshowAssets = async () => namedCatalog;
+  await item.loadAssetCatalog();
+  releaseOldCatalog({...namedCatalog,folders:[{id:id('d'),name:'Veralteter Name',parent:'root'}]});
+  await oldCatalog;
+  await item.updateComplete;
+  check(sourceSummary() === 'Ordner: Aktueller Name', 'late catalog replies cannot overwrite a newer folder name');
+  services.listSlideshowAssets = originalList;
+  item.config = {...widget,source:{mode:'folder',folder:'root',order:'shuffle'}};
+  await item.updateComplete;
+  await item.refresh();
   await item.playback.select(item.playback.sources.indexOf(`media/${id('b')}.png`));
   item.config = {...widget, source:{mode:'files',ids:[id('a'),id('b')],order:'manual'}};
   await waitFor(() => item.current.source === `media/${id('a')}.png`

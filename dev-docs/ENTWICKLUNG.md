@@ -458,10 +458,21 @@ Animationsframe. Slide und harter Schnitt bleiben unveraendert.
 `t/142_slideshow_widget.html` prueft drei aufeinanderfolgende Wechsel,
 laufende Animationen, die echte Zwischen-Deckkraft nach 300 ms und
 unterschiedliche alte/neue Bildquellen; Reduced Motion bleibt animationsfrei.
-Desktop und 390px haben je 71, Reduced Motion 65 Browserchecks.
+Desktop und 390px haben je 80, Reduced Motion 74 Browserchecks.
 Die bisherige reine Animationsnamen-Pruefung war kein Nachweis fuer einen
 wahrnehmbaren Verlauf. Die konkrete Safari-Rueckmeldung ist durch lokale
 Chrome-Tests allein nicht abschliessend als behoben nachgewiesen.
+
+Die Slideshow-Konfiguration loest Ordner-IDs ueber den validierten
+Assetkatalog in den aktuellen Assetmanager-Namen auf (#338).
+Das gilt nach der Auswahl, nach Umbenennen und beim erneuten Oeffnen;
+`root` heisst wie im Assetmanager „Stammordner“. Fehlende Ordner und
+Katalogfehler werden ausdruecklich benannt. Namen werden als Text gerendert,
+nicht als HTML. Verspaetete Katalogantworten duerfen neuere Namen nicht
+ueberschreiben. Der gespeicherte `source`-Vertrag bleibt unveraendert
+ID-basiert; Ordnernamen werden nicht im Widget dupliziert.
+Regression: Browserfall `Slideshow widget renders` sowie
+`node --test t/137_slideshow_playback.test.js t/138_slideshow_sources.test.js`.
 
 Die Standardtimer in `slideshow-playback.js` rufen `globalThis.setTimeout`
 und `globalThis.clearTimeout` mit dem globalen Browserkontext auf. Native
