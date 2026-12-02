@@ -15,7 +15,17 @@ import { fitLinkWidget } from '../www/fhem-cms/js/link-widget.js';
 const output = document.querySelector('#result');
 let checks = 0;
 const check = (condition, message) => { if (!condition) throw new Error(message); checks++; };
-const settle = () => new Promise(resolve => setTimeout(resolve, 230));
+const settle = async (columns, navHeight) => {
+  await new Promise(resolve => setTimeout(resolve, 230));
+  for (let attempt = 0; attempt < 120; attempt++) {
+    if (getComputedStyle(root).display === 'flex') return;
+    const nav = [...root.children].find(element => element.gridstackNode?.id === '__nav');
+    const expected = root.getBoundingClientRect().width / columns * navHeight;
+    if (nav && Math.abs(nav.getBoundingClientRect().height - expected) < 0.75) return;
+    await new Promise(resolve => setTimeout(resolve, 20));
+  }
+  throw new Error('GridStack did not settle to the current container width');
+};
 const root = document.querySelector('#grid');
 const shell = root.closest('.cms-shell');
 const rect = element => {
@@ -61,6 +71,7 @@ try {
     const original = JSON.stringify(config);
     const measurements = [];
     for (const editing of [null, { onChange() { throw new Error('Rendering must not save'); }, onEdit() {} }]) {
+      shell.style.width = '2560px';
       const view = new Schema5View({ GridStack, root, config, status: document.createElement('p'), editing,
         client: { jsonlist: async () => [{ name: 'Test',
           readings: { temperature: '21', desiredTemperature: '22' } }], subscribe() {}, unsubscribe() {} },
@@ -70,7 +81,7 @@ try {
       try {
         for (const width of [2560, 1920, 1400, 1280, 1000, 800, 700, 601, 600, 393, 2560]) {
           shell.style.width = `${width}px`;
-          await settle();
+          await settle(columns, config.navigation.grid.h);
           const items = Object.fromEntries([...root.children].map(element => [
             element.gridstackNode.id, rect(element.querySelector('.grid-stack-item-content')),
           ]));

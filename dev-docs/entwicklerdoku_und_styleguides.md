@@ -10,6 +10,11 @@ Sicherheitsanforderungen und den Entwicklungs- und Freigabeprozess. Die folgende
 Codebeispiele sind Implementierungsmuster und dürfen bestehende Sicherheitsprüfungen
 nicht ersetzen.
 
+Für neue visuelle Gestaltungsentscheidungen ist der
+[fhem-cms-ui-Skill](../.github/skills/fhem-cms-ui/SKILL.md) führend. Die
+konkreten Architektur-, Barrierefreiheits-, Sicherheits- und
+Kompatibilitätsverträge dieses Styleguides bleiben verbindlich.
+
 ---
 
 ### Einheitliche Geräteauswahl und Titeloption
@@ -166,7 +171,7 @@ Standard. Datenvertrag und Migration stehen in der
   CSS-Pixel stark, nicht interaktiv und nur während der Geste sichtbar.
   Griffe und Guides im Editor-Overlay halten, damit sie nicht am Widget
   abgeschnitten werden. Theme-Tokens (`--cms-*`), gut sichtbaren Fokus und
-  ausreichend große Touch-Ziele (mindestens 44×44 CSS-Pixel für Bedienelemente;
+  ausreichend große Touch-Ziele (mindestens 48×48 CSS-Pixel für Bedienelemente;
   größere bestehende Vorgaben beibehalten) verwenden.
 - Bei `stack` unter 640 CSS-Pixeln im Inhaltsbereich oder in der
   Phone-Vorschau einspaltig und ohne Hintergrundbild anzeigen. Kacheln in
@@ -192,14 +197,15 @@ blendet sie wieder aus. Live-Ansicht und Vorschau zeigen keine Editor-Aktionen.
   Knopfmaße, Symbolschrift, Abstände und Radius; dies gilt auch für Raster
   innerhalb eines skalierten gemeinsamen Canvas. Größere Basisschrift darf
   Ziele vergrößern, nie verkleinern.
-- Schmale Widgets umbrechen die Aktionen in weitere Zeilen, statt die Ziele
-  zu schrumpfen. Werkzeugleiste außerhalb des Inhalts-Clippings halten,
-  ausgewähltes Widget vor benachbarten Widgets anzeigen und Abstand zu
-  Größenanfassern erhalten. Bei flachen Widgets darf die Leiste ober-/unterhalb
-  stehen; `fitWidgetTools` hält sie innerhalb des Canvas bzw. Rasterbereichs
-  und passt sie bei Auswahl, Gesten und Ansichtsgrößenänderungen neu ein.
-  Sehr hohe Leisten bleiben scrollbar. Kleine Widget-Geometrie nicht
-  automatisch ändern.
+- Die Aktionen bleiben stets in einer horizontalen Reihe und schrumpfen nicht.
+  Werkzeugleiste außerhalb des Widget-Inhalts halten, ausgewähltes Widget vor
+  benachbarten Widgets anzeigen und Abstand zu Größenanfassern erhalten.
+  `fitWidgetTools` positioniert die Leiste oberhalb des Widgets oder bei
+  fehlendem Platz darunter und hält sie innerhalb des sichtbaren Viewports.
+  Passt die Mindestbreite der Ziele nicht in einen extrem schmalen Viewport,
+  bleibt die Leiste einzeilig und wird horizontal scrollbar. Bei Auswahl,
+  Scrollen, Gesten und Ansichtsgrößenänderungen wird sie neu eingepasst. Kleine
+  Widget-Geometrie nicht automatisch ändern.
 - Theme-Tokens für Fläche, Text, Rahmen und Feedback, sprechende
   `aria-label`/Tooltips, sichtbarer Tastaturfokus und unmittelbares Press-Feedback.
   Neue Widgets dürfen keine eigenen kleineren Editorleisten einführen.
@@ -649,7 +655,7 @@ FHEM-Authentifizierung, Geräte-/Befehlsrechte und CSRF bleiben wirksam.
 
 Persistenz: `fhem-cms-data/<Device>/assets.json` enthält Ordner, Assetmetadaten
 und Policy. Ordner sind logische Metadaten: Umbenennen/Verschieben darf keine
-Datei-URLs verändern. Bestehende `media/<md5>.(png|jpg|gif)`-Bilder werden ohne
+Datei-URLs verändern. Bestehende `media/<md5>.(png|jpg|gif|webp)`-Bilder werden ohne
 Verschieben automatisch erfasst. Dokumente liegen als opake `.bin`-Dateien unter
 `fhem-cms-data/<Device>/assets/`, niemals im statischen Webverzeichnis.
 Gespeicherte Dokumentlinks haben die Form
@@ -765,7 +771,7 @@ an der Konfigurationsvalidierung, ohne Links stillschweigend zu entfernen.
 
 Frontend- und Perl-Validierung müssen denselben Vertrag durchsetzen
 (`js/link-widget.js`, `FHEMCMS_ValidateLinks`). Bilder verwenden ausschließlich
-`media/<32 hex>.(png|jpg|gif)` und den gemeinsamen Assetpicker.
+`media/<32 hex>.(png|jpg|gif|webp)` und den gemeinsamen Assetpicker.
 Linktexte werden als Textknoten, nicht als HTML eingesetzt. Neue Tabs verwenden
 `noopener noreferrer`; Fensteranfragen zusätzlich `popup`. Ein `null`-Ergebnis
 bei `window.open` mit `noopener` beweist keinen Popupblocker und darf nicht als
@@ -889,13 +895,13 @@ automatisch freigegebenen Architektur- oder Implementierungsentscheidungen.
 
 ### 5.1 Verbindliches Widget-Design (Refs #196)
 
-Die Designvorgaben aus dem
-[Google-Grundprompt](./google_prompt_fuer_widgets.md) ersetzen die bisherigen
-optischen Widget-Vorgaben, insbesondere die starre Zwei-Zeilen-Regel mit
-15/12-Pixel-Schrift und die bisherige Farbpalette. Architektur, gespeicherte
-Konfigurationen, Sanitizer, sichere Bedienung und Barrierefreiheit bleiben
-verbindlich. Technische Ausgabevorgaben für KI-HTML sind keine neue Freigabe
-für Skripte oder Befehle in Widgets.
+Die visuellen Vorgaben des
+[fhem-cms-ui-Skills](../.github/skills/fhem-cms-ui/SKILL.md) ersetzen die
+bisherigen allgemeinen optischen Widget-Vorgaben. Die nachfolgenden
+Implementierungs- und Regressionserfordernisse bleiben verbindlich:
+Architektur, gespeicherte Konfigurationen, Sanitizer, sichere Bedienung und
+Barrierefreiheit. Technische Ausgabevorgaben für KI-HTML sind keine neue
+Freigabe für Skripte oder Befehle in Widgets.
 
 Alle 15 bestehenden Widgettypen sind auf `dev` umgestellt (Refs #196–#199):
 Tabelle, SolarFlow, Uhr, Linkwidget, Thermostat, Wert-Anzeige, Schalter, Taster,
@@ -905,44 +911,21 @@ selbst verfasste Inhalte und explizite Benutzerfarben werden nicht umgestaltet.
 Navigation und Verwaltungsdialoge sind keine zusätzlichen Daten-Widgettypen.
 
 Die elf nachgezogenen Typen verwenden `js/widget-design.js` als gemeinsame
-Designbasis. `widget-content-fit.js` ergänzt die messende Inhaltsanpassung für
-Wert, Schalter, Taster und Symbol: mindestens 12px Text, mindestens 48px
-Touchfläche, bei Platzmangel scrollbare Inhalte statt unlesbarer Verkleinerung.
-Auch die Kopfzeile liegt im normalen Layoutfluss und überlagert keine Inhalte.
+Implementierungsbasis. Die folgenden früheren allgemeinen Stilrezepte sind
+nicht mehr verbindlich; neue visuelle Entscheidungen folgen dem UI-Skill.
+`widget-content-fit.js` ergänzt die messende Inhaltsanpassung für Wert,
+Schalter, Taster und Symbol: mindestens 12px Text, mindestens 48px Touchfläche,
+bei Platzmangel scrollbare Inhalte statt unlesbarer Verkleinerung. Auch die
+Kopfzeile liegt im normalen Layoutfluss und überlagert keine Inhalte.
 Bestehende Raster werden nicht migriert. Neu angelegte Anruflisten erhalten
 mehr Anfangshöhe für die lesbare Kopfzeile und Tabellenzeilen.
 Regression: `t/84_widget_design.html` erfasst alle elf Typen im echten Raster
 mit gemessenen Kachelbreiten und laufenden Theme-/Glass-Wechseln.
 
-- **Basis:** `system-ui, -apple-system, "Segoe UI", Roboto, sans-serif`,
-  geerbte Textfarbe, volle verfügbare Breite/Höhe, `border-box`, vertikale
-  Flexbox, 14px Abstand und 8px Innenabstand.
-- **Kopfzeile:** Flexbox mit `space-between`, vertikal zentriert, 8px Abstand
-  unten, untere Linie `1px solid rgba(128,128,128,.25)`. Titel 1.4rem/fett,
-  optional fachlich passendes Emoji; Untertitel .86rem mit Deckkraft .72.
-  Vorhandene Titel und deren Sichtbarkeit/Ausrichtung bleiben erhalten.
-  Keine erfundenen Untertitel, Badges oder Zustände zur Dekoration hinzufügen.
-- **Status-Badge, falls fachlich vorhanden:** Radius 20px, Innenabstand
-  4px 12px, Schrift .8rem/600.
-- **Mehrteilige Widgets:** CSS-Grid mit
-  `repeat(auto-fit, minmax(min(100%, 300px), 1fr))` und 14px Abstand.
-  Die Ergänzung `min(100%, 300px)` verhindert Überlauf unter 300px
-  tatsächlicher Kachelbreite; die Browserbreite allein ist kein Maßstab.
-- **Hero-Karte:** Radius 16px, Innenabstand 16px,
-  `linear-gradient(135deg, rgba(16,185,129,.15), rgba(59,130,246,.12))`,
-  Rahmen `1px solid rgba(16,185,129,.35)`.
-  Primärwert 2.7rem/800, Sekundärwert 1.75rem/700, Fortschrittsbalken
-  13px hoch mit Radius 99px. Sub-Pills erhalten Radius 10px und
-  `rgba(128,128,128,.12)` als Hintergrund.
-- **Detail-Karte:** `rgba(128,128,128,.08)` als Hintergrund, Rahmen
-  `1px solid rgba(128,128,128,.18)`, Radius 14px, Innenabstand 14px.
-  Kartenüberschrift mit unterer Linie `rgba(128,128,128,.2)`.
-  Key-Value-Zeilen mit gegenüberliegenden Bezeichnern/Werten,
-  Schrift .86rem und Trennlinien `rgba(128,128,128,.1)`.
-  Tabellen behalten ihre semantischen Spalten und numerisch ausgerichteten
-  Werte; nicht jede Datentabelle benötigt eine Hero-Karte.
-- **Fußzeile, falls vorhanden:** Flexbox mit `space-between`,
-  Schrift .75rem und Deckkraft .65.
+Vorhandene Titel, Inhalte, Ausrichtungen und explizite Benutzerfarben bleiben
+erhalten. Keine erfundenen Untertitel, Badges oder Zustände zur Dekoration
+hinzufügen. Tabellen behalten ihre semantischen Spalten und numerisch
+ausgerichteten Werte; nicht jede Datentabelle benötigt eine Hero-Karte.
 
 Text darf auf kleinen Kacheln nicht auf unlesbare Container-Schriftgrößen
 schrumpfen. Lange Bezeichner/Werte umbrechen, zusätzliche Zeilen vertikal
@@ -1085,8 +1068,9 @@ Hintergründe. Ein einzelner Screenshot im Standard-Glass-Theme reicht nicht.
   Dialoge übernehmen die eingestellte Transparenz des Seitenthemes dynamisch;
   die Seite bleibt hinter Widgetdialogen sichtbar und gesperrt. Verschachtelte
   Editorhüllen dürfen den Hintergrund nicht mehrfach abdunkeln.
-- Innere Flächen nur dezent (`rgba(128,128,128,.08)`), Rahmen/Trenner
-  entsprechend Grundprompt. Keine zusätzliche `--cms-surface`-Ebene etwa in
+- Innere Flächen nur dezent; Rahmen und Trenner folgen dem
+  [fhem-cms-ui-Skill](../.github/skills/fhem-cms-ui/SKILL.md). Keine zusätzliche
+  `--cms-surface`-Ebene etwa in
   Tabellenköpfen oder SVG-Stationen. Semantische Akzentfarben sind erlaubt,
   dürfen die geerbte Textfarbe aber nicht pauschal ersetzen.
 - Nur die gewünschte Darstellung übernehmen, keine zusätzlichen Inhalte
@@ -1149,18 +1133,18 @@ prüfen. Bestehende Referenztests:
 [`44_placeholder_units.html`](../t/44_placeholder_units.html) und
 [`46_unit_inputs.html`](../t/46_unit_inputs.html).
 
-### 5.4 Verbindliche semantische Farbpalette
+### 5.4 Verbindliche semantische Farbverwendung
+
+Die Farbverwendung folgt dem [fhem-cms-ui-Skill](../.github/skills/fhem-cms-ui/SKILL.md):
+Licht und Dimmer nutzen warme Amber-Akzente, Heizung Orange-Rot, Kühlung,
+Klima und Wasser kühle Blau-/Cyan-Akzente, bestätigte Sicherheits-/OK-Zustände
+Grün und Warnungen, ausdrücklich zugeordnete offene Zustände sowie schwache
+Batterien Gelb/Rot. Inaktive Geräte bleiben neutral und zurückhaltend.
 
 Farbkodierung ist ein Zusatzsignal und nur für eindeutig bekannte fachliche
-Zustände zulässig. Die neue Palette ersetzt die bisherigen Designfarben:
-
-| Bedeutung | Akzent | Transparente Fläche |
-|---|---|---|
-| OK, Akku, Ertrag; geschlossener/sicherer Zustand | `#10b981` | `rgba(16,185,129,.15)` |
-| Verbrauch, Reichweite, Ist; Kühlung | `#3b82f6` | `rgba(59,130,246,.15)` |
-| PV, Laden, Soll; Beleuchtung/Heizen | `#f59e0b` | `rgba(245,158,11,.15)` |
-| Netz, Information | `#8b5cf6` | `rgba(139,92,246,.15)` |
-| Fehler, Bezug, Alarm; offener Sicherheitskontakt | `#ef4444` | `rgba(239,68,68,.15)` |
+Zustände zulässig. Bestehende Konfigurationen und explizite Benutzerfarben
+bleiben erhalten; eine gestalterische Vorgabe allein autorisiert keine
+automatische Umfärbung bereits gespeicherter Inhalte.
 
 Eine generische Tabelle färbt Messwerte nicht allein anhand ihres Vorzeichens
 oder Readingnamens ein. Bedeutung und Farbe müssen fachlich gesichert sein.

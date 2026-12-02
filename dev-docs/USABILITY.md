@@ -137,7 +137,7 @@ Zuordnung hier ist keine Implementierungs- oder Releasefreigabe.
 | Widgets/Seiten duplizieren und Vorlagen | [#143](https://github.com/stapetz/fhem-cms/issues/143) | Veröffentlicht; Starterbibliothek und sicherer Austausch bleiben [#282](https://github.com/stapetz/fhem-cms/issues/282)/[#283](https://github.com/stapetz/fhem-cms/issues/283). |
 | Bedingte Sichtbarkeit | [#144](https://github.com/stapetz/fhem-cms/issues/144) | Veröffentlicht, einschließlich Editor-Markierung und `collapse`/`keep-space`; Hervorhebung und vollständige Kontrastprüfung bleiben [#162](https://github.com/stapetz/fhem-cms/issues/162). |
 | Wertelisten und Dropdown-Steuerungen | [#145](https://github.com/stapetz/fhem-cms/issues/145) | Veröffentlicht; neue Controls verwenden weiterhin nur nachgewiesene Set-Befehle. |
-| Interne Seiten und Widgets als Modal-Inhalt | [#157](https://github.com/stapetz/fhem-cms/issues/157) | Folgeumfang; bestehende Modal-Grundfunktion (#146) ist geschlossen. Überschneidung mit #31 vor Umsetzung klären. |
+| Interne Seiten und Widgets als Modal-Inhalt | [#157](https://github.com/stapetz/fhem-cms/issues/157) | Folgeumfang; bestehende Modal-Grundfunktion (#146) ist geschlossen. #157 betrifft navigationsfreie Ziele und einzelne Widgetreferenzen; Widgetgruppen im Link-Popup bleiben separat in [#31](https://github.com/stapetz/fhem-cms/issues/31). |
 | FHEM-gesteuerte Kiosk-Aktionen | [#147](https://github.com/stapetz/fhem-cms/issues/147) | Client-Zuordnung, Berechtigungen und Nutzerinteraktion abstimmen. |
 | Assetmanager-Suche und Filter | [#126](https://github.com/stapetz/fhem-cms/issues/126) | Als spätere Version vorgemerkt; Lösch-/Uploadwirkung bleibt sofort sichtbar. |
 
@@ -204,7 +204,7 @@ Energienormalisierung
   ([#280](https://github.com/stapetz/fhem-cms/issues/280)), nicht garantieren.
 - Safari-Rotation [#255](https://github.com/stapetz/fhem-cms/issues/255)
   benötigt weiter eine Diagnose und Geräteabnahme; sie ist kein
-  veröffentlichungsbereiter Fix. Kontrast-/Touchprüfung
+  umgesetzter oder veröffentlichungsbereiter Fix. Kontrast-/Touchprüfung
   [#162](https://github.com/stapetz/fhem-cms/issues/162)/
   [#164](https://github.com/stapetz/fhem-cms/issues/164) bleibt gemeinsame
   Voraussetzung der neuen UI.

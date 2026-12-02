@@ -28,6 +28,10 @@ t/69_cms_admin.html, bestehende Asset-Perl-/Clienttests; Chrome auch bei 390px.
 
 Für neue CMS-Entwicklungen und das Refactoring ist die
 [Entwicklerdoku und der Styleguide](./entwicklerdoku_und_styleguides.md) führend.
+Für neue visuelle Gestaltungsentscheidungen ist zusätzlich der
+[fhem-cms-ui-Skill](../.github/skills/fhem-cms-ui/SKILL.md) führend. Er ersetzt
+keine bestehenden Architektur-, Sicherheits-, Barrierefreiheits- oder
+Kompatibilitätsverträge.
 Bei abweichenden Architektur- und Gestaltungsvorgaben in dieser Datei gilt das
 neue Dokument als Ziel. Die nachfolgenden Beschreibungen dokumentieren teilweise
 den bisherigen oder einen früher geplanten Stand; sie sind kein Nachweis, dass das
@@ -432,6 +436,165 @@ allgemeine Verfügbarkeits- und Sicherheitsnachweise für beliebige Widgettypen
 fehlen. Ein Testadapter allein macht keinen
 Widgettyp im Editor oder Backend verfügbar. #325 bleibt in Arbeit.
 
+## Slideshow: interne Quellen und Wiedergabe (dev, Teilstand Refs #320, #321 und #323)
+
+Die Standardtimer in `slideshow-playback.js` rufen `globalThis.setTimeout`
+und `globalThis.clearTimeout` mit dem globalen Browserkontext auf. Native
+Timer duerfen nicht als Methoden des Players aufgerufen werden: WebKit
+weist den falschen Receiver zurueck. Injizierte Testtimer bleiben moeglich.
+`t/137_slideshow_playback.test.js` prueft einen strikten globalen Receiver,
+Autoplay und Dispose; `t/139_slideshow_playback.html` prueft native Timer,
+Bildwechsel und Pausieren im Browser.
+
+Neue Assetmanager-Uploads speichern den serverseitigen Abschlusszeitpunkt
+`uploadedAt` als ganzzahlige Unix-Sekunden. Deduplizierung, Umbenennen und
+Verschieben erhalten den ursprünglichen Zeitpunkt. Ältere Katalogeinträge und
+über den alten Medien-Upload angelegte Bilder bleiben ohne Datum; es wird kein
+Dateisystemdatum als Uploadzeitpunkt ausgegeben. Ein Katalog mit `uploadedAt`
+ist mit älteren Modulversionen nicht lesbar: Vor einem Downgrade muss der
+passende alte Katalog samt zugehörigen Assetdateien aus einer Sicherung
+wiederhergestellt werden. Das spätere Release muss diesen Kompatibilitätspunkt
+im Releasehinweis nennen und prüfen.
+
+Der interne Endpunkt `fhemcms-images/<Device>/<Asset-ID>` liefert vorhandene
+PNG-, JPEG-, GIF- und WebP-Bilder nach denselben Berechtigungsprüfungen wie der
+Dokumentdownload mit korrektem MIME-Typ, `nosniff` und begrenztem Streaming.
+Die gespeicherten Bildpfade bleiben `media/<ID>.<Endung>`; WebP wird an
+der Darstellungsgrenze auf diesen Endpunkt abgebildet. Neue Kataloge erlauben
+WebP standardmäßig; bestehende Richtlinien bleiben unverändert und können
+WebP ausdrücklich ergänzen. WebP-Bilddateien und ihre Verweise sind mit
+älteren CMS-Versionen nicht kompatibel; vor einem Downgrade passende
+Konfiguration, Katalog und Assetdateien gemeinsam wiederherstellen.
+`prove -I FHEM t/07_asset_manager.t` prüft zusätzlich einen JSON-Roundtrip
+des WebP-Hintergrundverweises durch den Entwurfsspeicher, unveränderte
+Live-Daten und den Löschschutz. Der JSON-Export enthält weder Bilddateien
+noch den Assetkatalog.
+Die Bildeditor-Formatprüfung kann bereits statische WebP-Container (VP8, VP8L
+und VP8X) mit begrenzten Abmessungen erkennen. Animierte oder beschädigte
+Container werden ausdrücklich abgewiesen. `node --test t/61_asset_image.test.js`
+und `node --test --test-name-pattern='image variants crop, resize and select without changing original' t/35_schema5_scaling.test.js`
+prüfen Formatgrenzen und ein vom Browser erzeugtes WebP. Die Ausgabe des
+Bildeditors bleibt wie bisher PNG beziehungsweise JPEG.
+Die EXIF-Auswertung erkennt außerdem Metadaten einschließlich GPS in
+WebP-Containern; beschädigte oder doppelte EXIF-Blöcke werden nicht als
+metadatenfrei ausgegeben. `node --test t/52_asset_exif.test.js` prüft beide
+TIFF-Byteordnungen, mögliche EXIF-Präfixe und beschädigte Container.
+
+`slideshow-sources.js` löst aus dem validierten Assetkatalog ausgewählte
+Bild-IDs oder die direkten Bilder eines vorhandenen Ordners auf. Dateiauswahl
+behält ihre manuelle Reihenfolge; alphabetische und zufällige Sortierung
+und aufsteigende Upload-Datumsortierung sind für beide Quellen möglich.
+Bilder ohne bekanntes Datum stehen bei Datumssortierung nach den datierten
+Bildern alphabetisch; ihre IDs werden für einen sichtbaren Hinweis gesondert
+zurückgegeben. Fehlende oder nicht als Bild verfügbare
+ausgewählte Assets werden getrennt zurückgegeben. Ein fehlender Ordner
+erzeugt einen Fehler. Die erneute Auflösung eines Ordners berücksichtigt
+den dann aktuellen Katalog; Unterordner werden nicht automatisch einbezogen.
+Der gemeinsame Assetmanager bietet für künftige Aufrufer `mode: 'images'`
+für eine geordnete Mehrfachauswahl über mehrere Ordner und `mode: 'folder'`
+für den gerade geöffneten Ordner einschließlich Stammordner. Die Rückgabe
+ist bei Mehrfachauswahl eine Liste der vollständigen Asseteinträge, bei
+Ordnerauswahl `{ folder: <id> }`, beim Abbruch jeweils `null`. Die Auswahl
+ändert keine Widgetkonfiguration. Ausgewählte Bilder lassen sich ordnen und
+entfernen. Wurde ein ausgewähltes Bild inzwischen gelöscht, verhindert ein
+sichtbarer Fehler die Übernahme bis es aus der Auswahl entfernt wurde.
+
+`slideshow-playback.js` verwaltet eine begrenzte Liste gültiger lokaler
+Bildpfade, Autoplay, Vor-/Zurück und direkte Auswahl. Es lädt zuerst das
+aktuelle und anschließend das nächste nutzbare Bild, überspringt Fehler
+begrenzt und meldet einen Fehler, wenn kein Bild geladen werden kann.
+Konfigurationswechsel und Entfernen brechen laufende Ladevorgänge ab und
+verhindern verspätete Updates; ein manuelles Weiterblättern setzt den Timer
+sofort zurück, auch wenn eine Ordneraktualisierung am Ende der Liste noch
+läuft. Spätere Bedienung verwirft deren überholtes Navigationsergebnis.
+Leere Listen, Einzelbilder und deaktiviertes Autoplay benötigen
+keinen Timer. Das Widget verwendet den abbrechbaren Browser-Bildlader und den
+Status-Callback. Das Vorladen blockiert den Wechseltimer nicht.
+Schlägt die Auflösung einer Bildadresse oder das Setzen der Bildquelle fehl,
+werden Abort-Listener und Bild-Handler ebenfalls freigegeben; der Fehler wird
+an die Wiedergabe weitergereicht.
+
+Der Löschschutz erkennt Slideshow-Datei-IDs sowie Ordner-IDs
+in Live und Entwurf; beschädigte Slideshow-Quellen verhindern Löschungen.
+Ein dynamisch ausgewählter Ordner schützt nicht jedes enthaltene Bild,
+damit Änderungen am Ordner weiterhin möglich bleiben. Die genaue Quellform
+wird auf Client und Server geprüft und ist in die Widget-Schemavalidierung
+für Schema 5 und 6 eingebunden.
+
+Das Lit-Widget ist in Widgetauswahl, Konfigurationsdialog, Liveansicht und
+aktionsfreie Dialogvorschau integriert. Es bietet Cover/Contain, Hintergrund,
+Autoplay, Übergänge, Pfeile, Punkte, Tastatur und Swipe. Für Ordner wird der
+Katalog spätestens beim Durchlauf und zusätzlich alle 30 Sekunden gelesen.
+Bei schmalen Kacheln bleibt der Anfang der horizontal scrollbaren Punktleiste
+erreichbar; die 48-Pixel-Ziele bleiben erhalten. Ein Touch-Browsertest
+(`node --test --test-name-pattern='Slideshow indicators scroll by touch' t/35_schema5_scaling.test.js`)
+prüft das Scrollen bis zum letzten Punkt ohne ungewollten Bildwechsel.
+Auch vertikales Seitenscrollen ausgehend von der Punktleiste wird geprüft.
+Bei turnusmäßigen Änderungen desselben Ordners bleibt das aktuelle Bild
+erhalten, sofern es noch enthalten ist; am Durchlaufende beginnt die erneuerte
+Bildliste bei ihrem ersten Bild. Ein expliziter Quellenwechsel beginnt ebenfalls
+von vorn. `node --test t/137_slideshow_playback.test.js` sowie
+`node --test --test-name-pattern='Slideshow widget renders' t/35_schema5_scaling.test.js`
+prüfen Bildauswahl, Timer und echte Browserdarstellung.
+Der Browsertest prüft außerdem das native Widget in beiden Editormodi:
+Tastaturverschiebung, GridStack-Größenänderung mit speicherbarer Geometrie,
+Freeform-Geometriedialog sowie Wiedergabe- und Ressourcenlebensdauer.
+Dies ist kein Nachweis für physische Drag-/Resize-Gesten auf realen Geräten.
+Gleichzeitige Slideshow-Abfragen teilen sich einen laufenden Lesezugriff;
+ein Ergebnis wird höchstens eine Sekunde wiederverwendet. Assetänderungen über
+dieselben Widget-Dienste invalidieren den Zwischenspeicher vor und nach dem
+Schreibvorgang; sonstige Änderungen werden beim nächsten Abruf nach Ablauf der
+Frist berücksichtigt. Lesefehler werden nicht zwischengespeichert.
+Konfigurationsvorschauen dürfen nur den
+Katalog lesen. Bilder ohne bekannten
+Uploadzeitpunkt und fehlende Auswahlen werden gemeldet. Die integrierte
+Auswahl stellt bereits ausgewählte Bild-IDs in ihrer Reihenfolge wieder her.
+WebP wird über den autorisierten Bildendpunkt ausgeliefert; die Prüfung auf
+einer echten FHEM-Installation steht noch aus. Echte Mobil- und Kiosk-Geräteprüfungen stehen noch aus.
+Der JSON-Roundtrip prüft über `t/69_cms_admin.html` den
+Administrationsdialog und über `t/92_schema6_persistence.t` den realen
+Entwurfsspeicher für Datei- und Ordnerquellen. Der JSON-Export enthält
+lediglich Konfigurationsreferenzen, weder Assetkatalog noch Bilddateien;
+die Tests behaupten daher keine Übertragung dieser Medien.
+Autoplay/Übergänge (#321), Navigation (#322), Bildquellen (#320) und
+Leistung (#323) sind lokal geprüft und stehen zur Geräteabnahme in „In Review“;
+der Grundstand ist seit 1.53.0-dev auf `dev` veröffentlicht.
+`prove t/141_slideshow_validation.t
+t/07_asset_manager.t` prüft Schema und Referenzschutz. `node --test t/137_slideshow_playback.test.js
+t/138_slideshow_sources.test.js` prüft unter anderem große Bildlisten,
+defekte Bilder, Timer, Abbruch, ausstehende Vorladungen und Quellauswahl.
+`node --test --test-name-pattern='Slideshow playback loads local images'
+t/35_schema5_scaling.test.js` prüft zusätzlich echte Bildanfragen und einen
+fehlenden Bildpfad im lokalen Chrome-Headless-Testserver. Die Mehrfach- und
+Ordnerauswahl und das Widget werden mit `node --test --test-name-pattern='Slideshow widget renders|Assetmanager selects
+multiple images and folders|shared Assetmanager handles folders'
+t/35_schema5_scaling.test.js` geprüft.
+`node --test --test-name-pattern='Slideshow bounds real image network'
+t/35_schema5_scaling.test.js` misst reale HTTP-Anfragen für einen Ordner mit
+1000 Bildern und einem defekten Bild: zunächst drei Downloads (aktuelles,
+defektes und nächstes nutzbares Bild), danach nur das folgende Bild und
+höchstens zwei gleichzeitig laufende Downloads. Beim Entfernen während eines
+Downloads folgen keine weiteren Anfragen. Der lokale Testserver liefert
+cachefähige 1-Pixel-Bilder und verzögert Antworten künstlich; dies ersetzt
+keine Laufzeit- oder Speichermessung mit hochauflösenden Bildern auf einem
+schwachen Gerät.
+Bei drei ausschließlich defekten Bildern prüft derselbe Test den sichtbaren
+Fehler und dass Autoplay keine erneuten Downloads auslöst.
+Bei manueller Auswahl eines Bildpunkts bleibt der Tastaturfokus auf dem
+gewählten Bild, auch wenn sich das Fenster der fünf sichtbaren Punkte
+verschiebt. Wechselt der Benutzer den Fokus während des Bildladens, wird er
+nicht zurückgeholt. Beide Fälle prüft der Netzwerk-Browsertest.
+Der Widget-Browsertest prüft Fade, Slide und harten Schnitt mit und ohne
+Reduced Motion sowie Maus-/Touch-Pointer, Abbruch, Tastatur, 48-Pixel-Ziele
+und den Editorzustand. Die Pointerereignisse sind synthetisch; echte
+Touch-/Scrollgesten sind auf den Zielgeräten abzunehmen.
+
+Der öffentlich einsehbare FHEM-Core ordnet `.webp` derzeit in
+`HttpUtils.pm` keinem Bild-MIME-Typ zu; `FHEMWEB` verwendet diese Zuordnung
+für statische Dateien. Die bloße Erweiterung der Dateinamenprüfung reicht
+deshalb nicht aus. Der eigene Bildendpunkt liefert `image/webp`; die
+Integration muss auf der vorgesehenen FHEM-Version getestet werden.
+
 ## Wizard-Bento: interne Layoutgrundlage (dev, Teilstand Refs #329)
 
 `wizard-bento-layout.js` berechnet aus expliziten Widget-Metadaten
@@ -486,9 +649,10 @@ denselben Katalog wie die Seiteneinstellungen; sie ändert nur den erzeugten
 Entwurf. Ohne Layoutauswahl bleibt das bisherige
 Raster aktiv. Die Übernahme speichert nur einen Entwurf; Schema 6 legt wie
 üblich vor dem ersten Upgrade eine Rollback-Sicherung an. Für das experimentelle
-Freeform-Layout lädt Magic keinen Standardhintergrund hoch; damit entstehen
-vor der Entwurfstransaktion keine zusätzlichen Medien. Im bisherigen
-Rasterablauf bleibt der Hintergrundupload unverändert. Die geführte
+Freeform-Layout zeigt Magic den mitgelieferten Standardhintergrund bereits
+in der aktionsfreien Vorschau. Erst bei der Uebernahme wird er wie im
+Rasterablauf als Medium gespeichert; Vorschau und Abbruch erzeugen keine
+zusaetzlichen Medien. Die geführte
 Zusammenfassung zeigt für Freeform eine echte, aktionsfreie Seitenvorschau
 im gewählten Geräteformat. Die Layoutdichte kann dort direkt geändert und
 anhand der tatsächlichen Widgetgeometrie verglichen werden; Seiten- und
@@ -578,6 +742,39 @@ ungültige und fehlende Werte, Pins sowie Speichern und Vorschau funktionieren
 ohne Gerätebefehle. Die optionalen getrennten Netzreadings und ein Vertrag
 für die damit verbundenen asynchronen Werte bleiben offen.
 
+## Livebetrieb: Ereignisbündelung und Wiederaufnahme (dev, Refs #284)
+
+Bei Rückkehr zu einer sichtbaren Schema-5- oder Schema-6-Seite werden bereits
+angezeigte Werte bis zum erfolgreichen Aktualisieren als veraltet markiert.
+Eine vor der Rückkehr gestartete Antwort wird nicht als aktueller Stand
+übernommen. Bei einem Netzwerkfehler bleiben die letzten Werte und der
+Fehlerhinweis erhalten; nach erfolgreicher Wiederverbindung werden sie erneut
+abgefragt.
+
+Der Offline-Test `node --test t/13_schema5_live.test.js t/14_schema5_view.test.js t/05_fhem_client.test.js`
+prüft Wiederaufnahme, laufende Abfragen, Fehler und Wiederverbindung sowie die
+bestehende Bündelung: 100 aufeinanderfolgende Ereignisse vor Ablauf des
+300-ms-Debounce erzeugen genau einen ausstehenden Timer und eine Werteabfrage.
+Die Tests simulieren Geräte und Ereignisse. Eine Last- oder Latenzmessung auf
+einer echten FHEM-Installation sowie die Geräteabnahme von Standby und
+WLAN-Wechsel bleiben offen.
+
+## Entwurfsstatus bei unklaren Antworten (dev, Refs #161)
+
+Die Editorleiste zeigt den bestätigten Stand als „Live“ oder „Entwurf“ und
+meldet ihn als barrierefreien Status. Sobald der Entwurfscontroller vor einer
+Aktion oder einem erneuten Laden seinen bestätigten Stand verwirft, zeigt die
+Leiste „Status ungeklärt“. Das gilt auch bei fehlgeschlagenem Speichern in
+einem geöffneten Dialog sowie bei unklarer Veröffentlichung oder Verwerfung.
+Erst nach erfolgreicher Zustandsprüfung wird wieder „Live“ oder „Entwurf“
+angezeigt. Fehler und die Aufforderung zum erneuten Laden bleiben sichtbar.
+
+Regression: `node --test t/17_schema5_draft.test.js t/19_schema5_editor.test.js t/26_schema5_editor_transport.test.js`
+und `node --test --test-name-pattern='real editor pointer drag and resize preserve appearance' t/35_schema5_scaling.test.js`.
+Erwartet: keine Erfolgsmeldung bei verlorener Antwort, korrekter Zustand nach
+erneutem Laden, Statussemantik und mindestens 4,5:1 Kontrast in Hell und
+Dunkel. Eine manuelle Screenreader- und Geräteabnahme steht aus.
+
 ## Formatvorschau für Platzhalter (dev, Refs #160)
 
 Der gemeinsame Platzhalterdialog für Textbaustein und freies HTML zeigt direkt
@@ -595,6 +792,237 @@ und `node --test t/08_html_bindings.test.js t/90_widget_dates.test.js`.
 Erwartet: Filteränderungen aktualisieren die Vorschau sofort; fehlende,
 leere, nicht numerische und potentiell veraltete Werte sind kenntlich, ohne
 Konfiguration oder FHEM zu verändern.
+
+## Thermostat-Erkennung und Schnellstart (dev, Refs #211 und #280)
+
+Die Thermostatauswahl lädt alle verfügbaren Devices; bestehende manuelle
+Reading-Zuordnungen bleiben erhalten. Die Erkennung nutzt bekannte Ist- und
+Sollreadings sowie nachgewiesene Set-Möglichkeiten. Für HMCCUCHN/HMCCUDEV
+mit `SET_TEMPERATURE` und angebotenem `desired-temp` wird beim Setzen
+ausdrücklich dieser Befehl genutzt; fehlt er, wird kein Befehl gesendet.
+Weitere Geräte mit `measuredTemperature` oder `actualTemperature` werden bei
+vorhandenem geeignetem Sollreading und Set-Befehl ebenfalls vorgeschlagen.
+Die Gerät-zuerst-Auswahl kann auf alle Widgettypen umgeschaltet werden; das
+ausgewählte Gerät wird für manuelle Thermostate übernommen. Ein expliziter,
+validierter `targetCommand` kann den automatischen Befehl überschreiben und
+bleibt in Schema 5/6 und Blueprints erhalten. Ein einzelnes numerisches
+DOIF-Reading `e_*_temperature` und `desired` mit passendem numerischem
+Set-Angebot werden erkannt; bei mehreren Kandidaten ist die Auswahl manuell.
+Numerische Set-Wertelisten werden als diskrete Reglerpositionen verwendet,
+Slider-Minimum/Schritt/Maximum geprüft; nicht unterstützte Angebote blockieren
+die Aktion mit sichtbarem Fehler. CUL_HM-Angebote wie
+`desired-temp (on|off|5.0..30.0;0.5)` verwenden den numerischen Bereich samt
+Schrittweite; `on` und `off` werden nicht als Temperaturwerte behandelt.
+MAX-Angebote für `desiredTemperature` können Betriebsarten wie `eco`,
+`comfort`, `boost` und `auto` neben numerischen Sollwerten enthalten; bekannte
+Modi werden nicht als Temperaturwerte interpretiert, unbekannte Optionen
+blockieren die Steuerung weiterhin.
+Befehle werden in Tests ausschließlich gestubbt.
+Im Konfigurationsdialog ist das Soll-Reading ausdrücklich als Anzeigequelle und
+der FHEM-Set-Befehl als Steuerung beschriftet. Zusätzliche Set-Angebotsformate
+werden anhand konkreter Geräteangebote ergänzt. Die reale Geräteabnahme steht
+aus.
+
+Der Einrichtungsassistent kann bei einer unveränderten leeren
+Live-Erstinstallation über `Einfügen → Einrichtungsassistent` geöffnet und
+mit Bestätigung eines vollständigen Entwurfsersatzes wiederholt werden.
+Nach Veröffentlichung oder bei alten aktiven CMS ist er nicht verfügbar.
+Öffnen und Abbrechen speichern nichts; die Auswahl und Magic erstellen nur
+nach Aktion einen Entwurf und veröffentlichen nicht automatisch. Die Dauer bis zur ersten Seite
+und weitergehende Einstiegshilfen aus #280 sind damit nicht abgenommen.
+
+Regressionsprüfungen: `node --test t/19_schema5_editor.test.js t/27_widget_services.test.js t/52_schema5_setup_wizard.test.js t/70_device_first.test.js`
+und `node --test --test-name-pattern='thermostat picker and target commands|Table labels follow actual|themes use and restore page backgrounds' t/35_schema5_scaling.test.js`.
+
+Widgetdialoge übernehmen bei Liquid Glass die aktuelle Seitentransparenz.
+Während der Widgetkonfiguration bleibt die Seite sichtbar, aber gesperrt;
+beim Schliessen wird sie wieder aufgebaut. Ein umgebender Editor-Dialog fügt
+keinen zweiten abdunkelnden Hintergrund hinzu. Themewechsel bleiben wirksam.
+Escape und das gemeinsame Schliessen-X verwenden denselben Cancel-Pfad;
+verschachtelte Dialoge schliessen nur die oberste Ebene. Die Widgetauswahl
+wertet Escape in Shadow-DOM-Dialogen nicht als Auswahlabbruch.
+Regression: `node --test t/19_schema5_editor.test.js t/22_schema5_widget_panel.test.js`
+und `node --test --test-name-pattern='Freeform groups support|shared close buttons|DWD weather renders|themes use and restore page backgrounds' t/35_schema5_scaling.test.js`.
+Erwartet: sichtbarer Seitenhintergrund, transparente Dialogfläche entsprechend
+der Einstellung, rechtsbündiges Wetter-X sowie Escape ohne Speichern.
+
+## Liquid Glass im freien Layout (dev)
+
+Widget-Karten im freien Layout übernehmen wie Raster-Karten Transparenz,
+Unschärfe und Glanz aus den aktuellen Liquid-Glass-Einstellungen. Das gilt
+auch in der Seitenvorschau und für Karten auf Grundrissseiten; Pins bleiben
+ausgenommen. Dialoge übernehmen die eingestellte Transparenz separat.
+Regression: `node --test --test-name-pattern='page settings preview shows|themes use and restore page backgrounds|Widget design follows page themes|Freeform groups support|Floorplan groups support' t/35_schema5_scaling.test.js`.
+Erwartet: sichtbare Änderungen bei 0, 60 und 100 Prozent Transparenz, passende
+Effekte in der Vorschau sowie unveränderte Auswahlmarkierungen und Pins.
+
+## Widgets: Vorschau, Symbole und Karten (dev)
+
+Widgettypen unterstützen einen optionalen Untertitel (höchstens 64 Zeichen,
+keine Steuerzeichen), auch ohne sichtbaren Titel. Der gemeinsame Widgetdialog
+übernimmt ihn beim Speichern und bei der Layoutvorschau; Smart Cards und
+Schalter verwenden ihre native Anzeige. Schema 5, Schema 6 und Blueprints
+prüfen denselben Vertrag. Pins bewahren ihre sichtbare Wertauswahl und
+übernehmen den Untertitel in Hinweistext und barrierefreie Beschriftung; die
+geöffnete Kachel zeigt ihn ebenfalls. Refs #309.
+Konfigurationsdialoge zeigen eine kleine, inaktive Vorschau der echten
+Widgetkomponente. Sie nutzt dieselbe Konfigurationssammlung wie das Speichern,
+aktualisiert gültige Formulareingaben verzögert und sperrt schreibende Dienste.
+Bei ungültigen Eingaben bleibt die letzte gültige Vorschau mit Fehlermeldung
+stehen; verfügbare Gerätedaten werden lesend übernommen. Smart- und Lichtkarten
+behalten ihre eigenen Vorschauen. Neue Widgettypen benötigen eine nebenwirkungsfreie
+`collectWidget()`-Methode und passende Dialogvorschau-Regressionen.
+Regression: `node --test t/22_schema5_widget_panel.test.js` und
+`node --test --test-name-pattern='All widget configuration dialogs show previews|Device-first flow' t/35_schema5_scaling.test.js`.
+Erwartet: alle 28 Dialoge zeigen eine Vorschau; Formulareingaben und
+Geräteauswahl aktualisieren sie ohne Speichern oder Gerätebefehle.
+
+## Kombiniertes Lampen-Widget (dev, Ref #310)
+
+`fhem-light` bildet Schalten und optionale Lichtfunktionen in einer Lit-Kachel
+ab. Die Konfiguration speichert ein explizit gewähltes Status-Reading,
+parameterlose Ein-/Aus-Befehle und die zugehörigen Readingwerte (`onValue`,
+`offValue`). Optionale Funktionen liegen als `controls`-Einträge mit je einem
+`reading` und `command` vor: `brightness`, `rgb`, `colorTemp` und `preset`.
+Unzugeordnete Funktionen werden nicht angezeigt. Der UI-Vorschlag verwendet
+nur passende FHEM-Angebote und bekannte `on`/`off`-Statuswerte; unbekannte
+Statuswerte bleiben neutral und werden nicht als bestätigt dargestellt.
+
+Schreibaktionen müssen weiterhin exakt im aktuellen `sets`-Angebot vorhanden
+sein. Neben `:noArg` sind ausschließlich die gebräuchlichen unannotierten
+Angebote `on` und `off` zulässig (z. B. Shelly 1); andere unannotierte oder
+argumentbehaftete Befehle gelten nicht als parameterlos. Fehlende aktuelle
+Angebote werden nicht durch die Geräteauswahl ersetzt. Bei unbekanntem oder
+veraltetem Status ist Schalten gesperrt. Die Kachelhöhe umfasst Rahmen und
+Padding; bei tatsächlichem Platzmangel bleibt der Inhalt scrollbar (Refs #316).
+Helligkeit akzeptiert numerische Slider- oder BRI-Angebote, Farbtemperatur
+numerische CT-Angebote, RGB ausschließlich `colorpicker,RGB`, Presets
+`select`- bzw. begrenzte `selectnumbers`-Wertelisten. Werte werden vor dem
+Set-Befehl nochmals gegen das Angebot geprüft; RGB wird als sechsstelliger
+Hexwert ohne `#` gesendet. In Schema 5/6 sind nur die bekannten Konfigurations-
+und Funktionsfelder erlaubt. Pins zeigen den explizit zugeordneten Status,
+öffnen aber die normale Widgetkarte statt unvollständige Aktionen auszuführen.
+
+Die Tile-Vorschau und die Widgetdialog-Vorschau verwenden dieselbe Komponente;
+Dialogvorschau und Auswahlvorschau bleiben ohne Schreibzugriff. Live-Updates
+aktualisieren die bestehende Instanz. Regressionen:
+`node --test t/135_light_widget.test.js` und `prove t/135_light_widget_validation.t`;
+Browserprüfung:
+`node --test --test-name-pattern='Combined light widget' t/35_schema5_scaling.test.js`.
+Zusätzlich müssen Auswahl und Dialogvorschau bestehen:
+`node --test t/22_schema5_widget_panel.test.js` und
+`node --test --test-name-pattern='All widget configuration dialogs show previews|Device-first flow' t/35_schema5_scaling.test.js`.
+Sensor-, Kontakt-, Batterie-, Gerätestatus-, Raumklima- und beschriftete
+Schalterkarten sowie Wert-, Statussymbol- und beschriftete Tasterwidgets
+verwenden eine gemeinsame, an die Kachelgröße gebundene Symbolgröße. Bei
+240 × 140 px messen die Symbole 35–41 px; Titel, Untertitel und Werte bleiben
+ohne internen Scrollbalken sichtbar. Schalter und Taster ohne Beschriftung behalten
+ihre flächenfüllende Skalierung; Spezialwidgets wie Graphen ihre eigene Gestaltung.
+Die Inhaltsanpassung misst zwei Schriftgrößen, damit feste Symbolgrößen und
+skalierende Texte gemeinsam den Platz nutzen können.
+Leere Untertitel bleiben ohne Datenquellen-Fallback unsichtbar. Karteninhalte
+sind zentriert. Im mobilen Hochformat
+stehen einfache Karten ab 360 px Seitenbreite paarweise nebeneinander;
+große Spezialwidgets behalten ihre volle Breite. Gespeicherte Geometrie und
+explizites mobiles Skalieren bleiben unverändert.
+Regression: `node --test t/22_schema5_widget_panel.test.js` und
+`node --test --test-name-pattern='widget selection sorts' t/35_schema5_scaling.test.js`
+sowie `prove t/131_sensor_card.t`. Erwartet: Untertitel bei allen Widgettypen,
+auch ohne Titel und nach erneutem Einfügen; Speichern, Wiederöffnen und
+Entfernen funktionieren, ungültige Werte werden abgewiesen.
+
+Seiten- und Geräteansicht der Entwurfsvorschau erlauben Geräteaktionen wie
+Live; Widgetauswahl und Seiteneinstellungsvorschau bleiben aktionsfrei.
+Browserprüfungen verwenden ausschließlich Test-Stubs. Refs #308.
+Regression: `node --test t/19_schema5_editor.test.js`.
+
+Neue Freeform-Widgets starten mittig, Rasterwidgets möglichst mittig auf freiem
+Platz, ohne andere Widgets zu verschieben. Refs #308.
+Regression: `node --test t/133_widget_placement.test.js`.
+
+Automatische Zustands-Symbole (Refs #307) verwenden die gemeinsamen
+konservativen Status-Helfer: Kontakt, Batterie, Erreichbarkeit, Schalter,
+Temperatur und Luftfeuchtigkeit. Bestehende eigene Icons haben Vorrang. Die
+Thermostat-Batterie verwendet denselben Batterie-Symbolvertrag. Für Kontakt-,
+Batterie- und Gerätestatuskarten ist `showStatusText` ein optionales Boolean;
+Prozentmesswerte und unbekannte Zustände bleiben sichtbar, ausgeblendete
+Statusinformationen sind zugänglich. Pins akzeptieren automatisch erzeugte
+SVG-URLs ausschließlich aus der internen Allowlist. Regressionsprüfungen:
+`node --test t/132_automatic_widget_icon.test.js t/105_pin_readings.test.js t/70_device_first.test.js`,
+`prove t/131_sensor_card.t` sowie
+`node --test --test-name-pattern='widget selection sorts|Pin interactions|thermostat picker and target commands' t/35_schema5_scaling.test.js`.
+Erwartet: unterschiedliche Symbole für Zustandswechsel, gleiche Widgetvorschau
+und Karte, lesbarer unbekannter Zustand und keine Gerätebefehle durch
+Widgetauswahl- oder Konfigurationsvorschauen.
+Kontaktkarten und Pins verwenden für bestätigte Zustände die FHEM-Icons
+`fts_window_1w_open` (offen, Warnfarbe) und `fts_window_1w` (geschlossen,
+blau). Unbekannte Zustände erhalten keine bestätigte
+Kontaktfarbe; Konfigurationsvorschau und Live-Karte bleiben synchron.
+Statussymbole skalieren bei ausgeblendetem Text. Benutzerdefinierte
+Schalter-Icons verwenden bei Aus die Theme-Akzentfarbe und bei An Orange, auch
+im Pin. Test: `node --test t/132_automatic_widget_icon.test.js`.
+
+Die rein lesende `smart-card`-Variante `battery` zeigt bekannte Batterie-
+Statuswerte und eindeutig erkennbare Prozentangaben; mehrdeutige Zahlen
+werden nicht als Prozent interpretiert. Bis 20 % wird ein niedriger Stand
+zusätzlich textlich markiert. Fehlende und unbekannte Werte sowie veraltete
+Daten sind sichtbar; Pin und echte Konfigurationsvorschau verwenden dieselbe
+Übersetzung. Tests: `node --test t/70_device_first.test.js
+t/105_pin_readings.test.js`, `prove t/131_sensor_card.t` und
+`node --test --test-name-pattern='widget selection sorts' t/35_schema5_scaling.test.js`.
+Die Variante `device-status` übersetzt eindeutige Erreichbarkeits- und
+Offen/Geschlossen-Werte eines gewählten Readings und überprüft das Gerät nicht
+selbst. Pins und Vorschau verwenden dieselbe Übersetzung. Refs #304.
+`opened`/`closed` werden als Offen/Geschlossen und nicht als Erreichbarkeit
+interpretiert.
+
+Die `fhem-switch`-Variante `light` nutzt das bestehende Schaltermodell.
+Ihre Konfigurationsvorschau ist eine inaktive echte Karte. Vor einem
+Schaltbefehl wird die Geräteliste frisch geladen und der aktuelle Readingwert
+und verfügbare Befehl geprüft; bei unbekanntem/veraltetem Zustand oder
+ausstehender Bestätigung wird nicht geschaltet. Browsertests verwenden
+ausschließlich Stubs und schalten keine realen Geräte. Der Pin öffnet diese
+Karte statt den allgemeinen direkten Schalter-Pinpfad zu verwenden, damit die
+Prüfung auch dort nicht umgangen wird. Refs #306.
+Schalter vermeiden doppelte Zustandsbeschriftungen und unterstützen einen
+validierten Untertitel.
+
+Die `smart-card`-Variante `climate` zeigt Temperatur in °C und optional
+relative Luftfeuchtigkeit in Prozent aus zwei Readings desselben Devices.
+Nichtnumerische Werte und Luftfeuchtigkeit außerhalb 0–100 bleiben unbekannt.
+Die echte Vorschau und Pins verwenden dieselbe Validierung; der zusätzliche
+Pinwert ist separat auswählbar. Refs #305.
+Raumklimawerte und Untertitel passen ohne Scrollen in die Standardkachel.
+
+`fhem-solar-energy` akzeptiert optional `gridSign` (`export-positive` oder
+`import-positive`) und `batterySign` (`charge-positive` oder
+`discharge-positive`). Ohne diese Felder gilt der bisherige Vertrag:
+Netz-Einspeisung und Speicher-Laden positiv. Die Umrechnung erfolgt vor
+Flussberechnung und Anzeige einschliesslich Pins; fehlende Werte bleiben
+unbekannt. `fhem-solarflow` bleibt unveraendert.
+Tests: `node --test t/85_solar_energy.test.js`, `prove t/85_solar_energy.t`
+und `node --test --test-name-pattern='Solar und Energiefluss configures' t/35_schema5_scaling.test.js`.
+Erwartet: kompatible Vorzeichen und keine erfundenen Daten.
+
+`smart-card` unterstuetzt `sensor`, `contact`, `battery`, `device-status` und `climate` mit einem
+Device und mindestens einem Reading. Diese Varianten sind rein lesend;
+Schnellaktionen sind nicht Teil dieses Umfangs. Die Sensor-Variante erlaubt
+optional Titel, Untertitel, Einheit und Icon.
+Fehlende Werte und veraltete Daten werden erkennbar dargestellt. Schema 5/6,
+Pins und Vorlagen verwenden denselben explizit validierten Vertrag.
+Der Konfigurationsdialog zeigt eine inaktive echte Sensor-Karte mit den
+ungespeicherten Formulareingaben. Falls kein aktueller Live-Snapshot vorliegt,
+stammt der Wert aus der geladenen Geraeteliste. Beim Bearbeiten einer sichtbaren
+Karte verwendet die Vorschau deren logische Abmessungen und Titel-Ausrichtung;
+sie skaliert die echte Komponente proportional. Die Vorschau wird beim
+Schliessen entfernt und speichert nicht.
+Sie steht als kleine Karte unter den Einstellungen und bleibt beim Scrollen
+des Konfigurationsdialogs sichtbar, ohne dessen Aktionen zu verdecken; ihre
+Hoehe passt sich der Bildschirmhoehe an.
+Tests: `node --test t/105_pin_readings.test.js`, `prove t/131_sensor_card.t`
+und `node --test --test-name-pattern='widget selection sorts' t/35_schema5_scaling.test.js`.
+Erwartet: keine erfundenen Daten oder Schreibaktionen, Speicherung und
+Wiederherstellung sowie funktionsfaehige Dialoge und Vorschauen.
 
 ## DWD-Wetterwidget (Refs #220)
 
@@ -1210,11 +1638,14 @@ Pfeile bewegen um 1, Shift+Pfeile um 10 Canvaspixel. Escape, Pointercancel,
 Captureverlust und Fokusverlust verwerfen eine laufende Geste ohne Schreiben.
 Speichern verwendet den vorhandenen tokengebundenen Entwurfspfad; keine
 Live-Gerätebefehle und keine Konfigurationsmutation bei Auswahl/Rendern.
-Seit #252 verwenden alle Pins ausschließlich konfigurierte Widget-Icons über
-den validierten `services.iconUrl`-Pfad als einfarbige Theme-Maske. Ohne Icon
-kein Ersatzzeichen (`#`, Dreistrich oder Typsymbol) und kein leerer Iconabstand.
-Konfigurierte An-/Aus-Icons und Status-Zuordnungen folgen dem aktuellen Reading.
-Live, Editor und gemeinsame Dialogvorschau verwenden denselben Präsentationspfad.
+Seit #252 verwenden explizit konfigurierte Pin-Icons den validierten
+`services.iconUrl`-Pfad als einfarbige Theme-Maske. #307 ergänzt automatische
+Symbole nur für bekannte, validierte Reading-Semantik und bestätigte Werte,
+darunter Kontakt, Batterie, Erreichbarkeit, Klima und Schalter. Unbekannte
+Werte bleiben neutral; für nicht unterstützte Readings gibt es kein Ersatz-
+oder geratenes Typsymbol. Konfigurierte An-/Aus-Icons und Status-Zuordnungen
+folgen dem aktuellen Reading. Live, Editor und gemeinsame Dialogvorschau
+verwenden denselben Präsentationspfad.
 Einheiten bleiben explizite Widgetkonfiguration; `temperature` allein erzeugt
 kein `°C`. Laden/Rendern migriert weder Icons noch Einheiten.
 Regressionen: `t/109_pin_editor.test.js`, `t/110_pin_editor.html` im vorhandenen
@@ -1422,7 +1853,7 @@ live wird er erst über den bestehenden Veröffentlichungsablauf wirksam.
 
 - **Datenvertrag:** Seite `layoutMode: "grid" | "freeform"`; Freeform zusätzlich
   `canvas` mit ganzzahliger Breite/Höhe (`200–7680` CSS-Pixel), `scaling`
-  (`fit`/`width`/`none`, Standard `fit`), `snapGrid` (`1`/`5`/`10`, Standard `5`)
+  (`fit`/`width`/`none`, Standard `fit`), `snapGrid` (`1`/`5`/`10`/`20`, Standard `5`)
   und `mobileBehavior` (`stack`/`scale`, Standard `stack`). Widget-Geometrie in
   `rect: {x,y,w,h,z}` (Ganzzahlen, Mindestgröße `10×10`, `z` optional mit
   Standard `1`); `hideOnMobile` ist ein optionaler JSON-Boolean mit Standard
@@ -1993,15 +2424,14 @@ im tatsaechlichen Safari-Fenster.
 
 ## Widget-Design: Tabellenpilot (dev, 1.11.0-dev, Refs #196)
 
-Die optischen Vorgaben aus `google_prompt_fuer_widgets.md` ersetzen im
-fuehrenden Styleguide die bisherigen Widget-Schrift- und Farbregeln.
+Als damaliger Gestaltungsstand wurden die Vorgaben aus
+`google_prompt_fuer_widgets.md` fuer den Tabellenpiloten uebernommen. Neue
+visuelle Gestaltungsentscheidungen richten sich inzwischen nach dem
+[fhem-cms-ui-Skill](../.github/skills/fhem-cms-ui/SKILL.md);
 Sicherheits-, Bedienungs- und Barrierefreiheitsregeln bleiben bestehen.
-Zunaechst ist nur `cms-table` umgestellt: Systemschrift, geerbte Textfarbe,
-1.4rem-Titel, .86rem-Tabellenzeilen und neutrale Detail-Karte mit 14px
-Radius/Innenabstand. Lange Texte umbrechen, weitere Zeilen scrollen innerhalb
-der Karte. Bestehende Titel-/Spaltenoptionen, Summen, Einheiten und Liveupdates
-bleiben unveraendert. Keine Migration von Konfigurationen; andere Widgets
-folgen erst in eigenen Umstellungen.
+Zunaechst wurde nur `cms-table` umgestellt. Bestehende Titel-/Spaltenoptionen,
+Summen, Einheiten und Liveupdates blieben unveraendert. Es erfolgte keine
+Migration von Konfigurationen; andere Widgets folgten in eigenen Umstellungen.
 
 Pruefung: `t/81_table_design.html` im Chrome-Runner, dazu Tabellenlabels,
 Einheiten, Dialoge, Titel-Ausrichtung und Einrichtungsassistent.
@@ -3143,7 +3573,7 @@ neue Readings und Setter, Speichern/Wiederöffnen, Abbruch und Hauptgeräte samt
 Kanälen. Reproduzierbar aus dem Repository-Root mit
 `python3 -m http.server 8765 --bind 127.0.0.1` und Chrome
 `--headless=new --virtual-time-budget=4000 --dump-dom http://127.0.0.1:8765/t/34_thermostat_device.html`.
-Erwartet wird `data-result="pass"` mit `PASS (22 checks)`; der Test schreibt
+Erwartet wird `data-result="pass"` mit `{"checks":46}`; der Test schreibt
 nicht nach FHEM und ersetzt keine Geräteabnahme.
 Ein lokaler Browsertest öffnete alle zwölf Bestandsdialoge und prüfte Anlegen,
 Abbrechen und HTML-Speichern mit simuliertem Transport. Das Panel ist noch nicht
@@ -4390,161 +4820,3 @@ Widget-Renderer in mehreren Themes.
 ## Kacheln verschieben (Bearbeitungsmodus)
 
 Im Bearbeitungsmodus (`layoutMode = !VIEW_MODE`, kein Umschalter mehr) liegt über jeder Kachel eine durchklickbare Ebene `.cms-drag-layer` mit dem Zuggriff `.cms-drag-handle` (Kachelkopf, rechts 3 rem für das ⚙ frei; bei der Navigation am unteren Rand) und dem Größengriff. Die Werkzeugleiste (`.cms-toolbar`, `role=toolbar`) ist eine schwebende (`position: fixed`, nicht im Raster enthaltene) Menüleiste aus vier `details`-Dropdowns (`makeMenu`: Datei, Bearbeiten, Einfügen, Ansicht; `closeMenus()` hält immer nur eines offen und schließt bei Klick außerhalb). Gitternetz (S23): `syncGuides()` legt als erstes Kind des Rasters `.cms-guides` (Subgrid, `pointer-events: none`) mit einer leeren Zelle je Rasterfeld an; Zustand in `localStorage` (`fhem-cms-show-grid`). Meldungen: `setStatus`/`updateIndicator` schreiben Status und Entwurfshinweis in die Box `.cms-status-box` (im `body`, Klick auf die `.cms-status`-Zeile schaltet sie um); die Zeile erscheint im Bearbeitungsmodus per CSS als rotes „!“ oben rechts. Die Werkzeugleiste sitzt oben links in Blau. Der Griff wird für jede Kachel angelegt. Die Kachel lässt sich per Maus oder Touch ziehen oder mit dem fokussierten Griff per Pfeiltasten um eine Zelle verschieben. Die Zelle unter dem Zeiger wird aus der tatsächlichen Spurbreite und den berechneten Zeilenhöhen des CSS-Rasters ermittelt (`js/layout.js`). Überlappende Kacheln rutschen nach unten (`moveWidget`), das Ergebnis wird beim Loslassen (bei Pfeiltasten nach 700 ms Ruhe oder beim Verlassen des Griffs) über die normale Konfigurationsspeicherung geschrieben. Schlägt das Speichern fehl, springt das Layout auf den gespeicherten Stand zurück. Die Größe ändert ein Griff unten rechts (`attachResize`, `resizeWidget` in `js/layout.js`; ziehen per Zeiger oder Umschalt+Pfeiltasten am Kachel-Griff). `w` wird auf die freien Spalten rechts von `col` begrenzt, `h` auf höchstens 1000; überlappende Kacheln rutschen wie beim Verschieben nach unten. Die Konfigurationsdialoge enthalten keine Rasterfelder mehr: `collectWidget` übernimmt `grid` unverändert, neue Kacheln erhalten Spalte 1, die erste freie Zeile und eine Standardgröße (`addWidget`). Auf schmalen Bildschirmen (einspaltig) sind die Griffe ausgeblendet.
-
-## Slideshow: interne Quellen und Wiedergabe (dev, Teilstand Refs #320, #321 und #323)
-
-Die Standardtimer in `slideshow-playback.js` rufen `globalThis.setTimeout`
-und `globalThis.clearTimeout` mit dem globalen Browserkontext auf. Native
-Timer duerfen nicht als Methoden des Players aufgerufen werden: WebKit
-weist den falschen Receiver zurueck. Injizierte Testtimer bleiben moeglich.
-`t/137_slideshow_playback.test.js` prueft einen strikten globalen Receiver,
-Autoplay und Dispose; `t/139_slideshow_playback.html` prueft native Timer,
-Bildwechsel und Pausieren im Browser.
-
-Neue Assetmanager-Uploads speichern den serverseitigen Abschlusszeitpunkt
-`uploadedAt` als ganzzahlige Unix-Sekunden. Deduplizierung, Umbenennen und
-Verschieben erhalten den ursprünglichen Zeitpunkt. Ältere Katalogeinträge und
-über den alten Medien-Upload angelegte Bilder bleiben ohne Datum; es wird kein
-Dateisystemdatum als Uploadzeitpunkt ausgegeben. Ein Katalog mit `uploadedAt`
-ist mit älteren Modulversionen nicht lesbar: Vor einem Downgrade muss der
-passende alte Katalog samt zugehörigen Assetdateien aus einer Sicherung
-wiederhergestellt werden. Das spätere Release muss diesen Kompatibilitätspunkt
-im Releasehinweis nennen und prüfen.
-
-Der interne Endpunkt `fhemcms-images/<Device>/<Asset-ID>` liefert vorhandene
-PNG-, JPEG-, GIF- und WebP-Bilder nach denselben Berechtigungsprüfungen wie der
-Dokumentdownload mit korrektem MIME-Typ, `nosniff` und begrenztem Streaming.
-Die gespeicherten Bildpfade bleiben `media/<ID>.<Endung>`; WebP wird an
-der Darstellungsgrenze auf diesen Endpunkt abgebildet. Neue Kataloge erlauben
-WebP standardmäßig; bestehende Richtlinien bleiben unverändert und können
-WebP ausdrücklich ergänzen. WebP-Bilddateien und ihre Verweise sind mit
-älteren CMS-Versionen nicht kompatibel; vor einem Downgrade passende
-Konfiguration, Katalog und Assetdateien gemeinsam wiederherstellen.
-`prove -I FHEM t/07_asset_manager.t` prüft zusätzlich einen JSON-Roundtrip
-des WebP-Hintergrundverweises durch den Entwurfsspeicher, unveränderte
-Live-Daten und den Löschschutz. Der JSON-Export enthält weder Bilddateien
-noch den Assetkatalog.
-Die Bildeditor-Formatprüfung kann bereits statische WebP-Container (VP8, VP8L
-und VP8X) mit begrenzten Abmessungen erkennen. Animierte oder beschädigte
-Container werden ausdrücklich abgewiesen. `node --test t/61_asset_image.test.js`
-und `node --test --test-name-pattern='image variants crop, resize and select without changing original' t/35_schema5_scaling.test.js`
-prüfen Formatgrenzen und ein vom Browser erzeugtes WebP. Die Ausgabe des
-Bildeditors bleibt wie bisher PNG beziehungsweise JPEG.
-Die EXIF-Auswertung erkennt außerdem Metadaten einschließlich GPS in
-WebP-Containern; beschädigte oder doppelte EXIF-Blöcke werden nicht als
-metadatenfrei ausgegeben. `node --test t/52_asset_exif.test.js` prüft beide
-TIFF-Byteordnungen, mögliche EXIF-Präfixe und beschädigte Container.
-
-`slideshow-sources.js` löst aus dem validierten Assetkatalog ausgewählte
-Bild-IDs oder die direkten Bilder eines vorhandenen Ordners auf. Dateiauswahl
-behält ihre manuelle Reihenfolge; alphabetische und zufällige Sortierung
-und aufsteigende Upload-Datumsortierung sind für beide Quellen möglich.
-Bilder ohne bekanntes Datum stehen bei Datumssortierung nach den datierten
-Bildern alphabetisch; ihre IDs werden für einen sichtbaren Hinweis gesondert
-zurückgegeben. Fehlende oder nicht als Bild verfügbare
-ausgewählte Assets werden getrennt zurückgegeben. Ein fehlender Ordner
-erzeugt einen Fehler. Die erneute Auflösung eines Ordners berücksichtigt
-den dann aktuellen Katalog; Unterordner werden nicht automatisch einbezogen.
-Der gemeinsame Assetmanager bietet für künftige Aufrufer `mode: 'images'`
-für eine geordnete Mehrfachauswahl über mehrere Ordner und `mode: 'folder'`
-für den gerade geöffneten Ordner einschließlich Stammordner. Die Rückgabe
-ist bei Mehrfachauswahl eine Liste der vollständigen Asseteinträge, bei
-Ordnerauswahl `{ folder: <id> }`, beim Abbruch jeweils `null`. Die Auswahl
-ändert keine Widgetkonfiguration. Ausgewählte Bilder lassen sich ordnen und
-entfernen. Wurde ein ausgewähltes Bild inzwischen gelöscht, verhindert ein
-sichtbarer Fehler die Übernahme bis es aus der Auswahl entfernt wurde.
-
-`slideshow-playback.js` verwaltet eine begrenzte Liste gültiger lokaler
-Bildpfade, Autoplay, Vor-/Zurück und direkte Auswahl. Es lädt zuerst das
-aktuelle und anschließend das nächste nutzbare Bild, überspringt Fehler
-begrenzt und meldet einen Fehler, wenn kein Bild geladen werden kann.
-Konfigurationswechsel und Entfernen brechen laufende Ladevorgänge ab und
-verhindern verspätete Updates; ein manuelles Weiterblättern setzt den Timer
-sofort zurück, auch wenn eine Ordneraktualisierung am Ende der Liste noch
-läuft. Spätere Bedienung verwirft deren überholtes Navigationsergebnis.
-Leere Listen, Einzelbilder und deaktiviertes Autoplay benötigen
-keinen Timer. Das Widget verwendet den abbrechbaren Browser-Bildlader und den
-Status-Callback. Das Vorladen blockiert den Wechseltimer nicht.
-Schlägt die Auflösung einer Bildadresse oder das Setzen der Bildquelle fehl,
-werden Abort-Listener und Bild-Handler ebenfalls freigegeben; der Fehler wird
-an die Wiedergabe weitergereicht.
-
-Der Löschschutz erkennt Slideshow-Datei-IDs sowie Ordner-IDs
-in Live und Entwurf; beschädigte Slideshow-Quellen verhindern Löschungen.
-Ein dynamisch ausgewählter Ordner schützt nicht jedes enthaltene Bild,
-damit Änderungen am Ordner weiterhin möglich bleiben. Die genaue Quellform
-wird auf Client und Server geprüft und ist in die Widget-Schemavalidierung
-für Schema 5 und 6 eingebunden.
-
-Das Lit-Widget ist in Widgetauswahl, Konfigurationsdialog, Liveansicht und
-aktionsfreie Dialogvorschau integriert. Es bietet Cover/Contain, Hintergrund,
-Autoplay, Übergänge, Pfeile, Punkte, Tastatur und Swipe. Für Ordner wird der
-Katalog spätestens beim Durchlauf und zusätzlich alle 30 Sekunden gelesen.
-Bei schmalen Kacheln bleibt der Anfang der horizontal scrollbaren Punktleiste
-erreichbar; die 48-Pixel-Ziele bleiben erhalten. Ein Touch-Browsertest
-(`node --test --test-name-pattern='Slideshow indicators scroll by touch' t/35_schema5_scaling.test.js`)
-prüft das Scrollen bis zum letzten Punkt ohne ungewollten Bildwechsel.
-Auch vertikales Seitenscrollen ausgehend von der Punktleiste wird geprüft.
-Bei turnusmäßigen Änderungen desselben Ordners bleibt das aktuelle Bild
-erhalten, sofern es noch enthalten ist; am Durchlaufende beginnt die erneuerte
-Bildliste bei ihrem ersten Bild. Ein expliziter Quellenwechsel beginnt ebenfalls
-von vorn. `node --test t/137_slideshow_playback.test.js` sowie
-`node --test --test-name-pattern='Slideshow widget renders' t/35_schema5_scaling.test.js`
-prüfen Bildauswahl, Timer und echte Browserdarstellung.
-Der Browsertest prüft außerdem das native Widget in beiden Editormodi:
-Tastaturverschiebung, GridStack-Größenänderung mit speicherbarer Geometrie,
-Freeform-Geometriedialog sowie Wiedergabe- und Ressourcenlebensdauer.
-Dies ist kein Nachweis für physische Drag-/Resize-Gesten auf realen Geräten.
-Gleichzeitige Slideshow-Abfragen teilen sich einen laufenden Lesezugriff;
-ein Ergebnis wird höchstens eine Sekunde wiederverwendet. Assetänderungen über
-dieselben Widget-Dienste invalidieren den Zwischenspeicher vor und nach dem
-Schreibvorgang; sonstige Änderungen werden beim nächsten Abruf nach Ablauf der
-Frist berücksichtigt. Lesefehler werden nicht zwischengespeichert.
-Konfigurationsvorschauen dürfen nur den
-Katalog lesen. Bilder ohne bekannten
-Uploadzeitpunkt und fehlende Auswahlen werden gemeldet. Die integrierte
-Auswahl stellt bereits ausgewählte Bild-IDs in ihrer Reihenfolge wieder her.
-WebP wird über den autorisierten Bildendpunkt ausgeliefert; die Prüfung auf
-einer echten FHEM-Installation steht noch aus. Echte Mobil- und Kiosk-Geräteprüfungen stehen noch aus.
-Der JSON-Roundtrip prüft über `t/69_cms_admin.html` den
-Administrationsdialog und über `t/92_schema6_persistence.t` den realen
-Entwurfsspeicher für Datei- und Ordnerquellen. Der JSON-Export enthält
-lediglich Konfigurationsreferenzen, weder Assetkatalog noch Bilddateien;
-die Tests behaupten daher keine Übertragung dieser Medien.
-Autoplay/Übergänge (#321), Navigation (#322), Bildquellen (#320) und
-Leistung (#323) sind lokal geprüft und stehen zur Geräteabnahme in „In Review“; die Änderungen sind noch
-nicht auf `dev` veröffentlicht. `prove t/141_slideshow_validation.t
-t/07_asset_manager.t` prüft Schema und Referenzschutz. `node --test t/137_slideshow_playback.test.js
-t/138_slideshow_sources.test.js` prüft unter anderem große Bildlisten,
-defekte Bilder, Timer, Abbruch, ausstehende Vorladungen und Quellauswahl.
-`node --test --test-name-pattern='Slideshow playback loads local images'
-t/35_schema5_scaling.test.js` prüft zusätzlich echte Bildanfragen und einen
-fehlenden Bildpfad im lokalen Chrome-Headless-Testserver. Die Mehrfach- und
-Ordnerauswahl und das Widget werden mit `node --test --test-name-pattern='Slideshow widget renders|Assetmanager selects
-multiple images and folders|shared Assetmanager handles folders'
-t/35_schema5_scaling.test.js` geprüft.
-`node --test --test-name-pattern='Slideshow bounds real image network'
-t/35_schema5_scaling.test.js` misst reale HTTP-Anfragen für einen Ordner mit
-1000 Bildern und einem defekten Bild: zunächst drei Downloads (aktuelles,
-defektes und nächstes nutzbares Bild), danach nur das folgende Bild und
-höchstens zwei gleichzeitig laufende Downloads. Beim Entfernen während eines
-Downloads folgen keine weiteren Anfragen. Der lokale Testserver liefert
-cachefähige 1-Pixel-Bilder und verzögert Antworten künstlich; dies ersetzt
-keine Laufzeit- oder Speichermessung mit hochauflösenden Bildern auf einem
-schwachen Gerät.
-Bei drei ausschließlich defekten Bildern prüft derselbe Test den sichtbaren
-Fehler und dass Autoplay keine erneuten Downloads auslöst.
-Bei manueller Auswahl eines Bildpunkts bleibt der Tastaturfokus auf dem
-gewählten Bild, auch wenn sich das Fenster der fünf sichtbaren Punkte
-verschiebt. Wechselt der Benutzer den Fokus während des Bildladens, wird er
-nicht zurückgeholt. Beide Fälle prüft der Netzwerk-Browsertest.
-Der Widget-Browsertest prüft Fade, Slide und harten Schnitt mit und ohne
-Reduced Motion sowie Maus-/Touch-Pointer, Abbruch, Tastatur, 48-Pixel-Ziele
-und den Editorzustand. Die Pointerereignisse sind synthetisch; echte
-Touch-/Scrollgesten sind auf den Zielgeräten abzunehmen.
-
-Der öffentlich einsehbare FHEM-Core ordnet `.webp` derzeit in
-`HttpUtils.pm` keinem Bild-MIME-Typ zu; `FHEMWEB` verwendet diese Zuordnung
-für statische Dateien. Die bloße Erweiterung der Dateinamenprüfung reicht
-deshalb nicht aus. Der eigene Bildendpunkt liefert `image/webp`; die
-Integration muss auf der vorgesehenen FHEM-Version getestet werden.

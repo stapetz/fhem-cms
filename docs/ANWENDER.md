@@ -264,7 +264,10 @@ Browsercaches.
   **JSON importieren** und **JSON exportieren** für dieses Device; verwaiste
   Verzeichnisse bieten diese Aktionen nicht an. Unterstützt werden Schema 5
   und 6. Exportiert wird der aktuelle Entwurf, andernfalls der Live-Stand.
-  Medien sind nicht enthalten.
+  Medien und Assetkatalog sind nicht enthalten. Bei Slideshows bleiben nur
+  die Verweise auf Bild- und Ordner-IDs erhalten; damit Bilder nach einem
+  Import auf einem anderen CMS angezeigt werden, muss dort der passende
+  Assetbestand einschließlich Katalog und IDs vorhanden sein.
 - Der JSON-Import ersetzt nach Bestätigung ausschließlich den Entwurf, nicht
   den Live-Stand. Medien werden nicht importiert. Dateien über 1 MiB,
   ungültige Konfigurationen, Zugriffsfehler und veraltete Zustandskennungen

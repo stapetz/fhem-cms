@@ -4,7 +4,8 @@ import { openDevicePicker } from '../js/device-picker.js';
 import { dialogGroupStyles, titleVisibilityField } from '../js/dialog-groups.js';
 import { widgetHierarchyCss } from '../js/widget-content-fit.js';
 import { createManualFieldTracker, suggestedChoice, suggestedReading } from '../js/device-suggestions.js';
-import { sliderCommands } from '../js/slider-commands.js';
+import { sliderCommands, sliderReadingNumber } from '../js/slider-commands.js';
+import { widgetInteractionCss } from '../js/widget-design.js';
 
 const SEND_DELAY_MS = 1500;
 const CONFIRM_WAIT_MS = 120000;
@@ -16,14 +17,6 @@ function parseNumber(value) {
   }
   const number = Number(value);
   return Number.isFinite(number) ? number : null;
-}
-
-function readingNumber(value) {
-  if (typeof value !== 'string') {
-    return null;
-  }
-  const match = /^([-+]?(?:\d+(?:[.,]\d*)?|\.\d+))\s*%?$/.exec(value.trim());
-  return match ? parseNumber(match[1].replace(',', '.')) : null;
 }
 
 class FHEMCMSlider extends HTMLElement {
@@ -98,6 +91,7 @@ class FHEMCMSlider extends HTMLElement {
         .tile .range { color: inherit; font-size: 1em; opacity: .72; }
         .tile .status { font-size: 1em; }
         .tile input[type="range"] { min-height: 48px; flex: none; }
+        ${widgetInteractionCss}
       </style>
       <article class="tile" data-tile>
         <header><h3 data-title></h3></header>
@@ -295,7 +289,7 @@ class FHEMCMSlider extends HTMLElement {
     const range = this.currentRange();
     const slider = this.shadowRoot.querySelector('[data-slider]');
     const reading = this.currentReading();
-    const current = readingNumber(reading);
+    const current = sliderReadingNumber(reading);
     let value = current;
     if (this.sent) {
       if (current === this.sent.value || Date.now() > this.sent.until) {

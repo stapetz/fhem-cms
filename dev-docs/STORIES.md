@@ -1,16 +1,12 @@
 # Story- und Aufgabenliste
 
-> **Seit 2026-11-01 verwaltet GitHub Issues Status und Aufgaben** ([Issues](https://github.com/stapetz/fhem-cms/issues)). Alle offenen Stories, Bugs und Konzepte aus dieser Liste wurden dort angelegt (Labels `story`, `bug`, `widget`, `navigation`, `layout`, `editor`, `security`, `safari`, `concept`, `needs-test`, `draft`, `later`). Diese Datei bleibt als Archiv und für Hintergründe; neue Stories und Statusänderungen gehören ins Issue. Vollständig erledigte Stories (S01, S08, S09, S17, S20–S25, S27, S30) wurden nicht migriert.
+> **Seit 2026-11-01 ist das GitHub-Projektboard die einzige operative Status- und Aufgabenquelle** ([Issues](https://github.com/stapetz/fhem-cms/issues)). Diese Datei ist ein historisches Archiv für Anforderungen und Hintergründe; Checkboxen und Reihenfolge können veraltet sein und dürfen nicht als aktueller Kanban-Stand interpretiert oder parallel gepflegt werden. Neue Stories und sämtliche Statusänderungen gehören ins GitHub-Issue/Projektboard. Vollständig erledigte Stories (S01, S08, S09, S17, S20–S25, S27, S30) wurden nicht migriert.
 >
 > Zuordnung: S02: #2, S03: #3, S04: #4, S05: #5, S06: #6, S07: #7, S10: #8, S11: #9, S12: #10, S13: #11, S14: #12, S15: #13, S16: #14, S18: #15, S19: #16, S26: #17, S28: #18, S29: #19, S31: #20, S32: #21, S33: #22, S34: #23, S35: #24, S36: #25, S37: #26, S38: #27, S39: #28, S40: #29, S41: #30, S42: #31, S43: #32, S44: #33, S45: #34, S46: #35, B01: #36, B02: #37, B03: #38, B04: #39, K01: #40, B05: #41, K02: #42, Später: #43, Später: #44, Später: #45, Später: #46.
 
-Diese Liste ordnet die bekannten Stories nach ihren Voraussetzungen und der vorgeschlagenen Umsetzungsreihenfolge. Sie ist das gemeinsame Arbeitsboard in der Entwicklerdokumentation.
+Die folgende Reihenfolge und die Checkboxen dokumentieren den damaligen Planungsstand. Sie sind nicht das Arbeitsboard und begründen keinen aktuellen Status.
 
-- Offene Stories stehen als `- [ ]`, abgeschlossene Stories als `- [x]`.
-- Eine Story ist erst abgeschlossen, wenn ihre Akzeptanzkriterien geprüft sind und nötige Tests sowie Dokumentation vorliegen.
-- Neue bekannte Stories werden am Ende ergänzt. Wenn eine neue Voraussetzung die Reihenfolge ändert, wird die Abhängigkeit hier festgehalten und betroffene Stories werden gemeinsam neu geordnet.
-- Entscheidungen mit Auswirkungen auf das Zielbild oder die Architektur werden zusätzlich in [ENTWICKLUNG.md](./ENTWICKLUNG.md) dokumentiert.
-- Stories sind zunächst Vorschläge aus dem aktuellen Anforderungsstand. Umfang, Reihenfolge und Abnahmewerte können gemeinsam angepasst werden.
+Aktuelle Anforderungen, Akzeptanz und Status stehen im verknüpften GitHub-Issue. Architekturentscheidungen werden zusätzlich in [ENTWICKLUNG.md](./ENTWICKLUNG.md) dokumentiert.
 
 ## Reihenfolge
 
