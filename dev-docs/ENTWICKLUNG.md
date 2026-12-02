@@ -47,6 +47,19 @@ Wizard-Ruecknahme bleiben erhalten. Nach Veroeffentlichung sowie fuer alte
 aktive CMS-Geraete ist der Menueeintrag verborgen und ein veralteter
 manueller Aufruf wird sichtbar abgewiesen.
 
+Beim erneuten Wizardlauf werden auch Raster, Seitenformat, Navigation und
+Freeform-Geometrie aus der leeren Live-Basis statt dem bisherigen Entwurf
+neu aufgebaut. Ein Raster-Neuaufbau nach einem Schema-6-Entwurf behaelt
+Schema 6 als Speicherformat, ohne Canvas-/Rect-/Shared-Frame-Werte des
+alten Entwurfs zu uebernehmen. Der serverseitige Downgradeschutz bleibt
+unveraendert. Kein vorzeitiges Verwerfen/Purge: Erst die bestaetigte atomare
+Wizard-Speicherung ersetzt den Entwurf; Wizard-Undo stellt den vorherigen
+Entwurf bytegenau wieder her. Live und Assets bleiben erhalten.
+Regression: t/52_schema5_setup_wizard.test.js prueft Guided/Magic fuer alte
+Schema-5-Raster-, Schema-6-Freeform- und Schema-6-Rasterentwuerfe gegen echte
+Perl-Persistenz inklusive Undo; t/53_schema5_setup_wizard.html prueft den
+Editor-Remount vom alten Freeform zum neuen Raster.
+
 Magic zeigt auch in Freeform das mitgelieferte Strandfoto. Die aktionsfreie
 Vorschau bekommt dafuer ausschliesslich einen booleschen Hinweis und verwendet
 die feste mitgelieferte Bildadresse, niemals frei uebergebene URLs.

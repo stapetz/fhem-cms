@@ -455,7 +455,12 @@ nur im Entwurf liegen und die veröffentlichte Oberfläche noch leer ist,
 bestätigen Sie **Entwurf ersetzen**. Dabei gehen sämtliche Änderungen dieses
 Entwurfs verloren; ein vorheriges Verwerfen oder ein neues CMS-Device ist
 nicht erforderlich. Ein Abbruch erhält den bisherigen Entwurf.
-Bereits veröffentlichte Seiten werden dadurch nicht gelöscht.
+Raster, Seitenformat, Navigation und Freeform-Geometrie werden aus dem neuen
+Wizardlauf aufgebaut, nicht aus dem alten Entwurf übernommen. Auch der Wechsel
+von Freeform zurück zu einem neuen Raster ist möglich. Das technische
+Speicherformat bleibt dabei gegebenenfalls Schema 6; das bedeutet nicht, dass
+Freeform aktiv bleibt. Bereits veröffentlichte Seiten und vorhandene Assets
+werden dadurch nicht gelöscht. Es ist kein vollständiger CMS-Purge.
 Bei einer unveränderten leeren Erstinstallation erzeugt Freeform-Magic eine
 Startübersicht mit bis zu zwölf erkannten Widgets aus den Räumen und zusätzlich
 für jeden geeigneten Raum eine eigene, über die Navigation erreichbare Seite.

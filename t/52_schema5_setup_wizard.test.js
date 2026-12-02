@@ -35,7 +35,7 @@ function withMagicBackground(config, pages = config.pages.map(page => page.id)) 
   return expected;
 }
 
-function assertDraftRoundTrip(config) {
+function assertDraftRoundTrip(config, previousDraft = null) {
   const persisted = spawnSync('perl', ['-e', `
     use strict; use warnings; use JSON::PP; use File::Temp qw(tempdir);
     use File::Path qw(make_path); use File::Spec;
@@ -43,7 +43,8 @@ function assertDraftRoundTrip(config) {
     sub Log3 {}
     require './FHEM/01_FHEMCMS.pm';
     local $/;
-    my $config = JSON::PP->new->utf8->decode(<STDIN>);
+    my $input = JSON::PP->new->utf8->decode(<STDIN>);
+    my $config = $input->{config};
     my $root = tempdir(CLEANUP => 1);
     make_path(File::Spec->catdir($root, 'www', 'fhem-cms', 'CMS', 'media'));
     $attr{global}{modpath} = $root;
@@ -53,14 +54,42 @@ function assertDraftRoundTrip(config) {
     die $error if defined($error);
     my ($before, $read_error) = FHEMCMS_ReadVersion5State($dir, 1);
     die $read_error if defined($read_error);
-    $error = FHEMCMS_WriteVersion5Draft($dir, $config, $before->{token}, 1);
+    my $previous_bytes;
+    if ($input->{previousDraft}) {
+      if ($input->{previousDraft}{schemaVersion} == 6
+          && !grep { ($_->{layoutMode} // 'grid') eq 'freeform' } @{$input->{previousDraft}{pages}}) {
+        my $promotion = JSON::PP->new->decode(JSON::PP->new->encode($before->{live}));
+        $promotion->{schemaVersion} = 6;
+        $promotion->{pages}[0]{layoutMode} = 'freeform';
+        $promotion->{pages}[0]{canvas} = {width => 1024, height => 768};
+        $error = FHEMCMS_WriteVersion5Draft($dir, $promotion, $before->{token}, 1);
+        die $error if defined($error);
+        ($before, $read_error) = FHEMCMS_ReadVersion5State($dir, 1);
+        die $read_error if defined($read_error);
+      }
+      $error = FHEMCMS_WriteVersion5Draft($dir, $input->{previousDraft}, $before->{token}, 1);
+      die $error if defined($error);
+      ($before, $read_error) = FHEMCMS_ReadVersion5State($dir, 1);
+      die $read_error if defined($read_error);
+      ($previous_bytes, $error) = FHEMCMS_ReadFile(File::Spec->catfile($dir, 'draft.json'));
+      die $error if defined($error);
+    }
+    $error = FHEMCMS_WriteVersion5Draft($dir, $config, $before->{token}, 1, $input->{previousDraft} ? 1 : 0);
     die $error if defined($error);
     my ($after, $after_error) = FHEMCMS_ReadVersion5State($dir, 1);
     die $after_error if defined($after_error);
     my $json = JSON::PP->new->canonical;
     die 'live changed' if $json->encode($before->{live}) ne $json->encode($after->{live});
+    if ($input->{previousDraft}) {
+      die 'missing wizard rollback' if !$after->{wizardRollback};
+      $error = FHEMCMS_UndoWizardDraft($dir, $after->{token});
+      die $error if defined($error);
+      my ($restored, $restore_error) = FHEMCMS_ReadFile(File::Spec->catfile($dir, 'draft.json'));
+      die $restore_error if defined($restore_error);
+      die 'previous draft not restored exactly' if $restored ne $previous_bytes;
+    }
     print JSON::PP->new->utf8->encode($after->{draft});
-  `], {input:JSON.stringify(config),encoding:'utf8'});
+  `], {input:JSON.stringify({config, previousDraft}),encoding:'utf8'});
   assert.equal(persisted.status, 0, persisted.stderr);
   assert.deepEqual(JSON.parse(persisted.stdout), config,
     'the complete configuration survives a real draft save without modifying live');
@@ -2292,6 +2321,77 @@ test('guided and magic require explicit confirmation before replacing an existin
       assert.equal(saved.pages.length, 1, 'repeating setup replaces pages instead of adding duplicates');
       assert.deepEqual(draft, original);
       assert.deepEqual(live, initialConfig());
+    }
+  } finally { globalThis.document = previous; }
+});
+
+test('restarting wizard resets Freeform and custom grid settings before creating a new grid draft', async () => {
+  class Element {
+    constructor() { this.children = []; this.listeners = {}; this.attributes = {}; this.value = ''; }
+    append(...children) { this.children.push(...children); }
+    replaceChildren(...children) { this.children = children; }
+    remove() {}
+    setAttribute(name, value) { this.attributes[name] = value; }
+    removeAttribute(name) { delete this.attributes[name]; }
+    addEventListener(name, fn) { this.listeners[name] = fn; }
+    fire(name) { return this.listeners[name]?.(); }
+  }
+  const previous = globalThis.document;
+  globalThis.document = {createElement:() => new Element()};
+  try {
+    const live = initialConfig();
+    const oldPlan = createSchema5RoomPlan('Alt',
+      [{name:'Old',readings:{state:'off'},sets:'on:noArg off:noArg'}], new Set(['Old']));
+    const {canvas,layout} = wizardTargetLayout('tablet', false);
+    for (const previousLayout of ['grid5', 'freeform6', 'grid6']) {
+      const freeform = previousLayout === 'freeform6';
+      const draft = freeform
+        ? buildWizardFreeformConfig(live, [oldPlan], 'Alt', canvas, layout).config
+        : buildSchema5SetupConfig(live, [oldPlan], 'Alt');
+      if (previousLayout === 'grid6') draft.schemaVersion = 6;
+      draft.settings.gridColumns = 24;
+      draft.settings.pageCanvas = {width:1600,height:1200};
+      draft.settings.pageNavigationRect = {x:0,y:0,w:1600,h:400};
+      if (freeform) draft.settings.sharedFreeformSize = true;
+      const before = structuredClone(draft);
+      for (const magic of [false, true]) {
+        let saved;
+        const root = new Element();
+        new Schema5SetupWizard({root,freeformSupported:true,
+          controller:{snapshot:() => ({live,draft,token:'token'}),
+            saveWizardDraft:async config => {
+              assertDraftRoundTrip(config, draft);
+              saved = structuredClone(config);
+              return {draft:config};
+            }},
+          client:{jsonlist:async () => [{name:'New',rooms:['Neu'],
+            readings:{state:'off'},sets:'on:noArg off:noArg'}],
+          uploadMagicBackground:async () => `media/${'a'.repeat(32)}.jpg`},
+          onClose:() => {}});
+        const action = label => {
+          const node = root.children[4].children.find(entry => entry.textContent === label);
+          assert.ok(node, `missing action ${label}`);
+          return node.fire('click');
+        };
+        if (magic) await action('Magic - auf gut Glück');
+        else {
+          await action('Räume und Geräte auswählen');
+          await action('Weiter');
+          await action('Zusammenfassung');
+          await action('Als Entwurf übernehmen');
+        }
+        assert.equal(root.children[0].textContent, 'Vorhandenen Entwurf ersetzen');
+        assert.equal(saved, undefined);
+        await action('Entwurf ersetzen');
+        assert.ok(saved, root.children[2].textContent);
+        assert.equal(saved.schemaVersion, draft.schemaVersion, 'storage schema never downgrades');
+        assert.deepEqual(saved.settings, live.settings, 'custom grid, shared frame and canvas are reset');
+        assert.ok(saved.pages.every(page => !page.canvas && !page.navigationRect && page.layoutMode !== 'freeform'));
+        assert.ok(saved.pages.flatMap(page => page.widgets).every(widget => widget.grid && !widget.rect
+          && widget.device !== 'Old'), 'only new raster widgets survive');
+        assert.deepEqual(draft, before, 'previous draft remains available for rollback');
+        assert.deepEqual(live, initialConfig(), 'live stays untouched');
+      }
     }
   } finally { globalThis.document = previous; }
 });
