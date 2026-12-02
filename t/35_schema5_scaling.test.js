@@ -1639,8 +1639,11 @@ for (const [name, fixtures] of [
       child.stderr.destroy();
     }
     clearTimeout(timeout);
-    await rm(profile, { recursive: true, force: true });
-    await new Promise((resolve) => server.close(resolve));
+    try {
+      await rm(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+    } finally {
+      await new Promise((resolve) => server.close(resolve));
+    }
   }
 });
 
