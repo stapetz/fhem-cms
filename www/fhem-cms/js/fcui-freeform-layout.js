@@ -63,7 +63,7 @@ export function validateFreeformCanvas(canvas) {
   if (!keys(canvas, ['width', 'height'], ['scaling', 'snapGrid', 'mobileBehavior'])
     || !integer(canvas.width, 200, 7680) || !integer(canvas.height, 200, 7680)
     || !['fit', 'width', 'none'].includes(canvas.scaling === undefined ? 'fit' : canvas.scaling)
-    || ![1, 5, 10].includes(canvas.snapGrid === undefined ? 5 : canvas.snapGrid)
+    || ![1, 5, 10, 20].includes(canvas.snapGrid === undefined ? 5 : canvas.snapGrid)
     || !['stack', 'scale'].includes(canvas.mobileBehavior === undefined ? 'stack' : canvas.mobileBehavior)) {
     throw new Error('Ungültige Freeform-Canvas-Einstellungen');
   }
