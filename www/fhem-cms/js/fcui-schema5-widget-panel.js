@@ -30,7 +30,7 @@ const WIDGET_TYPES = [
   ['fhem-button', 'Taster', 'b', 3, 2, { device: '', command: '' }],
   ['fhem-html', 'Freies HTML', 'h', 4, 3, { html: '', devices: [] }],
   ['fhem-clock', 'Uhr / Datum', 'c', 3, 4, { style: 'digital', showSeconds: false, showDate: false, showWeekday: false }],
-  ['fhem-slideshow', 'Slideshow', 'slideshow', 6, 8, {
+  ['fhem-slideshow', 'Bild anzeigen / Slideshow', 'slideshow', 6, 8, {
     source: {mode:'files', ids:[], order:'manual'}, fit:'cover', background:'transparent',
     autoplay:true, interval:10, transition:'fade', arrows:true, dots:false,
   }],

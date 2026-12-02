@@ -81,10 +81,22 @@ export async function openAssetManager(services, { mode = null, owner = document
       .hint { font-size:.85rem; color:var(--cms-muted,#a5c9b2); }
       summary { cursor:pointer; margin-bottom:.4rem; }
       .footer { display:flex; justify-content:flex-end; gap:.5rem; }
-      .selection { display:grid; gap:.3rem; padding:0; list-style:none; }
-      .selection li { display:flex; flex-wrap:wrap; align-items:center; gap:.3rem; }
-      .selection li span { flex:1; min-width:8rem; overflow-wrap:anywhere; }
+      .selection { display:grid; gap:.5rem; padding:.25rem; list-style:none;
+        max-height:32vh; overflow:auto; }
+      .selection li { display:grid; grid-template-columns:64px minmax(0,1fr) auto;
+        align-items:center; gap:.5rem; padding:.5rem; border:1px solid var(--cms-border,#43564a);
+        border-radius:12px; }
+      .selection img { display:block; width:64px; height:64px; object-fit:contain; border-radius:8px;
+        background:var(--cms-bg,#17211d); }
+      .selection .image-info { min-width:0; overflow-wrap:anywhere; }
+      .selection .image-info strong,.selection .image-info small { display:block; }
+      .selection .image-actions { display:flex; flex-wrap:wrap; gap:.25rem; justify-content:flex-end; }
       .selection button { min-width:48px; min-height:48px; }
+      .selection li.selection-empty { display:block; }
+      @media(max-width:650px) {
+        .selection li { grid-template-columns:64px minmax(0,1fr); }
+        .selection .image-actions { grid-column:1/-1; }
+      }
       .detail[hidden] { display:none; }
       @media(max-width:650px) { .layout.has-detail { grid-template-columns:minmax(0,1fr); } .assets { max-height:30vh; } }
     </style>
@@ -95,7 +107,9 @@ export async function openAssetManager(services, { mode = null, owner = document
       <form data-form>
         <div class="row"><label>Dateien in diesen Ordner hochladen<input type="file" multiple data-upload></label></div>
         <div class="path" data-path aria-label="Aktueller Ordner"></div>
-        <div data-selection-panel hidden><strong>Ausgewählte Bilder</strong>
+        <div data-selection-panel hidden><strong data-selection-title>Ausgewählte Bilder</strong>
+          <p class="hint">Wiedergabereihenfolge von oben nach unten. Pfeile ändern die Reihenfolge;
+            „Entfernen“ nimmt nur das Bild aus dieser Auswahl, nicht aus dem Assetmanager.</p>
           <ol class="selection" data-selection aria-label="Ausgewählte Bilder in Wiedergabereihenfolge"></ol></div>
         <div class="row"><button type="button" data-mkdir>Ordner erstellen</button></div>
         <p class="hint">Mehrere Dateien auswählen oder hier in die Ordneransicht ziehen.
@@ -527,10 +541,30 @@ export async function openAssetManager(services, { mode = null, owner = document
     selectedList.replaceChildren();
     if (mode === 'images') {
       const ids = [...selectedImages];
+      $('[data-selection-title]').textContent = `Ausgewählte Bilder (${ids.length})`;
+      if (!ids.length) {
+        const empty = element('li', 'Noch keine Bilder ausgewählt. Ein Bild im Ordner öffnen und zur Auswahl hinzufügen.');
+        empty.className = 'selection-empty';
+        selectedList.append(empty);
+      }
       ids.forEach((id, index) => {
         const asset = state.assets.find(entry => entry.id === id && entry.image);
         const row = element('li'); row.dataset.selectedImage = id;
-        row.append(element('span', asset ? asset.name : `Nicht mehr verfügbar: ${id}`));
+        if (asset) {
+          const thumbnail = element('img');
+          thumbnail.src = assetImageUrl(asset.href);
+          thumbnail.alt = '';
+          thumbnail.loading = 'lazy';
+          row.append(thumbnail);
+        } else {
+          const missing = element('span', '⚠');
+          missing.setAttribute('aria-hidden', 'true');
+          row.append(missing);
+        }
+        const info = element('div'); info.className = 'image-info';
+        info.append(element('strong', `${index + 1}. ${asset ? asset.name : 'Bild nicht mehr verfügbar'}`));
+        if (asset) info.append(element('small', pathText(asset.folder)));
+        row.append(info);
         const reorder = (label, target) => {
           const control = element('button', label === 'nach oben' ? '↑' : '↓');
           control.type = 'button'; control.disabled = target < 0 || target >= ids.length;
@@ -557,7 +591,9 @@ export async function openAssetManager(services, { mode = null, owner = document
           (nextId ? selectedList.querySelector(`[data-selected-image="${nextId}"] [data-remove-selected-image]`)
             : $('[data-mkdir]')).focus();
         });
-        row.append(reorder('nach oben', index - 1), reorder('nach unten', index + 1), remove);
+        const actions = element('div'); actions.className = 'image-actions';
+        actions.append(reorder('nach oben', index - 1), reorder('nach unten', index + 1), remove);
+        row.append(actions);
         selectedList.append(row);
       });
     }

@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-02",
+  "version": "1.54.1-dev",
+  "title": "Bild anzeigen / Slideshow: Wiedergabe und Bildauswahl verbessern",
+  "changes": [
+    "Ordner-Slideshows am Durchlaufende ohne Warten auf einen verzoegerten Katalogabruf weiterspielen; parallele Einzelbild-Widgets bleiben unabhaengig.",
+    "Widgetauswahl und Konfiguration in Bild anzeigen / Slideshow umbenennen.",
+    "Hintergrundfarbe per Color-Picker mit direkt waehlbarer Transparenz einstellen.",
+    "Ausgewaehlte Bilder mit Vorschaubild, Wiedergabenummer, Dateiname und Ordner sowie getrennten Sortieraktionen anzeigen."
+  ]
+}

@@ -28,6 +28,9 @@ try {
   let pending = openAssetManager(services, { mode: 'images' });
   await pause();
   check(root().querySelector('[data-select]').disabled, 'empty selection cannot be accepted');
+  check(root().querySelector('[data-selection-title]').textContent.includes('(0)')
+    && root().querySelector('[data-selection]').textContent.includes('Noch keine Bilder'),
+  'empty selection has a count and explains how to add images');
   await click(`[data-asset-id="${id('a')}"]`);
   await click('[data-toggle-image-selection]');
   check(root().querySelector('[data-select]').textContent.includes('(1)'), 'selection count is visible');
@@ -35,6 +38,18 @@ try {
   await click(`[data-asset-id="${id('b')}"]`);
   await click('[data-toggle-image-selection]');
   check(root().querySelector('[data-select]').textContent.includes('(2)'), 'selection persists across folders');
+  const rows = [...root().querySelectorAll('[data-selected-image]')];
+  check(rows.every(row => row.querySelector('img')?.getAttribute('src')
+    === `media/${row.dataset.selectedImage}.png`), 'each selected image has its own thumbnail');
+  check(rows[0].querySelector('strong').textContent === '1. a.png'
+    && rows[1].querySelector('strong').textContent === '2. b.png',
+  'selected image cards display explicit playback positions and filenames');
+  check(rows[1].querySelector('small').textContent.includes('Album'),
+    'selected image cards identify the source folder');
+  check(root().querySelector('[data-selection-title]').textContent.includes('(2)'),
+    'selected panel has its own up-to-date count');
+  check(rows.every(row => row.scrollWidth <= row.clientWidth + 1),
+    'selected cards do not overflow at desktop and phone widths');
   check([...root().querySelectorAll('[data-selection] button')].every(button => {
     const rect = button.getBoundingClientRect();
     return rect.width >= 48 && rect.height >= 48;
@@ -46,6 +61,8 @@ try {
     'selection can be reordered across folders');
   check(root().activeElement.closest('[data-selected-image]').dataset.selectedImage === id('b'),
     'keyboard focus remains on reordered image');
+  check(root().querySelector('[data-selection] strong').textContent === '1. b.png',
+    'reordering updates the visible playback position');
   await click('[data-select]');
   const selected = await pending;
   check(selected.map(asset => asset.id).join(',') === [id('b'), id('a')].join(','), 'selection preserves explicit order');

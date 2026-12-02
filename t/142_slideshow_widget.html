@@ -48,6 +48,7 @@ let holder;
 let disposePreview;
 let editorMount;
 let editorRoot;
+const parallelItems = [];
 try {
   item = createWidgetElement(widget, services, new Map(), false);
   item.style.width = '300px'; item.style.height = '180px';
@@ -206,6 +207,19 @@ try {
   check(item.collectWidget().source.ids.join(',') === [id('b'),id('a')].join(','), 'selection is retained in dialog');
   check(item.collectWidget().title === 'Meine Fotos', 'picker rerender retains unsaved form input');
   const form = item.shadowRoot.querySelector('form');
+  check(form.elements.background.type === 'color' && form.elements.transparent.checked
+    && form.elements.background.disabled, 'transparent background uses a disabled native color picker');
+  form.elements.transparent.click();
+  await item.updateComplete;
+  check(!form.elements.background.disabled, 'unchecking transparency enables the color picker');
+  form.elements.background.value = '#abcdef';
+  form.elements.background.dispatchEvent(new Event('input',{bubbles:true}));
+  form.elements.transparent.click();
+  await item.updateComplete;
+  check(item.collectWidget().background === 'transparent', 'transparent choice serializes the existing transparent value');
+  form.elements.transparent.click();
+  await item.updateComplete;
+  check(form.elements.background.value === '#abcdef', 'transparency toggle retains the selected opaque color');
   form.elements.fit.value = 'contain';
   form.elements.background.value = '#123456';
   form.requestSubmit();
@@ -227,6 +241,7 @@ try {
   await item.refresh();
   catalog = {...catalog, assets:[makeImage('a')], totalBytes:1};
   await item.playback.move(1);
+  await waitFor(() => item.current.source === `media/${id('a')}.png` && item.playback.sources.length === 1);
   check(item.current.source === `media/${id('a')}.png` && item.playback.sources.length === 1,
     'folder contents refresh at the next loop');
   catalog = {...catalog, assets:[makeImage('a'),makeImage('b')], totalBytes:2};
@@ -312,6 +327,38 @@ try {
   item.remove();
   check(reconnectedPlayer.disposed && item.refreshTimer === null, 'reconnected player cleans up again');
 
+  let releaseCatalog, delayCatalog = false, pendingCatalogs = 0;
+  const parallelServices = {listSlideshowAssets:() => delayCatalog
+    ? new Promise(resolve => {pendingCatalogs++;releaseCatalog = resolve;}) : Promise.resolve(structuredClone(catalog))};
+  const moving = createWidgetElement({...widget,id:'moving',autoplay:true,interval:1,
+    source:{mode:'folder',folder:'root',order:'name'}},parallelServices,new Map(),false);
+  const still = createWidgetElement({...widget,id:'still',autoplay:true,interval:1,
+    source:{mode:'files',ids:[id('a')],order:'manual'}},parallelServices,new Map(),false);
+  parallelItems.push(moving,still);
+  for (const slideshow of parallelItems) {
+    slideshow.style.width = '300px'; slideshow.style.height = '180px';
+    document.body.append(slideshow);
+  }
+  await waitFor(() => moving.current.index === 1 && still.current.status === 'ready');
+  check(moving.playback !== still.playback && still.playback.timer === null,
+    'single-image and multi-image widgets have independent players and timers');
+  delayCatalog = true;
+  await waitFor(() => releaseCatalog && moving.current.index === 0);
+  check(moving.playback.timer !== null && still.current.index === 0,
+    'autoplay passes a loop boundary even when the shared catalog refresh is delayed');
+  await waitFor(() => moving.current.index === 1);
+  await waitFor(() => moving.current.index === 0);
+  check(pendingCatalogs === 1, 'a pending catalog refresh is not restarted at subsequent loop boundaries');
+  delayCatalog = false;
+  releaseCatalog(structuredClone(catalog));
+  await waitFor(() => moving.current.index === 1);
+  const movingPlayer = moving.playback;
+  still.remove();
+  await waitFor(() => moving.current.index === 0);
+  check(moving.playback === movingPlayer && moving.playback.timer !== null,
+    'removing the single-image widget cannot stop the other slideshow');
+  moving.remove();
+
   editorRoot = document.createElement('div');
   editorRoot.className = 'grid-stack cms-schema5-grid';
   editorRoot.style.width = '720px';
@@ -385,6 +432,7 @@ try {
   output.dataset.result = 'fail';
   output.textContent = error.stack || String(error);
 } finally {
+  for (const slideshow of parallelItems) slideshow.remove();
   disposePreview?.();
   editorMount?.destroy();
   editorRoot?.remove();

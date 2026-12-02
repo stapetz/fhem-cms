@@ -8,6 +8,41 @@ Die Bestandsaufnahme und Gruppierung der Widget-Konfigurationsdialoge steht in
 
 ## Führendes Zielbild und bisheriger Stand
 
+### Bild anzeigen / Slideshow (lokal, 1.54.1-dev, Refs #340)
+
+Widgetauswahl und Konfiguration heissen jetzt „Bild anzeigen / Slideshow“.
+Typ, gespeicherte IDs und Konfigurationsschema bleiben unveraendert.
+Die Hintergrundfarbe verwendet einen nativen Color-Picker und eine separate
+Transparent-Auswahl statt einer Texteingabe. Transparenz deaktiviert den Picker,
+erhaelt aber die im offenen Dialog zuletzt gewaehlte Farbe. Gespeichert wird
+weiterhin ausschliesslich `transparent` oder `#RRGGBB`.
+
+Am Ende einer Ordner-Bildliste darf ein ausstehender Katalogabruf den
+Bildwechsel nicht blockieren. Der Abruf laeuft im Hintergrund; solange er
+aussteht, startet ein weiterer Durchlauf keinen neuen Schleifenabruf.
+Vorhandene Bilder laufen weiter, eine aktualisierte Auswahl erhaelt nach
+Moeglichkeit das gerade sichtbare Bild. Player und Timer bleiben pro Widget
+unabhaengig; ein Einzelbild benoetigt keinen Autoplay-Timer.
+
+Der Mehrfachbild-Picker zeigt eine hoehenbegrenzte, scrollbare
+Auswahl mit lazy geladenen 64px-Vorschaubildern, Wiedergabenummer, Dateiname
+und Ordnerpfad. Die Anzahl ist unmittelbar sichtbar. Sortieren und Entfernen
+stehen als eigene Aktionsgruppe daneben, auf Phone darunter. Entfernen
+loescht weiterhin nur den Auswahlverweis. Fehlende Assets bleiben erkennbar
+und verhindern unveraendert das Bestaetigen einer ungueltigen Auswahl.
+
+Regression: `node --test --test-name-pattern='Slideshow|Assetmanager selects multiple|shared Assetmanager handles|All widget configuration dialogs show previews without writes' t/35_schema5_scaling.test.js`
+prueft 7 Browserfaelle mit insgesamt 892 Checks. Darin enthalten sind echte
+parallele Einzelbild-/Mehrbild-Widgets, ein ueber mehrere Durchlaeufe
+zurueckgehaltener Katalogabruf, Color-/Transparenzserialisierung, Tastaturfokus,
+Reihenfolge und die Auswahl auf Desktop/390px. Dazu kommen 19 Node-Checks
+aus `t/137_slideshow_playback.test.js` und `t/138_slideshow_sources.test.js`
+sowie 28 Perl-Checks aus `t/141_slideshow_validation.t`.
+Auf dem lokalen Testserver wurden zwei vorhandene Widgets (7 Bilder und
+1 Bild) ohne CMS-/Geraeteschreibzugriff geprueft. Das echte Auswahlbild laedt,
+bei 390px gibt es keinen horizontalen Ueberlauf und die Aktionen bleiben
+mindestens 48px gross. Kein Nachweis fuer das Verhalten auf physischem Safari.
+
 ### Gefuehrte Geraete-Widgetwahl (lokal, 1.54.0-dev, Refs #339)
 
 Der Freeform-Ablauf beginnt mit Darstellung, Zielgeraet, Farbschema und
@@ -505,7 +540,7 @@ Animationsframe. Slide und harter Schnitt bleiben unveraendert.
 `t/142_slideshow_widget.html` prueft drei aufeinanderfolgende Wechsel,
 laufende Animationen, die echte Zwischen-Deckkraft nach 300 ms und
 unterschiedliche alte/neue Bildquellen; Reduced Motion bleibt animationsfrei.
-Desktop und 390px haben je 80, Reduced Motion 74 Browserchecks.
+Desktop und 390px haben aktuell je 88, Reduced Motion 82 Browserchecks.
 Die bisherige reine Animationsnamen-Pruefung war kein Nachweis fuer einen
 wahrnehmbaren Verlauf. Die konkrete Safari-Rueckmeldung ist durch lokale
 Chrome-Tests allein nicht abschliessend als behoben nachgewiesen.
@@ -607,15 +642,15 @@ für Schema 5 und 6 eingebunden.
 Das Lit-Widget ist in Widgetauswahl, Konfigurationsdialog, Liveansicht und
 aktionsfreie Dialogvorschau integriert. Es bietet Cover/Contain, Hintergrund,
 Autoplay, Übergänge, Pfeile, Punkte, Tastatur und Swipe. Für Ordner wird der
-Katalog spätestens beim Durchlauf und zusätzlich alle 30 Sekunden gelesen.
+Katalog am Durchlaufende im Hintergrund und zusätzlich alle 30 Sekunden gelesen.
 Bei schmalen Kacheln bleibt der Anfang der horizontal scrollbaren Punktleiste
 erreichbar; die 48-Pixel-Ziele bleiben erhalten. Ein Touch-Browsertest
 (`node --test --test-name-pattern='Slideshow indicators scroll by touch' t/35_schema5_scaling.test.js`)
 prüft das Scrollen bis zum letzten Punkt ohne ungewollten Bildwechsel.
 Auch vertikales Seitenscrollen ausgehend von der Punktleiste wird geprüft.
 Bei turnusmäßigen Änderungen desselben Ordners bleibt das aktuelle Bild
-erhalten, sofern es noch enthalten ist; am Durchlaufende beginnt die erneuerte
-Bildliste bei ihrem ersten Bild. Ein expliziter Quellenwechsel beginnt ebenfalls
+erhalten, sofern es noch enthalten ist; dies gilt auch fuer die asynchrone
+Aktualisierung am Durchlaufende. Ein expliziter Quellenwechsel beginnt
 von vorn. `node --test t/137_slideshow_playback.test.js` sowie
 `node --test --test-name-pattern='Slideshow widget renders' t/35_schema5_scaling.test.js`
 prüfen Bildauswahl, Timer und echte Browserdarstellung.
