@@ -39,7 +39,7 @@ try {
   const openPanel = () => new Schema5WidgetPanel({root,controller,services,pageId:'start',token:'test',onClose() {}});
   panel = openPanel();
   const names = [...root.querySelectorAll('.cms-widget-choice')].map(button => button.textContent);
-  check(names.length === 27, 'All 27 widget choices are covered');
+  check(names.length === 28 && names.includes('Slideshow'), 'All 28 widget choices, including Slideshow, are covered');
   panel.close();
   for (const name of names) {
     panel = openPanel();
@@ -85,7 +85,7 @@ try {
     color_temp:'300',preset:'2'},sets:'on:noArg off:noArg pct:slider,0,1,100 '
       +'brightness:colorpicker,BRI,0,1,255 rgb:colorpicker,RGB '
       +'color_temp:colorpicker,CT,153,1,500 preset:selectnumbers,0,1,15,0,lin'};
-  for (const type of ['fhem-clock','fhem-icon','fhem-table','fhem-solarflow','fhem-solar-energy',
+  for (const type of ['fhem-clock','fhem-slideshow','fhem-icon','fhem-table','fhem-solarflow','fhem-solar-energy',
     'fhem-calllist','fhem-volvoconnect','weather','system-monitor','text','fhem-link','fhem-light']) {
     const config = {id:'existing',type,title:'Vorher',grid:{col:1,row:2,w:6,h:8},
       ...structuredClone(WIDGET_PREVIEWS[type][1])};
