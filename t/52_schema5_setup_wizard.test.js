@@ -1983,7 +1983,7 @@ test('guided and magic flows retain an existing freeform start page', async () =
     assert.equal(root.children[0].textContent, 'Räume auswählen');
     assert.equal(preview.updates.at(-1).candidate.pages.at(-1).widgets.length, 1,
       'room selection shows a provisional candidate without writing');
-    const roomCheck = root.children[3].children[0].children[0].children[0];
+    const roomCheck = root.children[3].children[0].children[1].children[0];
     const roomPreview = preview;
     roomCheck.checked = false; roomCheck.fire('change');
     assert.equal(roomPreview.closed, true, 'deselecting the last room closes the provisional preview');
@@ -2050,7 +2050,8 @@ test('guided and magic flows retain an existing freeform start page', async () =
     assert.ok(root.children[3].children.some(child =>
       child.textContent?.includes('Vorschau nicht verfügbar') && child.textContent.includes('bestehende Seitenformat')),
     'overflow is explained before saving');
-    assert.equal(root.children[4].children.find(node => node.textContent === 'Layoutdichte wählen').disabled, true);
+    assert.equal(root.children[4].children.find(node => node.textContent === 'Layoutdichte wählen').disabled, false,
+      'density correction remains reachable for a crowded existing canvas');
     assert.equal(saved, undefined, 'overflow never saves a partial layout');
     assert.deepEqual(config, original);
     devices.splice(1);
@@ -2113,16 +2114,16 @@ test('guided room defaults exclude technical rooms and system devices without re
     assert.match(root.children[2].textContent, /FHEM nicht erreichbar/, 'discovery errors are visible');
     await action('Räume und Geräte auswählen');
     const rooms = root.children[3].children;
-    const choice = row => row.children[0].children[0].checked;
+    const choice = row => row.children[1].children[0].checked;
     assert.deepEqual(rooms.map(row => choice(row)), [false, false, true, false]);
-    assert.match(rooms[3].children[0].children[1].textContent, /Ohne Raum \(1 Geräte\)/);
-    const hidden = rooms[0].children[0].children[0];
+    assert.match(rooms[3].children[1].children[1].textContent, /Ohne Raum \(1 Geräte\)/);
+    const hidden = rooms[0].children[1].children[0];
     hidden.checked = true; hidden.fire('change');
     action('Zurück');
     await action('Räume und Geräte auswählen');
     assert.equal(queries, 2, 'successful discovery is reused; the failed attempt was retried');
     assert.equal(choice(root.children[3].children[0]), true, 'explicit room selection survives going back');
-    const hiddenAgain = root.children[3].children[0].children[0].children[0];
+    const hiddenAgain = root.children[3].children[0].children[1].children[0];
     hiddenAgain.checked = false; hiddenAgain.fire('change');
     action('Weiter');
     assert.match(root.children[3].children[1].children[1].textContent, /Ungültige Hinweise: group/);
@@ -2176,7 +2177,7 @@ test('guided purpose selects one suitable room without overriding later user cho
     assert.equal(purpose.value, 'house');
     purpose.value = 'room'; purpose.fire('change');
     await action('Räume und Geräte auswählen');
-    const choice = row => row.children[0].children[0];
+    const choice = row => row.children[1].children[0];
     assert.deepEqual(root.children[3].children.map(row => choice(row).checked), [false,true,false]);
     choice(root.children[3].children[2]).checked = true;
     choice(root.children[3].children[2]).fire('change');
@@ -2230,7 +2231,7 @@ test('guided energy and security preselect only confirmed capabilities without h
         .find(node => node.textContent === 'Einsatzzweck für die geführte Auswahl ').children[0];
       purposeSelect.value = purpose; purposeSelect.fire('change');
       await action('Räume und Geräte auswählen');
-      assert.deepEqual(root.children[3].children.map(row => row.children[0].children[0].checked), expectedRooms);
+      assert.deepEqual(root.children[3].children.map(row => row.children[1].children[0].checked), expectedRooms);
       action('Weiter');
       const rows = root.children[3].children.slice(1);
       assert.deepEqual(rows.filter(row => row.children[0].checked).map(row => row.children[1].textContent.split(' — ')[0]),
@@ -2246,7 +2247,7 @@ test('guided energy and security preselect only confirmed capabilities without h
     purposeSelect.value = 'energy'; purposeSelect.fire('change');
     await root.children[4].children.find(node => node.textContent === 'Räume und Geräte auswählen').fire('click');
     assert.match(root.children[2].textContent, /Kein Raum ist vorausgewählt/);
-    const choice = root.children[3].children[0].children[0].children[0];
+    const choice = root.children[3].children[0].children[1].children[0];
     choice.checked = true; choice.fire('change');
     assert.equal(root.children[2].textContent, '', 'the explanation clears after a manual selection');
   } finally { globalThis.document = previous; }
@@ -2485,13 +2486,13 @@ test('guided can explicitly add unassigned devices without conflating an existin
     const action = label => root.children[4].children.find(node => node.textContent === label).fire('click');
     await action('Räume und Geräte auswählen');
     const [existing, unassigned] = root.children[3].children;
-    assert.match(existing.children[0].children[1].textContent, /^Ohne Raum \(/);
-    assert.match(unassigned.children[0].children[1].textContent, /^Ohne Raum \(2\)/);
-    assert.equal(unassigned.children[0].children[0].checked, false);
-    existing.children[0].children[0].checked = false;
-    existing.children[0].children[0].fire('change');
-    unassigned.children[0].children[0].checked = true;
-    unassigned.children[0].children[0].fire('change');
+    assert.match(existing.children[1].children[1].textContent, /^Ohne Raum \(/);
+    assert.match(unassigned.children[1].children[1].textContent, /^Ohne Raum \(2\)/);
+    assert.equal(unassigned.children[1].children[0].checked, false);
+    existing.children[1].children[0].checked = false;
+    existing.children[1].children[0].fire('change');
+    unassigned.children[1].children[0].checked = true;
+    unassigned.children[1].children[0].fire('change');
     action('Weiter');
     await action('Zusammenfassung');
     await action('Als Entwurf übernehmen');
@@ -2674,9 +2675,9 @@ test('guided and magic can opt into a valid freeform draft for a selected device
     assert.deepEqual(preview.updates[0].dimensions, {width:390,height:844,type:'mobile'});
     const highlightsNext = root.children[4].children.find(node => node.textContent === 'Layoutdichte wählen');
     preview.onStatus('loading');
-    assert.equal(highlightsNext.disabled, true, 'highlights cannot advance while preview is loading');
+    assert.equal(highlightsNext.disabled, false, 'density correction stays reachable while preview is loading');
     preview.onStatus('error');
-    assert.equal(highlightsNext.disabled, true, 'highlights cannot advance after a preview error');
+    assert.equal(highlightsNext.disabled, false, 'density correction stays reachable after a preview error');
     preview.onStatus('updated');
     action(root, 'Layoutdichte wählen');
     assert.equal(root.children[0].textContent, 'Layoutdichte');

@@ -704,6 +704,14 @@ export function buildSchema5SetupConfig(source, plans, startRoom = '', registry 
   return config;
 }
 
+function wizardPlanPage(config, source, plan, startRoom) {
+  const start = source.pages.find(page => page.id === 'start');
+  const reuseStart = start && start.title === 'Start' && start.layoutMode !== 'freeform'
+    && start.widgets.length === 0;
+  return reuseStart && plan.room === startRoom ? config.pages.find(page => page.id === 'start')
+    : config.pages.find(page => page.title === plan.title.trim());
+}
+
 export function buildWizardFreeformConfig(source, plans, startRoom, canvas, layout,
   registry = defaultWizardWidgetRegistry) {
   const existingCanvas = source?.pages && hasExistingCanvas(source)
@@ -741,14 +749,9 @@ export function buildWizardFreeformConfig(source, plans, startRoom, canvas, layo
   const safeLayout = {...layout, step, top: existingCanvas
     ? Math.max(layout.top, alignUp(existingNavigation.y + existingNavigation.h + layout.gap))
     : Math.max(layout.top, navHeight + alignUp(layout.gap))};
-  const initialPage = source.pages.find(page => page.id === 'start');
-  const reuseStart = Boolean(startRoom && initialPage && initialPage.title === 'Start'
-    && initialPage.layoutMode !== 'freeform' && initialPage.widgets.length === 0);
   const results = [];
   for (const plan of plans.filter(entry => entry.included)) {
-    const page = reuseStart && plan.room === startRoom
-      ? config.pages.find(entry => entry.id === 'start')
-      : config.pages.find(entry => entry.title === plan.title.trim());
+    const page = wizardPlanPage(config, source, plan, startRoom);
     if (!page) throw new Error(`Wizard-Seite „${plan.title}“ wurde nicht erstellt.`);
     const suggestions = plan.widgets.filter(entry => entry.included);
     if (suggestions.length !== page.widgets.length) throw new Error('Wizard-Widgetzuordnung ist unvollständig.');
@@ -762,7 +765,12 @@ export function buildWizardFreeformConfig(source, plans, startRoom, canvas, layo
       return {...metadata, height: density === 'compact' ? metadata.compactHeight ?? metadata.height : metadata.height,
         id: widget.id, priority: adapter.priority + 1};
     });
-    const result = planWizardBento(items, canvas, safeLayout);
+    let result;
+    try {
+      result = planWizardBento(items, canvas, safeLayout);
+    } catch (error) {
+      throw new Error(`Raum „${plan.room}“: ${error.message} Bitte weniger Highlights auswählen oder eine kompakte Dichte bzw. ein breiteres Zielgerät wählen.`);
+    }
     if (existingCanvas && result.canvas.height !== canvas.height) {
       throw new Error('Die neuen Widgets passen nicht in das bestehende Seitenformat. Bitte weniger Widgets auswählen.');
     }
@@ -884,7 +892,7 @@ export class Schema5SetupWizard {
     this.#renderWelcome();
   }
 
-  #render(title, description, content, actions) {
+  #render(title, description, content, actions, footerClass = '') {
     if (this.#closed || this.#suspended) return;
     this.#renderGeneration += 1;
     this.#preview?.close();
@@ -896,7 +904,7 @@ export class Schema5SetupWizard {
     const heading = element('h2', title);
     const intro = element('p', description);
     const footer = element('div');
-    footer.className = 'cms-panel-footer';
+    footer.className = `cms-panel-footer ${footerClass}`.trim();
     footer.append(...actions);
     this.#root.replaceChildren(heading, intro, this.#status, content, footer);
   }
@@ -1093,7 +1101,7 @@ export class Schema5SetupWizard {
       button('Räume und Geräte auswählen', () => this.#layoutMode === 'freeform'
         ? this.#renderGuidedPurpose() : this.#loadDevices()),
       button('Magic - auf gut Glück', () => this.#magic()),
-    ]);
+    ], 'cms-setup-wizard-welcome-actions');
     updateCockpitPreview();
   }
 
@@ -1475,12 +1483,20 @@ export class Schema5SetupWizard {
     }
   }
 
-  #renderRooms(focusRoom = '', focusDirection = 0) {
+  #renderRooms(focusRoom = '') {
     const content = element('div');
     content.className = 'cms-setup-wizard-list';
     let updateSelectionPreview = () => {};
     let focusTarget;
     let draggedRoom = '';
+    const moveRoom = (room, to) => {
+      const from = this.#roomOrder.indexOf(room);
+      if (from < 0 || to < 0 || to >= this.#roomOrder.length || from === to) return;
+      this.#roomOrder.splice(from, 1);
+      this.#roomOrder.splice(to, 0, room);
+      this.#renderRooms(room);
+      this.#status.textContent = `${room}: Position ${to + 1} von ${this.#roomOrder.length}.`;
+    };
     if (!this.#rooms.size) {
       content.append(element('p', 'Es wurden keine Geräte mit einem gültigen FHEM-Raum gefunden. Du kannst abbrechen oder mit der leeren Startseite fortfahren.'));
     } else {
@@ -1488,11 +1504,41 @@ export class Schema5SetupWizard {
         const devices = this.#rooms.get(room);
         const row = element('div');
         row.className = 'cms-setup-wizard-room';
-        const handle = element('span', '⋮⋮');
-        handle.className = 'cms-setup-wizard-drag';
+        const handle = button('⠿', () => {}, 'cms-setup-wizard-drag');
+        handle.setAttribute('aria-label', `${room} verschieben`);
+        handle.title = 'Ziehen oder mit Pfeil hoch/runter verschieben';
         handle.setAttribute('draggable', 'true');
         handle.setAttribute('data-room-drag', '');
-        handle.setAttribute('aria-hidden', 'true');
+        handle.addEventListener('keydown', event => {
+          const to = {ArrowUp:index - 1, ArrowDown:index + 1, Home:0, End:this.#roomOrder.length - 1}[event.key];
+          if (to === undefined) return;
+          event.preventDefault();
+          moveRoom(room, to);
+        });
+        let touch;
+        handle.addEventListener('pointerdown', event => {
+          if (!['touch', 'pen'].includes(event.pointerType) || event.button !== 0) return;
+          touch = {id:event.pointerId, x:event.clientX, y:event.clientY, to:index, moved:false};
+          handle.setPointerCapture(event.pointerId);
+        });
+        handle.addEventListener('pointermove', event => {
+          if (!touch || event.pointerId !== touch.id) return;
+          touch.moved ||= Math.hypot(event.clientX - touch.x, event.clientY - touch.y) > 6;
+          const target = handle.ownerDocument.elementFromPoint(event.clientX, event.clientY)
+            ?.closest('.cms-setup-wizard-room');
+          const to = [...content.children].indexOf(target);
+          if (to >= 0) touch.to = to;
+        });
+        handle.addEventListener('pointerup', event => {
+          if (!touch || event.pointerId !== touch.id) return;
+          const current = touch;
+          touch = null;
+          if (handle.hasPointerCapture(event.pointerId)) handle.releasePointerCapture(event.pointerId);
+          if (current.moved) moveRoom(room, current.to);
+        });
+        for (const name of ['pointercancel', 'lostpointercapture', 'blur']) {
+          handle.addEventListener(name, () => { touch = null; });
+        }
         handle.addEventListener('dragstart', event => {
           draggedRoom = room;
           if (event.dataTransfer) {
@@ -1509,45 +1555,24 @@ export class Schema5SetupWizard {
         });
         row.addEventListener('drop', event => {
           if (!draggedRoom || draggedRoom === room) return;
-          const from = this.#roomOrder.indexOf(draggedRoom);
           const to = this.#roomOrder.indexOf(room);
-          if (from < 0 || to < 0) return;
           event.preventDefault();
           const moved = draggedRoom;
           draggedRoom = '';
-          this.#roomOrder.splice(from, 1);
-          this.#roomOrder.splice(to, 0, moved);
-          this.#renderRooms(moved, to > from ? 1 : -1);
-          this.#status.textContent = `${moved}: Position ${to + 1} von ${this.#roomOrder.length}.`;
+          moveRoom(moved, to);
         });
-        row.append(checkbox(`${room} (${devices.length} Geräte)`, this.#selectedRooms.has(room), (checked) => {
+        row.append(handle, checkbox(`${room} (${devices.length} Geräte)`, this.#selectedRooms.has(room), (checked) => {
           if (checked) this.#selectedRooms.add(room);
           else this.#selectedRooms.delete(room);
           this.#status.removeAttribute('data-error');
           this.#status.textContent = '';
           updateSelectionPreview();
         }));
-        const controls = [-1, 1].map(direction => {
-          const control = button(direction < 0 ? '↑' : '↓', () => {
-            const target = index + direction;
-            [this.#roomOrder[index], this.#roomOrder[target]] = [this.#roomOrder[target], this.#roomOrder[index]];
-            this.#renderRooms(room, direction);
-            this.#status.textContent = `${room}: Position ${target + 1} von ${this.#roomOrder.length}.`;
-          });
-          control.setAttribute('aria-label', `${room} nach ${direction < 0 ? 'oben' : 'unten'}`);
-          control.disabled = index + direction < 0 || index + direction >= this.#roomOrder.length;
-          return control;
-        });
-        if (room === focusRoom) {
-          focusTarget = controls.find((control, position) => !control.disabled
-            && (position === 0 ? -1 : 1) === focusDirection)
-            || controls.find(control => !control.disabled);
-        }
-        row.append(...controls, handle);
+        if (room === focusRoom) focusTarget = handle;
         content.append(row);
       }
     }
-    this.#render('Räume auswählen', `${this.#layoutMode === 'freeform' ? 'Schritt 2 von 5: ' : ''}Für jeden ausgewählten Raum wird eine eigene Seite vorbereitet. Die Reihenfolge kann mit den Pfeilschaltflächen oder durch Ziehen geändert werden.`, content, [
+    this.#render('Räume auswählen', `${this.#layoutMode === 'freeform' ? 'Schritt 2 von 5: ' : ''}Für jeden ausgewählten Raum wird eine eigene Seite vorbereitet. Zum Sortieren den Rastergriff links ziehen oder fokussieren und die Pfeiltasten verwenden.`, content, [
       button('Alle auswählen', () => {
         this.#selectedRooms = new Set(this.#rooms.keys());
         this.#renderRooms();
@@ -1935,13 +1960,14 @@ export class Schema5SetupWizard {
     updateConflicts.forEach((update) => update());
     if (staged && phase === 'density') content.replaceChildren(overview);
     let previewSelect;
+    const highlights = staged && phase === 'highlights';
     const save = button(!staged || phase === 'summary' ? 'Als Entwurf übernehmen'
       : phase === 'highlights' ? 'Layoutdichte wählen' : 'Zur Zusammenfassung',
     () => {
       if (!staged || phase === 'summary') return this.#apply(false, false, previewSelect?.value);
       this.#renderPreview(previewSelect?.value, phase === 'highlights' ? 'density' : 'summary');
     }, 'cms-button cms-panel-save');
-    if (this.#layoutMode === 'freeform') save.disabled = true;
+    if (this.#layoutMode === 'freeform') save.disabled = !highlights;
     const heading = !staged || phase === 'summary' ? 'Zusammenfassung'
       : phase === 'highlights' ? 'Highlights auswählen' : 'Layoutdichte';
     const description = staged
@@ -1974,33 +2000,37 @@ export class Schema5SetupWizard {
       error.className = 'cms-status';
       error.setAttribute('role', 'status');
       if (phase === 'density') content.append(densityLabel);
-      content.append(previewLabel, this.#rotationButton(() => updateLivePreview()), previewContainer, error);
+      content.append(error, previewLabel, this.#rotationButton(() => updateLivePreview()), previewContainer);
       let previewPage = null;
       let selectedPage = previousPage;
       updateLivePreview = () => {
-        save.disabled = true;
-        updateOverview();
+        const hasPages = this.#pages.some(page => page.included);
+        save.disabled = this.#saving || !highlights || !hasPages;
         try {
+          updateOverview();
+          const candidate = buildSchema5SetupConfig(this.#source, this.#pages, this.#startRoom, this.#registry);
+          const pages = this.#pages.filter(page => page.included)
+            .map(plan => wizardPlanPage(candidate, this.#source, plan, this.#startRoom));
+          selectedPage = pages.find(page => page.id === selectedPage)?.id || pages[0]?.id;
+          previewSelect.replaceChildren(...pages.map(page => {
+            const option = element('option', page.title);
+            option.value = page.id;
+            return option;
+          }));
+          previewSelect.value = selectedPage ?? '';
           if (typeof this.#createSettingsPreview !== 'function') throw new Error('Der Vorschau-Dienst ist nicht verfügbar.');
           const {config, canvas, results} = this.#buildFreeform(this.#source);
           const result = results.find(item => item.page === selectedPage)
             || results.find(item => item.page === 'start') || results[0];
           if (!result) throw new Error('Keine Vorschauseite vorhanden.');
           selectedPage = result.page;
-          previewSelect.replaceChildren();
-          for (const item of results) {
-            const page = config.pages.find(entry => entry.id === item.page);
-            const option = element('option', page.title);
-            option.value = item.page;
-            previewSelect.append(option);
-          }
           previewSelect.value = selectedPage;
           if (previewPage !== result.page) {
             this.#preview?.close();
             let preview;
             preview = this.#createSettingsPreview({pageId: result.page,
               onStatus: status => {
-                if (this.#preview === preview) save.disabled = this.#saving || status !== 'updated';
+                if (this.#preview === preview) save.disabled = this.#saving || (!highlights && status !== 'updated') || !hasPages;
               }});
             this.#preview = preview;
             previewPage = result.page;

@@ -1,0 +1,10 @@
+{
+  "date": "2026-12-02",
+  "version": "1.53.8-dev",
+  "title": "Wizard-Bedienung und blockierte Dichtekorrektur verbessern",
+  "changes": [
+    "Cockpit-Aktionen ausrichten und Raumsortierung nur ueber linke Rastergriffe fuer Maus, Touch und Tastatur anbieten.",
+    "Vorschauseitenauswahl auch bei Layoutfehlern fuellen und den Wechsel von Highlights zur Dichtekorrektur erlauben.",
+    "Layoutfehler mit betroffenem Raum lesbar anzeigen; ungueltige Vorschauen weiterhin nicht als Entwurf speichern."
+  ]
+}

@@ -763,9 +763,34 @@ body:has(.cms-schema5-grid) {
 
 .cms-editor-dialog[data-panel="setup"] .cms-panel-footer {
   flex-wrap: wrap;
+  align-items: stretch;
 }
 
-.cms-editor-dialog[data-panel="setup"] .cms-setup-wizard-status {
+.cms-editor-dialog[data-panel="setup"] .cms-setup-wizard-welcome-actions {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.cms-setup-wizard-welcome-actions button {
+  box-sizing: border-box;
+  min-width: 0;
+  min-height: 48px;
+  white-space: normal;
+}
+
+@media (max-width: 999px) {
+  .cms-editor-dialog[data-panel="setup"] .cms-setup-wizard-welcome-actions {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 479px) {
+  .cms-editor-dialog[data-panel="setup"] .cms-setup-wizard-welcome-actions {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.cms-editor-dialog[data-panel="setup"] .cms-status {
   position: static;
   display: flex;
   align-items: center;
@@ -781,15 +806,15 @@ body:has(.cms-schema5-grid) {
   cursor: default;
 }
 
-.cms-editor-dialog[data-panel="setup"] .cms-setup-wizard-status[hidden] {
+.cms-editor-dialog[data-panel="setup"] .cms-status[hidden] {
   display: none;
 }
 
-.cms-editor-dialog[data-panel="setup"] .cms-setup-wizard-status[data-error] {
+.cms-editor-dialog[data-panel="setup"] .cms-status[data-error] {
   color: var(--cms-danger);
 }
 
-.cms-editor-dialog[data-panel="setup"] .cms-setup-wizard-status {
+.cms-editor-dialog[data-panel="setup"] .cms-status {
   flex-wrap: wrap;
 }
 
@@ -814,11 +839,11 @@ body:has(.cms-schema5-grid) {
   opacity: 1;
 }
 
-.cms-editor-dialog[data-panel="setup"] .cms-setup-wizard-status::before {
+.cms-editor-dialog[data-panel="setup"] .cms-status::before {
   content: none;
 }
 
-.cms-editor-dialog[data-panel="setup"] .cms-setup-wizard-status[data-loading]::before {
+.cms-editor-dialog[data-panel="setup"] .cms-status[data-loading]::before {
   content: "";
   flex: 0 0 1em;
   width: 1em;
@@ -838,7 +863,7 @@ body:has(.cms-schema5-grid) {
     transition: none;
   }
 
-  .cms-editor-dialog[data-panel="setup"] .cms-setup-wizard-status[data-loading]::before {
+  .cms-editor-dialog[data-panel="setup"] .cms-status[data-loading]::before {
     animation: none;
     border-right-color: currentColor;
     border-top-color: transparent;
@@ -918,6 +943,7 @@ body:has(.cms-schema5-grid) {
   min-height: 48px;
   cursor: grab;
   user-select: none;
+  touch-action: none;
 }
 
 .cms-setup-wizard-drag:active {
