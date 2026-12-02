@@ -351,12 +351,41 @@ export function createSchema5MagicPlan(devices, loggedReadingsByDevice = new Map
       .sort((a, b) => {
         const rank = (widget) => registry.require(widget.type).priority;
         return rank(a) - rank(b) || a.device.localeCompare(b.device, 'de');
-      }).slice(0, MAGIC_MAX_WIDGETS).map((widget) => ({ ...widget, included: true }));
-    return { room, title: room, included: true, widgets, unsupported: [] };
-  }).filter((page) => page.widgets.length)
-    .sort((a, b) => roomPriority(a.room) - roomPriority(b.room) || a.room.localeCompare(b.room, 'de'))
-    .slice(0, MAGIC_MAX_ROOMS);
-  if (!candidates.length) throw new Error('Keine geeigneten Räume und unterstützten Geräte für Magic gefunden.');
+      }).map((widget) => ({ ...widget, included: true }));
+    if (widgets.length > MAGIC_MAX_WIDGETS) {
+      throw new Error(`Der Raum „${room}“ überschreitet das Limit von ${MAGIC_MAX_WIDGETS} Widgets. Bitte die geführte Auswahl verwenden.`);
+    }
+    return { room, title: room, included: true, widgets, ambiguousClimate, ambiguousThermostats, otherRoomThermostats,
+      ambiguousContacts:ambiguousContacts(entries),
+      unsupported: entries.filter(({name}) => !supportedDevices.has(name)).map(({name}) => name) };
+  });
+  const omittedRooms = discovered.filter(page => !page.widgets.length
+    && (page.unsupported.length || page.ambiguousThermostats.length || page.otherRoomThermostats.length
+      || page.ambiguousContacts.length));
+  const candidates = discovered.filter((page) => page.widgets.length)
+    .sort((a, b) => roomPriority(a.room) - roomPriority(b.room) || a.room.localeCompare(b.room, 'de'));
+  if (candidates.length > MAGIC_MAX_ROOMS) {
+    throw new Error(`Magic unterstützt höchstens ${MAGIC_MAX_ROOMS} Seiten. Bitte die geführte Auswahl verwenden.`);
+  }
+  const unassigned = unassignedWizardDevices(devices).filter(device => !magicSystemDevice(device)).map(({name}) => name);
+  if (!candidates.length) {
+    const ambiguous = discovered.flatMap(page => page.ambiguousThermostats.map(({device, channels}) =>
+      `${page.room}: ${device} (${channels.join(', ')})`));
+    const otherRoom = discovered.flatMap(page => page.otherRoomThermostats.map(({device, channels}) =>
+      `${page.room}: ${device} (${channels.join(', ')})`));
+    const contacts = discovered.flatMap(page => page.ambiguousContacts.map(({device, readings}) =>
+      `${page.room}: ${device} (${readings.join(', ')})`));
+    const unsupported = discovered.filter(page => page.unsupported.length)
+      .map(page => `${page.room}: ${page.unsupported.join(', ')}`);
+    throw new Error('Keine geeigneten Räume und unterstützten Geräte für Magic gefunden.'
+      + (ambiguous.length ? ` Mehrdeutige Thermostatkanäle: ${ambiguous.join('; ')}.` : '')
+      + (otherRoom.length ? ` Thermostatkanäle mit anderer Raumzuordnung: ${otherRoom.join('; ')}.` : '')
+      + (contacts.length ? ` Mehrdeutige Kontakt-Readings: ${contacts.join('; ')}.` : '')
+      + (unsupported.length ? ` Nicht automatisch übernommene Geräte: ${unsupported.join('; ')}.` : '')
+      + (unassigned.length ? ` Geräte ohne gültigen Raum: ${unassigned.join(', ')}.` : '')
+      + (ambiguous.length || otherRoom.length || contacts.length || unsupported.length || unassigned.length
+        ? ' Bitte die geführte Auswahl verwenden.' : ''));
+  }
   const titles = new Set(['start']);
   for (const page of candidates.slice(1)) {
     let title = page.title;
@@ -368,7 +397,7 @@ export function createSchema5MagicPlan(devices, loggedReadingsByDevice = new Map
     page.title = title;
     titles.add(title.toLocaleLowerCase());
   }
-  return { pages: candidates, startRoom: candidates[0].room };
+  return { pages: candidates, startRoom: candidates[0].room, omittedRooms, unassigned };
 }
 
 export function createSchema5RoomPlan(room, devices, selectedNames, loggedReadingsByDevice = new Map(),
@@ -1032,31 +1061,51 @@ export class Schema5SetupWizard {
     });
   }
 
+  async #discoverDevices() {
+    if (this.#devices !== null) return this.#devices;
+    const devices = await this.#client.jsonlist('.*');
+    if (!Array.isArray(devices)) throw new Error('Ungültige Geräteliste');
+    this.#devices = devices;
+    return devices;
+  }
+
   async #magic() {
     if (this.#busy || this.#closed) return;
     this.#busy = true;
+    const generation = this.#renderGeneration;
     this.#status.removeAttribute('data-error');
     this.#status.setAttribute('data-loading', '');
     this.#status.setAttribute('aria-busy', 'true');
     this.#status.textContent = 'Erstelle die Oberfläche …';
     this.#progress(0, 'FHEM-Geräte laden');
     try {
-      const devices = await this.#client.jsonlist('.*');
-      if (this.#suspended || this.#closed) return;
+      const devices = await this.#discoverDevices();
+      if (this.#suspended || this.#closed || generation !== this.#renderGeneration) return;
       const logs = await this.#loadTemperatureReadings(
-        devices.filter(({ type }) => MAGIC_DEVICE_TYPES.has(type)), { preserveStatus: true });
-      if (this.#suspended || this.#closed) return;
+        magicRoomDevices(devices, this.#registry).flatMap(([, entries]) => entries), { preserveStatus: true });
+      if (this.#suspended || this.#closed || generation !== this.#renderGeneration) return;
       if (logs.failures.length) {
         throw new Error(logs.failures.join(' '));
       }
       this.#loggedReadings = logs.readings;
       this.#temperatureWarnings = logs.warnings;
-      const plan = createSchema5MagicPlan(devices, this.#loggedReadings);
-      this.#pages = plan.pages;
-      this.#startRoom = plan.startRoom;
+      const plan = createSchema5MagicPlan(devices, this.#loggedReadings, this.#registry);
+      if (this.#layoutMode !== 'freeform'
+        && [...plan.pages, ...plan.omittedRooms].some(page => page.ambiguousThermostats.length
+          || page.otherRoomThermostats.length || page.ambiguousContacts.length)) {
+        throw new Error('Mehrdeutige Thermostatkanäle, Kontakt-Readings oder abweichende Raumzuordnungen erkannt. Bitte die geführte Einrichtung verwenden oder Freeform mit Vorschau wählen.');
+      }
+      const source = this.#state.draft || this.#state.live;
+      const home = this.#layoutMode === 'freeform' && isSchema5InitialSetup(source)
+        ? magicHomePlans(plan.pages) : null;
+      this.#pages = home ? home.pages : plan.pages;
+      this.#magicOmittedRooms = plan.omittedRooms;
+      this.#magicUnassigned = plan.unassigned;
+      this.#startRoom = hasExistingFreeform(source) || (this.#layoutMode === 'freeform' && hasExistingCanvas(source))
+        ? '' : home?.startRoom ?? plan.startRoom;
       this.#progress(3, 'Seiten und Widgets vorbereitet');
     } catch (error) {
-      if (!this.#suspended && !this.#closed) {
+      if (!this.#suspended && !this.#closed && generation === this.#renderGeneration) {
         this.#status.removeAttribute('data-loading');
         this.#status.setAttribute('aria-busy', 'false');
         this.#status.setAttribute('data-error', '');
@@ -1066,10 +1115,117 @@ export class Schema5SetupWizard {
     } finally {
       this.#busy = false;
     }
-    if (!this.#suspended && !this.#closed) await this.#apply(true);
+    if (!this.#suspended && !this.#closed && generation === this.#renderGeneration) {
+      if (this.#layoutMode === 'freeform') this.#renderMagicPreview();
+      else await this.#apply(true);
+    }
   }
 
-  async #loadTemperatureReadings(devices, { preserveStatus = false } = {}) {
+  #renderMagicPreview(selectedPage = '') {
+    const content = element('div');
+    content.className = 'cms-setup-wizard-preview';
+    const info = element('p');
+    const error = element('p');
+    error.className = 'cms-status';
+    error.setAttribute('role', 'status');
+    const source = this.#state.draft || this.#state.live;
+    if (isSchema5InitialSetup(source)) {
+      const highlights = this.#pages[0].widgets.length;
+      const total = this.#pages.slice(1).reduce((sum, page) => sum + page.widgets.length, 0);
+      content.append(element('p', `Die Startübersicht zeigt ${highlights} von ${total} erkannten Widgets. `
+        + 'Alle Widgets bleiben auf ihren jeweiligen Raumseiten verfügbar.'));
+    }
+    for (const warning of this.#temperatureWarnings) content.append(element('p', warning));
+    if (this.#magicUnassigned.length) {
+      content.append(element('p', `Geräte ohne gültige Raumzuordnung wurden nicht automatisch übernommen: ${this.#magicUnassigned.join(', ')}. Sie können in der geführten Einrichtung ausgewählt werden.`));
+    }
+    for (const page of [...this.#pages, ...this.#magicOmittedRooms]) {
+      for (const {device, channels} of page.ambiguousThermostats || []) {
+        content.append(element('p', `${page.room}: Für ${device} kommen mehrere Thermostatkanäle in Frage: `
+          + `${channels.join(', ')}. Keiner wurde automatisch zugeordnet; bitte in der geführten Einrichtung prüfen.`));
+      }
+      for (const {device, channels} of page.otherRoomThermostats || []) {
+        content.append(element('p', `${page.room}: Für ${device} wurden Thermostatkanäle mit anderer Raumzuordnung `
+          + `nicht automatisch übernommen: ${channels.join(', ')}. Bitte die Zuordnung in der geführten Einrichtung prüfen.`));
+      }
+      for (const {device, readings} of page.ambiguousContacts || []) {
+        content.append(element('p', `${page.room}: Für ${device} kommen mehrere Kontakt-Readings in Frage: `
+          + `${readings.join(', ')}. Keines wurde automatisch zugeordnet; bitte die Kontaktkarte anschließend manuell konfigurieren.`));
+      }
+      if (page.ambiguousClimate) {
+        content.append(element('p', `${page.room}: Mehrere Temperatur- oder Luftfeuchtequellen sind möglich. `
+          + 'Sie wurden nicht automatisch kombiniert; die Geräteauswahl kann in der geführten Einrichtung angepasst werden.'));
+      }
+      if (page.unsupported?.length) {
+        content.append(element('p', `${page.room}: Nicht automatisch übernommen: ${page.unsupported.join(', ')}. Geräte und Readings können in der geführten Auswahl geprüft werden.`));
+      }
+    }
+    let previewSelect;
+    const save = button('Als Entwurf übernehmen', () => this.#apply(true, false, previewSelect?.value),
+      'cms-button cms-panel-save');
+    const {label: densityLabel} = densityChoice(this.#density, value => {
+      this.#density = value;
+      this.#renderMagicPreview(previewSelect?.value || selectedPage);
+    });
+    content.append(densityLabel, info, error);
+    this.#render('Magic-Vorschau', 'Prüfe den Vorschlag. Es werden keine Gerätebefehle gesendet.', content, [
+      button('Zurück', () => this.#renderWelcome()), save,
+      button('Abbrechen', () => this.#cancel(), 'cms-button cms-panel-close'),
+    ]);
+    try {
+      if (typeof this.#createSettingsPreview !== 'function') throw new Error('Der Vorschau-Dienst ist nicht verfügbar.');
+      const {config, canvas, results} = this.#buildFreeform(source);
+      const result = results.find(item => item.page === 'start') || results[0];
+      const theme = CMS_THEMES.find(([value]) => value === (config.theme ?? 'dark'))?.[1];
+      const label = element('label', 'Vorschauseite ');
+      const select = element('select');
+      previewSelect = select;
+      for (const item of results) {
+        const page = config.pages.find(entry => entry.id === item.page);
+        const option = element('option', page.title);
+        option.value = item.page;
+        select.append(option);
+      }
+      select.value = results.some(item => item.page === selectedPage) ? selectedPage : result.page;
+      label.append(select);
+      const previewContainer = element('div');
+      content.append(label, previewContainer);
+      const type = hasExistingCanvas(source) ? (canvas.width < 600 ? 'mobile' : canvas.width < 1200 ? 'tablet' : 'desktop')
+        : this.#target === 'phone' ? 'mobile' : this.#target === 'tablet-large' ? 'tablet' : this.#target;
+      const showPage = () => {
+        try {
+          const selected = results.find(item => item.page === select.value);
+          if (!selected) throw new Error('Die Vorschauseite wurde nicht gefunden.');
+          this.#preview?.close();
+          save.disabled = true;
+          let preview;
+          preview = this.#createSettingsPreview({pageId:selected.page,
+            onStatus: status => {
+              if (this.#preview === preview) save.disabled = this.#saving || status !== 'updated';
+            }});
+          this.#preview = preview;
+          previewContainer.replaceChildren(this.#preview.element);
+          info.textContent = `${this.#pages.length} Seiten · ${canvas.width} × ${canvas.height} · ${theme} · Freiraum ${Math.round(selected.whitespace * 100)} %`
+            + (selected.whitespaceTargetMet ? '' : ' (Ziel 25–30 %; Mindestgrößen und Platzbedarf haben Vorrang)');
+          this.#preview.update(config, null, {width:canvas.width, height:canvas.height, type});
+          error.textContent = '';
+          error.removeAttribute('data-error');
+        } catch (failure) {
+          save.disabled = true;
+          error.textContent = `Vorschau nicht verfügbar: ${failure.message || String(failure)}`;
+          error.setAttribute('data-error', '');
+        }
+      };
+      select.addEventListener('change', showPage);
+      showPage();
+    } catch (failure) {
+      save.disabled = true;
+      error.textContent = `Vorschau nicht verfügbar: ${failure.message || String(failure)}`;
+      error.setAttribute('data-error', '');
+    }
+  }
+
+  async #loadTemperatureReadings(devices, { preserveStatus = false, generation = this.#renderGeneration } = {}) {
     this.#status.setAttribute('data-loading', '');
     this.#status.setAttribute('aria-busy', 'true');
     const candidates = [...new Map(devices.flatMap((device) => {
