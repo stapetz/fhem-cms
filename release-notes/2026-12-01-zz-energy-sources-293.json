@@ -3,8 +3,8 @@
   "version": "1.51.3-dev",
   "title": "Einheiten je Energiequelle",
   "changes": [
-    "SolarFlow und Solar und Energiefluss erlauben W oder kW je Leistungsquelle; Netz- und Speicherrichtung sind ausdrücklich einstellbar.",
-    "SolarFlow zeigt ungültige oder zur gewählten Einheit unpassende Messwerte als unbekannt an.",
+    "SolarFlow und Solar und Energiefluss erlauben W oder kW je Leistungsquelle; Netz- und Speicherrichtung sind ausdruecklich einstellbar.",
+    "SolarFlow zeigt ungueltige oder zur gewaehlten Einheit unpassende Messwerte als unbekannt an.",
     "Leistungen erscheinen automatisch in W oder kW; bei unklarer oder abweichender Energiebilanz pausieren die Flussanimationen."
   ]
 }
