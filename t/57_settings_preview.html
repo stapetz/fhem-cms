@@ -15,6 +15,7 @@ import { Schema5SetupWizard, buildWizardFreeformConfig, createSchema5MagicPlan, 
 import { schema5PageBackground } from '../www/fhem-cms/js/fcui-schema5-appearance.js';
 import { createWizardWidgetRegistry, wizardWidgetAdapters } from '../www/fhem-cms/js/wizard-widget-registry.js';
 import { wizardSelectAdapter } from './fixtures/wizard-select-adapter.js';
+import { mountWizardDevicePreview } from '../www/fhem-cms/js/widget-dialog-preview.js';
 import '../www/fhem-cms/components/cms-button.js';
 
 const first = `media/${'a'.repeat(32)}.png`;
@@ -374,6 +375,7 @@ if (child) {
         readings:{state:'off'},sets:'on:noArg off:noArg'},
         {name:'Lamp2',rooms:['Wohnzimmer'],readings:{state:'off'},sets:'on:noArg off:noArg'}]},
       createSettingsPreview:({pageId,onStatus}) => new Schema5SettingsPreview({browser:window,pageId,onStatus}),
+      createDevicePreview:options => mountWizardDevicePreview({...options,services:{iconUrl:() => ''}}),
       onClose:() => {}});
     wizardRoot.showModal();
     const wizardButton = label => [...wizardRoot.querySelectorAll('button')]
@@ -420,21 +422,13 @@ if (child) {
     wizardTarget.value = 'desktop'; wizardTarget.dispatchEvent(new Event('change'));
     check(wizardRoot.querySelector('button[aria-label="Vorschau drehen"]').hidden,
       'desktop does not offer a rotation control');
-    const density = [...wizardRoot.querySelectorAll('select')].find(select =>
+    const welcomeDensity = [...wizardRoot.querySelectorAll('select')].find(select =>
       [...select.options].some(option => option.value === 'compact'));
-    check(density && !density.disabled, 'freeform layout offers a density selection');
-    density.value = 'compact'; density.dispatchEvent(new Event('change'));
+    check(!welcomeDensity, 'welcome does not duplicate the later density selection');
     wizardButton('Räume und Geräte auswählen');
-    await until(() => wizardRoot.textContent.includes('Einsatzzweck wählen'), 'guided purpose missing');
-    check(wizardRoot.querySelector('.cms-settings-preview iframe') !== cockpitFrame && wizardWrites === 0,
-      'guided purpose replaces the cockpit preview without saving');
-    const purposeFrame = wizardRoot.querySelector('.cms-settings-preview iframe');
-    await until(() => purposeFrame.contentDocument?.documentElement?.getAttribute('data-cms-theme') === 'dark',
-      'guided purpose preview did not load');
-    check(purposeFrame.inert && wizardRoot.textContent.includes('bestehende Startseite'),
-      'guided purpose identifies its inert preview as the existing start page');
-    wizardButton('Weiter zur Raumauswahl');
     await until(() => wizardRoot.textContent.includes('Räume auswählen'), 'wizard room scan failed');
+    check(!wizardRoot.textContent.includes('Einsatzzweck wählen') && wizardWrites === 0,
+      'guided flow proceeds directly to rooms without a duplicate purpose step');
     check(wizardRoot.textContent.includes('Vorläufige Vorschau') && wizardWrites === 0,
       'room selection shows a provisional preview without saving');
     await until(() => wizardRoot.querySelector('iframe')?.contentDocument?.querySelector('cms-switch')
@@ -449,17 +443,27 @@ if (child) {
       ?.config?.device === 'Lamp', 'room selection preview did not restore');
     wizardButton('Weiter');
     const firstDevice = wizardRoot.querySelector('.cms-setup-wizard-list input');
-    await until(() => wizardRoot.querySelector('iframe')?.contentDocument?.querySelector('cms-switch')
+    await until(() => wizardRoot.querySelector('.cms-setup-wizard-device-preview cms-switch')
       ?.config?.device === 'Lamp', 'device selection preview did not render');
     firstDevice.checked = false; firstDevice.dispatchEvent(new Event('change'));
-    await until(() => !wizardRoot.querySelector('iframe')?.contentDocument?.querySelector('cms-switch'),
+    await until(() => !wizardRoot.querySelector('.cms-setup-wizard-device-preview cms-switch'),
       'device selection did not remove the widget from its preview');
     firstDevice.checked = true; firstDevice.dispatchEvent(new Event('change'));
-    await until(() => wizardRoot.querySelector('iframe')?.contentDocument?.querySelector('cms-switch')
+    await until(() => wizardRoot.querySelector('.cms-setup-wizard-device-preview cms-switch')
       ?.config?.device === 'Lamp', 'device selection preview did not restore');
     check(wizardWrites === 0, 'room and device preview changes do not write drafts');
     wizardButton('Nächster Raum');
     wizardButton('Vorschläge prüfen');
+    await until(() => wizardRoot.querySelector('h2')?.textContent === 'Highlights auswählen',
+      'wizard highlights missing');
+    wizardButton('Layoutdichte wählen');
+    const density = [...wizardRoot.querySelectorAll('select')].find(select =>
+      [...select.options].some(option => option.value === 'compact'));
+    check(density && !density.disabled, 'density is offered once beside the actual layout preview');
+    density.value = 'compact'; density.dispatchEvent(new Event('change'));
+    await until(() => ![...wizardRoot.querySelectorAll('button')]
+      .find(button => button.textContent === 'Zur Zusammenfassung')?.disabled, 'density preview did not finish');
+    wizardButton('Zurück');
     await until(() => wizardRoot.querySelector('.cms-settings-preview iframe'), 'wizard preview missing');
     let wizardFrame = wizardRoot.querySelector('.cms-settings-preview iframe');
     await until(() => wizardFrame.contentDocument?.querySelector('.cms-freeform-widget cms-switch'),
@@ -565,7 +569,6 @@ if (child) {
       .find(select => [...select.options].some(option => option.value === 'freeform'));
     existingLayout.value = 'freeform'; existingLayout.dispatchEvent(new Event('change'));
     existingButton('Räume und Geräte auswählen');
-    existingButton('Weiter zur Raumauswahl');
     await until(() => existingRoot.textContent.includes('Räume auswählen'), 'existing setup scan failed');
     existingButton('Weiter');
     existingButton('Nächster Raum');
@@ -651,7 +654,6 @@ if (child) {
       .find(select => [...select.options].some(option => option.value === 'freeform'));
     sharedLayout.value = 'freeform'; sharedLayout.dispatchEvent(new Event('change'));
     sharedButton('Räume und Geräte auswählen');
-    sharedButton('Weiter zur Raumauswahl');
     await until(() => sharedRoot.textContent.includes('Räume auswählen'), 'shared grid scan failed');
     sharedButton('Weiter'); sharedButton('Vorschläge prüfen');
     await until(() => sharedRoot.querySelector('.cms-settings-preview iframe')
