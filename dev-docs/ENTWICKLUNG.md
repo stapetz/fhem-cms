@@ -8,6 +8,56 @@ Die Bestandsaufnahme und Gruppierung der Widget-Konfigurationsdialoge steht in
 
 ## Führendes Zielbild und bisheriger Stand
 
+### Release 1.18.0: abgegrenzter Umfang und Bilddokumentation
+
+Freigabe am 02.12.2026 fuer dev und main einschliesslich Dokumentation,
+Wiki-Bildern und GIFs. Die Release-Warteschlange enthielt #255, #293 sowie
+#318 bis #340. Releasebranch: `release/1.18.0-20261202`, Basis
+`ca878568` (main 1.17.0), Release-Metadaten `c9e5a91b`.
+
+Die Uebernahme erfolgte als issuebezogene Patches, nicht als dev-Merge oder
+Dateikopie. Dev-Versionshunks wurden durch stabile Metadaten ersetzt;
+das generierte Preview-Bundle wurde aus den Releasequellen neu gebaut.
+KI-Instructions/Skills bleiben auf dev. Der nicht freigegebene Commit
+`cafa2ca5` (#290, Gestenbasis) und sonstiger unfreigegebener Entwicklungsstand
+sind ausdruecklich nicht enthalten.
+
+| Umfang | Urspruengliche Dev-Commits |
+|---|---|
+| #293 Energie | `7a38ae33`, `76f5696d`, `ce7625ad`, `b41292dd`, `98179925` |
+| #325 Katalog / #327 Discovery | `ed1077f4`, `2bc2623d` |
+| #329 Layout / #326 Cockpit / #328 Quellen | `9a9df841`, `47d77bde`, `9ad5c037` |
+| #330 Magic und Folgekorrekturen | `5debb637`, `d4df687e`, `43da6ea5`, `2f94124a` |
+| #331 Guided / #332 Rollback | `b3b1ac9b`, `f6372d5f` |
+| #324 Integration / Tests | `db686a82`, `7b43438b`, `3c4f2d72`, `9da119e9` |
+| #318 und Teilaufgaben #319 bis #323 | `f813495a`, `6f29347c`, `6a3e88da`, `3e9bfedd`, `b1766ede`, `c7bb260e` |
+| #333 Administration / #334 UI-Vertraege / #335 CI | `e776d0b7`, `757ca80e`, `ce52ed3f` |
+| #336 Navigation / #337 Wizarddialog | `9b931c90`, `d86e9111` |
+| #338 Ordnernamen / #339 Widgetwahl | `3a0125a6`, `6ec255e2`, `4d351f35`, `c3339fba` |
+| #340 Galerie und Dialog | `f5c364e6`, `0aed7464`, `717732af` |
+
+#255 ist die vom Entwickler bestaetigte Geraete-/Safari-Abnahme ohne neuen
+eindeutig nachgewiesenen Absturzfix. Die urspruenglichen Dev-Versionsdateien
+und internen KI-Vorgaben sind keine auszuliefernden Funktionsaenderungen.
+
+Die neuen Anwenderanleitungen `docs/EINRICHTUNG.md` und
+`docs/BILDERGALERIE.md` verwenden echte Komponenten mit neutralen Beispieldaten.
+15 Screenshots wurden in einem isolierten lokalen Headless-Chrome-Aufbau
+aufgenommen; keine produktiven Geraete-/CMS-Schreibaktionen. Die beiden GIFs
+haben 9 beziehungsweise 6 Frames, Endlosschleife und nachweislich exakt
+2500 ms pro Frame. Ihre Einzelbilder bleiben als bewegungsfreie Alternative
+verfuegbar. Das Wiki aktualisiert ausserdem Start, Navigation, Widgets,
+Administration, Assets und Versionshinweise; alle 25 publizierten Dateien
+wurden bytegenau ueber die oeffentliche Raw-Quelle geprueft.
+
+Lokale Releasepruefung: 2046 Perltests, 435 Node-Tests ausserhalb des
+Browserrunners, Build/Buildcheck, Releasevalidierung und Diffcheck.
+Der umfassende Browserlauf bestand bis auf einen haengenden lokalen
+Chrome-Zoomprozess; die isolierte Wiederholung aller fuenf Zoom-/Breitenfaelle
+bestand anschliessend. Dev-CI `46975043339` und Controls `46975043325`
+bestanden vollstaendig; geaenderte Dev-Updatedateien, Controls und CHANGED
+wurden bytegenau geprueft. Main-CI wird nach dem Releasepush gesondert geprueft.
+
 ### Bild anzeigen / Slideshow (lokal, 1.54.2-dev, Refs #340)
 
 Widgetauswahl und Konfiguration heissen jetzt „Bild anzeigen / Slideshow“.
