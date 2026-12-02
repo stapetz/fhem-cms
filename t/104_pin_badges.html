@@ -243,8 +243,10 @@ try {
       check(!root.querySelector('dialog,cms-pin-badge'), 'page destruction cleans an open popup');
       check(JSON.stringify(config) === bytes, 'mount/update/open/close never change persisted geometry');
     }
-    for (const background of [
-      `media/${'a'.repeat(32)}.png`, 'missing-floorplan.png', undefined,
+    for (const [background, available] of [
+      [`media/${'a'.repeat(32)}.png`, true],
+      [`media/${'f'.repeat(32)}.png`, false],
+      [undefined, false],
     ]) {
       const config = makeConfig([{...specs[1],rect:undefined}]);
       config.pages[0].backgroundDim = .25;
@@ -254,7 +256,7 @@ try {
       await until(() => !root.querySelector('.cms-pin-image-status').textContent.includes('wird geladen')
         || root.querySelector('.cms-pin-image-status').hidden, 'background resolves or visibly fails');
       const status = root.querySelector('.cms-pin-image-status');
-      check(background?.startsWith('media/') ? status.hidden : !status.hidden, 'missing/broken image reports Canvas fallback');
+      check(available ? status.hidden : !status.hidden, 'missing/broken image reports Canvas fallback');
       if (status.hidden) {
         const canvas = root.querySelector('.cms-freeform-canvas');
         check(canvas.style.width === '1280px' && canvas.style.height === '800px', 'image never changes common canvas dimensions');
