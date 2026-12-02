@@ -36,6 +36,20 @@ function checkbox(text, checked, onChange) {
   return label;
 }
 
+function densityChoice(value, onChange, text = 'Layoutdichte ') {
+  const label = element('label', text);
+  const select = element('select');
+  for (const [optionValue, optionText] of [['comfortable', 'Komfortabel und luftig'], ['compact', 'Kompakt']]) {
+    const option = element('option', optionText);
+    option.value = optionValue;
+    select.append(option);
+  }
+  select.value = value;
+  select.addEventListener('change', () => onChange(select.value));
+  label.append(select);
+  return {label, select};
+}
+
 function safeRoomName(value) {
   return typeof value === 'string' && value.trim().length > 0
     && value.trim().length <= 128 && !/[\x00-\x1f\x7f]/.test(value)
@@ -64,6 +78,13 @@ export function groupSchema5DevicesByRoom(devices) {
     .sort(([left], [right]) => left.localeCompare(right, 'de'))
     .map(([room, entries]) => [room, [...entries.values()].sort((left, right) =>
       left.name.localeCompare(right.name, 'de'))]));
+}
+
+function unassignedWizardDevices(devices) {
+  return [...new Map(devices.filter(device => device && isValidName(device.name)
+    && !(Array.isArray(device.rooms) ? device.rooms : [device.room]).some(safeRoomName))
+    .map(device => [device.name, device])).values()]
+    .sort((left, right) => left.name.localeCompare(right.name, 'de'));
 }
 
 export function schema5ReadingSuggestions(device) {
@@ -135,7 +156,18 @@ function schema5BaseWidgetSuggestions(device) {
     }
     return [{ type: 'thermostat', device: device.name, title, readings: fields, label: 'Thermostat' }];
   }
-  if (Object.hasOwn(readings, 'state') && hasNoArg('on') && hasNoArg('off')) {
+  const slider = sliderCommands(device.sets).find(({command, min, max}) => {
+    if (!['pct', 'position', 'dim', 'level'].includes(command)) return false;
+    const reading = sliderCommandReading(command, Object.keys(readings));
+    if (!reading || (reading !== command && (min !== 0 || max !== 100))) return false;
+    const number = sliderReadingNumber(readings[reading]);
+    return number !== null && number >= min && number <= max;
+  });
+  const sliderSuggestion = slider ? [{
+    type: 'fhem-slider', device: device.name, title, command: slider.command,
+    reading: sliderCommandReading(slider.command, Object.keys(readings)), label: 'Schieberegler',
+  }] : [];
+  if ((readings.state === 'on' || readings.state === 'off') && hasNoArg('on') && hasNoArg('off')) {
     const values = schema5ReadingSuggestions(device).filter(({ reading }) => reading !== 'state');
     const extra = values.length > 1
       ? [{ type: 'fhem-table', device: device.name, title, label: 'Messwerte',
@@ -144,18 +176,19 @@ function schema5BaseWidgetSuggestions(device) {
         })) }]
       : values.map((suggestion) => ({ ...suggestion, type: 'fhem-value' }));
     return [{ type: 'fhem-switch', device: device.name, title, reading: 'state',
-      on: 'on', off: 'off', label: 'Schalter' }, ...extra];
+      on: 'on', off: 'off', label: 'Schalter' }, ...sliderSuggestion, ...extra];
   }
   if (actual && target) return [];
-  const values = schema5ReadingSuggestions(device).filter(({ reading }) => reading !== 'state');
+  const values = schema5ReadingSuggestions(device).filter(({ reading }) =>
+    reading !== 'state' && reading !== sliderSuggestion[0]?.reading);
   if (values.length > 1) {
-    return [{ type: 'fhem-table', device: device.name, title, label: 'Messwerte',
+    return [...sliderSuggestion, { type: 'fhem-table', device: device.name, title, label: 'Messwerte',
       rows: values.map(({ device: name, reading, label, unit }) => ({
         device: name, reading, label, ...(unit ? { unit } : {}),
       })) }];
   }
-  const selected = values.length ? values : schema5ReadingSuggestions(device).slice(0, 1);
-  return selected.map((suggestion) => ({ ...suggestion, type: 'fhem-value' }));
+  const selected = values.length ? values : sliderSuggestion.length ? [] : schema5ReadingSuggestions(device).slice(0, 1);
+  return [...sliderSuggestion, ...selected.map((suggestion) => ({ ...suggestion, type: 'fhem-value' }))];
 }
 
 export function schema5TemperatureChartSuggestion(device, logInfo) {
@@ -199,19 +232,51 @@ export function createSchema5MagicPlan(devices, loggedReadingsByDevice = new Map
     if (!childrenByParent.has(device.parent)) childrenByParent.set(device.parent, []);
     childrenByParent.get(device.parent).push(device);
   }
-  const roomPriority = (room) => /^(wohnzimmer|living(?:room)?)$/i.test(room) ? 0
-    : /^(küche|kueche|kitchen)$/i.test(room) ? 1 : 2;
-  const candidates = [...grouped].filter(([room]) => !MAGIC_TECHNICAL_ROOMS.has(room.toLowerCase()))
+  return [...grouped].filter(([room]) => !MAGIC_TECHNICAL_ROOMS.has(room.toLowerCase()))
     .map(([room, entries]) => {
     const resolved = new Map();
-    for (const device of entries.filter((entry) => MAGIC_DEVICE_TYPES.has(entry.type))) {
-      const child = (childrenByParent.get(device.name) || []).find((entry) =>
-        schema5WidgetSuggestions(entry).some(({ type }) => type === 'thermostat'));
-      const selected = child || device;
+    const ambiguousThermostats = [];
+    const otherRoomThermostats = [];
+    const ambiguousChannels = new Set();
+    for (const device of entries.filter((entry) => !magicSystemDevice(entry))) {
+      const candidates = [...new Map((childrenByParent.get(device.name) || []).filter((entry) =>
+        !magicSystemDevice(entry)
+        && schema5WidgetSuggestions(entry, undefined, registry).some(({ type }) => type === 'thermostat'))
+        .map(entry => [entry.name, entry])).values()];
+      const otherRoom = candidates.filter(child => {
+        const rooms = (Array.isArray(child.rooms) ? child.rooms : [child.room])
+          .map(safeRoomName).filter(name => name && !MAGIC_TECHNICAL_ROOMS.has(name.toLowerCase()));
+        return rooms.length && !rooms.includes(room);
+      });
+      if (otherRoom.length) {
+        otherRoomThermostats.push({device: device.name,
+          channels: otherRoom.map(child => child.name).sort((a, b) => a.localeCompare(b, 'de'))});
+      }
+      const children = candidates.filter(child => !otherRoom.includes(child));
+      if (children.length > 1) {
+        ambiguousThermostats.push({device: device.name,
+          channels: children.map(child => child.name).sort((a, b) => a.localeCompare(b, 'de'))});
+        ambiguousChannels.add(device.name);
+        for (const child of children) ambiguousChannels.add(child.name);
+      }
+      const selected = children.length === 1 ? children[0] : device;
       resolved.set(selected.name, selected);
     }
-    const suggestions = [...resolved.values()].flatMap((device) =>
-      schema5WidgetSuggestions(device, loggedReadingsByDevice.get(device.name)));
+    return [room, [...resolved.values()], ambiguousThermostats, otherRoomThermostats, ambiguousChannels];
+  });
+}
+
+export function createSchema5MagicPlan(devices, loggedReadingsByDevice = new Map(), registry = defaultWizardWidgetRegistry) {
+  const roomPriority = (room) => /^(wohnzimmer|living(?:room)?)$/i.test(room) ? 0
+    : /^(küche|kueche|kitchen)$/i.test(room) ? 1 : 2;
+  const discovered = magicRoomDevices(devices, registry).map(([room, entries, ambiguousThermostats, otherRoomThermostats, ambiguousChannels]) => {
+    const rawSuggestions = entries.flatMap((device) =>
+      schema5WidgetSuggestions(device, loggedReadingsByDevice.get(device.name), registry)
+        .filter(widget => widget.type !== 'thermostat' || !ambiguousChannels.has(widget.device)));
+    const ambiguousClimate = ambiguousClimateSources(rawSuggestions);
+    const supportedDevices = new Set(rawSuggestions.flatMap(({ device, rows }) =>
+      [device, ...(rows || []).map(row => row.device)]));
+    const suggestions = combineClimateSensors(rawSuggestions);
     const temperatures = suggestions.filter((widget) =>
       widget.type === 'fhem-value' && widget.label === 'Temperatur');
     if (temperatures.length > 1) {
@@ -229,9 +294,7 @@ export function createSchema5MagicPlan(devices, loggedReadingsByDevice = new Map
     }
     const widgets = suggestions
       .sort((a, b) => {
-        const rank = (widget) => widget.type === 'fhem-solarflow' ? 0 : widget.type === 'thermostat' ? 1
-          : widget.type === 'fhem-switch' ? 2 : widget.type === 'fhem-chart' ? 3
-            : widget.type === 'fhem-table' ? 4 : 5;
+        const rank = (widget) => registry.require(widget.type).priority;
         return rank(a) - rank(b) || a.device.localeCompare(b.device, 'de');
       }).slice(0, MAGIC_MAX_WIDGETS).map((widget) => ({ ...widget, included: true }));
     return { room, title: room, included: true, widgets, unsupported: [] };

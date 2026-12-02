@@ -1,3 +1,16 @@
+export function sliderCommandReading(command, names) {
+  return names.includes(command) ? command
+    : command === 'dim' && names.includes('pct') ? 'pct' : '';
+}
+
+export function sliderReadingNumber(value) {
+  if (typeof value !== 'string') return null;
+  const match = /^([-+]?(?:\d+(?:[.,]\d*)?|\.\d+))\s*%?$/.exec(value.trim());
+  if (!match) return null;
+  const number = Number(match[1].replace(',', '.'));
+  return Number.isFinite(number) ? number : null;
+}
+
 export function sliderCommands(sets) {
   if (typeof sets !== 'string') return [];
   const result = [];

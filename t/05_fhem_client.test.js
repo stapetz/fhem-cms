@@ -307,6 +307,29 @@ test('jsonlist exposes every room while keeping the legacy first room field', as
   }]);
 });
 
+test('jsonlist exposes safe discovery hints and reports invalid metadata', async () => {
+  globalThis.fetch = async (url, options) => {
+    if (!options.method) return new Response('', { headers: { 'X-FHEM-csrfToken': 'token' } });
+    return new Response(JSON.stringify({Results:[
+      {Name:'Lamp', Attributes:{group:'Lampen, Büro, Lampen', genericDeviceType:'light',
+        webCmd:'on:off'}, PossibleSets:'toggle', Readings:{state:{Value:'off'}}},
+      {Name:'Invalid', Attributes:{group:'Valid,\nInjected', genericDeviceType:'light\non'}, Readings:{}},
+      {Name:'TooLong', Attributes:{group:'a'.repeat(129), genericDeviceType:'b'.repeat(65)}, Readings:{}},
+      {Name:'TooMany', Attributes:{group:Array.from({length:51}, (_, i) => `g${i}`).join(',')}, Readings:{}},
+    ]}));
+  };
+  const client = new FhemClient('cms', 'https://fhem.example/fhem/');
+  const [lamp, invalid, tooLong, tooMany] = await client.jsonlist('.*');
+  assert.deepEqual(lamp.groups, ['Lampen', 'Büro']);
+  assert.equal(lamp.genericDeviceType, 'light');
+  assert.equal(lamp.sets, 'toggle', 'webCmd never adds available commands');
+  assert.deepEqual(invalid.metadataWarnings, ['group', 'genericDeviceType']);
+  assert.equal(Object.hasOwn(invalid, 'groups'), false);
+  assert.equal(Object.hasOwn(invalid, 'genericDeviceType'), false);
+  assert.deepEqual(tooLong.metadataWarnings, ['group', 'genericDeviceType']);
+  assert.deepEqual(tooMany.metadataWarnings, ['group']);
+});
+
 test('versioned state uses a read-only command and checks the response shape', async () => {
   const calls = [];
   let answer = { live: { schemaVersion: 5 }, draft: null, token: 'a'.repeat(64) };

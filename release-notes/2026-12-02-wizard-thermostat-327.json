@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-02",
+  "version": "1.52.0-dev",
+  "title": "Wizard: mehrdeutige Thermostatkanaele",
+  "changes": [
+    "Magic uebernimmt mehrdeutige Thermostatkanaele auch bei gleicher Raumzuordnung nicht automatisch.",
+    "Ein fehlgeschlagener Magic-Scan nennt nicht automatisch uebernommene Geraete nach Raum."
+  ]
+}
