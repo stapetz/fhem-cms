@@ -1,0 +1,12 @@
+{
+  "date": "2026-12-02",
+  "version": "1.54.0-dev",
+  "title": "Gefuehrten Wizard mit waehlbaren Geraete-Widgets ausstatten",
+  "changes": [
+    "Darstellung und Einsatzzweck nur einmal abfragen; Layoutdichte erst an der echten Freeform-Vorschau festlegen.",
+    "Raumauswahl kompakter darstellen und Alle/Keine unmittelbar ueber der sortierbaren Liste anbieten.",
+    "Pro Geraet passende Widgetalternativen samt echter aktionsfreier Vorschau anbieten, einschliesslich Graph statt einfachem Diagramm.",
+    "Explizite Widget- und Kontaktzuordnungen bei Ruecknavigation erhalten, gegen spaete Antworten absichern und unveraendert speichern.",
+    "Fuer explizit gewaehlte Verlaeufe Logging pruefen; allgemeine Geraete nicht mehr zu einer Kontaktzuordnung zwingen."
+  ]
+}

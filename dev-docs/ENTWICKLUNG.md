@@ -8,6 +8,52 @@ Die Bestandsaufnahme und Gruppierung der Widget-Konfigurationsdialoge steht in
 
 ## Führendes Zielbild und bisheriger Stand
 
+### Gefuehrte Geraete-Widgetwahl (lokal, 1.54.0-dev, Refs #339)
+
+Der Freeform-Ablauf beginnt mit Darstellung, Zielgeraet, Farbschema und
+Einsatzzweck im Cockpit. Danach folgen Raeume, Geraete mit Widgetwahl
+(einschliesslich Highlights-Pruefung), einmalige Layoutdichte an der echten
+Seitenvorschau und Zusammenfassung. Es gibt keinen zweiten Zweckdialog und
+keine Dichteabfrage im Cockpit. Im Raster entfallen die Freeform-Dichteschritte.
+Alle/Keine stehen unmittelbar ueber der kompakten, weiterhin sortierbaren
+Raumliste; die 48-Pixel-Ziele bleiben erhalten.
+
+Jedes Geraet besitzt einen passenden automatischen Vorschlag und explizite
+Alternativen: erkannte Spezialwidgets, Tabelle, einzelne Messwerte sowie
+Diagramm oder Graph fuer numerische Readings. Die automatische Auswahl kann
+nach der Logpruefung um einen Verlauf ergaenzt werden; eine explizite Auswahl
+bleibt dagegen erhalten und wird auch nicht durch Raumklima-Gruppierung ersetzt.
+Auswahlen gelten pro Raum und Geraet, ueberstehen Zurueck/Weiter und werden
+bei laufenden Logpruefungen gegen spaete Antworten abgesichert. Explizite
+Verlaeufe erfordern eine bestaetigte DbLog-/FileLog-Readingzuordnung; fehlendes
+Logging blockiert die Uebernahme mit Korrekturhinweis statt stiller Ersatzkarte.
+
+Die Vorschauen neben den Geraeten verwenden echte Widgetkomponenten mit
+derselben Adapterkonfiguration und den eingelesenen Geraetesnapshots.
+Sichtbare Karten werden bei Bedarf eingehaengt; nicht sichtbare Vorschauen
+starten keine Historyabfragen. Ein gemeinsamer lesender Servicefilter sperrt
+Geraetebefehle, Konfigurations-/Assetaenderungen und Popups; inert/view-only
+verhindern Interaktion. Wechsel, Abwahl, Ruecknavigation, Suspend und Schliessen
+entfernen Komponenten und Observer. Auf schmalen Displays steht die Vorschau
+unter der Auswahl statt daneben.
+
+Eine Kontaktkarte ist eine lesende Offen/Geschlossen-Anzeige, kein Shutter.
+Bei mehreren erkannten Kontaktreadings nennt jede Kontaktkartenalternative
+ihr Reading direkt. Es gibt keine allgemeine Kontakt-Reading-Pflicht fuer
+Geraete mit anderer Darstellung. Magic behaelt seine strengere automatische
+Mehrdeutigkeitspruefung.
+
+Nachweis: `node --test t/52_schema5_setup_wizard.test.js
+t/136_wizard_bento.test.js t/19_schema5_editor.test.js` prueft Alternativen,
+Zuordnung, Stale-Antworten, Previewlebenszyklus und echte isolierte
+Perl-Persistenz fuer Raster/Freeform inklusive Graph. Chrome:
+`node --test --test-name-pattern='Einrichtungsassistent zeigt echten Fortschritt|All widget configuration dialogs show previews without writes' t/35_schema5_scaling.test.js`
+prueft Desktop/390px, reale Graph-/Chartkomponenten, Ruecknavigation,
+Sammelaktionen und programmgesteuert blockierte Schreibservices.
+Zusaetzlich lokaler Testserver mit echtem lesendem Geraetekatalog:
+Widgetalternativen, inaktive Graphvorschau, keine Kontaktpflicht und kein
+horizontales Ueberlaufen; Speichern im isolierten Pruefaufbau gesperrt.
+
 ### Assetrichtlinien in der globalen Administration (Refs #333, lokal)
 
 Der Assetmanager enthaelt keine Richtlinieneditoren mehr. Uploadaccept und
@@ -167,10 +213,11 @@ werden keine Geräte willkürlich kombiniert; ein vorhandener Temperaturverlauf
 bleibt als zusätzliches Diagramm erhalten. Die geführte Zusammenfassung nennt
 beide Geräte und erklärt mehrdeutige Klimaquellen samt Rückweg zur
 Geräteauswahl. Ungültige Luftfeuchte wird weiterhin ausgeschlossen.
-Bei mehreren Kontakt-Readings kann in der geführten Geräteauswahl ein Reading
-ausdrücklich gewählt werden. Nur ein beim Einlesen als offen oder geschlossen
-erkennbarer Wert ergibt eine lesende Kontaktkarte; unbekannte Werte werden
-sichtbar abgewiesen. Die Auswahl bleibt bei Rücknavigation erhalten und
+Bei mehreren Kontakt-Readings kann in der geführten Geräteauswahl eine
+Kontaktkartenalternative mit ihrem Reading ausdrücklich gewählt werden.
+Nur beim Einlesen als offen oder geschlossen erkennbare Werte werden als
+Kontaktkarte angeboten. Andere Darstellungen erzwingen keine Kontaktzuordnung.
+Die Auswahl bleibt bei Rücknavigation erhalten und
 Änderungen während der Logprüfung erfordern eine erneute Zusammenfassung.
 `node --test t/52_schema5_setup_wizard.test.js` und
 `node --test --test-name-pattern='Einrichtungsassistent zeigt echten Fortschritt' t/35_schema5_scaling.test.js`
@@ -254,7 +301,7 @@ die erforderliche manuelle Auswahl. Bestehende Entscheidungen werden beim Zurüc
 nicht überschrieben; die Zusammenfassung nennt den zuletzt gewählten Zweck.
 Ungültige Werte werden mit einem sichtbaren Fehler abgewiesen. Die Auswahlfelder
 im Assistenten besitzen mindestens 48 × 48 CSS-Pixel. Dies ist ein Teil des
-Guided Mode, nicht der vollständige fünfstufige Ablauf.
+Guided Mode; Zweck und Darstellung werden nur im Cockpit abgefragt.
 Im geführten Freeform-Ablauf folgen auf die Geräteauswahl getrennte Ansichten
 für Widgetvorschläge, Layoutdichte und Zusammenfassung. Jede zeigt die echte
 aktionsfreie Vorschau. Vorschaufehler nennen den betroffenen Raum als lesbaren
@@ -310,10 +357,10 @@ Kontakt klassifiziert. Die gemeinsame Geräteerkennung nutzt dieselbe Funktion
 wie der Device-First-Dialog. Für beide Modi prüfen die obigen Node-Tests
 Schema 5 und 6, unbekannte Zustände und das Ausbleiben erfundener Zuordnungen;
 die Iframe-Regression prüft die tatsächliche, inaktive Kontaktkarte.
-Mehrere mögliche Kontakt-Readings werden nicht automatisch ausgewählt. Die
-Vorschauen nennen Gerät und Kandidaten; im Raster-Magic wird vor Upload und
-Speicherung gestoppt. Eine passende Kontaktkarte kann anschließend manuell
-konfiguriert werden.
+Mehrere mögliche Kontakt-Readings werden nicht automatisch ausgewählt.
+Magic nennt Gerät und Kandidaten; im Raster-Magic wird vor Upload und
+Speicherung gestoppt. Die geführte Auswahl bietet passende Kontaktkarten mit
+explizitem Reading an, ohne andere Darstellungen zu blockieren.
 
 Magic und Guided schlagen außerdem das vorhandene Wetter-Widget für
 `DWD_OpenData` vor, wenn ein datiertes Prognose-Reading mit gültiger Uhrzeit

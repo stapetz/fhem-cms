@@ -13,6 +13,7 @@ import { Schema5DraftController } from '../www/fhem-cms/js/fcui-schema5-draft.js
 import { measureSchema5Navigation } from '../www/fhem-cms/js/fcui-schema5-navigation-fit.js';
 import { arrangeSchema5Widgets } from '../www/fhem-cms/js/fcui-schema5-layout.js';
 import { Schema5SetupWizard } from '../www/fhem-cms/js/fcui-schema5-setup-wizard.js';
+import { mountWizardDevicePreview, readOnlyWidgetServices } from '../www/fhem-cms/js/widget-dialog-preview.js';
 
 const root = document.querySelector('#editor');
 const output = document.querySelector('#result');
@@ -383,17 +384,17 @@ try {
   target.value = 'phone'; target.dispatchEvent(new Event('change'));
   theme.value = 'light'; theme.dispatchEvent(new Event('change'));
   button('Räume und Geräte auswählen');
-  check(setup.querySelector('h2')?.textContent === 'Einsatzzweck wählen', 'purpose is a separate guided step');
-  button('Weiter zur Raumauswahl');
+  check(!setup.textContent.includes('Layoutdichte für Freeform'), 'welcome does not duplicate density selection');
   await waitFor(() => root.textContent.includes('Räume auswählen'));
   check(setup.textContent.includes('Vorläufige Vorschau der Auswahl ohne historische Daten')
     && latestPreview.pages[0].widgets.length === 1, 'rooms display the provisional widget candidate');
   button('Weiter');
   const guidedDevice = setup.querySelector('.cms-setup-wizard-list input[type=checkbox]');
   guidedDevice.checked = false; guidedDevice.dispatchEvent(new Event('change'));
-  check(latestPreview.pages[0].widgets.length === 0, 'deselecting a device updates the provisional preview');
+  check(setup.querySelector('.cms-setup-wizard-device-preview').hidden,
+    'deselecting a device hides its own preview');
   guidedDevice.checked = true; guidedDevice.dispatchEvent(new Event('change'));
-  check(latestPreview.pages[0].widgets.length === 1 && state.draft === null,
+  check(!setup.querySelector('.cms-setup-wizard-device-preview').hidden && state.draft === null,
     'restoring a device updates the preview without saving');
   button('Vorschläge prüfen');
   await waitFor(() => root.querySelector('.cms-setup-wizard-preview select'));
@@ -616,28 +617,27 @@ try {
   const ambiguousContact = securityChoices.find(label => label.textContent.includes('Multi'));
   check(confirmedContact.querySelector('input').checked && !ambiguousContact.querySelector('input').checked,
     'confirmed contact is selected and ambiguous contact is not selected');
-  const initialContactSelect = [...purposeRoot.querySelectorAll('label')]
-    .find(label => label.textContent.includes('Kontakt-Reading für Multi')).querySelector('select');
+  const initialContactSelect = purposeRoot.querySelector('[data-widget-choice="Multi"]');
   check(initialContactSelect.disabled, 'contact selection is disabled while its device is not selected');
   const multiInput = ambiguousContact.querySelector('input');
   multiInput.checked = true; multiInput.dispatchEvent(new Event('change'));
   check(!initialContactSelect.disabled, 'selecting the device enables contact selection');
   [...purposeRoot.querySelectorAll('button')].find(entry => entry.textContent === 'Zusammenfassung').click();
-  await waitFor(() => purposeRoot.textContent.includes('Mehrere Kontakt-Readings'));
-  check(purposeRoot.textContent.includes('Multi: Mehrere Kontakt-Readings')
-    && purposeRoot.textContent.includes('door, window'), 'ambiguous contact choices are explained');
+  await waitFor(() => purposeRoot.querySelector('h2')?.textContent === 'Zusammenfassung');
+  check(!purposeRoot.textContent.includes('Mehrere Kontakt-Readings'),
+    'generic automatic suggestions do not force a contact reading question');
   [...purposeRoot.querySelectorAll('button')].find(entry => entry.textContent === 'Zurück').click();
-  const contactSelect = [...purposeRoot.querySelectorAll('label')]
-    .find(label => label.textContent.includes('Kontakt-Reading für Multi')).querySelector('select');
-  check(contactSelect.value === '' && contactSelect.options.length === 3,
-    'ambiguous contacts require an explicit reading');
+  const contactSelect = purposeRoot.querySelector('[data-widget-choice="Multi"]');
+  check(contactSelect.value === 'auto' && [...contactSelect.options]
+    .filter(option => option.textContent.startsWith('Kontaktkarte')).length === 2,
+    'contact alternatives explicitly identify each valid reading');
   const contactBounds = contactSelect.getBoundingClientRect();
   check(contactBounds.width >= 48 && contactBounds.height >= 48
     && contactBounds.left >= 0 && contactBounds.right <= innerWidth,
   'contact selection is touch-sized and accessible at this viewport');
   contactSelect.focus();
   check(document.activeElement === contactSelect, 'contact selection is keyboard focusable');
-  contactSelect.value = 'window'; contactSelect.dispatchEvent(new Event('change'));
+  contactSelect.value = JSON.stringify(['smart-card','window','']); contactSelect.dispatchEvent(new Event('change'));
   [...purposeRoot.querySelectorAll('button')].find(entry => entry.textContent === 'Zusammenfassung').click();
   await waitFor(() => purposeRoot.querySelector('h2')?.textContent === 'Zusammenfassung');
   check(!purposeRoot.textContent.includes('Multi: Mehrere Kontakt-Readings')
@@ -646,6 +646,97 @@ try {
   check(JSON.stringify(state) === beforePurposeScan && live.pages[0].widgets.length === 0,
     'purpose discovery does not write or publish anything');
   purposeWizard.close();
+  const choiceRoot = document.createElement('section');
+  choiceRoot.className = 'cms-editor-dialog';
+  choiceRoot.setAttribute('data-panel', 'setup');
+  root.append(choiceRoot);
+  let choiceSaved, choiceWrites = 0, choiceCommands = 0, historyCalls = 0;
+  const choiceServices = {iconUrl:() => '',setCommand:async () => {choiceCommands++;},
+    assetAction:async request => request,
+    history:async () => {
+      historyCalls++;
+      return {points:[[Date.now()/1000 - 60, 500],[Date.now()/1000, 520]]};
+    }};
+  const choiceWizard = new Schema5SetupWizard({root:choiceRoot,
+    controller:{snapshot:() => ({live,draft:null,token:'token'}),
+      saveDraft:async config => {choiceWrites++;choiceSaved = config;return {draft:config};}},
+    client:{jsonlist:async () => [{name:'Meter',rooms:['A'],readings:{power:'520',state:'active'}}],
+      logReadings:async () => ({source:'filelog',readings:['power']})},
+    createDevicePreview:options => mountWizardDevicePreview({...options,services:choiceServices}),
+    onClose:() => {}});
+  const choiceAction = text => [...choiceRoot.querySelectorAll('button')]
+    .find(entry => entry.textContent === text).click();
+  const chooseWidget = type => {
+    const select = choiceRoot.querySelector('[data-widget-choice="Meter"]');
+    select.value = JSON.stringify([type,'power','']);
+    select.dispatchEvent(new Event('change'));
+    choiceRoot.querySelector('.cms-setup-wizard-device-preview').scrollIntoView({block:'center'});
+    return select;
+  };
+  choiceAction('Räume und Geräte auswählen');
+  await waitFor(() => choiceRoot.querySelector('h2')?.textContent === 'Räume auswählen');
+  const bulk = choiceRoot.querySelector('.cms-setup-wizard-bulk');
+  check(bulk && bulk.getBoundingClientRect().bottom
+    <= choiceRoot.querySelector('.cms-setup-wizard-rooms').getBoundingClientRect().top + 1,
+  'room bulk selection is directly above the compact room list');
+  bulk.querySelectorAll('button')[1].click();
+  check(!choiceRoot.querySelector('.cms-setup-wizard-room input').checked, 'bulk deselection clears rooms');
+  choiceRoot.querySelector('.cms-setup-wizard-bulk button').click();
+  check(choiceRoot.querySelector('.cms-setup-wizard-room input').checked, 'bulk selection restores rooms');
+  choiceAction('Weiter');
+  check(choiceRoot.querySelector('[data-widget-choice="Meter"]').value === 'auto',
+    'device initially uses its proposed widget');
+  check(!choiceRoot.textContent.includes('Kontakt-Reading'), 'ordinary devices have no contact question');
+  chooseWidget('fhem-graph');
+  await waitFor(() => choiceRoot.querySelector('cms-graph')?.currentData?.length === 1);
+  const graphPreview = choiceRoot.querySelector('cms-graph');
+  check(graphPreview.inert && graphPreview.hasAttribute('view-only')
+    && graphPreview.getAttribute('aria-hidden') === 'true', 'real graph preview is inert and view-only');
+  check(graphPreview.config.series[0].device === 'Meter' && graphPreview.config.series[0].reading === 'power',
+    'actual graph component uses the selected device and reading');
+  const card = choiceRoot.querySelector('.cms-setup-wizard-device');
+  const controlsBounds = card.firstElementChild.getBoundingClientRect();
+  const previewBounds = card.lastElementChild.getBoundingClientRect();
+  check(innerWidth <= 600 ? previewBounds.top >= controlsBounds.bottom - 1
+    : previewBounds.left >= controlsBounds.right - 1, 'device controls and previews adapt to the viewport');
+  check(card.scrollWidth <= card.clientWidth + 1, 'device card has no horizontal overflow');
+  chooseWidget('fhem-chart');
+  await waitFor(() => choiceRoot.querySelector('cms-chart'));
+  check(!graphPreview.isConnected && graphPreview.panController === null,
+    'changing widget disconnects the graph and releases its interactions');
+  chooseWidget('fhem-graph');
+  await waitFor(() => choiceRoot.querySelector('cms-graph'));
+  choiceAction('Zurück zu den Räumen');
+  check(!choiceRoot.querySelector('cms-graph'), 'back navigation disconnects device previews');
+  choiceAction('Weiter');
+  check(choiceRoot.querySelector('[data-widget-choice="Meter"]').value === JSON.stringify(['fhem-graph','power','']),
+    'explicit graph choice survives backward navigation');
+  choiceAction('Zusammenfassung');
+  await waitFor(() => choiceRoot.querySelector('h2')?.textContent === 'Zusammenfassung');
+  check(choiceWrites === 0 && !choiceRoot.querySelector('cms-graph'), 'summary disposes preview without writing');
+  choiceAction('Als Entwurf übernehmen');
+  await waitFor(() => choiceWrites === 1);
+  check(choiceSaved.pages[0].widgets[0].type === 'fhem-graph'
+    && choiceSaved.pages[0].widgets[0].series[0].source === 'filelog',
+  'saved proposal contains the actual Graph with its validated logging source');
+  const safeServices = readOnlyWidgetServices(choiceServices);
+  let commandsBlocked = 0;
+  for (const action of ['setCommand','setTarget','saveWidget','deleteWidget','previewWidget',
+    'savePopupSettings','openPageModal']) {
+    try {await safeServices[action]();} catch (error) {
+      if (error.message.includes('gesperrt')) commandsBlocked++;
+      else throw error;
+    }
+  }
+  let assetsBlocked = false;
+  try {await safeServices.assetAction({op:'delete',path:'image.jpg'});} catch (error) {
+    assetsBlocked = error.message.includes('gesperrt');
+  }
+  check(commandsBlocked === 7 && assetsBlocked && choiceCommands === 0,
+    'preview service boundary rejects commands and writes even when invoked programmatically');
+  check(historyCalls > 0, 'graph preview uses real history rendering instead of a placeholder');
+  choiceWizard.close();
+  choiceRoot.remove();
   const savingRoot = document.createElement('section');
   root.append(savingRoot);
   let releaseSave, savingOutcome;
@@ -696,7 +787,6 @@ try {
   const recoveryTarget = recoveryChoice('Zielgerät für Freeform');
   recoveryTarget.value = 'phone'; recoveryTarget.dispatchEvent(new Event('change'));
   recoveryAction('Räume und Geräte auswählen').click();
-  recoveryAction('Weiter zur Raumauswahl').click();
   await waitFor(() => recoveryRoot.textContent.includes('Räume auswählen'));
   recoveryAction('Weiter').click();
   recoveryAction('Nächster Raum').click();

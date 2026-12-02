@@ -16,6 +16,7 @@ import { isSchema5InitialSetup, Schema5SetupWizard } from './fcui-schema5-setup-
 import { createCmsAdminMenuLinks } from './cms-admin-link.js';
 import { createEventMonitorLink } from './eventmonitor-link.js';
 import { Schema5SettingsPreview } from './fcui-schema5-settings-preview.js';
+import { mountWizardDevicePreview } from './widget-dialog-preview.js';
 import { readGridPreference, writeGridPreference } from './grid-preference.js';
 import { validateVolvoGroups } from './volvoconnect.js';
 import { FtuiImportPanel } from './ftui-import-panel.js';
@@ -783,6 +784,7 @@ export class Schema5Editor {
         client: this.#client,
         freeformSupported: this.#services.freeformSupported === true,
         createSettingsPreview: this.#services.createSettingsPreview,
+        createDevicePreview: options => mountWizardDevicePreview({...options,services:this.#services}),
         measureNavigation: (config, canvas, layout) => this.#measureWizardNavigation(config, canvas, layout, view),
         fitNavigation: (config) => this.#fitNavigation(config, view),
         onComplete: () => this.#markSetupWizardSeen(this.#controller.snapshot()),
