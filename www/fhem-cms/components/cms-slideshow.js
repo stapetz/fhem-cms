@@ -1,5 +1,5 @@
 import { LitElement, css, html } from '../js/fcui-runtime.js';
-import { assetImageUrl } from '../js/asset-contract.js';
+import { assetImageUrl, validateAssetState } from '../js/asset-contract.js';
 import { showCmsModal } from '../js/modal-dialog.js';
 import { loadSlideshowImage, SlideshowPlayback } from '../js/slideshow-playback.js';
 import { resolveSlideshowSources, validateSlideshowSelection } from '../js/slideshow-sources.js';
@@ -16,6 +16,7 @@ export class FHEMCMSSlideshow extends LitElement {
     message: {state: true},
     draftSource: {state: true},
     dialogError: {state: true},
+    assetFolders: {state: true},
   };
 
   static styles = css`
@@ -83,6 +84,8 @@ export class FHEMCMSSlideshow extends LitElement {
     this.message = '';
     this.draftSource = null;
     this.dialogError = '';
+    this.assetFolders = null;
+    this.catalogGeneration = 0;
     this.refreshTimer = null;
     this.generation = 0;
     this.playback = null;
@@ -111,6 +114,7 @@ export class FHEMCMSSlideshow extends LitElement {
   disconnectedCallback() {
     super.disconnectedCallback();
     this.generation++;
+    this.catalogGeneration++;
     clearInterval(this.refreshTimer);
     this.refreshTimer = null;
     this.playback?.dispose();
@@ -123,20 +127,28 @@ export class FHEMCMSSlideshow extends LitElement {
     if (changed.has('config') || changed.has('services')) void this.refresh();
   }
 
+  async loadAssetCatalog() {
+    const generation = ++this.catalogGeneration;
+    let state;
+    if (typeof this.services?.listSlideshowAssets === 'function') {
+      state = await this.services.listSlideshowAssets();
+    } else if (typeof this.services?.assetAction === 'function') {
+      state = await this.services.assetAction({op: 'list'});
+    } else {
+      throw new Error('Assetkatalog ist nicht verfügbar');
+    }
+    validateAssetState(state);
+    if (this.isConnected && generation === this.catalogGeneration) this.assetFolders = state.folders;
+    return state;
+  }
+
   async refresh({preserveCurrent = true} = {}) {
     if (!this.isConnected || !this.playback || !this.config?.source) return;
     const generation = ++this.generation;
     try {
-      let state;
-      if (typeof this.services?.listSlideshowAssets === 'function') {
-        state = await this.services.listSlideshowAssets();
-      } else if (typeof this.services?.assetAction === 'function') {
-        state = await this.services.assetAction({op: 'list'});
-      } else {
-        throw new Error('Assetkatalog ist nicht verfügbar');
-      }
-      const result = resolveSlideshowSources(state, this.config.source);
+      const state = await this.loadAssetCatalog();
       if (!this.isConnected || generation !== this.generation) return;
+      const result = resolveSlideshowSources(state, this.config.source);
       if (this.config.source.order === 'shuffle') {
         const key = JSON.stringify([this.config.source, [...result.sources].sort()]);
         if (this.shuffle?.key === key) result.sources = this.shuffle.sources;
@@ -217,7 +229,7 @@ export class FHEMCMSSlideshow extends LitElement {
           </select></label>
           <button type="button" @click=${this.pickSource}>${this.draftSource?.mode === 'folder'
             ? 'Ordner auswählen …' : 'Bilder auswählen und sortieren …'}</button>
-          <p>${this.draftSource?.mode === 'folder' ? `Ordner: ${this.draftSource.folder}`
+          <p data-source-summary>${this.draftSource?.mode === 'folder' ? `Ordner: ${this.folderName}`
             : `${this.draftSource?.ids?.length || 0} Bilder ausgewählt`}</p>
           <label>Reihenfolge<select name="order">
             ${this.draftSource?.mode !== 'folder' ? html`<option value="manual"
@@ -253,7 +265,26 @@ export class FHEMCMSSlideshow extends LitElement {
     this.dialogError = '';
     this.draftSource = structuredClone(this.config.source);
     await this.updateComplete;
-    showCmsModal(this.renderRoot.querySelector('[data-dialog]'));
+    const dialog = this.renderRoot.querySelector('[data-dialog]');
+    showCmsModal(dialog);
+    if (this.draftSource?.mode === 'folder') {
+      const source = this.draftSource;
+      this.assetFolders = null;
+      try {
+        await this.loadAssetCatalog();
+      } catch (error) {
+        if (dialog.open && source === this.draftSource) {
+          this.dialogError = `Ordnername konnte nicht geladen werden: ${error.message || String(error)}`;
+        }
+      }
+    }
+  }
+
+  get folderName() {
+    if (this.draftSource?.folder === 'root') return 'Stammordner';
+    if (this.assetFolders === null) return 'Ordnername nicht verfügbar';
+    return this.assetFolders.find(folder => folder.id === this.draftSource?.folder)?.name
+      ?? 'Ordner nicht mehr vorhanden';
   }
 
   changeMode(event) {
@@ -271,6 +302,11 @@ export class FHEMCMSSlideshow extends LitElement {
       this.draftSource = source.mode === 'folder' ? {...source, folder: result.folder}
         : {...source, ids: result.map(asset => asset.id)};
       this.renderRoot.querySelector('form')?.dispatchEvent(new CustomEvent('cms-widget-preview-change', {bubbles: true}));
+      if (source.mode === 'folder') {
+        this.assetFolders = null;
+        await this.loadAssetCatalog();
+      }
+      this.dialogError = '';
     } catch (error) {
       this.dialogError = `Bildauswahl: ${error.message || String(error)}`;
     }

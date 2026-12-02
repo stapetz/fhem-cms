@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-02",
+  "version": "1.53.9-dev",
+  "title": "Slideshow-Ordner mit Assetmanager-Namen anzeigen",
+  "changes": [
+    "Ausgewaehlte Ordner beim Auswaehlen und erneuten Oeffnen mit aktuellem Namen statt interner ID anzeigen.",
+    "Stammordner, entfernte Ordner und Katalogfehler eindeutig benennen; gespeicherte Quell-IDs unveraendert erhalten."
+  ]
+}
