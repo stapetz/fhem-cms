@@ -887,6 +887,43 @@ body:has(.cms-schema5-grid) {
   overflow-wrap: anywhere;
 }
 
+.cms-setup-wizard-contact {
+  display: grid;
+  min-width: 0;
+  gap: .25rem;
+  overflow-wrap: anywhere;
+}
+
+.cms-setup-wizard-room {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+}
+
+.cms-setup-wizard-room .cms-setup-wizard-choice {
+  flex: 1;
+  min-width: 0;
+}
+
+.cms-setup-wizard-room button {
+  flex: 0 0 48px;
+  min-width: 48px;
+  min-height: 48px;
+}
+
+.cms-setup-wizard-drag {
+  display: grid;
+  place-items: center;
+  flex: 0 0 48px;
+  min-height: 48px;
+  cursor: grab;
+  user-select: none;
+}
+
+.cms-setup-wizard-drag:active {
+  cursor: grabbing;
+}
+
 .cms-setup-wizard-page {
   display: grid;
   gap: .5rem;

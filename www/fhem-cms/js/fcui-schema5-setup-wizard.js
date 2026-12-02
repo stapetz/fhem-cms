@@ -1264,7 +1264,9 @@ export class Schema5SetupWizard {
           return { device, reading, error };
         }
       }));
-      if (this.#suspended || this.#closed) return { readings, warnings, failures };
+      if (this.#suspended || this.#closed || generation !== this.#renderGeneration) {
+        return { readings, warnings, failures };
+      }
       this.#progress(1 + Math.min(offset + batch.length, candidates.length) / candidates.length,
         `Temperaturdaten geprüft: ${Math.min(offset + batch.length, candidates.length)}/${candidates.length}`);
       for (const { device, reading, result, error } of results) {
@@ -1291,20 +1293,45 @@ export class Schema5SetupWizard {
   async #loadDevices() {
     if (this.#busy || this.#closed) return;
     this.#busy = true;
+    const generation = this.#renderGeneration;
     this.#status.textContent = 'FHEM-Geräte werden geladen …';
     this.#status.setAttribute('data-loading', '');
     this.#status.setAttribute('aria-busy', 'true');
     this.#progress(0, 'FHEM-Geräte laden');
     try {
-      const devices = await this.#client.jsonlist('.*');
-      if (this.#suspended || this.#closed) return;
-      this.#rooms = groupSchema5DevicesByRoom(devices);
-      this.#selectedRooms = new Set(this.#rooms.keys());
-      this.#selectedDevices = new Map([...this.#rooms].map(([room, entries]) =>
-        [room, new Set(entries.map(({ name }) => name))]));
+      const devices = await this.#discoverDevices();
+      if (this.#suspended || this.#closed || generation !== this.#renderGeneration) return;
+      if (!this.#roomsInitialized) {
+        this.#rooms = groupSchema5DevicesByRoom(devices);
+        const unassigned = unassignedWizardDevices(devices);
+        let unassignedRoom = 'Ohne Raum';
+        let suffix = 2;
+        const roomNames = new Set([...this.#rooms.keys()].map(room => room.toLocaleLowerCase()));
+        while (roomNames.has(unassignedRoom.toLocaleLowerCase())) unassignedRoom = `Ohne Raum (${suffix++})`;
+        if (unassigned.length) this.#rooms.set(unassignedRoom, unassigned);
+        this.#roomOrder = [...this.#rooms.keys()];
+        const purposeMatch = device => {
+          if (this.#guidedPurpose !== 'energy' && this.#guidedPurpose !== 'security') return true;
+          return schema5WidgetSuggestions(device, undefined, this.#registry).some(widget => this.#guidedPurpose === 'energy'
+            ? widget.type === 'fhem-solarflow'
+            : widget.type === 'smart-card' && widget.variant === 'contact');
+        };
+        this.#selectedRooms = new Set([...this.#rooms].filter(([room, entries]) =>
+          !(unassigned.length && room === unassignedRoom)
+          && !MAGIC_TECHNICAL_ROOMS.has(room.toLowerCase())
+          && entries.some(device => !magicSystemDevice(device) && purposeMatch(device)))
+          .map(([room]) => room));
+        if (this.#guidedPurpose === 'room') {
+          this.#selectedRooms = new Set([...this.#selectedRooms].slice(0, 1));
+        }
+        this.#selectedDevices = new Map([...this.#rooms].map(([room, entries]) =>
+          [room, new Set(entries.filter(device => !magicSystemDevice(device) && purposeMatch(device))
+            .map(({ name }) => name))]));
+        this.#roomsInitialized = true;
+      }
       this.#renderRooms();
     } catch (error) {
-      if (this.#suspended || this.#closed) return;
+      if (this.#suspended || this.#closed || generation !== this.#renderGeneration) return;
       this.#status.removeAttribute('data-loading');
       this.#status.setAttribute('aria-busy', 'false');
       this.#status.setAttribute('data-error', '');
@@ -1314,20 +1341,79 @@ export class Schema5SetupWizard {
     }
   }
 
-  #renderRooms() {
+  #renderRooms(focusRoom = '', focusDirection = 0) {
     const content = element('div');
     content.className = 'cms-setup-wizard-list';
+    let updateSelectionPreview = () => {};
+    let focusTarget;
+    let draggedRoom = '';
     if (!this.#rooms.size) {
       content.append(element('p', 'Es wurden keine Geräte mit einem gültigen FHEM-Raum gefunden. Du kannst abbrechen oder mit der leeren Startseite fortfahren.'));
     } else {
-      for (const [room, devices] of this.#rooms) {
-        content.append(checkbox(`${room} (${devices.length} Geräte)`, this.#selectedRooms.has(room), (checked) => {
+      for (const [index, room] of this.#roomOrder.entries()) {
+        const devices = this.#rooms.get(room);
+        const row = element('div');
+        row.className = 'cms-setup-wizard-room';
+        const handle = element('span', '⋮⋮');
+        handle.className = 'cms-setup-wizard-drag';
+        handle.setAttribute('draggable', 'true');
+        handle.setAttribute('data-room-drag', '');
+        handle.setAttribute('aria-hidden', 'true');
+        handle.addEventListener('dragstart', event => {
+          draggedRoom = room;
+          if (event.dataTransfer) {
+            event.dataTransfer.effectAllowed = 'move';
+            event.dataTransfer.setData('text/plain', 'fhem-cms-room');
+          }
+        });
+        handle.addEventListener('dragend', () => { draggedRoom = ''; });
+        row.addEventListener('dragover', event => {
+          if (draggedRoom && draggedRoom !== room) {
+            event.preventDefault();
+            if (event.dataTransfer) event.dataTransfer.dropEffect = 'move';
+          }
+        });
+        row.addEventListener('drop', event => {
+          if (!draggedRoom || draggedRoom === room) return;
+          const from = this.#roomOrder.indexOf(draggedRoom);
+          const to = this.#roomOrder.indexOf(room);
+          if (from < 0 || to < 0) return;
+          event.preventDefault();
+          const moved = draggedRoom;
+          draggedRoom = '';
+          this.#roomOrder.splice(from, 1);
+          this.#roomOrder.splice(to, 0, moved);
+          this.#renderRooms(moved, to > from ? 1 : -1);
+          this.#status.textContent = `${moved}: Position ${to + 1} von ${this.#roomOrder.length}.`;
+        });
+        row.append(checkbox(`${room} (${devices.length} Geräte)`, this.#selectedRooms.has(room), (checked) => {
           if (checked) this.#selectedRooms.add(room);
           else this.#selectedRooms.delete(room);
+          this.#status.removeAttribute('data-error');
+          this.#status.textContent = '';
+          updateSelectionPreview();
         }));
+        const controls = [-1, 1].map(direction => {
+          const control = button(direction < 0 ? '↑' : '↓', () => {
+            const target = index + direction;
+            [this.#roomOrder[index], this.#roomOrder[target]] = [this.#roomOrder[target], this.#roomOrder[index]];
+            this.#renderRooms(room, direction);
+            this.#status.textContent = `${room}: Position ${target + 1} von ${this.#roomOrder.length}.`;
+          });
+          control.setAttribute('aria-label', `${room} nach ${direction < 0 ? 'oben' : 'unten'}`);
+          control.disabled = index + direction < 0 || index + direction >= this.#roomOrder.length;
+          return control;
+        });
+        if (room === focusRoom) {
+          focusTarget = controls.find((control, position) => !control.disabled
+            && (position === 0 ? -1 : 1) === focusDirection)
+            || controls.find(control => !control.disabled);
+        }
+        row.append(...controls, handle);
+        content.append(row);
       }
     }
-    this.#render('Räume auswählen', 'Für jeden ausgewählten Raum wird eine eigene Seite vorbereitet.', content, [
+    this.#render('Räume auswählen', `${this.#layoutMode === 'freeform' ? 'Schritt 2 von 5: ' : ''}Für jeden ausgewählten Raum wird eine eigene Seite vorbereitet. Die Reihenfolge kann mit den Pfeilschaltflächen oder durch Ziehen geändert werden.`, content, [
       button('Alle auswählen', () => {
         this.#selectedRooms = new Set(this.#rooms.keys());
         this.#renderRooms();
@@ -1336,7 +1422,8 @@ export class Schema5SetupWizard {
         this.#selectedRooms.clear();
         this.#renderRooms();
       }),
-      button('Zurück', () => this.#renderWelcome()),
+      button('Zurück', () => this.#layoutMode === 'freeform'
+        ? this.#renderGuidedPurpose() : this.#renderWelcome()),
       this.#rooms.size
         ? button('Weiter', () => this.#continueRooms(), 'cms-button cms-panel-save')
         : button('Mit leerer Startseite fortfahren', () => {
@@ -1345,10 +1432,15 @@ export class Schema5SetupWizard {
         }, 'cms-button cms-panel-save'),
       button('Abbrechen', () => this.#cancel(), 'cms-button cms-panel-close'),
     ]);
+    if (!this.#selectedRooms.size && ['energy', 'security'].includes(this.#guidedPurpose)) {
+      this.#status.textContent = 'Kein Raum ist vorausgewählt. Sie können Räume und Geräte manuell auswählen.';
+    }
+    if (this.#layoutMode === 'freeform') updateSelectionPreview = this.#guidedSelectionPreview(content);
+    focusTarget?.focus?.();
   }
 
   #continueRooms() {
-    this.#roomNames = [...this.#selectedRooms].sort((left, right) => left.localeCompare(right, 'de'));
+    this.#roomNames = this.#roomOrder.filter(room => this.#selectedRooms.has(room));
     if (!this.#roomNames.length) {
       this.#status.setAttribute('data-error', '');
       this.#status.textContent = 'Bitte mindestens einen Raum auswählen.';
@@ -1364,17 +1456,54 @@ export class Schema5SetupWizard {
     const selected = this.#selectedDevices.get(room);
     const content = element('div');
     content.className = 'cms-setup-wizard-list';
+    let updateSelectionPreview = () => {};
     content.append(element('p', `Raum ${this.#roomIndex + 1} von ${this.#roomNames.length}`));
     if (!devices.length) content.append(element('p', 'In diesem Raum wurden keine Geräte gefunden.'));
     for (const device of devices) {
       const name = device.alias && device.alias !== device.name
         ? `${device.alias} (${device.name})`
         : device.name;
-      const details = [device.type, device.parent ? `Kanal von ${device.parent}` : ''].filter(Boolean).join(' · ');
+      const groups = Array.isArray(device.groups) && device.groups.length <= 50
+        && device.groups.every(group => typeof group === 'string' && group.length <= 128
+          && group.length > 0 && !/[\x00-\x1f\x7f]/.test(group)) ? device.groups : [];
+      const hint = typeof device.genericDeviceType === 'string'
+        && /^[A-Za-z0-9_-]{1,64}$/.test(device.genericDeviceType) ? device.genericDeviceType : '';
+      const warnings = Array.isArray(device.metadataWarnings)
+        ? device.metadataWarnings.filter(value => value === 'group' || value === 'genericDeviceType') : [];
+      const details = [device.type, device.parent ? `Kanal von ${device.parent}` : '',
+        groups.length ? `Gruppe: ${groups.join(', ')}` : '', hint ? `Hinweis: ${hint}` : '',
+        warnings.length ? `Ungültige Hinweise: ${warnings.join(', ')}` : ''].filter(Boolean).join(' · ');
+      let contactSelect;
       content.append(checkbox(details ? `${name} — ${details}` : name, selected.has(device.name), (checked) => {
         if (checked) selected.add(device.name);
         else selected.delete(device.name);
+        if (contactSelect) contactSelect.disabled = !checked;
+        updateSelectionPreview();
       }));
+      const candidates = deviceContactCandidates(device);
+      if (candidates.length > 1) {
+        const label = element('label', `Kontakt-Reading für ${name} `);
+        label.className = 'cms-setup-wizard-contact';
+        const select = element('select');
+        contactSelect = select;
+        select.disabled = !selected.has(device.name);
+        const empty = element('option', 'Nicht zuordnen');
+        empty.value = '';
+        select.append(empty);
+        for (const reading of candidates) {
+          const option = element('option', reading);
+          option.value = reading;
+          select.append(option);
+        }
+        select.value = this.#contactChoices.get(device.name) || '';
+        select.addEventListener('change', () => {
+          if (select.value) this.#contactChoices.set(device.name, select.value);
+          else this.#contactChoices.delete(device.name);
+          updateSelectionPreview();
+        });
+        label.append(select);
+        content.append(label);
+      }
     }
     const actions = [
       button('Alle auswählen', () => {
@@ -1394,7 +1523,8 @@ export class Schema5SetupWizard {
     } else {
       actions.push(button('Zurück zu den Räumen', () => this.#renderRooms()));
     }
-    actions.push(button(this.#roomIndex + 1 < this.#roomNames.length ? 'Nächster Raum' : 'Zusammenfassung',
+    actions.push(button(this.#roomIndex + 1 < this.#roomNames.length ? 'Nächster Raum'
+      : this.#layoutMode === 'freeform' ? 'Vorschläge prüfen' : 'Zusammenfassung',
       () => {
         if (this.#roomIndex + 1 < this.#roomNames.length) {
           this.#roomIndex += 1;
@@ -1404,26 +1534,103 @@ export class Schema5SetupWizard {
         }
       }, 'cms-button cms-panel-save'));
     actions.push(button('Abbrechen', () => this.#cancel(), 'cms-button cms-panel-close'));
-    this.#render(`Geräte in „${room}“ auswählen`, 'Nicht ausgewählte Geräte werden nicht in die Zusammenfassung aufgenommen.', content, actions);
+    this.#render(`Geräte in „${room}“ auswählen`, `${this.#layoutMode === 'freeform' ? 'Schritt 3 von 5: ' : ''}Nicht ausgewählte Geräte werden nicht in die Zusammenfassung aufgenommen.`, content, actions);
+    if (this.#layoutMode === 'freeform') updateSelectionPreview = this.#guidedSelectionPreview(content);
+  }
+
+  #guidedSelectionPreview(content) {
+    const section = element('section');
+    const info = element('p', 'Vorläufige Vorschau der Auswahl ohne historische Daten. Der endgültige Vorschlag folgt nach der Prüfung.');
+    const previewContainer = element('div');
+    const error = element('p');
+    error.className = 'cms-status';
+    error.setAttribute('role', 'status');
+    section.append(info, previewContainer, error);
+    content.append(section);
+    let pageId = '';
+    const update = () => {
+      try {
+        if (typeof this.#createSettingsPreview !== 'function') throw new Error('Der Vorschau-Dienst ist nicht verfügbar.');
+        const rooms = this.#roomOrder.filter(room => this.#selectedRooms.has(room));
+        if (!rooms.length) throw new Error('Wählen Sie mindestens einen Raum für die Vorschau.');
+        const pages = rooms.map(room => retainGuidedChoices(createSchema5RoomPlan(room, this.#rooms.get(room) || [],
+          this.#selectedDevices.get(room) || new Set(), new Map(), this.#registry, this.#contactChoices),
+        this.#guidedPages.get(room)));
+        const source = this.#state.draft || this.#state.live;
+        const existing = hasExistingCanvas(source);
+        const included = pages.filter(page => page.included);
+        const startRoom = hasExistingFreeform(source) || existing ? ''
+          : included.some(page => page.room === this.#guidedStartRoom) ? this.#guidedStartRoom : included[0]?.room || '';
+        const {config, canvas, results} = this.#buildFreeform(source, pages, startRoom);
+        const result = results.find(item => item.page === 'start') || results[0];
+        if (!result) throw new Error('Keine Vorschauseite vorhanden.');
+        if (!this.#preview || pageId !== result.page) {
+          this.#preview?.close();
+          this.#preview = this.#createSettingsPreview({pageId:result.page});
+          pageId = result.page;
+          previewContainer.replaceChildren(this.#preview.element);
+        }
+        const type = existing ? (canvas.width < 600 ? 'mobile' : canvas.width < 1200 ? 'tablet' : 'desktop')
+          : this.#target === 'phone' ? 'mobile' : this.#target === 'tablet-large' ? 'tablet' : this.#target;
+        this.#preview.update(config, null, {width:canvas.width, height:canvas.height, type});
+        error.textContent = '';
+        error.removeAttribute('data-error');
+      } catch (failure) {
+        this.#preview?.close();
+        this.#preview = null;
+        pageId = '';
+        previewContainer.replaceChildren();
+        error.textContent = `Vorschau nicht verfügbar: ${failure.message || String(failure)}`;
+        error.setAttribute('data-error', '');
+      }
+    };
+    update();
+    return update;
   }
 
   async #createPreview() {
     if (this.#busy || this.#closed) return;
     this.#busy = true;
+    const generation = this.#renderGeneration;
     try {
+      const selectedByRoom = new Map(this.#roomNames.map(room =>
+        [room, new Set(this.#selectedDevices.get(room) || [])]));
+      const contactChoices = new Map(this.#contactChoices);
       const selectedNames = new Set(this.#roomNames.flatMap((room) =>
-        [...(this.#selectedDevices.get(room) || [])]));
+        [...selectedByRoom.get(room)]));
       const selectedDevices = [...new Map([...this.#rooms.values()].flat()
         .filter(({ name }) => selectedNames.has(name)).map((device) => [device.name, device])).values()];
       const logs = await this.#loadTemperatureReadings(selectedDevices);
-      if (this.#suspended || this.#closed) return;
+      if (this.#suspended || this.#closed || generation !== this.#renderGeneration) return;
+      if (this.#roomNames.some(room => {
+        const selected = this.#selectedDevices.get(room) || new Set();
+        const previous = selectedByRoom.get(room);
+        return selected.size !== previous.size || [...selected].some(name => !previous.has(name));
+      }) || contactChoices.size !== this.#contactChoices.size
+        || [...contactChoices].some(([name, reading]) => this.#contactChoices.get(name) !== reading)) {
+        throw new Error('Die Geräteauswahl wurde während der Prüfung geändert oder die Kontaktauswahl angepasst. Bitte die Zusammenfassung erneut erstellen.');
+      }
       this.#loggedReadings = logs.readings;
       this.#temperatureWarnings = logs.warnings;
       this.#temperatureFailures = logs.failures;
-      this.#pages = this.#roomNames.map((room) =>
-        createSchema5RoomPlan(room, this.#rooms.get(room) || [], this.#selectedDevices.get(room), this.#loggedReadings));
-      this.#startRoom = this.#pages[0]?.room || '';
+      this.#pages = this.#roomNames.map((room) => {
+        const page = retainGuidedChoices(createSchema5RoomPlan(room, this.#rooms.get(room) || [],
+          this.#selectedDevices.get(room), this.#loggedReadings, this.#registry, contactChoices),
+        this.#guidedPages.get(room));
+        this.#guidedPages.set(room, page);
+        return page;
+      });
+      const source = this.#state.draft || this.#state.live;
+      this.#startRoom = hasExistingFreeform(source) || (this.#layoutMode === 'freeform' && hasExistingCanvas(source)) ? ''
+        : this.#guidedStartRoom ?? this.#pages[0]?.room ?? '';
       this.#renderPreview();
+    } catch (error) {
+      if (!this.#suspended && !this.#closed && generation === this.#renderGeneration) {
+        this.#status.removeAttribute('data-loading');
+        this.#status.setAttribute('aria-busy', 'false');
+        this.#status.setAttribute('data-error', '');
+        this.#status.textContent = `Vorschläge konnten nicht vorbereitet werden: ${error.message || String(error)}`;
+      }
     } finally {
       this.#busy = false;
     }
@@ -1434,7 +1641,7 @@ export class Schema5SetupWizard {
     if (page.title.length > 128 || /[\x00-\x1f\x7f]/.test(page.title)) return 'Ungültiger Seitentitel.';
     const config = this.#state.draft || this.#state.live;
     const reusableStart = config.pages.some((entry) => entry.id === 'start'
-      && entry.title === 'Start' && !entry.widgets.length);
+      && entry.title === 'Start' && entry.layoutMode !== 'freeform' && !entry.widgets.length);
     const effectiveTitle = (entry) => reusableStart && entry.room === this.#startRoom
       ? 'start' : entry.title.trim().toLocaleLowerCase();
     const normalized = effectiveTitle(page);
@@ -1449,31 +1656,71 @@ export class Schema5SetupWizard {
     return '';
   }
 
-  #renderPreview() {
+  #renderPreview(previousPage = '', phase = 'highlights') {
+    const staged = this.#layoutMode === 'freeform';
     const content = element('div');
     content.className = 'cms-setup-wizard-preview';
     const updateConflicts = [];
+    let updateLivePreview = () => {};
+    const overview = element('p');
+    overview.className = 'cms-setup-wizard-overview';
+    overview.setAttribute('aria-live', 'polite');
+    const updateOverview = () => {
+      const count = this.#pages.filter(page => page.included).length;
+      const countText = `${count} ${count === 1 ? 'ausgewählte Seite' : 'ausgewählte Seiten'}`;
+      const purpose = GUIDED_PURPOSES.find(([value]) => value === this.#guidedPurpose)[1];
+      if (this.#layoutMode !== 'freeform') {
+        overview.textContent = `${countText} · Rasterlayout · Zweck: ${purpose}`;
+        return;
+      }
+      const source = this.#state.draft || this.#state.live;
+      const existingCanvas = hasExistingCanvas(source) ? cmsPageCanvas(source) : null;
+      if (existingCanvas) {
+        overview.textContent = `${countText} · Bestehendes Seitenformat (${existingCanvas.width} × ${existingCanvas.height}) · ${CMS_THEMES.find(([value]) => value === (source.theme ?? 'dark'))?.[1]} · Zweck: ${purpose}`;
+        return;
+      }
+      const {canvas} = wizardTargetLayout(this.#target, this.#rotateTarget);
+      const target = {phone:'Smartphone', tablet:'Tablet', 'tablet-large':'Tablet groß', desktop:'Desktop'}[this.#target];
+      const orientation = canvas.width > canvas.height ? 'Querformat' : 'Hochformat';
+      const theme = CMS_THEMES.find(([value]) => value === this.#theme)?.[1];
+      overview.textContent = `${countText} · ${target} · ${orientation} (${canvas.width} × ${canvas.height}) · ${theme} · Zweck: ${purpose}`;
+    };
     const startLabel = element('label', 'Raum für die Startseite ');
     const startSelect = element('select');
     const updateStartOptions = () => {
       const selected = this.#pages.filter((page) => page.included);
-      if (!selected.some((page) => page.room === this.#startRoom)) {
-        this.#startRoom = selected[0]?.room || '';
+      const source = this.#state.draft || this.#state.live;
+      const keepStart = hasExistingFreeform(source) || (this.#layoutMode === 'freeform' && hasExistingCanvas(source));
+      if ((!keepStart || this.#startRoom) && !selected.some((page) => page.room === this.#startRoom)) {
+        this.#startRoom = keepStart ? '' : selected[0]?.room || '';
       }
       startSelect.replaceChildren();
-      for (const page of selected) {
+      if (keepStart) {
+        const option = element('option', 'Bestehende Startseite beibehalten');
+        option.value = '';
+        startSelect.append(option);
+      }
+      for (const page of keepStart ? [] : selected) {
         const option = element('option', page.title || page.room);
         option.value = page.room;
         startSelect.append(option);
       }
       startSelect.value = this.#startRoom;
+      this.#guidedStartRoom = this.#startRoom;
+      updateOverview();
     };
     startSelect.addEventListener('change', () => {
       this.#startRoom = startSelect.value;
+      this.#guidedStartRoom = this.#startRoom;
       updateConflicts.forEach((update) => update());
+      updateLivePreview();
     });
     startLabel.append(startSelect);
-    content.append(startLabel, element('p', 'Die Navigation wird vertikal angeordnet. Widgets auf allen Seiten werden automatisch angeordnet; dabei können sich auch vorhandene Widgetpositionen ändern.'));
+    content.append(startLabel, element('p', 'Neue Widgets werden automatisch angeordnet. Bestehende Seiten und ihre Widgetpositionen bleiben erhalten.'));
+    if (hasExistingFreeform(this.#state.draft || this.#state.live)
+      || (this.#layoutMode === 'freeform' && hasExistingCanvas(this.#state.draft || this.#state.live))) {
+      content.append(element('p', 'Zum Schutz des vorhandenen Seitenformats bleibt die bisherige Startseite erhalten.'));
+    }
     for (const message of [...this.#temperatureWarnings, ...this.#temperatureFailures]) {
       const warning = element('p', message);
       warning.className = 'cms-status';
@@ -1487,6 +1734,7 @@ export class Schema5SetupWizard {
         page.included = checked;
         updateStartOptions();
         updateConflicts.forEach((update) => update());
+        updateLivePreview();
       }));
       const titleLabel = element('label', 'Seitentitel');
       const title = element('input');
@@ -1497,6 +1745,7 @@ export class Schema5SetupWizard {
         page.title = title.value;
         updateStartOptions();
         updateConflicts.forEach((update) => update());
+        updateLivePreview();
       });
       titleLabel.append(title);
       const conflict = element('p');
@@ -1504,7 +1753,8 @@ export class Schema5SetupWizard {
       const updateConflict = () => {
         const config = this.#state.draft || this.#state.live;
         const usesStart = page.room === this.#startRoom
-          && config.pages.some((entry) => entry.id === 'start' && entry.title === 'Start' && !entry.widgets.length);
+          && config.pages.some((entry) => entry.id === 'start' && entry.title === 'Start'
+            && entry.layoutMode !== 'freeform' && !entry.widgets.length);
         title.disabled = usesStart;
         if (usesStart) title.value = 'Start';
         else if (title.value === 'Start' && page.title !== 'Start') title.value = page.title;
@@ -1515,6 +1765,14 @@ export class Schema5SetupWizard {
       };
       updateConflicts.push(updateConflict);
       section.append(titleLabel, conflict);
+      if (page.ambiguousClimate) {
+        section.append(element('p', 'Mehrere Temperatur- oder Luftfeuchtequellen sind möglich. '
+          + 'Sie wurden nicht automatisch kombiniert; die Geräteauswahl kann im vorherigen Schritt angepasst werden.'));
+      }
+      for (const {device, readings} of page.ambiguousContacts || []) {
+        section.append(element('p', `${device}: Mehrere Kontakt-Readings sind möglich: ${readings.join(', ')}. `
+          + 'Keines wurde automatisch zugeordnet; wählen Sie das Reading in der Geräteauswahl oder konfigurieren Sie die Kontaktkarte später manuell.'));
+      }
       for (const device of page.unsupported) {
         section.append(element('p', `${device} — keine passende Vorlage`));
       }
@@ -1526,27 +1784,158 @@ export class Schema5SetupWizard {
           : 'Keine Geräte ausgewählt; die Seite bleibt leer.'));
       }
       for (const widget of page.widgets) {
-        const detail = widget.type === 'thermostat' ? 'Thermostat'
-          : widget.type === 'fhem-switch' ? 'Schalter'
-            : widget.type === 'fhem-table' ? 'Messwerte'
-                : widget.type === 'fhem-volvoconnect' ? 'VolvoConnect'
-                  : widget.type === 'fhem-solarflow' ? 'SolarFlow'
-                  : widget.type === 'fhem-chart' ? 'Temperaturverlauf' : `Wert: ${widget.reading}`;
-        suggestions.append(checkbox(`${widget.title} (${widget.device} · ${detail})`, widget.included, (checked) => {
+        const detail = widget.type === 'fhem-value' ? `Wert: ${widget.reading}`
+          : widget.label || widget.type;
+        const devices = widget.type === 'fhem-table'
+          ? [...new Set(widget.rows.map(row => row.device))].join(', ') : widget.device;
+        suggestions.append(checkbox(`${widget.title} (${devices} · ${detail})`, widget.included, (checked) => {
           widget.included = checked;
+          updateLivePreview();
         }));
       }
       section.append(suggestions);
       content.append(section);
     }
+    content.append(overview);
     updateStartOptions();
     updateConflicts.forEach((update) => update());
-    this.#render('Zusammenfassung', 'Seiten und Widget-Vorschläge prüfen. Bestehende Inhalte bleiben erhalten.', content, [
+    if (staged && phase === 'density') content.replaceChildren(overview);
+    let previewSelect;
+    const save = button(!staged || phase === 'summary' ? 'Als Entwurf übernehmen'
+      : phase === 'highlights' ? 'Layoutdichte wählen' : 'Zur Zusammenfassung',
+    () => {
+      if (!staged || phase === 'summary') return this.#apply(false, false, previewSelect?.value);
+      this.#renderPreview(previewSelect?.value, phase === 'highlights' ? 'density' : 'summary');
+    }, 'cms-button cms-panel-save');
+    if (this.#layoutMode === 'freeform') save.disabled = true;
+    const heading = !staged || phase === 'summary' ? 'Zusammenfassung'
+      : phase === 'highlights' ? 'Highlights auswählen' : 'Layoutdichte';
+    const description = staged
+      ? phase === 'density' ? 'Schritt 4 von 5: Wählen Sie die Dichte und prüfen Sie die aktionsfreie Vorschau.'
+        : phase === 'highlights' ? 'Schritt 3 von 5: Seiten und Widget-Vorschläge prüfen. Bestehende Inhalte bleiben erhalten.'
+          : 'Schritt 5 von 5: Prüfen Sie die Zusammenfassung vor der Übernahme.'
+      : 'Seiten und Widget-Vorschläge prüfen. Bestehende Inhalte bleiben erhalten.';
+    this.#render(heading, description, content, [
       button('Zurück', () => {
-        this.#roomIndex = this.#roomNames.length - 1;
-        this.#renderDevices();
+        if (staged && phase !== 'highlights') {
+          this.#renderPreview(previewSelect?.value, phase === 'summary' ? 'density' : 'highlights');
+        } else {
+          this.#roomIndex = this.#roomNames.length - 1;
+          this.#renderDevices();
+        }
       }),
-      button('Als Entwurf übernehmen', () => this.#apply(), 'cms-button cms-panel-save'),
+      save,
+      button('Abbrechen', () => this.#cancel(), 'cms-button cms-panel-close'),
+    ]);
+    if (this.#layoutMode === 'freeform') {
+      const {label: densityLabel} = densityChoice(this.#density, value => {
+        this.#density = value;
+        updateLivePreview();
+      });
+      const previewLabel = element('label', 'Vorschauseite ');
+      previewSelect = element('select');
+      previewLabel.append(previewSelect);
+      const previewContainer = element('div');
+      const error = element('p');
+      error.className = 'cms-status';
+      error.setAttribute('role', 'status');
+      if (phase === 'density') content.append(densityLabel);
+      content.append(previewLabel, previewContainer, error);
+      let previewPage = null;
+      let selectedPage = previousPage;
+      updateLivePreview = () => {
+        save.disabled = true;
+        try {
+          if (typeof this.#createSettingsPreview !== 'function') throw new Error('Der Vorschau-Dienst ist nicht verfügbar.');
+          const {config, canvas, results} = this.#buildFreeform(this.#state.draft || this.#state.live);
+          const result = results.find(item => item.page === selectedPage)
+            || results.find(item => item.page === 'start') || results[0];
+          if (!result) throw new Error('Keine Vorschauseite vorhanden.');
+          selectedPage = result.page;
+          previewSelect.replaceChildren();
+          for (const item of results) {
+            const page = config.pages.find(entry => entry.id === item.page);
+            const option = element('option', page.title);
+            option.value = item.page;
+            previewSelect.append(option);
+          }
+          previewSelect.value = selectedPage;
+          if (previewPage !== result.page) {
+            this.#preview?.close();
+            let preview;
+            preview = this.#createSettingsPreview({pageId: result.page,
+              onStatus: status => {
+                if (this.#preview === preview) save.disabled = this.#saving || status !== 'updated';
+              }});
+            this.#preview = preview;
+            previewPage = result.page;
+            previewContainer.replaceChildren(this.#preview.element);
+          }
+          const percent = Math.round(result.whitespace * 100);
+          error.textContent = result.whitespaceTargetMet ? `Freiraum: ${percent} %.`
+            : `Freiraum: ${percent} % (Ziel 25–30 %; Mindestgrößen und Platzbedarf haben Vorrang).`;
+          error.removeAttribute('data-error');
+          this.#preview.element.hidden = false;
+          const existing = hasExistingCanvas(this.#state.draft || this.#state.live);
+          const type = existing ? (canvas.width < 600 ? 'mobile' : canvas.width < 1200 ? 'tablet' : 'desktop')
+            : this.#target === 'phone' ? 'mobile' : this.#target === 'tablet-large' ? 'tablet' : this.#target;
+          this.#preview.update(config, null, {width:canvas.width, height:canvas.height, type});
+        } catch (failure) {
+          if (this.#preview) {
+            this.#preview.element.hidden = true;
+            this.#preview.close();
+            this.#preview = null;
+            previewPage = null;
+          }
+          error.textContent = `Vorschau nicht verfügbar: ${failure.message || String(failure)}`;
+          error.setAttribute('data-error', '');
+        }
+      };
+      previewSelect.addEventListener('change', () => {
+        selectedPage = previewSelect.value;
+        updateLivePreview();
+      });
+      updateLivePreview();
+    }
+  }
+
+  #buildFreeform(source, pages = this.#pages, startRoom = this.#startRoom) {
+    const existingCanvas = hasExistingCanvas(source) ? cmsPageCanvas(source) : null;
+    if (!this.#freeformSupported || (!isSchema5InitialSetup(source) && !existingCanvas)) {
+      throw new Error('Freeform-Erstellung benötigt eine unveränderte initiale Einrichtung oder ein vorhandenes Freeform-Seitenformat.');
+    }
+    let {canvas, layout} = wizardTargetLayout(this.#target, this.#rotateTarget);
+    if (existingCanvas) {
+      canvas = {...existingCanvas};
+      const columns = canvas.width < 600 ? 2 : canvas.width < 1200 ? 6 : 12;
+      layout = {columns, margin:canvas.width < 600 ? 16 : 24,
+        gap:canvas.width < 600 ? 12 : 16, top:64};
+    }
+    layout.density = this.#density;
+    const {config, results} = buildWizardFreeformConfig(source, pages, startRoom, canvas, layout, this.#registry);
+    if (!existingCanvas) {
+      if (!CMS_THEMES.some(([value]) => value === this.#theme)) throw new Error('Ungültiges Wizard-Farbschema.');
+      config.theme = this.#theme;
+    }
+    return {config, results, canvas};
+  }
+
+  #confirmExistingDraft(isMagic, previewPage) {
+    const content = element('div');
+    content.className = 'cms-setup-wizard-content';
+    content.append(
+      element('p', 'Die neuen Seiten und Widgets werden dem vorhandenen Entwurf hinzugefügt. '
+        + 'Beim Speichern wird dieser Entwurf ersetzt; die veröffentlichte Oberfläche bleibt unverändert.'),
+      element('p', 'Die Wizard-Erstellung kann anschließend im Datei-Menü rückgängig gemacht werden, '
+        + 'solange der Entwurf nicht anderweitig verändert wurde.'),
+    );
+    this.#render('Vorhandenen Entwurf ergänzen', 'Bitte bestätigen Sie die Änderung Ihres bestehenden Entwurfs.', content, [
+      button('Zurück', () => {
+        if (!isMagic) this.#renderPreview(previewPage, 'summary');
+        else if (this.#layoutMode === 'freeform') this.#renderMagicPreview(previewPage);
+        else this.#renderWelcome();
+      }),
+      button('Entwurf ergänzen', () => this.#apply(isMagic, true), 'cms-button cms-panel-save'),
       button('Abbrechen', () => this.#cancel(), 'cms-button cms-panel-close'),
     ]);
   }
