@@ -5,9 +5,36 @@ export function createWidgetServices({ client, listDevices, listAllDevices, list
     .some((service) => typeof service !== 'function')) {
     throw new Error('Vollständige Widget-Dienste erforderlich');
   }
+  let assetRevision = 0;
+  let cachedAssets;
+  let pendingAssets;
+  const invalidateAssets = () => { assetRevision++; cachedAssets = undefined; };
+  const listSlideshowAssets = () => {
+    if (cachedAssets && Date.now() - cachedAssets.at < 1000) return Promise.resolve(cachedAssets.value);
+    if (pendingAssets?.revision === assetRevision) return pendingAssets.promise;
+    const revision = assetRevision;
+    const promise = Promise.resolve().then(() => client.assetAction({op: 'list'})).then(value => {
+      if (revision !== assetRevision) return listSlideshowAssets();
+      cachedAssets = {value, at: Date.now()};
+      return value;
+    }).finally(() => {
+      if (pendingAssets?.promise === promise) pendingAssets = undefined;
+    });
+    pendingAssets = {revision, promise};
+    return promise;
+  };
   const assets = {
-    assetAction: request => client.assetAction(request),
-    uploadAsset: (file, folder, token, options) => client.uploadAsset(file, folder, token, options),
+    assetAction: async request => {
+      if (request?.op === 'list' || request?.op === 'usage') return client.assetAction(request);
+      invalidateAssets();
+      try { return await client.assetAction(request); }
+      finally { invalidateAssets(); }
+    },
+    uploadAsset: async (file, folder, token, options) => {
+      invalidateAssets();
+      try { return await client.uploadAsset(file, folder, token, options); }
+      finally { invalidateAssets(); }
+    },
   };
   return {
     listDevices,
@@ -37,6 +64,7 @@ export function createWidgetServices({ client, listDevices, listAllDevices, list
     weatherTemperature: source => client.weatherTemperature(source),
     uploadMedia: (bytes) => client.uploadMedia(bytes),
     ...assets,
+    listSlideshowAssets,
     pickAsset: options => openAssetManager(assets, options),
     saveWidget,
     deleteWidget,

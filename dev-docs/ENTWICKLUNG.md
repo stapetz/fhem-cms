@@ -4359,3 +4359,153 @@ Widget-Renderer in mehreren Themes.
 ## Kacheln verschieben (Bearbeitungsmodus)
 
 Im Bearbeitungsmodus (`layoutMode = !VIEW_MODE`, kein Umschalter mehr) liegt über jeder Kachel eine durchklickbare Ebene `.cms-drag-layer` mit dem Zuggriff `.cms-drag-handle` (Kachelkopf, rechts 3 rem für das ⚙ frei; bei der Navigation am unteren Rand) und dem Größengriff. Die Werkzeugleiste (`.cms-toolbar`, `role=toolbar`) ist eine schwebende (`position: fixed`, nicht im Raster enthaltene) Menüleiste aus vier `details`-Dropdowns (`makeMenu`: Datei, Bearbeiten, Einfügen, Ansicht; `closeMenus()` hält immer nur eines offen und schließt bei Klick außerhalb). Gitternetz (S23): `syncGuides()` legt als erstes Kind des Rasters `.cms-guides` (Subgrid, `pointer-events: none`) mit einer leeren Zelle je Rasterfeld an; Zustand in `localStorage` (`fhem-cms-show-grid`). Meldungen: `setStatus`/`updateIndicator` schreiben Status und Entwurfshinweis in die Box `.cms-status-box` (im `body`, Klick auf die `.cms-status`-Zeile schaltet sie um); die Zeile erscheint im Bearbeitungsmodus per CSS als rotes „!“ oben rechts. Die Werkzeugleiste sitzt oben links in Blau. Der Griff wird für jede Kachel angelegt. Die Kachel lässt sich per Maus oder Touch ziehen oder mit dem fokussierten Griff per Pfeiltasten um eine Zelle verschieben. Die Zelle unter dem Zeiger wird aus der tatsächlichen Spurbreite und den berechneten Zeilenhöhen des CSS-Rasters ermittelt (`js/layout.js`). Überlappende Kacheln rutschen nach unten (`moveWidget`), das Ergebnis wird beim Loslassen (bei Pfeiltasten nach 700 ms Ruhe oder beim Verlassen des Griffs) über die normale Konfigurationsspeicherung geschrieben. Schlägt das Speichern fehl, springt das Layout auf den gespeicherten Stand zurück. Die Größe ändert ein Griff unten rechts (`attachResize`, `resizeWidget` in `js/layout.js`; ziehen per Zeiger oder Umschalt+Pfeiltasten am Kachel-Griff). `w` wird auf die freien Spalten rechts von `col` begrenzt, `h` auf höchstens 1000; überlappende Kacheln rutschen wie beim Verschieben nach unten. Die Konfigurationsdialoge enthalten keine Rasterfelder mehr: `collectWidget` übernimmt `grid` unverändert, neue Kacheln erhalten Spalte 1, die erste freie Zeile und eine Standardgröße (`addWidget`). Auf schmalen Bildschirmen (einspaltig) sind die Griffe ausgeblendet.
+
+## Slideshow: interne Quellen und Wiedergabe (dev, Teilstand Refs #320, #321 und #323)
+
+Neue Assetmanager-Uploads speichern den serverseitigen Abschlusszeitpunkt
+`uploadedAt` als ganzzahlige Unix-Sekunden. Deduplizierung, Umbenennen und
+Verschieben erhalten den ursprünglichen Zeitpunkt. Ältere Katalogeinträge und
+über den alten Medien-Upload angelegte Bilder bleiben ohne Datum; es wird kein
+Dateisystemdatum als Uploadzeitpunkt ausgegeben. Ein Katalog mit `uploadedAt`
+ist mit älteren Modulversionen nicht lesbar: Vor einem Downgrade muss der
+passende alte Katalog samt zugehörigen Assetdateien aus einer Sicherung
+wiederhergestellt werden. Das spätere Release muss diesen Kompatibilitätspunkt
+im Releasehinweis nennen und prüfen.
+
+Der interne Endpunkt `fhemcms-images/<Device>/<Asset-ID>` liefert vorhandene
+PNG-, JPEG-, GIF- und WebP-Bilder nach denselben Berechtigungsprüfungen wie der
+Dokumentdownload mit korrektem MIME-Typ, `nosniff` und begrenztem Streaming.
+Die gespeicherten Bildpfade bleiben `media/<ID>.<Endung>`; WebP wird an
+der Darstellungsgrenze auf diesen Endpunkt abgebildet. Neue Kataloge erlauben
+WebP standardmäßig; bestehende Richtlinien bleiben unverändert und können
+WebP ausdrücklich ergänzen. WebP-Bilddateien und ihre Verweise sind mit
+älteren CMS-Versionen nicht kompatibel; vor einem Downgrade passende
+Konfiguration, Katalog und Assetdateien gemeinsam wiederherstellen.
+`prove -I FHEM t/07_asset_manager.t` prüft zusätzlich einen JSON-Roundtrip
+des WebP-Hintergrundverweises durch den Entwurfsspeicher, unveränderte
+Live-Daten und den Löschschutz. Der JSON-Export enthält weder Bilddateien
+noch den Assetkatalog.
+Die Bildeditor-Formatprüfung kann bereits statische WebP-Container (VP8, VP8L
+und VP8X) mit begrenzten Abmessungen erkennen. Animierte oder beschädigte
+Container werden ausdrücklich abgewiesen. `node --test t/61_asset_image.test.js`
+und `node --test --test-name-pattern='image variants crop, resize and select without changing original' t/35_schema5_scaling.test.js`
+prüfen Formatgrenzen und ein vom Browser erzeugtes WebP. Die Ausgabe des
+Bildeditors bleibt wie bisher PNG beziehungsweise JPEG.
+Die EXIF-Auswertung erkennt außerdem Metadaten einschließlich GPS in
+WebP-Containern; beschädigte oder doppelte EXIF-Blöcke werden nicht als
+metadatenfrei ausgegeben. `node --test t/52_asset_exif.test.js` prüft beide
+TIFF-Byteordnungen, mögliche EXIF-Präfixe und beschädigte Container.
+
+`slideshow-sources.js` löst aus dem validierten Assetkatalog ausgewählte
+Bild-IDs oder die direkten Bilder eines vorhandenen Ordners auf. Dateiauswahl
+behält ihre manuelle Reihenfolge; alphabetische und zufällige Sortierung
+und aufsteigende Upload-Datumsortierung sind für beide Quellen möglich.
+Bilder ohne bekanntes Datum stehen bei Datumssortierung nach den datierten
+Bildern alphabetisch; ihre IDs werden für einen sichtbaren Hinweis gesondert
+zurückgegeben. Fehlende oder nicht als Bild verfügbare
+ausgewählte Assets werden getrennt zurückgegeben. Ein fehlender Ordner
+erzeugt einen Fehler. Die erneute Auflösung eines Ordners berücksichtigt
+den dann aktuellen Katalog; Unterordner werden nicht automatisch einbezogen.
+Der gemeinsame Assetmanager bietet für künftige Aufrufer `mode: 'images'`
+für eine geordnete Mehrfachauswahl über mehrere Ordner und `mode: 'folder'`
+für den gerade geöffneten Ordner einschließlich Stammordner. Die Rückgabe
+ist bei Mehrfachauswahl eine Liste der vollständigen Asseteinträge, bei
+Ordnerauswahl `{ folder: <id> }`, beim Abbruch jeweils `null`. Die Auswahl
+ändert keine Widgetkonfiguration. Ausgewählte Bilder lassen sich ordnen und
+entfernen. Wurde ein ausgewähltes Bild inzwischen gelöscht, verhindert ein
+sichtbarer Fehler die Übernahme bis es aus der Auswahl entfernt wurde.
+
+`slideshow-playback.js` verwaltet eine begrenzte Liste gültiger lokaler
+Bildpfade, Autoplay, Vor-/Zurück und direkte Auswahl. Es lädt zuerst das
+aktuelle und anschließend das nächste nutzbare Bild, überspringt Fehler
+begrenzt und meldet einen Fehler, wenn kein Bild geladen werden kann.
+Konfigurationswechsel und Entfernen brechen laufende Ladevorgänge ab und
+verhindern verspätete Updates; ein manuelles Weiterblättern setzt den Timer
+sofort zurück, auch wenn eine Ordneraktualisierung am Ende der Liste noch
+läuft. Spätere Bedienung verwirft deren überholtes Navigationsergebnis.
+Leere Listen, Einzelbilder und deaktiviertes Autoplay benötigen
+keinen Timer. Das Widget verwendet den abbrechbaren Browser-Bildlader und den
+Status-Callback. Das Vorladen blockiert den Wechseltimer nicht.
+Schlägt die Auflösung einer Bildadresse oder das Setzen der Bildquelle fehl,
+werden Abort-Listener und Bild-Handler ebenfalls freigegeben; der Fehler wird
+an die Wiedergabe weitergereicht.
+
+Der Löschschutz erkennt Slideshow-Datei-IDs sowie Ordner-IDs
+in Live und Entwurf; beschädigte Slideshow-Quellen verhindern Löschungen.
+Ein dynamisch ausgewählter Ordner schützt nicht jedes enthaltene Bild,
+damit Änderungen am Ordner weiterhin möglich bleiben. Die genaue Quellform
+wird auf Client und Server geprüft und ist in die Widget-Schemavalidierung
+für Schema 5 und 6 eingebunden.
+
+Das Lit-Widget ist in Widgetauswahl, Konfigurationsdialog, Liveansicht und
+aktionsfreie Dialogvorschau integriert. Es bietet Cover/Contain, Hintergrund,
+Autoplay, Übergänge, Pfeile, Punkte, Tastatur und Swipe. Für Ordner wird der
+Katalog spätestens beim Durchlauf und zusätzlich alle 30 Sekunden gelesen.
+Bei schmalen Kacheln bleibt der Anfang der horizontal scrollbaren Punktleiste
+erreichbar; die 48-Pixel-Ziele bleiben erhalten. Ein Touch-Browsertest
+(`node --test --test-name-pattern='Slideshow indicators scroll by touch' t/35_schema5_scaling.test.js`)
+prüft das Scrollen bis zum letzten Punkt ohne ungewollten Bildwechsel.
+Auch vertikales Seitenscrollen ausgehend von der Punktleiste wird geprüft.
+Bei turnusmäßigen Änderungen desselben Ordners bleibt das aktuelle Bild
+erhalten, sofern es noch enthalten ist; am Durchlaufende beginnt die erneuerte
+Bildliste bei ihrem ersten Bild. Ein expliziter Quellenwechsel beginnt ebenfalls
+von vorn. `node --test t/137_slideshow_playback.test.js` sowie
+`node --test --test-name-pattern='Slideshow widget renders' t/35_schema5_scaling.test.js`
+prüfen Bildauswahl, Timer und echte Browserdarstellung.
+Der Browsertest prüft außerdem das native Widget in beiden Editormodi:
+Tastaturverschiebung, GridStack-Größenänderung mit speicherbarer Geometrie,
+Freeform-Geometriedialog sowie Wiedergabe- und Ressourcenlebensdauer.
+Dies ist kein Nachweis für physische Drag-/Resize-Gesten auf realen Geräten.
+Gleichzeitige Slideshow-Abfragen teilen sich einen laufenden Lesezugriff;
+ein Ergebnis wird höchstens eine Sekunde wiederverwendet. Assetänderungen über
+dieselben Widget-Dienste invalidieren den Zwischenspeicher vor und nach dem
+Schreibvorgang; sonstige Änderungen werden beim nächsten Abruf nach Ablauf der
+Frist berücksichtigt. Lesefehler werden nicht zwischengespeichert.
+Konfigurationsvorschauen dürfen nur den
+Katalog lesen. Bilder ohne bekannten
+Uploadzeitpunkt und fehlende Auswahlen werden gemeldet. Die integrierte
+Auswahl stellt bereits ausgewählte Bild-IDs in ihrer Reihenfolge wieder her.
+WebP wird über den autorisierten Bildendpunkt ausgeliefert; die Prüfung auf
+einer echten FHEM-Installation steht noch aus. Echte Mobil- und Kiosk-Geräteprüfungen stehen noch aus.
+Der JSON-Roundtrip prüft über `t/69_cms_admin.html` den
+Administrationsdialog und über `t/92_schema6_persistence.t` den realen
+Entwurfsspeicher für Datei- und Ordnerquellen. Der JSON-Export enthält
+lediglich Konfigurationsreferenzen, weder Assetkatalog noch Bilddateien;
+die Tests behaupten daher keine Übertragung dieser Medien.
+Autoplay/Übergänge (#321), Navigation (#322), Bildquellen (#320) und
+Leistung (#323) sind lokal geprüft und stehen zur Geräteabnahme in „In Review“; die Änderungen sind noch
+nicht auf `dev` veröffentlicht. `prove t/141_slideshow_validation.t
+t/07_asset_manager.t` prüft Schema und Referenzschutz. `node --test t/137_slideshow_playback.test.js
+t/138_slideshow_sources.test.js` prüft unter anderem große Bildlisten,
+defekte Bilder, Timer, Abbruch, ausstehende Vorladungen und Quellauswahl.
+`node --test --test-name-pattern='Slideshow playback loads local images'
+t/35_schema5_scaling.test.js` prüft zusätzlich echte Bildanfragen und einen
+fehlenden Bildpfad im lokalen Chrome-Headless-Testserver. Die Mehrfach- und
+Ordnerauswahl und das Widget werden mit `node --test --test-name-pattern='Slideshow widget renders|Assetmanager selects
+multiple images and folders|shared Assetmanager handles folders'
+t/35_schema5_scaling.test.js` geprüft.
+`node --test --test-name-pattern='Slideshow bounds real image network'
+t/35_schema5_scaling.test.js` misst reale HTTP-Anfragen für einen Ordner mit
+1000 Bildern und einem defekten Bild: zunächst drei Downloads (aktuelles,
+defektes und nächstes nutzbares Bild), danach nur das folgende Bild und
+höchstens zwei gleichzeitig laufende Downloads. Beim Entfernen während eines
+Downloads folgen keine weiteren Anfragen. Der lokale Testserver liefert
+cachefähige 1-Pixel-Bilder und verzögert Antworten künstlich; dies ersetzt
+keine Laufzeit- oder Speichermessung mit hochauflösenden Bildern auf einem
+schwachen Gerät.
+Bei drei ausschließlich defekten Bildern prüft derselbe Test den sichtbaren
+Fehler und dass Autoplay keine erneuten Downloads auslöst.
+Bei manueller Auswahl eines Bildpunkts bleibt der Tastaturfokus auf dem
+gewählten Bild, auch wenn sich das Fenster der fünf sichtbaren Punkte
+verschiebt. Wechselt der Benutzer den Fokus während des Bildladens, wird er
+nicht zurückgeholt. Beide Fälle prüft der Netzwerk-Browsertest.
+Der Widget-Browsertest prüft Fade, Slide und harten Schnitt mit und ohne
+Reduced Motion sowie Maus-/Touch-Pointer, Abbruch, Tastatur, 48-Pixel-Ziele
+und den Editorzustand. Die Pointerereignisse sind synthetisch; echte
+Touch-/Scrollgesten sind auf den Zielgeräten abzunehmen.
+
+Der öffentlich einsehbare FHEM-Core ordnet `.webp` derzeit in
+`HttpUtils.pm` keinem Bild-MIME-Typ zu; `FHEMWEB` verwendet diese Zuordnung
+für statische Dateien. Die bloße Erweiterung der Dateinamenprüfung reicht
+deshalb nicht aus. Der eigene Bildendpunkt liefert `image/webp`; die
+Integration muss auf der vorgesehenen FHEM-Version getestet werden.

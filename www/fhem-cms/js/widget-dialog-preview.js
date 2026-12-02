@@ -31,6 +31,17 @@ export function mountWidgetDialogPreview(item, widget, services, subtitleInput) 
     .filter(name => services[name] !== undefined).map(name => [name, services[name]]));
   Object.assign(previewServices, {setCommand: reject, setTarget: reject, saveWidget: reject,
     deleteWidget: reject, previewWidget: reject, savePopupSettings: reject, openPageModal: reject});
+  if (typeof services.assetAction === 'function') {
+    previewServices.assetAction = request => {
+      if (!request || request.op !== 'list' || Object.keys(request).length !== 1) {
+        throw new Error('Assetänderungen sind in der Vorschau gesperrt');
+      }
+      return services.assetAction(request);
+    };
+  }
+  if (typeof services.listSlideshowAssets === 'function') {
+    previewServices.listSlideshowAssets = () => services.listSlideshowAssets();
+  }
   const source = [...doc.querySelectorAll('.cms-freeform-widget > *, .grid-stack-item-content > *')]
     .find(element => element.config?.id === widget.id && element.offsetWidth && element.offsetHeight);
   let loadedDevices = [];

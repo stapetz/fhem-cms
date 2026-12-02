@@ -62,11 +62,15 @@ test('asset client roundtrips chunked files, administration and deletion through
     assert.equal(document.folder, folder);
     assert.equal(document.name, 'Energie.pdf');
     assert.equal(document.image, false);
+    assert.ok(Number.isInteger(document.uploadedAt) && Math.abs(document.uploadedAt - Date.now() / 1000) < 60,
+      'new uploads expose server upload time in Unix seconds');
     assert.equal(await readFile(join(dir, 'fhem-cms-data/CMS/assets', document.file), 'utf8'), bytes);
     assert.match(document.href, /^\.\.\/\.\.\/fhemcms-assets\/CMS\/[0-9a-f]{32}$/);
     result = await client.uploadAsset(new File([bytes], 'Again.pdf'), 'root', state.token);
     assert.equal(result.duplicate, true);
     assert.equal(result.selected, document.id);
+    assert.equal(result.state.assets.find(asset => asset.id === document.id).uploadedAt, document.uploadedAt,
+      'duplicate upload preserves the original timestamp');
     const controller = new AbortController();
     await assert.rejects(() => client.uploadAsset(new File([bytes], 'Abort.pdf'), 'root', state.token, {
       signal: controller.signal, onProgress: () => controller.abort(),
@@ -92,6 +96,7 @@ test('asset client roundtrips chunked files, administration and deletion through
     assert.equal(movedImage.folder, imageFolder, 'image move persists across independent backend read');
     assert.equal(movedImage.name, 'Verschoben.png');
     assert.equal(movedImage.href, image.href, 'image move preserves existing widget URL');
+    assert.equal(movedImage.uploadedAt, image.uploadedAt, 'move and rename preserve upload timestamp');
     assert.equal(state.assets.find(asset => asset.id === variant.id).folder, imageFolder,
       'variant moves with original');
     await assert.rejects(() => act({ op: 'rmdir', token: state.token, id: imageFolder }), /leere/);

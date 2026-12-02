@@ -48,6 +48,13 @@ $draft5->{pages}[0]{widgets} = [{
     series => [{device => 'Solar1', reading => 'power', source => 'auto', label => 'Dach', color => '#123abc',
         axis => 'right', lineStyle => 'dashed', lineWidth => 4, fill => JSON::PP::true, format => 'round(2)', unit => 'W'}],
 }];
+push(@{$draft5->{pages}[0]{widgets}}, {
+    id => 'photos-grid', type => 'fhem-slideshow',
+    source => {mode => 'folder', folder => 'root', order => 'name'},
+    fit => 'cover', background => '#123456', autoplay => JSON::PP::false,
+    interval => 15, transition => 'none', arrows => JSON::PP::false, dots => JSON::PP::true,
+    grid => {col => 1, row => 15, w => 6, h => 4},
+});
 $draft5->{settings}{pageCanvas} = {width => 200, height => 200};
 $draft5->{settings}{pageNavigationRect} = {x => 10, y => 10, w => 180, h => 40};
 is(FHEMCMS_WriteVersion5Draft($dataDir, $draft5, $initial->{token}, 1), undef, 'grid-only save stays schema 5');
@@ -57,6 +64,8 @@ is($gridState->{draft}{pages}[0]{overrideBackground}, JSON::PP::false, 'false ba
 is($gridState->{draft}{navigation}{style}, 'cards', 'navigation style survives schema 5 draft round trip');
 is_deeply($gridState->{draft}{pages}[0]{widgets}[0], $draft5->{pages}[0]{widgets}[0],
     'graph configuration survives the real schema 5 draft round trip');
+is_deeply($gridState->{draft}{pages}[0]{widgets}[1], $draft5->{pages}[0]{widgets}[1],
+    'grid slideshow and folder source survive the real schema 5 draft round trip');
 ok(!exists($gridState->{live}{navigation}{style}), 'draft navigation style leaves legacy live configuration unchanged');
 ok(!exists($gridState->{live}{pages}[0]{kiosk}), 'draft kiosk flag does not change live configuration');
 is_deeply($gridState->{draft}{settings}, $draft5->{settings}, 'common frame persists in a grid-only draft');
@@ -90,6 +99,14 @@ $freeformGraph->{rect} = {x => 0, y => 100, w => 200, h => 100};
 $freeformGraph->{groupId} = 'saved-group';
 $next->{pages}[0]{widgets}[0]{groupId} = 'saved-group';
 push(@{$next->{pages}[0]{widgets}}, $freeformGraph);
+my $slideshow = {
+    id => 'photos', type => 'fhem-slideshow',
+    source => {mode => 'files', ids => ['a' x 32], order => 'manual'},
+    fit => 'contain', background => 'transparent', autoplay => JSON::PP::true,
+    interval => 10, transition => 'fade', arrows => JSON::PP::true, dots => JSON::PP::false,
+    rect => {x => 20, y => 80, w => 100, h => 100},
+};
+push(@{$next->{pages}[0]{widgets}}, $slideshow);
 like(FHEMCMS_WriteVersion5Draft($dataDir, $next, $initial->{token}, 1), qr/veraltet/, 'stale upgrade refused');
 like(FHEMCMS_WriteVersion5Draft($dataDir, $next, $gridState->{token}), qr/schemaVersion/, 'old writer cannot introduce schema 6');
 my $bad = $json->decode($json->encode($next));
@@ -139,6 +156,7 @@ is($snapshotMedia, "image bytes\n", 'snapshot media survives removal of original
 my $staged = $json->decode(FHEMCMS_Get($hash, 'CMS', 'version6state'));
 is($staged->{live}{schemaVersion}, 5, 'live unchanged while schema 6 is a draft');
 is_deeply($staged->{draft}, $next, 'read preserves freeform data');
+is_deeply($staged->{draft}{pages}[0]{widgets}[-1], $slideshow, 'slideshow survives the schema 6 draft round trip');
 my (undef, $oldError) = FHEMCMS_ReadVersion5State($dataDir);
 like($oldError, qr/schemaVersion/, 'old state read refuses schema 6');
 like(FHEMCMS_DiscardVersion5Draft($dataDir, $staged->{token}), qr/schemaVersion/, 'old client cannot discard newer draft');
@@ -149,7 +167,26 @@ my ($previousLive) = FHEMCMS_ReadFile(File::Spec->catfile($dataDir, $backup));
 is($previousLive, $originalLive, 'publish also creates the ordinary live backup');
 my ($published) = FHEMCMS_ReadVersion5State($dataDir, 1);
 is_deeply($published->{live}, $next, 'published state contains exact schema 6 config');
+is_deeply($published->{live}{pages}[0]{widgets}[-1], $slideshow, 'published slideshow preserves its source and settings');
 is($published->{draft}, undef, 'published draft was removed');
+my ($importError, $importDir, $importCreated) = FHEMCMS_CreateDataDir('ImportCMS');
+is($importError, undef, 'creates separate CMS for JSON import');
+is(FHEMCMS_EnsureConfig('ImportCMS', $importDir, $importCreated), undef, 'initializes import destination');
+make_path(File::Spec->catdir($root, 'www', 'fhem-cms', 'ImportCMS', 'media'));
+my ($importInitial) = FHEMCMS_ReadVersion5State($importDir, 1);
+my $export = $json->encode($published->{live});
+my $importedConfig = $json->decode($export);
+my $folderSlideshow = $json->decode($json->encode($draft5->{pages}[0]{widgets}[1]));
+delete($folderSlideshow->{grid});
+$folderSlideshow->{rect} = {x => 20, y => 80, w => 100, h => 100};
+push(@{$importedConfig->{pages}[0]{widgets}}, $folderSlideshow);
+my $importJson = $json->encode($importedConfig);
+is(FHEMCMS_WriteVersion5Draft($importDir, $json->decode($importJson), $importInitial->{token}, 1), undef,
+    'JSON-imported schema 6 slideshows save as a draft');
+my ($importedState, $importStateError) = FHEMCMS_ReadVersion5State($importDir, 1);
+is($importStateError, undef, 'JSON-imported slideshow draft can be read back');
+is_deeply($importedState->{draft}, $importedConfig, 'JSON re-export preserves both slideshow configurations');
+is_deeply($importedState->{live}, $importInitial->{live}, 'JSON import does not publish to the destination');
 is($json->decode(FHEMCMS_Get($hash, 'CMS', 'layoutformat'))->{schemaVersion}, 6, 'published format is discoverable');
 my ($preview, $restoreToken, $previewError) = FHEMCMS_PreviewMigrationRestore($dataDir, $backup);
 is($previewError, undef, 'restore can preview a schema 5 backup while live is schema 6');

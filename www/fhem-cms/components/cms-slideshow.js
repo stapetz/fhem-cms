@@ -1,0 +1,355 @@
+import { LitElement, css, html } from '../js/fcui-runtime.js';
+import { assetImageUrl } from '../js/asset-contract.js';
+import { showCmsModal } from '../js/modal-dialog.js';
+import { loadSlideshowImage, SlideshowPlayback } from '../js/slideshow-playback.js';
+import { resolveSlideshowSources, validateSlideshowSelection } from '../js/slideshow-sources.js';
+
+const REFRESH_MS = 30000;
+
+export class FHEMCMSSlideshow extends LitElement {
+  static properties = {
+    config: {attribute: false},
+    services: {attribute: false},
+    current: {state: true},
+    previousSource: {state: true},
+    frame: {state: true},
+    message: {state: true},
+    draftSource: {state: true},
+    dialogError: {state: true},
+  };
+
+  static styles = css`
+    :host { display:block; min-width:0; min-height:0; height:100%; color:var(--cms-text,inherit); }
+    * { box-sizing:border-box; }
+    article { position:relative; width:100%; height:100%; overflow:hidden; border-radius:20px;
+      container-type:inline-size; touch-action:pan-y; }
+    img { position:absolute; inset:0; display:block; width:100%; height:100%; }
+    img[data-transition="fade"] { animation:fade .25s ease; }
+    img[data-transition="slide"] { animation:slide .25s ease; }
+    @keyframes fade { from { opacity:0; } to { opacity:1; } }
+    @keyframes slide { from { opacity:.5; transform:translateX(10%); } to { opacity:1; transform:none; } }
+    .placeholder, .status { position:absolute; margin:0; padding:8px; color:var(--cms-text,#fff);
+      background:var(--cms-surface,rgba(0,0,0,.7)); border-radius:12px; }
+    .placeholder { inset:12px; display:grid; place-items:center; text-align:center; }
+    .status { top:8px; left:8px; max-width:calc(100% - 16px); font-size:.8rem; }
+    header { position:absolute; top:8px; left:8px; max-width:calc(100% - 16px); }
+    header[hidden], [data-common-subtitle][hidden] { display:none; }
+    .title { max-width:100%; margin:0;
+      padding:4px 8px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; border-radius:12px;
+      color:var(--cms-text,#fff); background:var(--cms-surface,rgba(0,0,0,.7)); }
+    [data-common-subtitle] { position:absolute; top:40px; left:8px; max-width:calc(100% - 16px);
+      padding:4px 8px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; border-radius:12px;
+      font-size:.75rem; color:var(--cms-text,#fff); background:var(--cms-surface,rgba(0,0,0,.7)); }
+    .status { top:auto; bottom:8px; }
+    .controls { position:absolute; inset:0; display:flex; align-items:center; justify-content:space-between;
+      pointer-events:none; }
+    .controls button, .dots button { pointer-events:auto; }
+    :host([editing]) .controls, :host([editing]) .dots { display:none; }
+    button { font:inherit; min-width:48px; min-height:48px; padding:8px; cursor:pointer;
+      border:1px solid var(--cms-border,#43564a); border-radius:999px;
+      color:var(--cms-text,#edf4ef); background:var(--cms-surface-raised,#2a3b32); }
+    button:focus-visible, input:focus-visible, select:focus-visible { outline:2px solid var(--cms-accent,#8fd0a8); }
+    .dots { position:absolute; bottom:0; left:0; right:0; display:flex;
+      overflow-x:auto; touch-action:pan-x pan-y; }
+    .dots button { border:0; padding:0; background:transparent; }
+    .dots button:first-child { margin-inline-start:auto; }
+    .dots button:last-child { margin-inline-end:auto; }
+    .dots button::after { content:""; display:block; margin:auto; width:8px; height:8px;
+      border-radius:50%; background:var(--cms-muted,#a5c9b2); }
+    .dots button[aria-current="true"]::after { background:var(--cms-accent,#8fd0a8); }
+    dialog { width:min(94vw,36rem); max-height:94vh; overflow:auto; padding:20px;
+      border:1px solid var(--cms-border,#43564a); border-radius:22px;
+      color:var(--cms-text,#edf4ef); background:var(--cms-dialog-surface,var(--cms-surface,#202e27)); font:inherit; }
+    dialog::backdrop { background:var(--cms-backdrop,rgb(0 0 0 / .6)); }
+    form { display:grid; gap:12px; }
+    label { display:grid; gap:4px; }
+    label.check { display:flex; align-items:center; gap:8px; }
+    input:not([type="checkbox"]), select { width:100%; min-height:48px; font:inherit; color:inherit;
+      border:1px solid var(--cms-border,#43564a); border-radius:12px; padding:8px;
+      background:var(--cms-bg,#17211d); }
+    .actions { display:flex; flex-wrap:wrap; gap:8px; justify-content:flex-end; }
+    .danger { margin-right:auto; }
+    .error { color:var(--cms-danger,#ffb4a8); }
+    @media (prefers-reduced-motion:reduce) { img { animation:none !important; } }
+  `;
+
+  constructor() {
+    super();
+    this.config = {};
+    this.services = null;
+    this.current = {status: 'empty', index: -1, total: 0};
+    this.previousSource = null;
+    this.frame = false;
+    this.message = '';
+    this.draftSource = null;
+    this.dialogError = '';
+    this.refreshTimer = null;
+    this.generation = 0;
+    this.playback = null;
+    this.playbackKey = '';
+    this.playbackSelection = '';
+    this.shuffle = null;
+    this.pointer = null;
+    this.isNew = false;
+  }
+
+  connectedCallback() {
+    super.connectedCallback();
+    this.playback = new SlideshowPlayback({load: loadSlideshowImage,
+      onChange: current => {
+        if (current.source !== this.current.source) {
+          this.previousSource = current.source ? this.current.source : null;
+          this.frame = !this.frame;
+        }
+        this.current = current;
+      },
+      onLoop: () => this.config?.source?.mode === 'folder' ? this.refresh({preserveCurrent: false}) : undefined});
+    this.refreshTimer = setInterval(() => { void this.refresh(); }, REFRESH_MS);
+    if (this.hasUpdated) void this.refresh();
+  }
+
+  disconnectedCallback() {
+    super.disconnectedCallback();
+    this.generation++;
+    clearInterval(this.refreshTimer);
+    this.refreshTimer = null;
+    this.playback?.dispose();
+    this.playback = null;
+    this.playbackKey = '';
+    this.playbackSelection = '';
+  }
+
+  updated(changed) {
+    if (changed.has('config') || changed.has('services')) void this.refresh();
+  }
+
+  async refresh({preserveCurrent = true} = {}) {
+    if (!this.isConnected || !this.playback || !this.config?.source) return;
+    const generation = ++this.generation;
+    try {
+      let state;
+      if (typeof this.services?.listSlideshowAssets === 'function') {
+        state = await this.services.listSlideshowAssets();
+      } else if (typeof this.services?.assetAction === 'function') {
+        state = await this.services.assetAction({op: 'list'});
+      } else {
+        throw new Error('Assetkatalog ist nicht verfügbar');
+      }
+      const result = resolveSlideshowSources(state, this.config.source);
+      if (!this.isConnected || generation !== this.generation) return;
+      if (this.config.source.order === 'shuffle') {
+        const key = JSON.stringify([this.config.source, [...result.sources].sort()]);
+        if (this.shuffle?.key === key) result.sources = this.shuffle.sources;
+        else this.shuffle = {key, sources: [...result.sources]};
+      } else {
+        this.shuffle = null;
+      }
+      const notices = [];
+      if (result.missing.length) notices.push(`${result.missing.length} ausgewählte Bilder fehlen`);
+      if (result.unknownDates.length) notices.push(`${result.unknownDates.length} Bilder ohne Uploaddatum`);
+      this.message = notices.join(' · ');
+      const selection = JSON.stringify(this.config.source);
+      const key = JSON.stringify([selection, result.sources, this.config.autoplay, this.config.interval]);
+      if (key !== this.playbackKey) {
+        const keepCurrent = preserveCurrent && this.config.source.mode === 'folder'
+          && selection === this.playbackSelection;
+        this.playbackKey = key;
+        this.playbackSelection = selection;
+        await this.playback.configure({sources: result.sources, autoplay: this.config.autoplay,
+          interval: this.config.interval, preserveCurrent: keepCurrent});
+      }
+    } catch (error) {
+      if (!this.isConnected || generation !== this.generation) return;
+      this.message = `Slideshow: ${error.message || String(error)}`;
+      this.playback.cancel();
+      this.playbackKey = '';
+    }
+  }
+
+  render() {
+    const config = this.config || {};
+    const current = this.current || {};
+    const showEmpty = current.status === 'empty'
+      && (this.hasAttribute('editing') || !this.hasAttribute('view-only'));
+    const error = current.status === 'error' ? current.message
+      : [this.message, current.failed?.length ? `${current.failed.length} Bilder konnten nicht geladen werden` : '']
+        .filter(Boolean).join(' · ');
+    const background = /^(?:transparent|#[0-9a-f]{6})$/i.test(config.background || '') ? config.background : 'transparent';
+    const fit = config.fit === 'contain' ? 'contain' : 'cover';
+    const transition = ['fade', 'slide', 'none'].includes(config.transition) ? config.transition : 'none';
+    const dotCount = Math.min(current.total || 0, 5);
+    const firstDot = Math.max(0, Math.min(current.index - 2, current.total - dotCount));
+    return html`
+      <article class="tile" tabindex=${this.hasAttribute('editing') ? '-1' : '0'} aria-label=${config.title || 'Slideshow'}
+        style=${`background:${background}`}
+        @keydown=${this.onKey} @pointerdown=${this.onPointerDown} @pointerup=${this.onPointerUp}
+        @pointercancel=${() => { this.pointer = null; }}>
+        ${this.previousSource && transition !== 'none' ? html`<img src=${assetImageUrl(this.previousSource)} alt="" draggable="false"
+          style=${`object-fit:${fit}`}>` : ''}
+        ${current.source ? this.frame
+          ? html`<img data-frame="a" src=${assetImageUrl(current.source)} alt="" draggable="false"
+              style=${`object-fit:${fit}`} data-transition=${transition}>`
+          : html`<img data-frame="b" src=${assetImageUrl(current.source)} alt="" draggable="false"
+              style=${`object-fit:${fit}`} data-transition=${transition}>` : ''}
+        ${showEmpty ? html`<p class="placeholder">Bilder oder einen Ordner in den Widget-Einstellungen auswählen.</p>` : ''}
+        <header ?hidden=${!config.title || config.showTitle === false}><h3 class="title">${config.title || ''}</h3></header>
+        <div data-common-subtitle ?hidden=${!config.subtitle}>${config.subtitle || ''}</div>
+        ${error ? html`<p class="status" role="status">${error}</p>` : ''}
+        ${config.arrows && current.total > 1 ? html`<div class="controls">
+          <button type="button" aria-label="Vorheriges Bild" @click=${() => this.move(-1)}>‹</button>
+          <button type="button" aria-label="Nächstes Bild" @click=${() => this.move(1)}>›</button>
+        </div>` : ''}
+        ${config.dots && current.total > 1 ? html`<div class="dots">
+          ${Array.from({length: dotCount}, (_, offset) => firstDot + offset).map(index => html`
+            <button type="button" aria-label=${`Bild ${index + 1} von ${current.total}`} aria-current=${String(index === current.index)}
+              @click=${() => this.select(index)}></button>`)}
+        </div>` : ''}
+      </article>
+      <dialog data-dialog @cancel=${this.onCancel} aria-label="Slideshow konfigurieren">
+        <form @submit=${this.saveConfig}>
+          <h3>Slideshow konfigurieren</h3>
+          <label>Titel (optional)<input name="title" maxlength="64" .value=${config.title || ''}></label>
+          <label class="check cms-title-visibility"><input name="showTitle" type="checkbox"
+            .checked=${config.showTitle !== false}> Titel anzeigen</label>
+          <label>Bildquelle<select name="mode" @change=${this.changeMode}>
+            <option value="files" ?selected=${this.draftSource?.mode !== 'folder'}>Bilder auswählen</option>
+            <option value="folder" ?selected=${this.draftSource?.mode === 'folder'}>Ordner auswählen</option>
+          </select></label>
+          <button type="button" @click=${this.pickSource}>${this.draftSource?.mode === 'folder'
+            ? 'Ordner auswählen …' : 'Bilder auswählen und sortieren …'}</button>
+          <p>${this.draftSource?.mode === 'folder' ? `Ordner: ${this.draftSource.folder}`
+            : `${this.draftSource?.ids?.length || 0} Bilder ausgewählt`}</p>
+          <label>Reihenfolge<select name="order">
+            ${this.draftSource?.mode !== 'folder' ? html`<option value="manual"
+              ?selected=${this.draftSource?.order === 'manual'}>Manuell</option>` : ''}
+            ${[['name','Alphabetisch'],['date','Upload-Datum'],['shuffle','Zufällig']].map(([value,label]) =>
+              html`<option value=${value} ?selected=${this.draftSource?.order === value}>${label}</option>`)}
+          </select></label>
+          <label>Bild-Einpassung<select name="fit">
+            <option value="cover" ?selected=${config.fit === 'cover'}>Füllend</option>
+            <option value="contain" ?selected=${config.fit === 'contain'}>Vollständig</option>
+          </select></label>
+          <label>Hintergrund (transparent oder #RRGGBB)<input name="background" .value=${config.background || 'transparent'}></label>
+          <label class="check"><input name="autoplay" type="checkbox" .checked=${config.autoplay === true}> Automatisch abspielen</label>
+          <label>Intervall in Sekunden<input name="interval" type="number" min="1" max="3600" required .value=${String(config.interval || 10)}></label>
+          <label>Übergang<select name="transition">
+            ${[['fade','Überblenden'],['slide','Schieben'],['none','Keine']].map(([value,label]) =>
+              html`<option value=${value} ?selected=${config.transition === value}>${label}</option>`)}
+          </select></label>
+          <label class="check"><input name="arrows" type="checkbox" .checked=${config.arrows === true}> Pfeile anzeigen</label>
+          <label class="check"><input name="dots" type="checkbox" .checked=${config.dots === true}> Punkte anzeigen</label>
+          <p class="error" role="alert">${this.dialogError}</p>
+          <div class="actions">
+            <button class="danger" type="button" ?hidden=${this.isNew} @click=${this.deleteWidget}>Entfernen</button>
+            <button type="button" @click=${() => this.closeConfig(false)}>Abbrechen</button>
+            <button type="submit">Speichern</button>
+          </div>
+        </form>
+      </dialog>`;
+  }
+
+  async openConfig({isNew = false} = {}) {
+    this.isNew = isNew;
+    this.dialogError = '';
+    this.draftSource = structuredClone(this.config.source);
+    await this.updateComplete;
+    showCmsModal(this.renderRoot.querySelector('[data-dialog]'));
+  }
+
+  changeMode(event) {
+    this.draftSource = event.currentTarget.value === 'folder'
+      ? {mode: 'folder', folder: 'root', order: 'name'} : {mode: 'files', ids: [], order: 'manual'};
+  }
+
+  async pickSource() {
+    try {
+      if (typeof this.services?.pickAsset !== 'function') throw new Error('Assetauswahl nicht verfügbar');
+      const source = this.draftSource;
+      const result = await this.services.pickAsset(source.mode === 'folder'
+        ? {mode: 'folder'} : {mode: 'images', selectedIds: source.ids});
+      if (!result) return;
+      this.draftSource = source.mode === 'folder' ? {...source, folder: result.folder}
+        : {...source, ids: result.map(asset => asset.id)};
+      this.renderRoot.querySelector('form')?.dispatchEvent(new CustomEvent('cms-widget-preview-change', {bubbles: true}));
+    } catch (error) {
+      this.dialogError = `Bildauswahl: ${error.message || String(error)}`;
+    }
+  }
+
+  collectWidget() {
+    const form = this.renderRoot.querySelector('form');
+    const values = form.elements;
+    const source = {...this.draftSource, order: values.order.value};
+    validateSlideshowSelection(source);
+    const background = values.background.value.trim();
+    const interval = Number(values.interval.value);
+    const title = values.title.value.trim();
+    if (!/^(?:transparent|#[0-9a-f]{6})$/i.test(background)) throw new Error('Hintergrund muss transparent oder eine Farbe #RRGGBB sein');
+    if (!Number.isInteger(interval) || interval < 1 || interval > 3600) throw new Error('Intervall muss zwischen 1 und 3600 Sekunden liegen');
+    if (title.length > 64 || /[\u0000-\u001f\u007f]/.test(title)) throw new Error('Ungültiger Titel');
+    const next = {...this.config, source, fit: values.fit.value, background, interval,
+      autoplay: values.autoplay.checked, transition: values.transition.value,
+      arrows: values.arrows.checked, dots: values.dots.checked};
+    if (title) next.title = title; else delete next.title;
+    if (values.showTitle.checked) delete next.showTitle; else next.showTitle = false;
+    return next;
+  }
+
+  async saveConfig(event) {
+    event.preventDefault();
+    try {
+      if (typeof this.services?.saveWidget !== 'function') throw new Error('Speicherdienst nicht verfügbar');
+      await this.services.saveWidget(this.collectWidget());
+      this.closeConfig(true);
+    } catch (error) { this.dialogError = error.message || 'Speichern fehlgeschlagen'; }
+  }
+
+  async deleteWidget() {
+    if (!window.confirm('Dieses Slideshow-Widget entfernen?')) return;
+    try {
+      if (typeof this.services?.deleteWidget !== 'function') throw new Error('Löschdienst nicht verfügbar');
+      await this.services.deleteWidget(this.config.id);
+      this.closeConfig(true);
+    } catch (error) { this.dialogError = error.message || 'Entfernen fehlgeschlagen'; }
+  }
+
+  closeConfig(saved) {
+    this.renderRoot.querySelector('[data-dialog]')?.close();
+    if (!saved && this.isNew) this.dispatchEvent(new CustomEvent('cms-widget-cancel', {bubbles: true}));
+  }
+
+  onCancel(event) { event.preventDefault(); this.closeConfig(false); }
+
+  move(direction) { void this.playback?.move(direction); }
+  async select(index) {
+    const player = this.playback;
+    if (!player) return;
+    const focused = this.renderRoot.activeElement;
+    await player.select(index);
+    await this.updateComplete;
+    if (this.playback === player && this.current.index === index
+      && focused?.closest('.dots') && this.renderRoot.activeElement === focused) {
+      this.renderRoot.querySelector('.dots button[aria-current="true"]')?.focus();
+    }
+  }
+  onKey(event) {
+    if (this.hasAttribute('editing')) return;
+    if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+      event.preventDefault();
+      this.move(event.key === 'ArrowLeft' ? -1 : 1);
+    }
+  }
+  onPointerDown(event) {
+    if (this.hasAttribute('editing') || event.button !== 0 || event.target.closest('button')) return;
+    this.pointer = {x: event.clientX, y: event.clientY, id: event.pointerId};
+  }
+  onPointerUp(event) {
+    if (!this.pointer || this.pointer.id !== event.pointerId) return;
+    const dx = event.clientX - this.pointer.x;
+    const dy = event.clientY - this.pointer.y;
+    this.pointer = null;
+    if (Math.abs(dx) >= 50 && Math.abs(dx) > Math.abs(dy) * 1.5) this.move(dx < 0 ? 1 : -1);
+  }
+}
+
+customElements.define('cms-slideshow', FHEMCMSSlideshow);

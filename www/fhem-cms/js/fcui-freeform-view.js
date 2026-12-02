@@ -1,6 +1,7 @@
 import { DEFAULT_CANVAS, fitFreeformRect, freeformReadingOrder } from './fcui-freeform-layout.js';
 import { measureSchema5Navigation } from './fcui-schema5-navigation-fit.js';
 import { pinImageFrame, pinPercentPoint, pinCanvasPoint, validatePinPage } from './pin-layout.js';
+import { assetImageUrl } from './asset-contract.js';
 
 export function mountFreeform(root, page, navigation, render, {background, editing, phone, tablet, navigationGrid, columns, grid,
   renderPin, onPresentationChange} = {}) {
@@ -47,7 +48,7 @@ export function mountFreeform(root, page, navigation, render, {background, editi
     canvas.prepend(pane);
   }
   if (background) {
-    const image = `url("${new URL(background, browser.location.href).href}")`;
+    const image = `url("${new URL(assetImageUrl(background, browser.location.href), browser.location.href).href}")`;
     const dim = page.backgroundDim ?? 0;
     const shade = dim ? `linear-gradient(rgb(0 0 0 / ${dim}), rgb(0 0 0 / ${dim})), ` : '';
     viewport.style.setProperty('--cms-canvas-image', `${shade}${image}`);
@@ -242,7 +243,7 @@ export function mountFreeform(root, page, navigation, render, {background, editi
       imageWarning.textContent = 'Grundrissbild konnte nicht geladen werden. Pin-Positionen beziehen sich auf den Canvas.';
       resize();
     };
-    imageLoader.src = new URL(background, browser.location.href).href;
+    imageLoader.src = new URL(assetImageUrl(background, browser.location.href), browser.location.href).href;
   }
   resize();
   return {

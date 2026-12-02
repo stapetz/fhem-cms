@@ -1,0 +1,315 @@
+<!doctype html>
+<html lang="de">
+<meta charset="utf-8">
+<title>Slideshow widget regression</title>
+<link rel="stylesheet" href="../www/fhem-cms/css/fcui-gridstack.css">
+<link rel="stylesheet" href="../www/fhem-cms/css/fhem-cms.css">
+<pre id="result">RUNNING</pre>
+<script type="module">
+import { createWidgetElement, devicesOf } from '../www/fhem-cms/js/widget-factory.js';
+import { mountWidgetDialogPreview } from '../www/fhem-cms/js/widget-dialog-preview.js';
+import { mountSchema5Widgets } from '../www/fhem-cms/js/fcui-schema5-widgets.js';
+import { applySchema5GridItems } from '../www/fhem-cms/js/fcui-schema5-layout.js';
+import { GridStack } from '../www/fhem-cms/js/fcui-runtime.js';
+
+const output = document.querySelector('#result');
+const id = char => char.repeat(32);
+const makeImage = char => ({id:id(char), name:`${char}.png`, folder:'root',
+  image:true, bytes:1, href:`media/${id(char)}.png`});
+let catalog = {token:'f'.repeat(64),folders:[],assets:[makeImage('a'),makeImage('b')],totalBytes:2,
+  policy:{types:{png:true},imageBytes:10,documentBytes:10,totalBytes:100}};
+const widget = {id:'slideshow',type:'fhem-slideshow',title:'Fotos',grid:{col:1,row:2,w:6,h:8},
+  source:{mode:'files',ids:[id('a'),id('b')],order:'manual'},
+  fit:'cover',background:'transparent',autoplay:false,interval:10,transition:'fade',arrows:true,dots:true};
+const calls = [];
+let sharedReads = 0;
+let saved;
+const services = {
+  assetAction: async request => { calls.push(request.op); return structuredClone(catalog); },
+  listSlideshowAssets: async () => { sharedReads++; calls.push('list'); return structuredClone(catalog); },
+  pickAsset: async options => {
+    check(options.selectedIds.join(',') === [id('a'), id('b')].join(','), 'picker receives current image order');
+    return [makeImage('b'),makeImage('a')];
+  },
+  saveWidget: async value => { saved = structuredClone(value); },
+  deleteWidget: async () => { throw new Error('unexpected deletion'); },
+};
+let checks = 0;
+const check = (condition, message) => { if (!condition) throw new Error(message); checks++; };
+const waitFor = async predicate => {
+  for (let index = 0; index < 150; index++) {
+    if (predicate()) return;
+    await new Promise(resolve => setTimeout(resolve, 20));
+  }
+  throw new Error('Zeitüberschreitung im Widget-Test');
+};
+let item;
+let holder;
+let disposePreview;
+let editorMount;
+let editorRoot;
+try {
+  item = createWidgetElement(widget, services, new Map(), false);
+  item.style.width = '300px'; item.style.height = '180px';
+  holder = document.createElement('div');
+  holder.className = 'cms-freeform-widget';
+  holder.append(item);
+  document.body.append(holder);
+  await waitFor(() => item.current?.source === widget.source.ids.map(value => `media/${value}.png`)[0]);
+  check(item.tagName === 'CMS-SLIDESHOW', 'factory creates slideshow');
+  check(devicesOf(widget).length === 0, 'slideshow has no fictitious device');
+  check(item.shadowRoot.querySelector('img[data-frame]').getAttribute('src') === `media/${id('a')}.png`, 'first image is shown');
+  check(item.shadowRoot.querySelector('.title').textContent === 'Fotos', 'configured title is shown');
+  check(item.shadowRoot.querySelectorAll('.dots button').length === 2, 'pagination is shown');
+  const initialPlayback = item.playback;
+  for (const [width, height] of [[120,100], [600,350], [300,180]]) {
+    item.style.width = `${width}px`;
+    item.style.height = `${height}px`;
+    const tile = item.shadowRoot.querySelector('article').getBoundingClientRect();
+    const image = item.shadowRoot.querySelector('img[data-frame]').getBoundingClientRect();
+    check(Math.abs(tile.width - width) < 1 && Math.abs(tile.height - height) < 1
+      && Math.abs(image.width - width) < 1 && Math.abs(image.height - height) < 1,
+    `image follows widget dimensions at ${width}×${height}`);
+    check(item.playback === initialPlayback && item.current.source === `media/${id('a')}.png`,
+      'resizing does not remount or restart the slideshow');
+  }
+  item.style.width = '80px';
+  const dots = item.shadowRoot.querySelector('.dots');
+  const firstDot = dots.querySelector('button').getBoundingClientRect();
+  check(firstDot.left >= dots.getBoundingClientRect().left,
+    'the first indicator is reachable when the slideshow is narrower than its indicators');
+  dots.scrollLeft = dots.scrollWidth;
+  const lastDot = dots.querySelector('button:last-child').getBoundingClientRect();
+  check(lastDot.right <= dots.getBoundingClientRect().right,
+    'the last indicator is reachable by scrolling a narrow slideshow');
+  dots.scrollLeft = 0;
+  item.style.width = '300px';
+  item.shadowRoot.querySelector('[aria-label="Nächstes Bild"]').click();
+  await waitFor(() => item.current.index === 1);
+  check(item.current.source === `media/${id('b')}.png`, 'arrow advances image');
+  await item.updateComplete;
+  check(item.shadowRoot.querySelectorAll('img').length === 2
+    && item.shadowRoot.querySelector('img[data-frame]').getAttribute('src') === `media/${id('b')}.png`,
+  'transition layers the old and new image');
+  check(getComputedStyle(item.shadowRoot.querySelector('img[data-frame]')).animationName
+    === (new URLSearchParams(location.search).has('reduced') ? 'none' : 'fade'),
+  'fade respects the reduced-motion preference');
+  item.shadowRoot.querySelector('article').dispatchEvent(new KeyboardEvent('keydown', {key:'ArrowLeft',bubbles:true}));
+  await waitFor(() => item.current.index === 0);
+  check(item.current.source === `media/${id('a')}.png`, 'keyboard goes to previous image');
+  const article = item.shadowRoot.querySelector('article');
+  article.dispatchEvent(new PointerEvent('pointerdown', {pointerId:1,pointerType:'touch',button:0,clientX:200,clientY:50,bubbles:true}));
+  article.dispatchEvent(new PointerEvent('pointerup', {pointerId:1,pointerType:'touch',button:0,clientX:100,clientY:52,bubbles:true}));
+  await waitFor(() => item.current.index === 1);
+  check(item.current.index === 1, 'horizontal touch swipe advances image');
+  article.dispatchEvent(new PointerEvent('pointerdown', {pointerId:5,pointerType:'mouse',button:0,clientX:100,clientY:50,bubbles:true}));
+  article.dispatchEvent(new PointerEvent('pointerup', {pointerId:5,pointerType:'mouse',button:0,clientX:200,clientY:52,bubbles:true}));
+  await waitFor(() => item.current.index === 0);
+  check(item.current.index === 0, 'mouse drag moves to the previous image');
+  item.shadowRoot.querySelector('[aria-label="Nächstes Bild"]').click();
+  await waitFor(() => item.current.index === 1);
+  article.dispatchEvent(new PointerEvent('pointerdown', {pointerId:2,button:0,clientX:200,clientY:50,bubbles:true}));
+  article.dispatchEvent(new PointerEvent('pointerup', {pointerId:2,button:0,clientX:195,clientY:130,bubbles:true}));
+  await new Promise(resolve => setTimeout(resolve, 60));
+  check(item.current.index === 1, 'vertical gesture does not change image');
+  for (const control of item.shadowRoot.querySelectorAll('.controls button, .dots button')) {
+    const box = control.getBoundingClientRect();
+    check(box.width >= 48 && box.height >= 48 && Boolean(control.getAttribute('aria-label')),
+      'navigation control has a 48px target and an accessible label');
+  }
+  article.dispatchEvent(new PointerEvent('pointerdown', {pointerId:3,pointerType:'touch',button:0,clientX:200,clientY:50,bubbles:true}));
+  article.dispatchEvent(new PointerEvent('pointercancel', {pointerId:3,pointerType:'touch',bubbles:true}));
+  article.dispatchEvent(new PointerEvent('pointerup', {pointerId:3,pointerType:'touch',button:0,clientX:100,clientY:50,bubbles:true}));
+  await new Promise(resolve => setTimeout(resolve, 60));
+  check(item.current.index === 1, 'cancelled touch gesture never changes image');
+  item.setAttribute('editing', '');
+  await item.updateComplete;
+  article.dispatchEvent(new PointerEvent('pointerdown', {pointerId:4,pointerType:'mouse',button:0,clientX:200,clientY:50,bubbles:true}));
+  article.dispatchEvent(new PointerEvent('pointerup', {pointerId:4,pointerType:'mouse',button:0,clientX:100,clientY:50,bubbles:true}));
+  article.dispatchEvent(new KeyboardEvent('keydown', {key:'ArrowLeft',bubbles:true}));
+  await new Promise(resolve => setTimeout(resolve, 60));
+  check(item.current.index === 1 && getComputedStyle(item.shadowRoot.querySelector('.controls')).display === 'none',
+    'editing gestures and keyboard do not navigate or expose controls');
+  item.removeAttribute('editing');
+  await item.updateComplete;
+  item.config = {...widget, arrows:false};
+  await item.updateComplete;
+  check(!item.shadowRoot.querySelector('.controls') && item.shadowRoot.querySelector('.dots'),
+    'arrows can be hidden independently of indicators');
+  item.shadowRoot.querySelector('[aria-label="Bild 1 von 2"]').click();
+  await waitFor(() => item.current.index === 0);
+  check(item.current.source === `media/${id('a')}.png`, 'indicator selects its labelled image');
+  item.config = {...widget, dots:false};
+  await item.updateComplete;
+  check(item.shadowRoot.querySelector('.controls') && !item.shadowRoot.querySelector('.dots'),
+    'indicators can be hidden independently of arrows');
+  const reduced = new URLSearchParams(location.search).has('reduced');
+  for (const transition of ['slide', 'none']) {
+    item.config = {...widget, transition};
+    await item.updateComplete;
+    await item.playback.move(1);
+    await item.updateComplete;
+    const frame = item.shadowRoot.querySelector('img[data-frame]');
+    check(frame.dataset.transition === transition, `${transition} applies to the displayed image`);
+    check(getComputedStyle(frame).animationName === (transition === 'slide' && !reduced ? 'slide' : 'none'),
+      `${transition} respects reduced motion`);
+    if (transition === 'none') check(item.shadowRoot.querySelectorAll('img').length === 1,
+      'hard cuts do not layer an outgoing image');
+  }
+  item.config = widget;
+  await item.updateComplete;
+  await item.playback.select(0);
+  await item.openConfig();
+  check(item.shadowRoot.querySelector('dialog').open, 'configuration dialog opens');
+  disposePreview = mountWidgetDialogPreview(item, widget, services);
+  await waitFor(() => item.shadowRoot.querySelector('.cms-dialog-widget-preview-stage cms-slideshow')?.current?.source);
+  const preview = item.shadowRoot.querySelector('.cms-dialog-widget-preview-stage cms-slideshow');
+  check(preview.inert && preview.getAttribute('aria-hidden') === 'true',
+    'dialog preview cannot be interacted with');
+  check(preview.offsetWidth === item.offsetWidth && preview.offsetHeight === item.offsetHeight,
+    'preview uses the actual widget dimensions before scaling');
+  const liveFrame = item.shadowRoot.querySelector('img[data-frame]');
+  const previewFrame = preview.shadowRoot.querySelector('img[data-frame]');
+  check(previewFrame.getAttribute('src') === liveFrame.getAttribute('src')
+    && getComputedStyle(previewFrame).objectFit === getComputedStyle(liveFrame).objectFit
+    && preview.shadowRoot.querySelector('.title').textContent === item.shadowRoot.querySelector('.title').textContent,
+  'preview and live widget have the same image, fit and title at the same dimensions');
+  check(calls.every(op => op === 'list'), 'configuration preview only reads the catalog');
+  check(sharedReads >= 2, 'live widget and preview use the shared catalog service');
+  item.shadowRoot.querySelector('form').elements.title.value = 'Meine Fotos';
+  item.shadowRoot.querySelector('form button[type="button"]').click();
+  await waitFor(() => item.draftSource.ids[0] === id('b'));
+  check(item.collectWidget().source.ids.join(',') === [id('b'),id('a')].join(','), 'selection is retained in dialog');
+  check(item.collectWidget().title === 'Meine Fotos', 'picker rerender retains unsaved form input');
+  const form = item.shadowRoot.querySelector('form');
+  form.elements.fit.value = 'contain';
+  form.elements.background.value = '#123456';
+  form.requestSubmit();
+  await waitFor(() => saved);
+  check(saved.fit === 'contain' && saved.background === '#123456', 'display options are saved');
+  check(saved.source.ids.join(',') === [id('b'),id('a')].join(','), 'ordered selection is saved');
+  catalog = {...catalog, assets:[makeImage('a')], totalBytes:1};
+  await item.refresh();
+  check(item.message.includes('1 ausgewählte Bilder fehlen'), 'missing selection is reported');
+  catalog = {...catalog, assets:[makeImage('a'),makeImage('b')], totalBytes:2};
+  item.config = {...widget, source:{mode:'folder',folder:'root',order:'name'}};
+  await waitFor(() => item.playback.sources.length === 2);
+  await item.playback.select(1);
+  catalog = {...catalog, assets:[makeImage('a'),makeImage('b'),{...makeImage('c'), name:'0.png'}], totalBytes:3};
+  await item.refresh();
+  check(item.current.source === `media/${id('b')}.png` && item.current.index === 2,
+    'folder additions preserve the image currently being displayed');
+  catalog = {...catalog, assets:[makeImage('a'),makeImage('b')], totalBytes:2};
+  await item.refresh();
+  catalog = {...catalog, assets:[makeImage('a')], totalBytes:1};
+  await item.playback.move(1);
+  check(item.current.source === `media/${id('a')}.png` && item.playback.sources.length === 1,
+    'folder contents refresh at the next loop');
+  catalog = {...catalog, assets:[makeImage('a'),makeImage('b')], totalBytes:2};
+  item.config = {...widget, source:{mode:'folder',folder:'root',order:'shuffle'}};
+  await waitFor(() => item.playback.sources.length === 2);
+  const shuffled = item.playback.sources.join(',');
+  const before = item.playback.generation;
+  for (let index = 0; index < 8; index++) await item.refresh();
+  check(item.playback.sources.join(',') === shuffled && item.playback.generation === before,
+    'unchanged shuffled catalog does not restart playback during refresh');
+  await item.playback.select(item.playback.sources.indexOf(`media/${id('b')}.png`));
+  item.config = {...widget, source:{mode:'files',ids:[id('a'),id('b')],order:'manual'}};
+  await waitFor(() => item.current.source === `media/${id('a')}.png`
+    && item.playbackSelection === JSON.stringify(item.config.source));
+  check(item.current.index === 0, 'an explicit source change starts the new selection from the beginning');
+  const player = item.playback;
+  item.remove();
+  check(player.disposed && item.refreshTimer === null, 'removal disposes player and timer');
+  holder.append(item);
+  await waitFor(() => item.playback && item.playback !== player
+    && item.playback.sources.length === 2 && item.current?.source === `media/${id('a')}.png`);
+  check(!item.playback.disposed && item.refreshTimer !== null, 'reconnection creates a fresh working player and timer');
+  await item.updateComplete;
+  item.shadowRoot.querySelector('[aria-label="Nächstes Bild"]').click();
+  await waitFor(() => item.current.index === 1);
+  check(item.current.source === `media/${id('b')}.png`, 'navigation works after reconnecting');
+  const reconnectedPlayer = item.playback;
+  item.remove();
+  check(reconnectedPlayer.disposed && item.refreshTimer === null, 'reconnected player cleans up again');
+
+  editorRoot = document.createElement('div');
+  editorRoot.className = 'grid-stack cms-schema5-grid';
+  editorRoot.style.width = '720px';
+  document.body.append(editorRoot);
+  const gridConfig = {schemaVersion:5,settings:{layoutMode:'grid',gridColumns:12},
+    navigation:{orientation:'horizontal',grid:{col:1,row:1,w:12,h:1}},
+    pages:[{id:'start',title:'Start',widgets:[structuredClone(widget)]}]};
+  let gridChanges;
+  const editorServices = {...services};
+  const editing = {onEdit:() => {}, onChange:items => {gridChanges = items;},
+    onFreeformChange:() => {}};
+  editorMount = mountSchema5Widgets(GridStack, editorRoot, gridConfig, 'start',
+    document.createElement('nav'), editorServices, new Map(), editing);
+  const gridCard = editorRoot.querySelector('cms-slideshow');
+  await waitFor(() => gridCard?.current?.source);
+  const gridWrapper = gridCard.closest('.grid-stack-item');
+  const gridPlayer = gridCard.playback;
+  gridWrapper.click();
+  gridWrapper.querySelector('.cms-widget-drag').dispatchEvent(new KeyboardEvent('keydown',
+    {key:'ArrowRight',bubbles:true,cancelable:true}));
+  check(gridChanges?.some(entry => entry.id === widget.id && entry.x === 1),
+    'grid editor moves the slideshow with its keyboard drag control');
+  const grid = editorRoot.gridstack;
+  grid.update(gridWrapper, {w:7,h:9});
+  const resized = applySchema5GridItems(gridConfig, 'start', grid.save(false));
+  check(resized.pages[0].widgets[0].grid.col === 2
+    && resized.pages[0].widgets[0].grid.w === 7 && resized.pages[0].widgets[0].grid.h === 9,
+  'grid move and resize produce persistable slideshow geometry');
+  check(gridCard.playback === gridPlayer && !gridPlayer.disposed
+    && gridCard.current.source === `media/${id('a')}.png`,
+  'grid geometry changes do not remount or restart the slideshow');
+  editorMount.destroy();
+  check(gridPlayer.disposed, 'grid editor unmount releases slideshow playback');
+  editorRoot.replaceChildren();
+
+  const canvas = {width:1000,height:600,scaling:'fit',snapGrid:5,mobileBehavior:'stack'};
+  const freeformConfig = {schemaVersion:6,settings:{layoutMode:'grid',gridColumns:12},
+    navigation:{orientation:'horizontal',grid:{col:1,row:1,w:12,h:1}},
+    pages:[{id:'start',title:'Start',layoutMode:'freeform',canvas,
+      navigationRect:{x:0,y:0,w:900,h:48},
+      widgets:[{...structuredClone(widget),grid:undefined,rect:{x:20,y:80,w:300,h:180}}]}]};
+  delete freeformConfig.pages[0].widgets[0].grid;
+  let freeformChange;
+  editing.onFreeformChange = (id, rect) => { freeformChange = {id,rect}; };
+  editing.selectedWidget = widget.id;
+  editorMount = mountSchema5Widgets(GridStack, editorRoot, freeformConfig, 'start',
+    document.createElement('nav'), editorServices, new Map(), editing);
+  const freeformCard = editorRoot.querySelector('cms-slideshow');
+  await waitFor(() => freeformCard?.current?.source);
+  const freeformWrapper = freeformCard.closest('.cms-freeform-widget');
+  const freeformPlayer = freeformCard.playback;
+  freeformWrapper.querySelector('.cms-widget-drag').dispatchEvent(new KeyboardEvent('keydown',
+    {key:'ArrowRight',shiftKey:true,bubbles:true,cancelable:true}));
+  check(freeformChange?.id === widget.id && freeformChange.rect.x === 30,
+    'freeform editor moves the slideshow with its keyboard drag control');
+  freeformWrapper.querySelector('.cms-widget-geometry').click();
+  const properties = editorRoot.querySelector('.cms-freeform-properties');
+  const inputs = properties.querySelectorAll('input[type=number]');
+  inputs[2].value = '320'; inputs[3].value = '200';
+  properties.querySelector('[aria-label="Geometrie übernehmen"]').click();
+  check(freeformChange.rect.w === 320 && freeformChange.rect.h === 200,
+    'freeform geometry dialog produces persistable slideshow dimensions');
+  check(freeformCard.playback === freeformPlayer && !freeformPlayer.disposed,
+    'freeform geometry editing does not restart slideshow playback');
+  editorMount.destroy();
+  editorMount = null;
+  check(freeformPlayer.disposed, 'freeform editor unmount releases slideshow playback');
+  output.dataset.result = 'pass';
+  output.textContent = JSON.stringify({checks});
+} catch (error) {
+  output.dataset.result = 'fail';
+  output.textContent = error.stack || String(error);
+} finally {
+  disposePreview?.();
+  editorMount?.destroy();
+  editorRoot?.remove();
+  item?.remove();
+  holder?.remove();
+}
+</script>

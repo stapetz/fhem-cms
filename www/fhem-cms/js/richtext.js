@@ -4,7 +4,7 @@
 
 import { placeholderText, splitPlaceholders } from './freehtml.js';
 import { openPlaceholderPicker } from './placeholder-picker.js';
-import { ASSET_DOCUMENT } from './asset-contract.js';
+import { ASSET_DOCUMENT, ASSET_IMAGE, assetImageUrl } from './asset-contract.js';
 import { decodeCondition, encodeCondition } from './condition-markup.js';
 import { openConditionWizard } from './condition-wizard.js';
 
@@ -26,7 +26,7 @@ const DROP = new Set(['script', 'style', 'iframe', 'object', 'embed', 'template'
   'head', 'title', 'meta', 'link', 'textarea', 'select', 'button', 'input', 'audio', 'video', 'canvas',
   'applet', 'frame', 'frameset']);
 const HREF = /^(?:https?:\/\/[A-Za-z0-9._~:/?#[\]@!$&'()*+,;=%-]{1,2000}|mailto:[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9.-]{1,255}|#\/[A-Za-z0-9_-]{1,64})$/;
-const MEDIA_SRC = /^media\/[0-9a-f]{32}\.(?:png|jpg|gif)$/;
+const MEDIA_SRC = ASSET_IMAGE;
 const CONTROL = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g;
 const COLORABLE = new Set(['p', 'h1', 'h2', 'h3', 'blockquote', 'li', 'th', 'td', 'strong', 'em', 'u', 's', 'code']);
 const HEX_COLOR = /^#[0-9a-f]{6}$/;
@@ -199,11 +199,34 @@ export function cleanHtml(html) {
 
 export function renderHtml(html) {
   const fragment = cleanToFragment(html);
+  for (const image of fragment.querySelectorAll('img')) displayEditorImage(image);
   for (const link of fragment.querySelectorAll('a')) {
     link.setAttribute('target', '_blank');
     link.setAttribute('rel', 'noopener noreferrer');
   }
   return fragment;
+}
+
+function displayEditorImage(image) {
+  const src = image.getAttribute('src');
+  if (src?.endsWith('.webp') && MEDIA_SRC.test(src)) {
+    image.dataset.cmsMediaSource = src;
+    image.setAttribute('src', assetImageUrl(src));
+  }
+}
+
+function restoreClipboardImageSources(html) {
+  const template = document.createElement('template');
+  template.innerHTML = html;
+  for (const image of template.content.querySelectorAll('img[data-cms-media-source]')) {
+    const source = image.dataset.cmsMediaSource;
+    if (MEDIA_SRC.test(source) && source.endsWith('.webp')
+      && image.getAttribute('src') === assetImageUrl(source)) {
+      image.setAttribute('src', source);
+    }
+    delete image.dataset.cmsMediaSource;
+  }
+  return template.innerHTML;
 }
 
 export function markdownToHtml(fragment) {
@@ -426,6 +449,12 @@ function serializeArea(area) {
   for (const chip of copy.querySelectorAll('.cms-ph')) {
     chip.replaceWith(chipNode(chip));
   }
+  for (const image of copy.querySelectorAll('img[data-cms-media-source]')) {
+    const source = image.dataset.cmsMediaSource;
+    if (!MEDIA_SRC.test(source)) throw new Error('Ungültiger Bildpfad im Texteditor');
+    image.setAttribute('src', source);
+    delete image.dataset.cmsMediaSource;
+  }
   return cleanHtml(copy.innerHTML);
 }
 
@@ -443,6 +472,7 @@ export function createEditor({ root, services, html, onError }) {
   area.setAttribute('aria-multiline', 'true');
   area.setAttribute('aria-label', 'Text');
   area.append(cleanToFragment(html));
+  for (const image of area.querySelectorAll('img')) displayEditorImage(image);
   chipify(area);
   let saved = null;
   let selectedImage = null;
@@ -920,6 +950,7 @@ export function createEditor({ root, services, html, onError }) {
   const insertImage = (src) => {
     const image = document.createElement('img');
     image.setAttribute('src', src);
+    displayEditorImage(image);
     image.setAttribute('class', 'cms-img-left cms-w-25');
     insertNode(image);
     selectImage(image);
@@ -1080,7 +1111,8 @@ export function createEditor({ root, services, html, onError }) {
     }
     const clipped = data.getData('text/html');
     if (clipped) {
-      exec('insertHTML', cleanHtml(clipped));
+      exec('insertHTML', cleanHtml(restoreClipboardImageSources(clipped)));
+      for (const image of area.querySelectorAll('img')) displayEditorImage(image);
     } else {
       exec('insertText', data.getData('text/plain'));
     }

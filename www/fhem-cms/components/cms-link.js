@@ -2,6 +2,7 @@ import { showCmsModal } from '../js/modal-dialog.js';
 import { LINK_COLUMNS, MAX_LINKS, LINK_MEDIA, linkBounds, linkHref, validateLinkItems } from '../js/link-widget.js';
 import { dialogGroupStyles, titleVisibilityField } from '../js/dialog-groups.js';
 import { widgetTypographyCss } from '../js/widget-design.js';
+import { assetImageUrl } from '../js/asset-contract.js';
 
 function node(tag, text) {
   const result = document.createElement(tag);
@@ -230,7 +231,7 @@ class FHEMCMSLink extends HTMLElement {
         }
         if (link.image) {
           const image = node('img');
-          image.src = link.image;
+          image.src = assetImageUrl(link.image);
           image.alt = '';
           anchor.append(image);
         }
@@ -368,7 +369,7 @@ class FHEMCMSLink extends HTMLElement {
       const content = wrapper.querySelector('.grid-stack-item-content');
       const hasImage = typeof item.image === 'string' && LINK_MEDIA.test(item.image);
       content.toggleAttribute('data-image', hasImage);
-      content.style.backgroundImage = hasImage ? `url("${item.image}")` : '';
+      content.style.backgroundImage = hasImage ? `url("${assetImageUrl(item.image)}")` : '';
     }
     const field = (labelText, key, choices, onChange) => {
       const label = node('label', labelText);
@@ -432,7 +433,7 @@ class FHEMCMSLink extends HTMLElement {
     const image = node('img');
     image.className = 'preview-image'; image.alt = 'Ausgewähltes Linkbild';
     image.hidden = !link.image;
-    if (link.image) image.src = link.image;
+    if (link.image) image.src = assetImageUrl(link.image);
     settings.append(image);
     const mediaButton = node('button', 'Bild hinzufügen …');
     mediaButton.type = 'button'; mediaButton.dataset.media = '';

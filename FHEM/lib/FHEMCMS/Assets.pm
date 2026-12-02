@@ -81,7 +81,7 @@ sub FHEMCMS_AssetLoad {
     } else {
         $catalog = { folders => [], assets => [], policy => { imageBytes => 3145728,
             documentBytes => 20971520, totalBytes => 524288000,
-            types => { map { $_ => JSON::PP::true } qw(png jpg jpeg gif pdf doc docx xls xlsx ppt pptx odt ods odp txt csv) } } };
+            types => { map { $_ => JSON::PP::true } qw(png jpg jpeg gif webp pdf doc docx xls xlsx ppt pptx odt ods odp txt csv) } } };
     }
     FHEMCMS_AssetExact($catalog, qw(folders assets policy));
     FHEMCMS_AssetPolicy($catalog->{policy});
@@ -108,14 +108,19 @@ sub FHEMCMS_AssetLoad {
     my %ids;
     my %files;
     for my $asset (@{$catalog->{assets}}) {
-        FHEMCMS_AssetExact($asset, exists($asset->{variantOf})
-            ? qw(id name folder file bytes image variantOf) : qw(id name folder file bytes image));
+        FHEMCMS_AssetExact($asset, qw(id name folder file bytes image),
+            (exists($asset->{variantOf}) ? 'variantOf' : ()),
+            (exists($asset->{uploadedAt}) ? 'uploadedAt' : ()));
         die "Ungueltiges Asset\n" if (!defined($asset->{id}) || ref($asset->{id}) || $asset->{id} !~ $ASSET_ID
             || $ids{$asset->{id}}++ || !FHEMCMS_AssetString($asset->{name}, 180)
             || !defined($asset->{folder}) || ref($asset->{folder}) || !$folders{$asset->{folder}}
             || !JSON::PP::is_bool($asset->{image})
             || !defined($asset->{bytes}) || ref($asset->{bytes}) || $asset->{bytes} !~ /\A[0-9]+\z/);
-        my $valid = $asset->{image} ? qr/\A[0-9a-f]{32}\.(?:png|jpg|gif)\z/ : qr/\A[0-9a-f]{32}\.bin\z/;
+        die "Ungueltiger Asset-Uploadzeitpunkt\n"
+            if (exists($asset->{uploadedAt}) && (!defined($asset->{uploadedAt}) || ref($asset->{uploadedAt})
+                || $ASSET_JSON->encode($asset->{uploadedAt}) !~ /\A[0-9]+\z/
+                || $asset->{uploadedAt} > 253402300799));
+        my $valid = $asset->{image} ? qr/\A[0-9a-f]{32}\.(?:png|jpg|gif|webp)\z/ : qr/\A[0-9a-f]{32}\.bin\z/;
         die "Ungueltiger Assetpfad\n" if (!defined($asset->{file}) || ref($asset->{file}) || $asset->{file} !~ $valid || $files{$asset->{file}}++);
         my $file = File::Spec->catfile($asset->{image} ? $media : $store, $asset->{file});
         die "Assetdatei fehlt oder wurde extern veraendert\n" if (-l $file || !-f $file || (-s $file) != $asset->{bytes});
@@ -131,7 +136,7 @@ sub FHEMCMS_AssetLoad {
     }
     if (-d $media) {
         opendir(my $dh, $media) or die "Bilder konnten nicht gelesen werden: $!\n";
-        my @existing = sort grep { /\A[0-9a-f]{32}\.(?:png|jpg|gif)\z/ } readdir($dh);
+        my @existing = sort grep { /\A[0-9a-f]{32}\.(?:png|jpg|gif|webp)\z/ } readdir($dh);
         closedir($dh);
         for my $file (@existing) {
             die "Bilddatei darf kein Symlink sein\n" if (-l File::Spec->catfile($media, $file));
@@ -177,10 +182,37 @@ sub FHEMCMS_AssetSave {
     }
 }
 
+sub FHEMCMS_ValidateSlideshowSource {
+    my ($source) = @_;
+    return 'Ungueltige Slideshow-Bildquelle' if (ref($source) ne 'HASH'
+        || !defined($source->{mode}) || ref($source->{mode})
+        || $source->{mode} !~ /\A(?:files|folder)\z/
+        || !defined($source->{order}) || ref($source->{order})
+        || $source->{order} !~ /\A(?:manual|name|date|shuffle)\z/);
+    my $required = $source->{mode} eq 'files' ? 'ids' : 'folder';
+    return 'Ungueltige Slideshow-Bildquelle'
+        if (join(',', sort keys %{$source}) ne join(',', sort ('mode', 'order', $required)));
+    if ($source->{mode} eq 'files') {
+        return 'Ungueltige Slideshow-Dateiauswahl' if (ref($source->{ids}) ne 'ARRAY' || @{$source->{ids}} > 2000);
+        my %seen;
+        for my $id (@{$source->{ids}}) {
+            return 'Ungueltige Slideshow-Dateiauswahl'
+                if (!defined($id) || ref($id) || $ASSET_JSON->encode($id) !~ /\A"/
+                    || $id !~ $ASSET_ID || $seen{$id}++);
+        }
+    } else {
+        return 'Ungueltige Slideshow-Ordnerauswahl'
+            if (!defined($source->{folder}) || ref($source->{folder})
+                || $ASSET_JSON->encode($source->{folder}) !~ /\A"/
+                || $source->{folder} !~ $ASSET_FOLDER || $source->{order} eq 'manual');
+    }
+    return undef;
+}
+
 sub FHEMCMS_AssetUsage {
-    my ($name, $asset) = @_;
+    my ($name, $asset, $folderId) = @_;
     my ($dir) = FHEMCMS_AssetPaths($name);
-    my $href = $asset->{image} ? "media/$asset->{file}" : "../../fhemcms-assets/$name/$asset->{id}";
+    my $href = $asset ? ($asset->{image} ? "media/$asset->{file}" : "../../fhemcms-assets/$name/$asset->{id}") : undef;
     my @usage;
     my @configs;
     for my $entry (['config.json', 'Live'], ['draft.json', 'Entwurf']) {
@@ -200,15 +232,27 @@ sub FHEMCMS_AssetUsage {
             die "Ungueltige Seite bei Verwendungspruefung\n" if (ref($page) ne 'HASH' || ref($page->{widgets}) ne 'ARRAY');
             die "Ungueltiges Hintergrundbild bei Verwendungspruefung\n"
                 if (exists($page->{background}) && (!defined($page->{background}) || ref($page->{background})
-                    || $page->{background} !~ m{\Amedia/[0-9a-f]{32}\.(?:png|jpg|gif)\z}));
-            if ($asset->{image} && defined($page->{background})
+                    || $page->{background} !~ m{\Amedia/[0-9a-f]{32}\.(?:png|jpg|gif|webp)\z}));
+            if ($asset && $asset->{image} && defined($page->{background})
                 && $page->{background} eq $href) {
                 push(@usage, { source => $source, page => $page->{id},
                     pageTitle => $page->{title}, widget => 'background', title => 'Seitenhintergrund' });
             }
             for my $widget (@{$page->{widgets}}) {
-                if (index($ASSET_JSON->encode($widget), $href) >= 0
-                    || (!$asset->{image} && index($ASSET_JSON->encode($widget), "/$asset->{id}") >= 0)) {
+                die "Ungueltiges Widget bei Verwendungspruefung\n"
+                    if (ref($widget) ne 'HASH' || !defined($widget->{type}) || ref($widget->{type}));
+                my $used = 0;
+                if (($widget->{type} // '') eq 'fhem-slideshow') {
+                    my $error = FHEMCMS_ValidateSlideshowSource($widget->{source});
+                    die "$error\n" if (defined($error));
+                    my $source = $widget->{source};
+                    $used = 1 if ($asset && $source->{mode} eq 'files'
+                        && grep { $_ eq $asset->{id} } @{$source->{ids}});
+                    $used = 1 if (defined($folderId) && $source->{mode} eq 'folder'
+                        && $source->{folder} eq $folderId);
+                }
+                if ($used || ($asset && (index($ASSET_JSON->encode($widget), $href) >= 0
+                    || (!$asset->{image} && index($ASSET_JSON->encode($widget), "/$asset->{id}") >= 0)))) {
                     push(@usage, { source => $source, page => $page->{id},
                         pageTitle => $page->{title}, widget => $widget->{id}, title => $widget->{title} // $widget->{type} });
                 }
@@ -283,7 +327,7 @@ sub FHEMCMS_AssetRequest {
         die "Ungueltiger Dateiname\n" if (!FHEMCMS_AssetString($request->{name}, 180) || $request->{name} !~ /\.([a-zA-Z0-9]{1,10})\z/);
         my $ext = lc($1);
         die "Dateityp ist gesperrt\n" if (!$catalog->{policy}{types}{$ext} || $ext =~ $ASSET_BLOCKED);
-        my $image = $ext =~ /\A(?:png|jpe?g|gif)\z/;
+        my $image = $ext =~ /\A(?:png|jpe?g|gif|webp)\z/;
         if (exists($request->{variantOf})) {
             my $original = $asset->($request->{variantOf});
             die "Bildvariante benoetigt ein Originalbild im selben Ordner\n"
@@ -327,7 +371,13 @@ sub FHEMCMS_AssetRequest {
             die "Bildformat stimmt nicht mit Dateiendung ueberein\n" if (
                 ($ext eq 'png' && substr($head, 0, 8) ne "\x89PNG\r\n\x1a\n")
                 || ($ext =~ /jpe?g/ && substr($head, 0, 3) ne "\xff\xd8\xff")
-                || ($ext eq 'gif' && $head !~ /\AGIF8[79]a/));
+                || ($ext eq 'gif' && $head !~ /\AGIF8[79]a/)
+                || ($ext eq 'webp' && (length($head) < 20 || substr($head, 0, 4) ne 'RIFF'
+                    || substr($head, 8, 4) ne 'WEBP'
+                    || unpack('V', substr($head, 4, 4)) + 8 != $upload->{size}
+                    || substr($head, 12, 4) !~ /\A(?:VP8 |VP8L|VP8X)\z/
+                    || unpack('V', substr($head, 16, 4)) + 20
+                        + (unpack('V', substr($head, 16, 4)) % 2) > $upload->{size})));
             $ext = 'jpg' if ($ext eq 'jpeg');
         } elsif ($ext eq 'pdf') {
             die "Ungueltiges PDF-Dokument\n" if ($head !~ /\A%PDF-\d\.\d/);
@@ -355,7 +405,8 @@ sub FHEMCMS_AssetRequest {
         die "Zieldatei existiert bereits\n" if (-e $target || -l $target);
         rename($upload->{path}, $target) or die "Upload konnte nicht uebernommen werden: $!\n";
         my $newAsset = { id => $id, file => $file, name => $upload->{filename}, folder => $upload->{folder},
-            bytes => $upload->{size}, image => $upload->{image} ? JSON::PP::true : JSON::PP::false };
+            bytes => $upload->{size}, image => $upload->{image} ? JSON::PP::true : JSON::PP::false,
+            uploadedAt => time() };
         $newAsset->{variantOf} = $upload->{variantOf} if (exists($upload->{variantOf}));
         push(@{$catalog->{assets}}, $newAsset);
         my $saved = eval { FHEMCMS_AssetSave($dir, $catalog); 1 };
@@ -394,6 +445,8 @@ sub FHEMCMS_AssetRequest {
         die "Nur leere Unterordner koennen geloescht werden\n" if ($request->{id} eq 'root'
             || (grep { $_->{folder} eq $request->{id} } @{$catalog->{assets}})
             || (grep { $_->{parent} eq $request->{id} } @{$catalog->{folders}}));
+        my $usage = FHEMCMS_AssetUsage($name, undef, $request->{id});
+        return { error => 'Ordner wird noch verwendet; zuerst Verweise entfernen', usage => $usage } if (@{$usage});
         $catalog->{folders} = [grep { $_->{id} ne $request->{id} } @{$catalog->{folders}}];
     } elsif ($op eq 'move') {
         FHEMCMS_AssetExact($request, qw(op token id name folder));
@@ -484,17 +537,50 @@ sub FHEMCMS_AssetDownload {
         $FW_httpRetCode = '404 Not Found';
         return ('text/plain; charset=utf-8', 'Dokument nicht verfuegbar');
     }
+    my $encoded = Encode::encode('UTF-8', $filename);
+    $encoded =~ s/([^A-Za-z0-9._-])/sprintf('%%%02X', ord($1))/ge;
+    return FHEMCMS_AssetStream($path, 'application/octet-stream',
+        "attachment; filename=\"document\"; filename*=UTF-8''$encoded", 'Dokument konnte nicht gelesen werden');
+}
+
+sub FHEMCMS_AssetImage {
+    my ($arg) = @_;
+    my ($path, $type);
+    my $ok = eval {
+        die "Ungueltige Bildanfrage\n" if (!defined($arg) || ref($arg)
+            || $arg !~ m{\A/fhemcms-images/([A-Za-z0-9_.-]{1,128})/([0-9a-f]{32})\z});
+        my ($name, $id) = ($1, $2);
+        die "Zugriff verweigert\n" if (!Authorized($FW_chash, 'cmd', 'get') || !Authorized($FW_chash, 'devicename', $name));
+        die "CMS-Device nicht gefunden\n" if (!$defs{$name} || ($defs{$name}{TYPE} // '') ne 'FHEMCMS');
+        my ($catalog, undef, undef, $media) = FHEMCMS_AssetLoad($name);
+        my ($asset) = grep { $_->{id} eq $id && $_->{image} } @{$catalog->{assets}};
+        die "Bild nicht gefunden\n" if (!$asset);
+        my ($extension) = $asset->{file} =~ /\.(png|jpg|gif|webp)\z/;
+        my %types = (png => 'image/png', jpg => 'image/jpeg', gif => 'image/gif', webp => 'image/webp');
+        die "Bildformat nicht unterstuetzt\n" if (!defined($extension) || !$types{$extension});
+        $type = $types{$extension};
+        $path = File::Spec->catfile($media, $asset->{file});
+        1;
+    };
+    if (!$ok) {
+        Log3('FHEMCMS', 2, 'FHEMCMS: Bildabruf abgewiesen');
+        $FW_httpRetCode = '404 Not Found';
+        return ('text/plain; charset=utf-8', 'Bild nicht verfuegbar');
+    }
+    return FHEMCMS_AssetStream($path, $type, 'inline', 'Bild konnte nicht gelesen werden');
+}
+
+sub FHEMCMS_AssetStream {
+    my ($path, $type, $disposition, $error) = @_;
     open(my $fh, '<:raw', $path) or do {
         $FW_httpRetCode = '500 Internal Server Error';
         Log3('FHEMCMS', 1, 'FHEMCMS: Assetdownload konnte nicht geoeffnet werden');
-        return ('text/plain', 'Dokument konnte nicht gelesen werden');
+        return ('text/plain', $error);
     };
-    my $encoded = Encode::encode('UTF-8', $filename);
-    $encoded =~ s/([^A-Za-z0-9._-])/sprintf('%%%02X', ord($1))/ge;
     $FW_chash->{'.fhemcmsAsset'} = $fh;
     my $header = "HTTP/1.1 200 OK\r\n" . ($FW_headerlines // '')
-        . "Content-Type: application/octet-stream\r\nX-Content-Type-Options: nosniff\r\n"
-        . "Content-Security-Policy: sandbox\r\nContent-Disposition: attachment; filename=\"document\"; filename*=UTF-8''$encoded\r\n"
+        . "Content-Type: $type\r\nX-Content-Type-Options: nosniff\r\n"
+        . "Content-Security-Policy: sandbox\r\nContent-Disposition: $disposition\r\n"
         . "Content-Length: " . (-s $path) . "\r\nConnection: close\r\nCache-Control: no-store\r\n\r\n";
     if (!FW_addToWritebuffer($FW_chash, $header, 'FHEMCMS_AssetDownloadNext', 0, 1)) {
         close($fh);

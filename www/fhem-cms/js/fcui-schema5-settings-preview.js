@@ -1,6 +1,7 @@
 import { deviceSize, previewDeviceType } from './device-preview.js';
 import { schema5GridItems } from './fcui-schema5-layout.js';
 import { CMS_THEMES, navigationStyle, schema5PageBackground, setLiquidAppearance } from './fcui-schema5-appearance.js';
+import { assetImageUrl } from './asset-contract.js';
 
 const READY = 'fhem-cms-settings-preview-ready';
 const UPDATE = 'fhem-cms-settings-preview-update';
@@ -144,7 +145,7 @@ export function listenForSettingsPreview({ view, browser = window }) {
         schema5GridItems(config, pageId);
         if (!THEMES.includes(config.theme || 'dark')) throw new Error('Ungültiges Theme');
         const background = schema5PageBackground(config, pageId);
-        const image = background ? `url("${new URL(background, browser.location.href).href}")` : 'none';
+        const image = background ? `url("${new URL(assetImageUrl(background, browser.location.href), browser.location.href).href}")` : 'none';
         const root = document.documentElement;
         root.setAttribute('data-cms-theme', config.theme || 'dark');
         root.setAttribute('data-cms-frames', config.settings.showFrames === false ? 'off' : 'on');

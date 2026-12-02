@@ -316,6 +316,30 @@ try {
     'uncertain write is not retried and instructs the user to inspect current state');
   check((await exportRow('Drop')).pages[0].title === 'Imported', 'new export reads the possibly saved draft afresh');
   failSave = '';
+  const slideshowConfig = structuredClone(config);
+  slideshowConfig.schemaVersion = 6;
+  slideshowConfig.pages[0].layoutMode = 'freeform';
+  slideshowConfig.pages[0].canvas = {width: 1024, height: 768};
+  slideshowConfig.pages[0].widgets = [
+    {id:'photos', type:'fhem-slideshow',
+      source:{mode:'files', ids:['a'.repeat(32), 'b'.repeat(32)], order:'manual'},
+      fit:'contain', background:'transparent', autoplay:true, interval:10,
+      transition:'fade', arrows:true, dots:false, rect:{x:20, y:80, w:400, h:300}},
+    {id:'album', type:'fhem-slideshow',
+      source:{mode:'folder', folder:'root', order:'name'},
+      fit:'cover', background:'#123456', autoplay:false, interval:15,
+      transition:'none', arrows:false, dots:true, rect:{x:440, y:80, w:400, h:300}},
+  ];
+  states.Keep.draft = structuredClone(slideshowConfig);
+  const slideshowExport = await exportRow('Keep');
+  await importRow('Drop', JSON.stringify(slideshowExport), 'slideshows.json');
+  await wait(() => $('#import-confirmation').open);
+  $('#import-confirmation button[value="import"]').click();
+  await wait(() => !$('#refresh').disabled);
+  const slideshowReexport = await exportRow('Drop');
+  check(JSON.stringify(slideshowReexport) === JSON.stringify(slideshowConfig)
+    && states.Drop.live.pages[0].title === 'Home',
+  'JSON export and draft import preserve both slideshow source modes and settings without publishing');
   failLoad = true;
   row('Drop').querySelector('[data-config-action="export"]').click();
   await wait(() => $('#status').textContent.includes('Zugriff verweigert'));

@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="de">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Slideshow indicator touch regression</title>
+<pre id="result">RUNNING</pre>
+<script type="module">
+import { createWidgetElement } from '../www/fhem-cms/js/widget-factory.js';
+
+const output = document.querySelector('#result');
+const id = char => char.repeat(32);
+const images = ['a','b','c'].map(char => ({id:id(char),name:`${char}.png`,folder:'root',
+  image:true,bytes:1,href:`media/${id(char)}.png`}));
+const catalog = {token:'f'.repeat(64),folders:[],assets:images,totalBytes:3,
+  policy:{types:{png:true},imageBytes:10,documentBytes:10,totalBytes:100}};
+const widget = {id:'slideshow',type:'fhem-slideshow',grid:{col:1,row:2,w:6,h:8},
+  source:{mode:'files',ids:images.map(image => image.id),order:'manual'},
+  fit:'cover',background:'transparent',autoplay:false,interval:10,transition:'none',arrows:false,dots:true};
+const item = createWidgetElement(widget, {listSlideshowAssets:async () => structuredClone(catalog)},
+  new Map(), false);
+document.body.style.minHeight = '2000px';
+item.style.cssText = 'width:80px;height:120px';
+document.body.append(item);
+try {
+  for (let attempt = 0; attempt < 150 && !item.current?.source; attempt++) {
+    await new Promise(resolve => setTimeout(resolve, 20));
+  }
+  await item.updateComplete;
+  const dots = item.shadowRoot.querySelector('.dots');
+  if (!dots || dots.scrollWidth <= dots.clientWidth) throw new Error('Indicator overflow was not created');
+  window.slideshowIndicator = {
+    point() {
+      const bounds = dots.getBoundingClientRect();
+      return {x:bounds.right - 8,y:bounds.top + bounds.height / 2};
+    },
+    checkHorizontalProgress() {
+      if (dots.scrollLeft <= 0) throw new Error('Touch swipe did not scroll the indicators');
+      if (item.current.index !== 0) throw new Error('Scrolling indicators changed the current image');
+    },
+    checkHorizontal() {
+      const bounds = dots.getBoundingClientRect();
+      const last = dots.querySelector('button:last-child').getBoundingClientRect();
+      if (dots.scrollLeft <= 0 || last.right > bounds.right + 1) {
+        throw new Error(`Touch swipe did not reveal the final indicator: scroll=${dots.scrollLeft}, max=${dots.scrollWidth - dots.clientWidth}, right=${last.right - bounds.right}`);
+      }
+      if (item.current.index !== 0) throw new Error('Scrolling indicators changed the current image');
+    },
+    finish() {
+      if (window.scrollY <= 0) throw new Error('Vertical touch scroll was blocked by the indicator bar');
+      if (item.current.index !== 0) throw new Error('Vertical scrolling changed the current image');
+      output.dataset.result = 'pass';
+      output.textContent = JSON.stringify({checks:5});
+    },
+  };
+  output.dataset.ready = 'true';
+} catch (error) {
+  output.dataset.result = 'fail';
+  output.textContent = error.stack || String(error);
+}
+</script>

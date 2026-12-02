@@ -1,6 +1,6 @@
 export const LINK_COLUMNS = 12;
 export const MAX_LINKS = 200;
-export const LINK_MEDIA = /^media\/[0-9a-f]{32}\.(?:png|jpg|gif)$/;
+export const LINK_MEDIA = /^media\/[0-9a-f]{32}\.(?:png|jpg|gif|webp)$/;
 const ID = /^[A-Za-z0-9_-]{1,64}$/;
 const EXTERNAL = /^https?:\/\/(?:[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?|\[[0-9A-Fa-f:]+\])(?::([0-9]{1,5}))?(?:[/?#][A-Za-z0-9._~:/?#\[\]@!$&'()*+,;=%-]*)?$/;
 
