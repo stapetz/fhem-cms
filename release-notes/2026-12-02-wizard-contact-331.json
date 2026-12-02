@@ -1,0 +1,8 @@
+{
+  "date": "2026-12-02",
+  "version": "1.52.0-dev",
+  "title": "Wizard: manuelle Kontaktauswahl",
+  "changes": [
+    "Mehrdeutige Kontakt-Readings koennen in der gefuehrten Geraeteauswahl fuer lesende Kontaktkarten ausgewaehlt werden."
+  ]
+}

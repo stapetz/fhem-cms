@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-02",
+  "version": "1.52.0-dev",
+  "title": "Wizard: DWD-Wetter vorschlagen",
+  "changes": [
+    "Magic und Guided erkennen DWD_OpenData mit gepruefter datierter Temperaturprognose.",
+    "Das Wetter-Widget verwendet das nachgewiesene Geraet ohne erfundene Orte."
+  ]
+}
