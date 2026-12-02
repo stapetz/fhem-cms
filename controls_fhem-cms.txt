@@ -1,4 +1,4 @@
-UPD 2026-12-02_16:40:02 254920 FHEM/01_FHEMCMS.pm
+UPD 2026-12-02_17:17:07 254920 FHEM/01_FHEMCMS.pm
 UPD 2026-11-26_22:59:41 12916 FHEM/lib/FHEMCMS/Admin.pm
 UPD 2026-12-02_16:40:01 30314 FHEM/lib/FHEMCMS/Assets.pm
 UPD 2026-11-29_12:57:27 8156 FHEM/lib/FHEMCMS/FTUI.pm
@@ -70,7 +70,7 @@ UPD 2026-11-27_22:03:07 925 www/fhem-cms/js/eventmonitor-link.js
 UPD 2026-11-27_22:03:07 2941 www/fhem-cms/js/eventmonitor.js
 UPD 2026-12-01_15:43:33 21126 www/fhem-cms/js/fcui-freeform-edit.js
 UPD 2026-12-02_16:39:57 8298 www/fhem-cms/js/fcui-freeform-layout.js
-UPD 2026-12-01_15:43:33 15115 www/fhem-cms/js/fcui-freeform-view.js
+UPD 2026-12-02_17:17:07 15198 www/fhem-cms/js/fcui-freeform-view.js
 UPD 2026-11-13_17:56:27 150460 www/fhem-cms/js/fcui-map-runtime.js
 UPD 2026-11-08_15:33:41 3422 www/fhem-cms/js/fcui-migration-controller.js
 UPD 2026-12-02_16:40:02 44620 www/fhem-cms/js/fcui-migration-preview.js
@@ -89,7 +89,7 @@ UPD 2026-11-20_04:59:18 6103 www/fhem-cms/js/fcui-schema5-navigation-fit.js
 UPD 2026-11-29_03:05:48 22004 www/fhem-cms/js/fcui-schema5-navigation.js
 UPD 2026-12-02_16:39:57 31127 www/fhem-cms/js/fcui-schema5-page-panel.js
 UPD 2026-12-02_16:39:58 9052 www/fhem-cms/js/fcui-schema5-settings-preview.js
-UPD 2026-12-02_16:40:02 107965 www/fhem-cms/js/fcui-schema5-setup-wizard.js
+UPD 2026-12-02_17:17:07 107900 www/fhem-cms/js/fcui-schema5-setup-wizard.js
 UPD 2026-12-02_16:40:01 2003 www/fhem-cms/js/fcui-schema5-transport.js
 UPD 2026-12-01_19:23:27 14115 www/fhem-cms/js/fcui-schema5-view.js
 UPD 2026-12-01_09:25:21 27118 www/fhem-cms/js/fcui-schema5-widget-panel.js
@@ -100,7 +100,7 @@ UPD 2026-11-27_22:03:07 81752 www/fhem-cms/js/fhem-cms.js
 UPD 2026-11-22_10:25:12 10205 www/fhem-cms/js/freehtml-css.js
 UPD 2026-11-22_10:40:34 18238 www/fhem-cms/js/freehtml-diagnostics.js
 UPD 2026-11-27_22:03:07 28632 www/fhem-cms/js/freehtml.js
-UPD 2026-12-02_16:47:28 46 www/fhem-cms/js/frontend-version.js
+UPD 2026-12-02_17:17:07 46 www/fhem-cms/js/frontend-version.js
 UPD 2026-11-29_15:11:54 4262 www/fhem-cms/js/ftui-html-mapping.js
 UPD 2026-12-01_09:25:17 18075 www/fhem-cms/js/ftui-import-mapping.js
 UPD 2026-12-01_09:25:17 53416 www/fhem-cms/js/ftui-import-panel.js
