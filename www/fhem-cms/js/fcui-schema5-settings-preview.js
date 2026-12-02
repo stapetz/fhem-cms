@@ -1,20 +1,22 @@
 import { deviceSize, previewDeviceType } from './device-preview.js';
 import { schema5GridItems } from './fcui-schema5-layout.js';
-import { navigationStyle, schema5PageBackground, setLiquidAppearance } from './fcui-schema5-appearance.js';
+import { CMS_THEMES, navigationStyle, schema5PageBackground, setLiquidAppearance } from './fcui-schema5-appearance.js';
 
 const READY = 'fhem-cms-settings-preview-ready';
 const UPDATE = 'fhem-cms-settings-preview-update';
 const ERROR = 'fhem-cms-settings-preview-error';
 const UPDATED = 'fhem-cms-settings-preview-updated';
-const THEMES = ['dark', 'light', 'liquid-glass', 'oled-black', 'catppuccin-mocha'];
+const THEMES = CMS_THEMES.map(([value]) => value);
 
 export class Schema5SettingsPreview {
-  constructor({ browser, pageId }) {
+  constructor({ browser, pageId, onStatus }) {
     this.browser = browser;
     this.pageId = pageId;
+    this.onStatus = onStatus;
     this.origin = new URL(browser.location.href).origin;
     this.ready = false;
     this.closed = false;
+    this.revision = 0;
     this.element = document.createElement('section');
     this.element.className = 'cms-settings-preview';
     const heading = document.createElement('p');
@@ -36,14 +38,19 @@ export class Schema5SettingsPreview {
         this.ready = true;
         this.status.textContent = '';
         this.status.removeAttribute('data-error');
-        browser.clearTimeout(this.timeout);
         this.send();
       } else if (event.data?.type === ERROR) {
+        if (event.data.revision !== this.revision) return;
+        browser.clearTimeout(this.timeout);
         this.status.textContent = `Seitenvorschau nicht verfügbar: ${event.data.message}`;
         this.status.setAttribute('data-error', '');
+        this.onStatus?.('error');
       } else if (event.data?.type === UPDATED) {
+        if (event.data.revision !== this.revision) return;
+        browser.clearTimeout(this.timeout);
         this.status.textContent = '';
         this.status.removeAttribute('data-error');
+        this.onStatus?.('updated');
       }
     };
     browser.addEventListener('message', this.onMessage);
@@ -58,17 +65,30 @@ export class Schema5SettingsPreview {
     this.stage.style.height = `${this.height * scale}px`;
   }
 
-  update(config, preset) {
+  update(config, preset, dimensions = null) {
     this.config = config;
+    this.revision++;
+    this.onStatus?.('loading');
     const canvas = config.settings.pageCanvas ?? config.pages.find(page => page.id === this.pageId)?.canvas;
-    const size = canvas ? deviceSize(preset, false) || canvas : deviceSize('iphone-se', true);
-    const type = canvas ? previewDeviceType(preset) : 'mobile';
+    if (dimensions && (!Number.isInteger(dimensions.width) || dimensions.width < 200 || dimensions.width > 7680
+      || !Number.isInteger(dimensions.height) || dimensions.height < 200 || dimensions.height > 7680
+      || !['mobile', 'tablet', 'desktop'].includes(dimensions.type))) {
+      throw new Error('Ungültige Vorschaugröße');
+    }
+    const size = dimensions || (canvas ? deviceSize(preset, false) || canvas : deviceSize('iphone-se', true));
+    const type = dimensions?.type || (canvas ? previewDeviceType(preset) : 'mobile');
     this.width = size.width;
     this.height = size.height;
     this.frame.style.width = `${size.width}px`;
     this.frame.style.height = `${size.height}px`;
     this.frame.title = `Seitenvorschau (${size.width} × ${size.height} px)`;
     this.fit();
+    this.browser.clearTimeout(this.timeout);
+    this.timeout = this.browser.setTimeout(() => {
+      this.status.textContent = 'Seitenvorschau konnte nicht geladen werden.';
+      this.status.setAttribute('data-error', '');
+      this.onStatus?.('error');
+    }, 15000);
     if (type !== this.type) {
       this.type = type;
       this.ready = false;
@@ -78,11 +98,6 @@ export class Schema5SettingsPreview {
       url.hash = `#/${this.pageId}`;
       this.status.textContent = 'Seitenvorschau wird geladen …';
       this.status.removeAttribute('data-error');
-      this.browser.clearTimeout(this.timeout);
-      this.timeout = this.browser.setTimeout(() => {
-        this.status.textContent = 'Seitenvorschau konnte nicht geladen werden.';
-        this.status.setAttribute('data-error', '');
-      }, 15000);
       this.frame.src = url.href;
     }
     this.send();
@@ -90,7 +105,9 @@ export class Schema5SettingsPreview {
 
   send() {
     if (this.closed || !this.ready || !this.config) return;
-    this.frame.contentWindow.postMessage({ type: UPDATE, pageId: this.pageId, config: this.config }, this.origin);
+    this.frame.contentWindow.postMessage({
+      type: UPDATE, pageId: this.pageId, config: this.config, revision: this.revision,
+    }, this.origin);
   }
 
   close() {
@@ -108,15 +125,17 @@ export function listenForSettingsPreview({ view, browser = window }) {
   let pending;
   let running = false;
   let closed = false;
-  const report = error => browser.parent.postMessage({
-    type: ERROR, message: error.message || String(error),
+  const report = (error, revision) => browser.parent.postMessage({
+    type: ERROR, message: error.message || String(error), revision,
   }, origin);
   const apply = async () => {
     if (running) return;
     running = true;
+    let revision;
     try {
       while (pending && !closed) {
         const { config, pageId } = pending;
+        revision = pending.revision;
         pending = null;
         schema5GridItems(config, pageId);
         if (!THEMES.includes(config.theme || 'dark')) throw new Error('Ungültiges Theme');
@@ -133,9 +152,13 @@ export function listenForSettingsPreview({ view, browser = window }) {
         const previous = view.config.pages.find(entry => entry.id === pageId);
         const sharedFrameChanged = ['pageCanvas', 'pageNavigationRect'].some(key =>
           JSON.stringify(view.config.settings[key]) !== JSON.stringify(config.settings[key]));
-        const sharedBackgroundChanged = config.settings.pageCanvas && background !== schema5PageBackground(view.config, pageId);
+        const sharedBackgroundChanged = config.settings.pageCanvas
+          && (!previous || background !== schema5PageBackground(view.config, pageId));
+        const navigationChanged = JSON.stringify(view.config.navigation) !== JSON.stringify(config.navigation)
+          || JSON.stringify(view.config.pages.map(({id, title, kiosk}) => ({id, title, kiosk})))
+            !== JSON.stringify(config.pages.map(({id, title, kiosk}) => ({id, title, kiosk})));
         if (view.current !== pageId || view.config.settings.gridColumns !== config.settings.gridColumns
-          || sharedFrameChanged || sharedBackgroundChanged
+          || sharedFrameChanged || sharedBackgroundChanged || navigationChanged
           || ((page?.layoutMode === 'freeform' || previous?.layoutMode === 'freeform')
             && (JSON.stringify(page) !== JSON.stringify(previous)
               || background !== schema5PageBackground(view.config, pageId)))) {
@@ -149,10 +172,10 @@ export function listenForSettingsPreview({ view, browser = window }) {
         for (const nav of view.root.querySelectorAll('.cms-nav')) {
           nav.setAttribute('data-nav-style', navigationStyle(config.navigation));
         }
-        if (!pending && !closed) browser.parent.postMessage({ type: UPDATED }, origin);
+        if (!pending && !closed) browser.parent.postMessage({ type: UPDATED, revision }, origin);
       }
     } catch (error) {
-      report(error);
+      report(error, revision);
     } finally {
       running = false;
       if (pending && !closed) void apply();
@@ -160,7 +183,7 @@ export function listenForSettingsPreview({ view, browser = window }) {
   };
   const onMessage = event => {
     if (closed || event.origin !== origin || event.source !== browser.parent || event.data?.type !== UPDATE) return;
-    pending = { config: event.data.config, pageId: event.data.pageId };
+    pending = { config: event.data.config, pageId: event.data.pageId, revision: event.data.revision };
     void apply();
   };
   const close = () => {

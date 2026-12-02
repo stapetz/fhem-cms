@@ -666,14 +666,242 @@ export class Schema5SetupWizard {
       element('p', 'Für unterstützte Geräte werden passende Widgets vorgeschlagen. Schalter und Thermostate können Geräte steuern. Magic erstellt nach einem Klick automatisch einen Entwurf; eine Veröffentlichung erfolgt nicht.'),
       element('p', 'Magic berücksichtigt höchstens acht Räume mit je acht Widgets und nur ausgewählte Gerätetypen. Weitere Räume und Geräte können später manuell hinzugefügt werden.'),
     );
+    if (this.#freeformSupported && (isSchema5InitialSetup(config) || existingFreeform)) {
+      const layoutLabel = element('label', 'Layout für neue Seiten ');
+      const layout = element('select');
+      for (const [value, text] of [['grid', 'Bestehendes Raster'], ['freeform', 'Freeform (Bento, experimentell)']]) {
+        const option = element('option', text);
+        option.value = value;
+        layout.append(option);
+      }
+      layout.value = this.#layoutMode;
+      layoutLabel.append(layout);
+      const targetLabel = element('label', 'Zielgerät für Freeform ');
+      const target = element('select');
+      for (const [value, text] of [['phone', 'Smartphone (390 × 844)'],
+        ['tablet', 'Tablet (1024 × 768)'], ['tablet-large', 'Tablet groß (1280 × 800)'],
+        ['desktop', 'Desktop (1920 × 1080)']]) {
+        const option = element('option', text);
+        option.value = value;
+        target.append(option);
+      }
+      target.value = this.#target;
+      targetLabel.append(target);
+      const rotate = checkbox('Smartphone oder Tablet drehen', this.#rotateTarget,
+        checked => { this.#rotateTarget = checked; updateCockpitPreview(); });
+      const themeLabel = element('label', 'Farbschema ');
+      const theme = element('select');
+      for (const [value, text] of CMS_THEMES) {
+        const option = element('option', text);
+        option.value = value;
+        theme.append(option);
+      }
+      if (!existingFreeform) this.#theme ??= config.theme ?? 'dark';
+      theme.value = this.#theme ?? config.theme ?? 'dark';
+      theme.disabled = existingFreeform;
+      theme.addEventListener('change', () => { this.#theme = theme.value; updateCockpitPreview(); });
+      themeLabel.append(theme);
+      const {label: densityLabel, select: density} = densityChoice(this.#density,
+        value => { this.#density = value; }, 'Layoutdichte für Freeform ');
+      const updateTargetControls = () => {
+        target.disabled = this.#layoutMode !== 'freeform' || existingFreeform;
+        density.disabled = this.#layoutMode !== 'freeform';
+        rotate.children[0].disabled = target.disabled || this.#target === 'desktop';
+      };
+      layout.addEventListener('change', () => {
+        this.#layoutMode = layout.value;
+        updateTargetControls();
+        updateCockpitPreview();
+      });
+      target.addEventListener('change', () => {
+        this.#target = target.value;
+        updateTargetControls();
+        updateCockpitPreview();
+      });
+      updateTargetControls();
+      content.append(layoutLabel, targetLabel, rotate, themeLabel, densityLabel,
+        element('p', existingFreeform
+          ? 'Neue Freeform-Seiten verwenden das vorhandene Seitenformat und Farbschema. Bestehende Seiten und die Startseite bleiben erhalten.'
+          : 'Freeform erstellt einen bearbeitbaren Schema-6-Entwurf ohne Standardhintergrund; die Live-Seite bleibt unverändert.'));
+      if (typeof this.#createSettingsPreview === 'function') {
+        const section = element('section');
+        const message = element('p', 'Aktuelle Startseite als Orientierung; der Wizard-Vorschlag wird erst nach dem Gerätescan angezeigt.');
+        const previewContainer = element('div');
+        const error = element('p');
+        error.className = 'cms-status';
+        error.setAttribute('role', 'status');
+        section.append(message, previewContainer, error);
+        content.append(section);
+        updateCockpitPreview = () => {
+          section.hidden = this.#layoutMode !== 'freeform';
+          if (section.hidden) {
+            this.#preview?.close();
+            this.#preview = null;
+            previewContainer.replaceChildren();
+            return;
+          }
+          try {
+            const canvas = existingFreeform ? cmsPageCanvas(config)
+              : wizardTargetLayout(this.#target, this.#rotateTarget).canvas;
+            if (!CMS_THEMES.some(([value]) => value === (existingFreeform ? (config.theme ?? 'dark') : this.#theme))) {
+              throw new Error('Ungültiges Wizard-Farbschema.');
+            }
+            const current = structuredClone(config);
+            if (!existingFreeform) current.theme = this.#theme;
+            const type = existingFreeform
+              ? (canvas.width < 600 ? 'mobile' : canvas.width < 1200 ? 'tablet' : 'desktop')
+              : this.#target === 'phone' ? 'mobile' : this.#target === 'tablet-large' ? 'tablet' : this.#target;
+            if (!this.#preview) {
+              this.#preview = this.#createSettingsPreview({pageId: 'start'});
+              previewContainer.replaceChildren(this.#preview.element);
+            }
+            this.#preview.update(current, null, {width:canvas.width, height:canvas.height, type});
+            error.textContent = '';
+            error.removeAttribute('data-error');
+          } catch (failure) {
+            this.#preview?.close();
+            this.#preview = null;
+            previewContainer.replaceChildren();
+            error.textContent = `Vorschau nicht verfügbar: ${failure.message || String(failure)}`;
+            error.setAttribute('data-error', '');
+          }
+        };
+      }
+    }
+    const purposeLabel = element('label', 'Einsatzzweck für die geführte Auswahl ');
+    const purpose = element('select');
+    for (const [value, text] of GUIDED_PURPOSES) {
+      const option = element('option', text);
+      option.value = value;
+      purpose.append(option);
+    }
+    purpose.value = this.#guidedPurpose;
+    purpose.addEventListener('change', () => {
+      if (!GUIDED_PURPOSES.some(([value]) => value === purpose.value)) {
+        this.#status.setAttribute('data-error', '');
+        this.#status.textContent = 'Ungültiger Einsatzzweck.';
+        purpose.value = this.#guidedPurpose;
+        return;
+      }
+      this.#status.removeAttribute('data-error');
+      this.#status.textContent = '';
+      this.#guidedPurpose = purpose.value;
+    });
+    purposeLabel.append(purpose);
+    content.append(purposeLabel, element('p', 'Bei „Ein Raum“ wird zunächst nur ein nichttechnischer Raum mit einem Nicht-Systemgerät ausgewählt. '
+      + 'Energie wählt zunächst erkannte PV-Geräte, Sicherheit erkannte Tür-/Fensterkontakte. '
+      + 'Andere Geräte bleiben manuell auswählbar; spätere Zweckwechsel ändern Ihre Auswahl nicht.'));
+    const scanResult = element('div');
+    const renderScanResult = devices => {
+      const rooms = groupSchema5DevicesByRoom(devices);
+      const unassigned = unassignedWizardDevices(devices);
+      const details = element('details');
+      details.open = true;
+      details.append(element('summary', `Gefundene Räume: ${rooms.size} · Geräte ohne Raum: ${unassigned.length}`));
+      const list = element('ul');
+      for (const [room, entries] of rooms) {
+        list.append(element('li', `${room}: ${entries.map(device => device.name).join(', ')}`));
+      }
+      if (unassigned.length) list.append(element('li', `Ohne Raum: ${unassigned.map(device => device.name).join(', ')}`));
+      if (!rooms.size && !unassigned.length) list.append(element('li', 'Keine Geräte mit gültigem Namen gefunden.'));
+      details.append(list);
+      scanResult.replaceChildren(details);
+    };
+    if (this.#cockpitScanned && this.#devices) renderScanResult(this.#devices);
+    content.append(scanResult);
+    const scan = async () => {
+      if (this.#busy || this.#closed) return;
+      this.#busy = true;
+      const generation = this.#renderGeneration;
+      this.#status.removeAttribute('data-error');
+      this.#status.setAttribute('data-loading', '');
+      this.#status.setAttribute('aria-busy', 'true');
+      this.#status.textContent = 'FHEM-Geräte werden gelesen …';
+      try {
+        const devices = await this.#discoverDevices();
+        if (this.#suspended || this.#closed || generation !== this.#renderGeneration) return;
+        this.#cockpitScanned = true;
+        renderScanResult(devices);
+        this.#status.textContent = 'Geräteübersicht geladen; es wurden keine Änderungen vorgenommen.';
+      } catch (error) {
+        if (!this.#suspended && !this.#closed && generation === this.#renderGeneration) {
+          this.#status.setAttribute('data-error', '');
+          this.#status.textContent = `Geräteübersicht konnte nicht geladen werden: ${error.message || String(error)}`;
+        }
+      } finally {
+        this.#busy = false;
+        if (!this.#suspended && !this.#closed && generation === this.#renderGeneration) {
+          this.#status.removeAttribute('data-loading');
+          this.#status.setAttribute('aria-busy', 'false');
+        }
+      }
+    };
     this.#render('Einrichtungsassistent', 'FHEM-Räume und Geräte auswählen', content, [
       button(isSchema5InitialSetup(config) ? 'Mit leerer Startseite fortfahren' : 'Ohne Änderungen fortfahren', () => {
         this.#onComplete?.();
         this.#finish({ saved: false });
       }),
-      button('Räume und Geräte auswählen', () => this.#loadDevices()),
+      button('Räume und Geräte prüfen', scan),
+      button('Räume und Geräte auswählen', () => this.#layoutMode === 'freeform'
+        ? this.#renderGuidedPurpose() : this.#loadDevices()),
       button('Magic - auf gut Glück', () => this.#magic()),
     ]);
+    updateCockpitPreview();
+  }
+
+  #renderGuidedPurpose() {
+    const content = element('div');
+    content.className = 'cms-setup-wizard-content';
+    const label = element('label', 'Einsatzzweck ');
+    const purpose = element('select');
+    for (const [value, text] of GUIDED_PURPOSES) {
+      const option = element('option', text);
+      option.value = value;
+      purpose.append(option);
+    }
+    purpose.value = this.#guidedPurpose;
+    purpose.addEventListener('change', () => {
+      if (!GUIDED_PURPOSES.some(([value]) => value === purpose.value)) {
+        this.#status.setAttribute('data-error', '');
+        this.#status.textContent = 'Ungültiger Einsatzzweck.';
+        purpose.value = this.#guidedPurpose;
+        return;
+      }
+      this.#guidedPurpose = purpose.value;
+      this.#status.removeAttribute('data-error');
+      this.#status.textContent = '';
+    });
+    label.append(purpose);
+    const previewContainer = element('div');
+    const message = element('p', 'Die bestehende Startseite dient als Orientierung. Der Vorschlag entsteht nach der Geräteauswahl.');
+    const error = element('p');
+    error.className = 'cms-status';
+    error.setAttribute('role', 'status');
+    content.append(label, message, previewContainer, error);
+    this.#render('Einsatzzweck wählen', 'Schritt 1 von 5: Wofür möchten Sie das Dashboard nutzen?', content, [
+      button('Zurück', () => this.#renderWelcome()),
+      button('Weiter zur Raumauswahl', () => this.#loadDevices(), 'cms-button cms-panel-save'),
+      button('Abbrechen', () => this.#cancel(), 'cms-button cms-panel-close'),
+    ]);
+    try {
+      if (typeof this.#createSettingsPreview !== 'function') throw new Error('Der Vorschau-Dienst ist nicht verfügbar.');
+      const source = this.#state.draft || this.#state.live;
+      const existing = hasExistingCanvas(source);
+      const canvas = existing ? cmsPageCanvas(source) : wizardTargetLayout(this.#target, this.#rotateTarget).canvas;
+      const config = structuredClone(source);
+      if (!existing) config.theme = this.#theme;
+      const type = existing ? (canvas.width < 600 ? 'mobile' : canvas.width < 1200 ? 'tablet' : 'desktop')
+        : this.#target === 'phone' ? 'mobile' : this.#target === 'tablet-large' ? 'tablet' : this.#target;
+      this.#preview = this.#createSettingsPreview({pageId:'start'});
+      previewContainer.append(this.#preview.element);
+      this.#preview.update(config, null, {width:canvas.width, height:canvas.height, type});
+    } catch (failure) {
+      this.#preview?.close();
+      this.#preview = null;
+      previewContainer.replaceChildren();
+      error.textContent = `Vorschau nicht verfügbar: ${failure.message || String(failure)}`;
+      error.setAttribute('data-error', '');
+    }
   }
 
   #progress(value, label) {
