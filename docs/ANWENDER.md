@@ -215,6 +215,9 @@ Datenquellen werden durch das neue Design nicht verändert.
 
 ## Schema-5-Editor bedienen
 
+Eine [bebilderte Schritt-für-Schritt-Anleitung mit animiertem Rundgang](EINRICHTUNG.md)
+zeigt die einzelnen Konfigurationsstrecken.
+
 Der Einrichtungsassistent wird bei einer neuen,
 leeren CMS-Konfiguration einmal angeboten. Solange noch keine eingerichtete
 Oberfläche veröffentlicht wurde, lässt er sich über
@@ -1396,9 +1399,11 @@ Das Entfernen eines Bildes löscht dort ebenfalls die Vorschau.
 automatisch mitgeführt. Vor dem Löschen einer verlinkten Seite müssen die
 betroffenen Links geändert oder entfernt werden.
 
-### Slideshow (Entwicklungsstand)
+### Bild anzeigen / Slideshow
 
-Über **Einfügen → Widget hinzufügen → Slideshow** lässt sich eine Bildfolge
+Die [Galerieanleitung mit Screenshots und GIF](BILDERGALERIE.md) zeigt den Ablauf.
+
+Über **Einfügen → Widget hinzufügen → Bild anzeigen / Slideshow** lässt sich eine Bildfolge
 aus lokalen Assets anlegen. Wählen Sie einzelne Bilder in ihrer gewünschten
 Reihenfolge oder einen Ordner im Assetmanager. Der Ordner enthält nur seine
 direkten Bilder; Änderungen werden beim nächsten Durchlauf beziehungsweise
@@ -1410,7 +1415,11 @@ entfernt, beginnt die Bildfolge mit dem ersten verfügbaren Bild.
 
 Im Dialog sind Bild-Einpassung, transparenter oder farbiger Hintergrund,
 Autoplay, Intervall (1–3600 Sekunden, Standard 10), Übergang und optionale
-Pfeile und Punkte einstellbar. Mit Pfeiltasten oder horizontalem Wischen
+Pfeile und Punkte einstellbar. Transparenz wird als durchgestrichenes Farbfeld
+direkt im Farbwähler gewählt. Die Abspieldauer erscheint nur bei aktivem
+Autoplay neben dessen Checkbox; Pfeile und Punkte stehen nebeneinander.
+Die Bildauswahl zeigt Thumbnails, Wiedergabenummer, Dateiname und Ordner.
+Mit Pfeiltasten oder horizontalem Wischen
 wechseln Sie Bilder; ein manueller Wechsel setzt das Autoplay-Intervall
 zurück. Ist die Punktleiste breiter als die Kachel, lässt sie sich horizontal
 scrollen. Ein einzelnes Bild benötigt keinen Wechseltimer. Fehlende Bilder und
