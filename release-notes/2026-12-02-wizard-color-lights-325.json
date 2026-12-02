@@ -1,0 +1,8 @@
+{
+  "date": "2026-12-02",
+  "version": "1.52.0-dev",
+  "title": "Wizard: Lichtsteuerung fuer Farblicht",
+  "changes": [
+    "Magic und Guided schlagen bei nachgewiesenem Farblicht die Lichtsteuerung ohne doppelte Schalt- und Helligkeitswidgets vor."
+  ]
+}

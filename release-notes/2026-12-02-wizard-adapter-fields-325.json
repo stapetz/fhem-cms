@@ -1,0 +1,10 @@
+{
+  "date": "2026-12-02",
+  "version": "1.52.0-dev",
+  "title": "Wizard: Adapterfelder sicher pruefen",
+  "changes": [
+    "Der Wizard weist ungueltige Adapterfelder und unerwartete Geraeteverweise vor der Layoutplanung ab.",
+    "Der interne Widget-Adaptervertrag ist explizit versioniert.",
+    "Magic und Guided verwenden dieselbe Registry von der Erkennung bis zum Entwurf."
+  ]
+}
