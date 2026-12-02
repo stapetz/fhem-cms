@@ -16,6 +16,407 @@ den bisherigen oder einen früher geplanten Stand; sie sind kein Nachweis, dass 
 neue Ziel bereits umgesetzt ist. Übergang, Datenmigration und abweichendes Verhalten
 werden vor der jeweiligen Umsetzung geklärt und in den Issues festgehalten.
 
+## Wizard-Discovery: erster Teilstand (dev, Refs #327)
+
+Magic beschränkt Geräte nicht mehr auf eine feste Typ-Positivliste, sondern
+verwendet die vorhandenen konservativen Widgetvorschläge. Explizite Systemtypen
+und technische Räume bleiben ausgeschlossen. Ein Schaltervorschlag benötigt
+zusätzlich einen bestätigten `on`-/`off`-Zustand; unbekannte Zustände können
+weiterhin als lesender Wert vorgeschlagen werden. Magic schneidet geeignete
+Räume und Widgets nicht mehr bei acht Einträgen ab; bei Überschreiten der
+CMS-Grenzen von 50 Seiten oder 200 Widgets pro Seite wird ausdrücklich auf
+die geführte Auswahl verwiesen. Bereits vorhandene Seiten zählen beim
+anschließenden Speichern zum Seitenlimit. Bei Raster-Magic werden Navigation
+und Layout vor dem Hintergrundupload vorbereitet; ein Vorbereitungsfehler
+verursacht deshalb keinen Upload. Ein neu angelegtes Hintergrundbild erhält
+anschließend pro Upload eine zufällige, auf zehn Minuten begrenzte und nur für
+Magic gültige Bereinigungs-Lease. Parallele Wizards teilen dieselbe Bilddatei,
+aber jede Lease muss einzeln freigegeben sein. Nach erfolgreichem Speichern wird
+die Lease ohne Löschen des Bildes freigegeben. Bei abgebrochenem oder
+fehlgeschlagenem Speichern prüft der Server Dateiintegrität und Verwendungen
+in Live, Entwurf und gültigem Rollback-Snapshot erneut; verwendete, vorhandene
+oder normale Medien werden nicht entfernt. Die Prüfung schlägt geschlossen
+fehl. Kann die Bereinigung nicht bestätigt werden oder läuft die Lease ab,
+bleibt die Datei erhalten.
+`prove t/94_wizard_media_cleanup.t t/93_wizard_rollback.t t/07_asset_manager.t`
+prüft Uploadberechtigung, Integrität sowie Live-, Entwurfs- und
+Rollbackverwendungen; `node --test t/05_fhem_client.test.js
+t/52_schema5_setup_wizard.test.js` deckt Transport, Abbruch und
+Speicherfehler ab.
+Ist für alle neu befüllten Rasterseiten bereits ein Hintergrund vorhanden,
+unterbleibt der Upload vollständig; bei gemischten Seiten wird ein einziges
+Bild nur den Seiten ohne bisherigen Hintergrund zugeordnet.
+Magic und die geführte Auswahl kombinieren genau einen eindeutig erkannten
+Temperatur- und einen separaten Luftfeuchtigkeitssensor desselben Raums zu
+einer gemeinsamen, lesenden Raumklimatabelle. Bei mehrdeutiger Zuordnung
+werden keine Geräte willkürlich kombiniert; ein vorhandener Temperaturverlauf
+bleibt als zusätzliches Diagramm erhalten. Die geführte Zusammenfassung nennt
+beide Geräte und erklärt mehrdeutige Klimaquellen samt Rückweg zur
+Geräteauswahl. Ungültige Luftfeuchte wird weiterhin ausgeschlossen.
+Bei mehreren Kontakt-Readings kann in der geführten Geräteauswahl ein Reading
+ausdrücklich gewählt werden. Nur ein beim Einlesen als offen oder geschlossen
+erkennbarer Wert ergibt eine lesende Kontaktkarte; unbekannte Werte werden
+sichtbar abgewiesen. Die Auswahl bleibt bei Rücknavigation erhalten und
+Änderungen während der Logprüfung erfordern eine erneute Zusammenfassung.
+`node --test t/52_schema5_setup_wizard.test.js` und
+`node --test --test-name-pattern='Einrichtungsassistent zeigt echten Fortschritt' t/35_schema5_scaling.test.js`
+prüfen Auswahl, Konflikte, Desktop und 390 px ohne Gerätebefehle.
+Hat ein Gerät mehrere als Thermostat geeignete Kanäle, ordnet Magic keinen
+davon automatisch zu. Die Freeform-Vorschau nennt Gerät und Kandidaten; der
+Rastermodus stoppt vor Hintergrundupload und Speicherung und verweist auf
+die geführte Auswahl. Ein einziger geeigneter Kanal wird weiterhin übernommen.
+Das gilt auch, wenn die mehrdeutigen Kanäle selbst demselben Raum zugeordnet
+sind: Ihre Thermostatvorschläge werden nicht über den direkten Raumscan
+übernommen. Die geführte Auswahl erlaubt weiterhin die explizite Auswahl.
+Kanäle mit expliziter Zuordnung zu einem anderen nichttechnischen Raum werden
+nicht dem Raum des übergeordneten Geräts zugewiesen. Auch diese Abweichung
+wird in der Vorschau erklärt; im Rastermodus wird die Erstellung gestoppt.
+In der geführten Raumauswahl kann die Reihenfolge per Drag-and-drop oder mit
+beschrifteten 48-Pixel-Pfeilschaltflächen geändert werden; die Auswahl bleibt dabei erhalten,
+und der erste ausgewählte Raum wird zunächst als Startseite vorgeschlagen.
+Die generierten Raumseiten behalten ihre gewählte Reihenfolge. Der bestehende
+Schutz einer vorhandenen Freeform-Startseite gilt unverändert.
+Bekannte technische Räume und Räume ausschließlich mit Systemgeräten werden
+anfangs abgewählt; Systemgeräte sind in gewählten Räumen ebenfalls abgewählt.
+Alle erkannten Räume und Geräte bleiben ausdrücklich manuell auswählbar.
+Geräte ohne gültigen Raum erscheinen in einer zunächst abgewählten Gruppe
+„Ohne Raum“ mit kollisionsfreiem Namen; Magic zeigt sie in der Freeform-Vorschau
+an, ohne sie automatisch zu übernehmen. Systemgeräte bleiben auch dabei
+standardmäßig abgewählt.
+Kann Magic mangels unterstützter Geräte keine Seite erzeugen, nennt die
+Fehlermeldung die nicht automatisch übernommenen Geräte nach Räumen und
+verweist auf die geführte Auswahl.
+Der FHEM-Client stellt gültige `group`- und `genericDeviceType`-Attribute
+zusätzlich als Hinweise bereit; fehlerhafte Attribute werden als
+Metadatenwarnungen gekennzeichnet und in der geführten Geräteauswahl angezeigt.
+Weder diese Hinweise noch `webCmd` begründen einen Steuerbefehl. Die Tests
+`node --test t/05_fhem_client.test.js t/52_schema5_setup_wizard.test.js`
+prüfen Grenzfälle und die weiterhin erforderlichen `PossibleSets`.
+Während einer Assistentensitzung teilen sich beide Modi eine erfolgreiche
+Geräteabfrage. Fehler werden angezeigt und beim nächsten Versuch erneut
+abgefragt; beim erneuten Öffnen des Assistenten wird erneut gelesen. Beim
+Zurücknavigieren bleiben die Raumauswahl und -reihenfolge sowie Titel,
+Seitenauswahl, Startseite und die Auswahl unveränderter Widgetvorschläge der
+geführten Zusammenfassung erhalten. Neue oder geänderte Vorschläge werden
+nicht aufgrund einer früheren Auswahl automatisch abgewählt. Die
+Zusammenfassung zeigt die Anzahl gewählter Seiten und bei Freeform das
+Zielgerät, die Ausrichtung, die Maße und das tatsächlich gewählte Farbschema.
+Dieser Teilstand erfüllt noch nicht die vollständige Discovery-Story oder den
+neuen Magic-/Guided-Wizard.
+
+Freeform-Magic ergänzt bei einer unveränderten initialen Konfiguration eine
+eigene Startübersicht und behält für jeden geeigneten Raum eine separate
+Navigationsseite. Die Übersicht übernimmt höchstens zwölf bereits nachgewiesene
+Widgetvorschläge reihum aus den Räumen; sie erfindet keine Geräte oder
+Funktionen. Alle Vorschläge bleiben auf ihren Raumseiten erhalten. Die
+Startübersicht zählt zum Seitenlimit und bestehende Konfigurationen werden
+nicht automatisch umgestellt. Die tatsächliche Vorschau ist der anschließend
+gespeicherte Entwurf; sie sendet keine Gerätebefehle.
+`node --test t/52_schema5_setup_wizard.test.js t/136_wizard_bento.test.js`
+und `node --test --test-name-pattern='Einrichtungsassistent zeigt echten Fortschritt' t/35_schema5_scaling.test.js`
+prüfen Raumverteilung, Titelkollisionen, Schema-6-Validierung, Navigation und
+Vorschau/Speicherung bei Desktop und 390 px. Die tatsächliche aktionsfreie
+Iframe-Vorschau der Startübersicht und einer Raumseite wird zusätzlich mit
+`node --test --test-name-pattern='page settings preview shows the real phone page' t/35_schema5_scaling.test.js`
+geprüft.
+
+Beim Ergänzen eines bereits vorhandenen Entwurfs verlangen Magic und die
+geführte Auswahl vor Hintergrundupload und Speicherung eine ausdrückliche
+Bestätigung. Der Dialog erklärt die verfügbare Rücknahme nach dem Speichern;
+Zurück erhält die Auswahl und stellt die Vorschau wieder her. Die
+Zustandskennung wird nach Bestätigung erneut geprüft. Regressionen:
+`node --test t/52_schema5_setup_wizard.test.js` und der obige Iframe-Test.
+Dies ersetzt weder den geforderten atomaren Snapshot noch den Undo-Vertrag.
+
+Für die geführte Auswahl ist ein Einsatzzweck wählbar. Bei „Ein Raum“ wird
+beim ersten Scan nur der erste nichttechnische Raum mit einem Nicht-Systemgerät
+vorausgewählt. „Energie“
+wählt nur Geräte mit eindeutig erkanntem PV-Reading, „Sicherheit“ nur
+nachweisbare Tür-/Fensterkontakte und jeweils deren nichttechnische Räume vor.
+Andere Geräte bleiben manuell auswählbar; ohne Treffer erklärt ein Hinweis
+die erforderliche manuelle Auswahl. Bestehende Entscheidungen werden beim Zurückgehen oder Zweckwechsel
+nicht überschrieben; die Zusammenfassung nennt den zuletzt gewählten Zweck.
+Ungültige Werte werden mit einem sichtbaren Fehler abgewiesen. Die Auswahlfelder
+im Assistenten besitzen mindestens 48 × 48 CSS-Pixel. Dies ist ein Teil des
+Guided Mode, nicht der vollständige fünfstufige Ablauf.
+Im geführten Freeform-Ablauf folgen auf die Geräteauswahl getrennte Ansichten
+für Widgetvorschläge, Layoutdichte und Zusammenfassung. Jede zeigt die echte
+aktionsfreie Vorschau; ein Vorschaufehler sperrt das Weitergehen oder Speichern.
+Seitenauswahl und Dichte bleiben bei Zurück und erneutem Weiter erhalten.
+Für Freeform folgt auf das Cockpit ein eigener Zweckschritt mit der bestehenden
+Startseite als Orientierung. Raum- und Geräteauswahl zeigen einen vorläufigen
+Vorschlag ohne historische Daten; bei Auswahländerungen wird er aktualisiert.
+Alle fünf Abschnitte nennen ihren Fortschritt. Der vollständige Guided Mode
+bleibt wegen offener Highlighttypen und Mehrdeutigkeiten offen.
+Während der asynchronen Prüfung geloggter Temperatur-Readings darf eine
+verspätete Antwort weder eine Zurücknavigation noch einen Abbruch überschreiben.
+Auch die Geräteabfrage und die Scanübersicht verwerfen nach Navigation
+verspätete Oberflächen- und Statusänderungen; ein erfolgreiches Ergebnis darf
+bei einem späteren ausdrücklichen Versuch weiterhin verwendet werden.
+Wird die Geräteauswahl währenddessen geändert, erklärt der Assistent die
+Änderung und verlangt eine erneute Erstellung der Zusammenfassung; es wird
+kein Entwurf gespeichert.
+Während einer begonnenen Entwurfsspeicherung sind die Vorschlagsbedienung
+und die Navigation gesperrt. Verspätete Vorschau-Rückmeldungen dürfen die
+Speichertaste nicht erneut freigeben. Nach einem Vorschauseitenwechsel dürfen
+Statusmeldungen der geschlossenen Vorschau auch während des Ladens oder bei
+Fehlern ihrer Nachfolgerin die Übernahme nicht freigeben; das gilt für Magic
+und Guided. Bei nicht bestätigter Speicherung ist
+weiterhin nur der Abbruch mit anschließendem Neuladen möglich.
+
+Prüfung: `node --test t/52_schema5_setup_wizard.test.js t/70_device_first.test.js`
+und `node --test --test-name-pattern='Einrichtungsassistent zeigt echten Fortschritt' t/35_schema5_scaling.test.js`
+prüfen unter anderem die Erhaltung manueller Auswahl, die Zweckangabe in der
+Zusammenfassung sowie Fokus und Trefferfläche der Zweckauswahl in Desktop und
+390-px-Ansicht. `node --test --test-name-pattern='page settings preview shows the real phone page' t/35_schema5_scaling.test.js`
+prüft die echten, inaktiven Iframe-Vorschauen der Auswahl und deren Aktualisierung
+ohne Entwurfsspeicherung jeweils auf Desktop und bei 390 px.
+Das 1024-×-768-Tablet verwendet im Querformat acht und im gedrehten
+Hochformat sechs Planungsspalten. Die Zielgeräteprüfung testet Maße und
+Spalten beider Ausrichtungen; vorhandene gespeicherte Layouts werden nicht
+nachträglich verändert.
+
+Magic und Guided schlagen für eindeutig erkannte Kontakte dieselbe lesende
+Smart Card vor; ein generisches `state: open` ohne Kontaktbezug wird nicht als
+Kontakt klassifiziert. Die gemeinsame Geräteerkennung nutzt dieselbe Funktion
+wie der Device-First-Dialog. Für beide Modi prüfen die obigen Node-Tests
+Schema 5 und 6, unbekannte Zustände und das Ausbleiben erfundener Zuordnungen;
+die Iframe-Regression prüft die tatsächliche, inaktive Kontaktkarte.
+Mehrere mögliche Kontakt-Readings werden nicht automatisch ausgewählt. Die
+Vorschauen nennen Gerät und Kandidaten; im Raster-Magic wird vor Upload und
+Speicherung gestoppt. Eine passende Kontaktkarte kann anschließend manuell
+konfiguriert werden.
+
+Magic und Guided schlagen außerdem das vorhandene Wetter-Widget für
+`DWD_OpenData` vor, wenn ein datiertes Prognose-Reading mit gültiger Uhrzeit
+und numerischer Temperatur nachgewiesen ist. Es wird das bestehende FHEM-Gerät
+verwendet, kein Ort oder anderer Wetterdienst erfunden. Andere
+Wetterdatenformate werden durch diese konservative Erkennung nicht automatisch
+zugeordnet. Die vorhandene Wetterkomponente zeigt fehlende oder veraltete
+Daten selbst an. `node --test t/52_schema5_setup_wizard.test.js t/95_weather.test.js`
+und `prove t/95_weather.t` prüfen Erkennung, Backend und beide Schemas; der
+echte Draft-Roundtrip erhält dabei die Live-Konfiguration unverändert. Der
+Iframe-Test oben prüft das echte Widget in beiden Wizard-Modi und bei 390 px.
+
+Der Freeform-Einstieg zeigt als Orientierung die tatsächliche, aktionsfreie
+Startseite des aktuellen Entwurfs beziehungsweise der Live-Konfiguration.
+Zielgerät, Ausrichtung und Farbschema aktualisieren diese Ansicht; vorhandene
+Freeform-Maße und das bestehende Theme bleiben geschützt. Sie ist ausdrücklich
+kein generierter Wizard-Vorschlag. Beim Wechsel zum Raster oder Verlassen des
+Einstiegs wird die Vorschau geschlossen. Der echte Iframe wird mit
+`node --test --test-name-pattern='page settings preview shows the real phone page' t/35_schema5_scaling.test.js`
+auf Desktop und bei 390 px auf Maße, Theme, Drehung, Inaktivität und Cleanup
+geprüft. Damit ist das vollständige gemeinsame Cockpit noch nicht abgeschlossen.
+Eine lesende Scanübersicht im Einstieg zeigt die verfügbaren Raumnamen, gültige
+Gerätenamen und Geräte ohne gültige Raumzuordnung. Ein erfolgreicher Scan wird
+für beide Modi wiederverwendet; Fehler werden angezeigt und beim nächsten
+Versuch erneut abgefragt. Es werden weder Entwürfe gespeichert noch
+Gerätebefehle gesendet. Node- und Browserregressionen prüfen die Anzeige,
+Wiederholung nach Fehlern und Wiederverwendung des Scans.
+Erwartet: Typen außerhalb der alten Liste sowie steuerbare dummy-Geräte werden
+bei passenden Fähigkeiten berücksichtigt; Systemtypen, versteckte Räume und
+ungeprüfte Schalter bleiben ausgeschlossen. Der Browsertest verwendet Stubs.
+Slider-Vorschläge für `pct`, `position`, `dim` und `level` erfordern einen
+gültigen Slider-Befehl und ein numerisches Reading innerhalb seines Bereichs.
+`dim` mit `pct`-Reading wird nur bei übereinstimmender 0–100-Skala verwendet;
+Wartungsbefehle und unbekannte Skalen werden nicht automatisch vorgeschlagen.
+Die Abfrage geloggter Temperaturen verwendet dieselbe Raum- und
+Thermostatkanal-Auflösung wie Magic; nicht verwendete Kinder und rein
+technische Räume lösen keine zusätzlichen Logabfragen aus.
+
+## Wizard-Widgetregistry: erster Teilstand (dev, Refs #325)
+
+Die interne Registry bündelt die Wizard-spezifische Discovery, Priorisierung,
+Konfigurationsfelder und Geometrie. Magic und Guided verwenden dieselbe
+Registry; sie kann über den `registry`-Parameter von `Schema5SetupWizard`
+ersetzt werden. Jeder Adapter muss `version: 1`, einen eindeutigen CMS-`type`,
+`priority` von 0 bis 10, `gridHeight(suggestion)`, `bento(suggestion)` und
+`fields(suggestion)` bereitstellen. Niedrigere Prioritäten werden zuerst
+angeordnet. `bento` liefert `columns`, `minWidth`, `minHeight`, `height` und
+`stretchable`; `compactHeight` ist optional und muss zwischen Mindest- und
+Normalhöhe liegen. `fullWidth`, `titleField` und `suggest(device, logInfo)`
+sind optionale Adapterfelder.
+
+Einzelgeräteadapter müssen in `suggest` nur Vorschläge für nachgewiesene
+Capabilities zurückgeben: jedes verwendete Reading muss im Device vorhanden
+und eindeutig sein; jeder Set-Befehl muss in dessen angebotenen Sets stehen.
+Fehlende, widersprüchliche oder mehrdeutige Metadaten dürfen nicht geraten
+werden. Ohne `suggest` nimmt ein Adapter an der Geräte-Discovery nicht teil.
+Die Registry prüft Vorschlagsform, Typ, Gerätename, Titel und Label, kann aber
+nicht die Semantik der Geräte-Readings oder Sets beweisen; diese Prüfung ist
+Pflicht des jeweiligen Adapters.
+
+`fields(suggestion)` erzeugt ausschließlich JSON-serialisierbare
+Widget-Konfiguration. Layout-, Identitäts- und Prototypfelder sind reserviert;
+bei Einzelgeräte-Discovery müssen alle verschachtelten `device`-Referenzen
+zum bestätigten Device gehören. Fehler stoppen die Planung sichtbar. Die
+Adapterversion ist unabhängig von der gespeicherten CMS-Schemaversion 5 oder 6.
+Ein Adapter kann mit `titleField: false` angeben, dass sein Backend-Schema
+keinen Widget-Titel erlaubt; ein benötigter Titel muss dann in einem
+schema-gültigen Feld gespeichert werden.
+
+Die Wizard-Registry installiert keinen neuen CMS-Widgettyp. Ein neuer `type`
+muss zusätzlich im CMS-Backend-Schema, Editor und Laufzeitrenderer registriert
+sein. Die Preview muss diesen Renderer ohne Aktionen ausführen können; eine
+Wizard-Registrierung allein ist weder eine Sandbox für Adaptercode noch ein
+Ersatz für Backend-Validierung oder die aktionsfreie Vorschau. Ein nicht
+registrierter oder nicht verfügbarer Typ darf nicht stillschweigend durch
+einen anderen Typ ersetzt werden.
+
+`node --test t/52_schema5_setup_wizard.test.js` prüft Versionierung,
+Metadaten, sichere Felder, einen zusätzlichen Testadapter durch Discovery,
+beide Planungswege, Preview-Übergabe und Speicherung sowie beide Layouts.
+Der Lichtadapter verwendet dieselbe Prüfung wie die Device-First-Auswahl und
+schlägt `fhem-light` nur bei bekanntem Schaltzustand, passenden An-/Aus-Befehlen
+und nachgewiesenem RGB- oder Farbtemperatur-Reading mit passendem Befehl vor.
+Bloße Schalter und Dimmer werden nicht als Lichter klassifiziert. Ein
+gleichwertiger Schalter oder bereits abgedeckter Helligkeitsregler entfällt;
+andere Messwerte bleiben erhalten. Die Prüfungen
+`node --test t/52_schema5_setup_wizard.test.js t/135_light_widget.test.js`
+und `node --test --test-name-pattern='page settings preview shows the real phone page without saving' t/35_schema5_scaling.test.js`
+decken beide Modi, Schema 5/6 und die aktionsfreie Vorschau ab.
+Für das experimentelle Freeform-Layout kann ein Adapter zusätzlich eine
+`compactHeight` zwischen `minHeight` und `height` deklarieren. Nur für diese
+explizit geeigneten Kacheln reduziert die Auswahl „Kompakt“ die Höhe; Widgets
+ohne diese Angabe behalten ihre reguläre Größe. Das 20-Pixel-Raster und
+Mindestmaße gelten weiterhin. Magic und Guided verwenden denselben Solver;
+die Guided-Vorschau zeigt den tatsächlich zu speichernden Entwurf.
+Der Zeilenausgleich prüft nach jeder Spaltenerweiterung alle Widgetbreiten:
+Durch Rundung verschmälerte Nachbarn dürfen ihre Mindestbreite nicht
+unterschreiten. Wenn kein sicheres Auffüllen möglich ist, bleibt die Lücke
+bestehen. `node --test t/136_wizard_bento.test.js t/52_schema5_setup_wizard.test.js`
+prüft Mindestmaße, beide Dichten und beide Planungswege.
+Ein zusätzlicher Testadapter für den bereits vorhandenen Typ `fhem-select`
+weist die Integration ohne Änderung der Wizard-Kernlogik nach: Magic und Guided
+planen ihn in Schema 5 und 6, das Perl-Backend validiert die erzeugten
+Konfigurationen, und die echte inaktive Vorschau zeigt seine Auswahlwerte auf
+Desktop und bei 390 Pixeln. Der Adapter akzeptiert nur ein passendes,
+nachgewiesenes `mode`-Reading und einen gültigen diskreten `mode`-Befehl.
+Der Wizard nimmt optional eine Registry entgegen und verwendet sie in Scan,
+geführter Auswahl, vorläufiger und endgültiger Vorschau sowie beim Speichern.
+Ohne diese Option bleibt die bestehende Standardregistry aktiv. Der Test
+durchläuft beide Wizard-Oberflächen mit Raster und Freeform bis zur
+Entwurfsspeicherung; bei Freeform entspricht der Entwurf der Vorschau.
+Prüfungen: `node --test t/52_schema5_setup_wizard.test.js` und
+`node --test --test-name-pattern='page settings preview shows the real phone page without saving' t/35_schema5_scaling.test.js`.
+
+Wizard-Speicherungen laufen über eine eigene versionierte Aktion. Vor dem
+atomaren Austausch des Entwurfs werden dessen vorherige Rohbytes in einer
+geschützten Generationssicherung und die Zustandskennung vor/nach der Änderung
+in einem Journal abgelegt. Das Journal wird bei einem späteren Lesen anhand
+des Rohbyte-Tokens eindeutig auf Abschluss oder Nichtausführung abgeglichen;
+abweichende konkurrierende Zustände werden sichtbar abgewiesen. Die Rücknahme
+stellt die vorherigen Entwurfsbytes oder die vorherige Abwesenheit des Entwurfs
+wieder her, verändert niemals Live und ist ihrerseits absturzfest journalisiert.
+Solange die Sicherung gültig ist, berücksichtigt die Asset-Verwendungsprüfung
+auch Medienreferenzen im vorherigen Entwurf. Eine nachfolgende normale
+Entwurfsänderung entwertet die Rücknahme. Regressionen:
+```sh
+prove t/93_wizard_rollback.t t/07_asset_manager.t t/92_schema6_persistence.t
+node --test t/17_schema5_draft.test.js t/25_schema5_transport.test.js t/52_schema5_setup_wizard.test.js
+```
+
+Dies ist noch kein vollständiger Erweiterungsvertrag: Die vorhandene
+Geräteerkennung liegt weiterhin teilweise im Wizard; Vorschau,
+allgemeine Verfügbarkeits- und Sicherheitsnachweise für beliebige Widgettypen
+fehlen. Ein Testadapter allein macht keinen
+Widgettyp im Editor oder Backend verfügbar. #325 bleibt in Arbeit.
+
+## Wizard-Bento: interne Layoutgrundlage (dev, Teilstand Refs #329)
+
+`wizard-bento-layout.js` berechnet aus expliziten Widget-Metadaten
+deterministisch Freeform-Rechtecke. Priorität und Eingabereihenfolge bestimmen
+die Reihenfolge; Mindestmaße, Zielraster, Rand, Abstand und reservierter
+oberer Bereich werden geprüft. Verbleibende Spalten gehen nur an streckbare
+Widgets; nicht streckbare Widgets behalten ihre Höhe. Der Canvas wächst bei
+Bedarf bis zur bestehenden Grenze von 7680 Pixeln. Der gemessene Leerraum und
+das Erreichen des 25–30-Prozent-Ziels werden zurückgegeben, nicht behauptet.
+Ungültige Eingaben und Platzmangel erzeugen Fehler.
+
+Im bisherigen Raster-Wizard behalten Magic und die geführte Auswahl bei
+vorhandenen Freeform-Seiten die bestehende Startseite und deren gemeinsames
+Seitenformat bei. Die geführte Auswahl weist darauf hin. Neue Seiten werden
+angehängt; bestehende Freeform-Geometrie wird dabei nicht synchronisiert oder
+umskaliert. Ein direkter Versuch, die Startseite in diesem Fall zu ersetzen,
+wird abgewiesen. `node --test t/52_schema5_setup_wizard.test.js` prüft beide
+Bedienwege und den unveränderten Bestand.
+
+`buildWizardFreeformConfig` verbindet die Registry-Metadaten mit dem Planer
+und erzeugt daraus für neue Seiten schema-6-validierte Freeform-Rechtecke.
+Alle erzeugten Seiten erhalten dieselbe Canvas-Höhe, da die Seitendarstellung
+das gemeinsame Startseitenformat verwendet. Bei vorhandenen Freeform-Seiten
+oder einem bereits explizit gesetzten gemeinsamen Seitenformat
+fügen Magic und Guided neue Freeform-Seiten im bisherigen gemeinsamen
+Seitenformat hinzu; Startseite, vorhandene Seitengeometrie, Theme und
+Seiteneinstellungen bleiben erhalten. Die tatsächliche gemeinsame
+Navigationsposition wird berücksichtigt. Reicht die Höhe des Bestandsformats
+nicht aus, wird die Erstellung mit einer Fehlermeldung abgebrochen, statt
+das gemeinsame Format zu vergrößern und Bestandsseiten umzuskalieren. Für
+bereits belegte reine Rasterkonfigurationen ohne gemeinsames Format bleibt die Freeform-Erstellung
+gesperrt, weil das Einführen eines gemeinsamen Formats deren Darstellung
+ändern würde. Die geführte Vorschau zeigt eine neue Seite und entspricht dem
+zu speichernden Entwurf. Für eine unveränderte Ersteinrichtung mit
+Schema-6-Unterstützung ist das Layout im Magic- und im geführten Ablauf
+**experimentell und ausdrücklich auswählbar**. Smartphone,
+Tablet, großes Tablet (1280 × 800) und Desktop bieten feste Zielmaße; Smartphone und Tablets können
+gedreht werden. Das Smartphone verwendet zwei Spalten im Hoch- und vier im
+Querformat; das Tablet sechs im Quer- und acht im Hochformat, das große Tablet
+acht im Quer- und sechs im Hochformat. Desktop bleibt
+bei zwölf Spalten im Querformat. Die horizontale Navigation reserviert vorsorglich Platz für
+umgebrochene Seitenlinks; dadurch kann bei vielen Seiten erheblicher Leerraum
+entstehen. Auf mobilen Geräten bleibt die vorhandene adaptive Navigation
+erhalten. Der experimentelle Wizard richtet Navigation und Widgetrechtecke
+auf ein 20-Pixel-Grundraster aus; Abstände und Mindestgrößen werden nach oben
+aufgerundet. Das Fangraster 20 ist auch in den Seiteneinstellungen verfügbar
+und wird client- und serverseitig validiert. Ältere Versionen akzeptieren
+`snapGrid: 20` nicht; vor einem Downgrade ist eine passende Konfigurations-
+und Mediensicherung wiederherzustellen. Ein späterer Releasehinweis muss
+dieses Kompatibilitätsrisiko nennen. Die Auswahl der vorhandenen CMS-Farbschemata verwendet
+denselben Katalog wie die Seiteneinstellungen; sie ändert nur den erzeugten
+Entwurf. Ohne Layoutauswahl bleibt das bisherige
+Raster aktiv. Die Übernahme speichert nur einen Entwurf; Schema 6 legt wie
+üblich vor dem ersten Upgrade eine Rollback-Sicherung an. Für das experimentelle
+Freeform-Layout lädt Magic keinen Standardhintergrund hoch; damit entstehen
+vor der Entwurfstransaktion keine zusätzlichen Medien. Im bisherigen
+Rasterablauf bleibt der Hintergrundupload unverändert. Die geführte
+Zusammenfassung zeigt für Freeform eine echte, aktionsfreie Seitenvorschau
+im gewählten Geräteformat. Die Layoutdichte kann dort direkt geändert und
+anhand der tatsächlichen Widgetgeometrie verglichen werden; Seiten- und
+Widgetauswahl bleiben erhalten. Auswahländerungen aktualisieren sie; ungültige
+Eingaben verbergen die veraltete Vorschau und melden den Fehler. Zwischen den
+erzeugten Seiten kann umgeschaltet werden. Der gemessene
+Leerraum wird einschließlich Zielkonflikt angezeigt; der vollständig für die
+Navigation reservierte Bereich zählt dabei vorsichtshalber nicht als Freiraum.
+Auch Magic zeigt bei experimentellem Freeform eine echte aktionsfreie Vorschau
+des erzeugten Entwurfs mit wechselbaren Seiten und Hinweisen auf nicht
+übernommene Geräte und mehrdeutige Klimaquellen. Die Dichte lässt sich auch
+hier direkt ändern; die gewählte Vorschauseite bleibt dabei erhalten. Die Übernahme ist erst nach erfolgreichem Rendern und
+Bestätigung möglich. Bei fehlendem Vorschaudienst, asynchronem Vorschaufehler
+oder unzulässigem Layout wird das Speichern dort gesperrt und der Fehler
+angezeigt; der bisherige Raster-Magic speichert weiterhin direkt.
+Auch die geführte Freeform-Zusammenfassung sperrt die Übernahme, bis die
+aktuelle Vorschau erfolgreich gerendert wurde. Vorschauantworten tragen eine
+Revisionsnummer, damit verspätete Antworten ältere Entwürfe nicht freigeben.
+Die Freeform-Erzeugung für reine Raster-Bestandskonfigurationen ohne
+gemeinsames Format fehlt weiterhin.
+Zonierung, erweiterte Zielgeräte-Matrix, Navigation und
+der vollständige Abgleich des Whitespace-Ziels bleiben offen; #329 bleibt
+deshalb in Arbeit. `node --test t/136_wizard_bento.test.js` prüft deterministische
+Geometrie, Rundung, Größen und Grenzen für Phone, Tablet und Desktop.
+`prove t/91_schema6_validation.t` und `node --test t/93_freeform.test.js`
+prüfen den Speichervertrag und die Drag-Bedienung des 20-Pixel-Fangrasters.
+`node --test t/52_schema5_setup_wizard.test.js` prüft die beiden Bedienwege,
+eine gedrehte Zielgröße und die serverseitige Schema-6-Validierung. Der
+Chrome-Headless-Test `node --test --test-name-pattern='Einrichtungsassistent zeigt echten Fortschritt' t/35_schema5_scaling.test.js`
+prüft zusätzlich die Erstellung und Anzeige im Freeform-Editor.
+`node --test --test-name-pattern='page settings preview shows' t/35_schema5_scaling.test.js`
+prüft die tatsächliche, aktionsfreie Wizard-Vorschau, Auswahländerungen und
+den Abbruch ohne Speichern sowie lange Seitentitel in Desktop-, Tablet- und
+Smartphone-Vorschau. Der Node-Test prüft die reservierte Geometrie für bis zu
+50 Seiten. Änderungen an anderen Seitentiteln und der Navigation werden in
+der Vorschau ebenfalls übernommen, auch wenn die Startseite selbst unverändert
+bleibt.
+
 Die hier dokumentierten Sicherheits-, Test-, Branch- und Freigabeverfahren bleiben
 verbindlich. Insbesondere bleiben bestehende Daten und die beiden
 [Platzhalter-Schreibweisen](../docs/PLATZHALTER.md) erhalten; Codebeispiele des

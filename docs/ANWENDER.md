@@ -379,12 +379,105 @@ Datenquellen werden durch das neue Design nicht verändert.
 Der Einrichtungsassistent wird bei einer neuen,
 leeren CMS-Konfiguration einmal angeboten. Er lässt sich im Editor jederzeit
 über **Einfügen → Einrichtungsassistent** erneut öffnen. Nach `purge` und Neuanlage erscheint
-er automatisch erneut. Die manuelle Auswahl zeigt vor dem Speichern eine Vorschau; **Magic -
-auf gut Glück** erstellt direkt einen Entwurf, veröffentlicht ihn aber nicht.
-Magic berücksichtigt höchstens acht Räume mit je acht Widgets und nur
-die Gerätetypen `CUL_HM`, `MAX`, `HMCCUCHN`, `HMCCUDEV`, `LaCrosse`, `Shelly`, `IT`, `MQTT2_DEVICE`,
-`MQTT_DEVICE` und `SolaxModbus`. Technische Typen wie `notify` und `at` sowie andere Typen
-werden ausgelassen; Räume mit bekannten technischen Namen wie `CUL_HM` ebenfalls.
+er automatisch erneut. Die manuelle Auswahl zeigt vor dem Speichern eine Vorschau.
+**Magic - auf gut Glück** erstellt einen Entwurf, veröffentlicht ihn aber nicht:
+Beim experimentellen Freeform-Layout wird die echte, aktionsfreie Vorschau
+vorher gezeigt und muss bestätigt werden. Die Vorschauseite lässt sich wechseln;
+Geräte und Räume, für die keine Widgets automatisch erkannt wurden, werden dort
+aufgeführt; ebenso weist Magic auf mehrdeutige Klimaquellen hin. Bei Magic und
+der geführten Auswahl ist die Übernahme erst nach
+erfolgreichem Laden der aktuellen Freeform-Vorschau möglich. Im Rastermodus
+wird Magic direkt gespeichert.
+Wenn bereits ein Entwurf vorhanden ist, verlangt die Übernahme eine zusätzliche
+Bestätigung. Dabei wird der bestehende Entwurf ergänzt und neu gespeichert;
+die veröffentlichte Oberfläche bleibt unverändert. Nach dem Speichern kann die
+letzte Wizard-Erstellung im Datei-Menü rückgängig gemacht werden. Dabei wird der
+vorherige Entwurf bytegenau wiederhergestellt; die Live-Oberfläche bleibt
+unverändert. Die Rücknahme ist nur verfügbar, solange der Entwurf nicht
+anderweitig geändert wurde.
+Findet Magic zu einem Gerät mehrere geeignete Thermostatkanäle, wird keiner
+davon automatisch zugeordnet. Die Freeform-Vorschau nennt die Kandidaten;
+im Rastermodus wird die Erstellung gestoppt. Über die geführte Einrichtung
+können Sie die passenden Geräte und Kanäle selbst auswählen.
+Ein Kanal mit einer abweichenden Raumzuordnung wird ebenfalls nicht automatisch
+dem Raum des übergeordneten Geräts zugeordnet.
+Für Freeform stehen Smartphone (390 × 844), Tablet (1024 × 768),
+großes Tablet (1280 × 800) und Desktop (1920 × 1080) als Zielgeräte bereit;
+Smartphone und Tablets können gedreht werden. Auch in der geführten
+Freeform-Zusammenfassung lassen sich die erzeugten Vorschauseiten umschalten.
+Bei der Freeform-Auswahl zeigt der Einstieg die aktuelle Startseite als
+aktionsfreie Orientierung in den gewählten Maßen und dem gewählten Farbschema.
+Diese Ansicht ist noch nicht der generierte Vorschlag; der folgt nach dem Scan.
+Mit **Räume und Geräte prüfen** können Sie bereits im Einstieg lesend sehen,
+welche Räume und Gerätenamen FHEM liefert, einschließlich Geräten ohne Raum.
+Die Übersicht speichert nichts; ein erfolgreicher Scan wird innerhalb derselben
+Assistentensitzung auch für Magic und die geführte Auswahl verwendet.
+Bei der geführten Freeform-Auswahl wählen Sie den Einsatzzweck und die Räume.
+Für Räume und Geräte zeigt der Assistent eine vorläufige Vorschau ohne
+historische Daten. Anschließend prüfen Sie die vorgeschlagenen Seiten und
+Widgets und wählen in einem eigenen Schritt eine komfortable
+oder kompakte Layoutdichte. Die Vorschau zeigt die jeweilige Anordnung;
+anschließend prüfen Sie die Zusammenfassung vor der Übernahme. Mit **Zurück**
+bleiben die getroffenen Entscheidungen erhalten. In Magic wählen Sie die
+Layoutdichte direkt in der Vorschau.
+Bei einer unveränderten leeren Erstinstallation erzeugt Freeform-Magic eine
+Startübersicht mit bis zu zwölf erkannten Widgets aus den Räumen und zusätzlich
+für jeden geeigneten Raum eine eigene, über die Navigation erreichbare Seite.
+Alle erkannten Widgets bleiben auf ihren Raumseiten erhalten. Die Startübersicht
+zählt zum Seitenlimit; vorhandene Startseiten werden nicht ersetzt.
+Für passende Dimmer oder Beschattung kann der Assistent einen Slider
+vorschlagen, wenn ein unterstützter Slider-Set-Befehl und ein passendes,
+gültiges Reading nachgewiesen sind.
+In der manuellen Raumauswahl können Sie die Reihenfolge durch Ziehen am Griff
+oder mit den Pfeilschaltflächen ändern; der erste ausgewählte Raum wird zunächst
+als Startseite vorgeschlagen. Die Geräteauswahl zeigt vorhandene Gruppen und
+den FHEM-Gerätetyp-Hinweis; ungültige Hinweise werden benannt und nicht
+verwendet. Sie berechtigen nicht zu Gerätebefehlen: Dafür müssen passende
+Set-Befehle ausdrücklich verfügbar sein. Sind mehrere Temperatur- oder Feuchtequellen
+möglich, erklärt die Zusammenfassung die Mehrdeutigkeit. Über **Zurück** lässt
+sich die Geräteauswahl ändern.
+Für die geführte Auswahl können Sie als Einsatzzweck ganzes Haus, ein Raum,
+Energie oder Sicherheit wählen. Bei „Ein Raum“ wird beim ersten Einlesen nur
+der erste nichttechnische Raum mit einem Nicht-Systemgerät vorausgewählt.
+„Energie“ wählt zunächst Räume und Geräte mit eindeutig erkanntem PV-Reading;
+„Sicherheit“ wählt erkannte Tür-/Fensterkontakte. Andere Energie- oder
+Sicherheitsgeräte werden nicht erraten, bleiben aber manuell auswählbar. Falls
+nichts erkannt wird, wählen Sie Räume und Geräte selbst aus. Bereits
+manuell gewählte Räume bleiben beim Zurückgehen und Wechsel des Zwecks erhalten.
+Hat ein Gerät mehrere mögliche Kontakt-Readings, wird keines automatisch
+zugeordnet. In der geführten Geräteauswahl können Sie ein Kandidaten-Reading
+ausdrücklich wählen; nur ein beim Einlesen erkennbarer Kontaktzustand wird als
+lesende Kontaktkarte vorgeschlagen. Ohne Auswahl nennt die Vorschau die
+Kandidaten; die Kontaktkarte kann danach manuell eingerichtet werden.
+Magic im Rastermodus stoppt in diesem Fall vor
+dem Speichern und verweist auf die geführte Auswahl oder Freeform-Vorschau.
+Technische Räume und Systemgeräte sind zunächst abgewählt, bleiben aber manuell
+auswählbar. Geräte ohne gültige Raumzuordnung stehen ebenfalls in einer
+zunächst abgewählten Gruppe zur Auswahl; Magic weist in der Freeform-Vorschau
+auf diese Geräte hin, übernimmt sie aber nicht automatisch. Eine vorhandene
+Freeform-Startseite wird weiterhin geschützt.
+Die Geräteliste wird während eines Assistentendurchlaufs einmal erfolgreich
+geladen; öffnen Sie den Assistenten erneut, um inzwischen geänderte Geräte
+einzulesen. Bei einem Ladefehler können Sie es erneut versuchen.
+Magic berücksichtigt geeignete Räume und Geräte bis zu den CMS-Grenzen von
+50 Seiten und 200 Widgets pro Seite, ohne sie stillschweigend abzuschneiden.
+Bei Überschreitung hilft die geführte Auswahl. Im aktuellen
+Entwicklungsstand (dev) können Geräte unabhängig vom Typ vorgeschlagen werden,
+wenn ihre Readings und angebotenen Befehle zu den unterstützten Widgets passen.
+Technische Typen wie `notify`, `at` und `DOIF` sowie Räume mit bekannten
+technischen Namen wie `CUL_HM` oder `hidden` werden ausgelassen. Ein Schalter
+wird nur bei einem bekannten `on`-/`off`-Zustand und passenden angebotenen
+Befehlen vorgeschlagen; unbekannte Zustände können als Wert erscheinen.
+Für Geräte mit nachgewiesenen RGB- oder Farbtemperatur-Readings und passenden
+angebotenen Befehlen schlagen Magic und die geführte Auswahl eine
+Lichtsteuerung vor. Sie übernimmt nur nachweisbare Funktionen; ein separater
+Schalter oder bereits in der Lichtsteuerung enthaltener Helligkeitsregler wird
+nicht doppelt angelegt. Ein gewöhnlicher Dimmer allein gilt nicht als
+Lichtnachweis.
+Ein `DWD_OpenData`-Gerät mit datierter Temperaturprognose kann als
+Wetter-Widget vorgeschlagen werden. Der Assistent verwendet das vorhandene
+Gerät und ermittelt keinen zusätzlichen Standort. Andere Wetterquellen lassen
+sich weiterhin manuell im Wetter-Widget konfigurieren.
 Homematic-Thermostate werden anhand des zugehörigen steuerbaren Kanals erkannt.
 Innerhalb eines Raums werden Thermostate, Schalter und
 Messwerttabellen bevorzugt; Wohnzimmer und Küche werden bei der Raumauswahl

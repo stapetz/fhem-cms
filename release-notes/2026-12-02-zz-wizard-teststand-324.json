@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-02",
+  "version": "1.52.0-dev",
+  "title": "Frueher Wizard-Teststand fuer Magic und Guided",
+  "changes": [
+    "Geraete-, Theme- und Zielauswahl mit bearbeitbaren Freeform-Vorschlaegen.",
+    "Gemeinsame Adapter, Bento-Layout und sichere Entwurfsruecknahme.",
+    "Experimenteller Teststand; reale Geraeteabnahme steht aus. Refs #324",
+    "Slideshow und allgemeine Asset-Erweiterungen sind nicht enthalten."
+  ]
+}

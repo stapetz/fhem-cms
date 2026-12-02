@@ -10,7 +10,11 @@
 <script type="module">
 import { Schema5PagePanel } from '../www/fhem-cms/js/fcui-schema5-page-panel.js';
 import { Schema5SettingsPreview } from '../www/fhem-cms/js/fcui-schema5-settings-preview.js';
+import { Schema5SetupWizard, buildWizardFreeformConfig, createSchema5MagicPlan, createSchema5RoomPlan, wizardTargetLayout }
+  from '../www/fhem-cms/js/fcui-schema5-setup-wizard.js';
 import { schema5PageBackground } from '../www/fhem-cms/js/fcui-schema5-appearance.js';
+import { createWizardWidgetRegistry, wizardWidgetAdapters } from '../www/fhem-cms/js/wizard-widget-registry.js';
+import { wizardSelectAdapter } from './fixtures/wizard-select-adapter.js';
 import '../www/fhem-cms/components/cms-button.js';
 
 const first = `media/${'a'.repeat(32)}.png`;
@@ -355,6 +359,569 @@ if (child) {
       'dimming is saved per page even when the image is shared');
     check(saved.pages[1].overrideBackground === true && schema5PageBackground(saved, 'room') === second,
       'background exception persists without changing the shared setting');
+    const wizardRoot = document.createElement('dialog');
+    wizardRoot.className = 'cms-editor-panel cms-editor-dialog';
+    wizardRoot.dataset.panel = 'setup';
+    document.body.append(wizardRoot);
+    const initial = {schemaVersion:5,theme:'dark',settings:{layoutMode:'grid',gridColumns:12},
+      navigation:{orientation:'horizontal',grid:{col:1,row:1,w:12,h:1}},
+      pages:[{id:'start',title:'Start',widgets:[]}]};
+    let wizardWrites = 0;
+    new Schema5SetupWizard({root:wizardRoot,freeformSupported:true,
+      controller:{snapshot:() => ({live:initial,draft:null,token:'token'}),
+        saveDraft:async () => { wizardWrites++; }},
+      client:{jsonlist:async () => [{name:'Lamp',rooms:['Küche'],
+        readings:{state:'off'},sets:'on:noArg off:noArg'},
+        {name:'Lamp2',rooms:['Wohnzimmer'],readings:{state:'off'},sets:'on:noArg off:noArg'}]},
+      createSettingsPreview:({pageId,onStatus}) => new Schema5SettingsPreview({browser:window,pageId,onStatus}),
+      onClose:() => {}});
+    wizardRoot.showModal();
+    const wizardButton = label => [...wizardRoot.querySelectorAll('button')]
+      .find(button => button.textContent === label).click();
+    const wizardLayout = [...wizardRoot.querySelectorAll('select')].find(select =>
+      [...select.options].some(option => option.value === 'freeform'));
+    wizardLayout.value = 'freeform'; wizardLayout.dispatchEvent(new Event('change'));
+    const wizardTarget = [...wizardRoot.querySelectorAll('select')].find(select =>
+      [...select.options].some(option => option.value === 'desktop'));
+    const cockpitFrame = wizardRoot.querySelector('.cms-settings-preview iframe');
+    await until(() => cockpitFrame?.contentDocument?.documentElement?.getAttribute('data-cms-theme') === 'dark'
+      && cockpitFrame.contentWindow.innerWidth === 1024, 'cockpit preview did not load');
+    check(cockpitFrame.inert && cockpitFrame.tabIndex === -1
+      && cockpitFrame.contentWindow.innerWidth === 1024 && cockpitFrame.contentWindow.innerHeight === 768,
+    'cockpit uses the actual inert start-page preview at tablet dimensions');
+    const cockpitStage = wizardRoot.querySelector('.cms-settings-preview-stage').getBoundingClientRect();
+    const cockpitDialog = wizardRoot.getBoundingClientRect();
+    check(cockpitStage.width > 0 && cockpitStage.left >= cockpitDialog.left
+      && cockpitStage.right <= cockpitDialog.right, 'cockpit preview fits the wizard horizontally');
+    check(wizardRoot.scrollWidth <= wizardRoot.clientWidth, 'cockpit has no horizontal dialog overflow');
+    check(wizardRoot.textContent.includes('Aktuelle Startseite als Orientierung')
+      && wizardWrites === 0, 'cockpit distinguishes the existing page from the future suggestion without saving');
+    const cockpitTheme = [...wizardRoot.querySelectorAll('select')].find(select =>
+      select.parentElement.textContent.includes('Farbschema'));
+    cockpitTheme.value = 'light'; cockpitTheme.dispatchEvent(new Event('change'));
+    await until(() => cockpitFrame.contentDocument?.documentElement?.getAttribute('data-cms-theme') === 'light',
+      'cockpit theme did not update');
+    check(initial.theme === 'dark', 'cockpit theme changes do not modify the source configuration');
+    const rotate = [...wizardRoot.querySelectorAll('label')]
+      .find(label => label.textContent.includes('Smartphone oder Tablet drehen')).querySelector('input');
+    rotate.checked = true; rotate.dispatchEvent(new Event('change'));
+    await until(() => cockpitFrame.contentWindow.innerWidth === 768 && cockpitFrame.contentWindow.innerHeight === 1024,
+      'cockpit orientation did not update');
+    check(cockpitFrame.contentWindow.innerWidth === 768, 'cockpit preview rotates immediately');
+    rotate.checked = false; rotate.dispatchEvent(new Event('change'));
+    cockpitTheme.value = 'dark'; cockpitTheme.dispatchEvent(new Event('change'));
+    wizardLayout.value = 'grid'; wizardLayout.dispatchEvent(new Event('change'));
+    check(!cockpitFrame.isConnected && !wizardRoot.querySelector('.cms-settings-preview iframe'),
+      'switching back to grid releases the cockpit preview');
+    wizardLayout.value = 'freeform'; wizardLayout.dispatchEvent(new Event('change'));
+    check(wizardRoot.querySelector('.cms-settings-preview iframe') !== cockpitFrame,
+      'switching to freeform creates a fresh preview');
+    wizardTarget.value = 'desktop'; wizardTarget.dispatchEvent(new Event('change'));
+    const density = [...wizardRoot.querySelectorAll('select')].find(select =>
+      [...select.options].some(option => option.value === 'compact'));
+    check(density && !density.disabled, 'freeform layout offers a density selection');
+    density.value = 'compact'; density.dispatchEvent(new Event('change'));
+    wizardButton('Räume und Geräte auswählen');
+    await until(() => wizardRoot.textContent.includes('Einsatzzweck wählen'), 'guided purpose missing');
+    check(wizardRoot.querySelector('.cms-settings-preview iframe') !== cockpitFrame && wizardWrites === 0,
+      'guided purpose replaces the cockpit preview without saving');
+    const purposeFrame = wizardRoot.querySelector('.cms-settings-preview iframe');
+    await until(() => purposeFrame.contentDocument?.documentElement?.getAttribute('data-cms-theme') === 'dark',
+      'guided purpose preview did not load');
+    check(purposeFrame.inert && wizardRoot.textContent.includes('bestehende Startseite'),
+      'guided purpose identifies its inert preview as the existing start page');
+    wizardButton('Weiter zur Raumauswahl');
+    await until(() => wizardRoot.textContent.includes('Räume auswählen'), 'wizard room scan failed');
+    check(wizardRoot.textContent.includes('Vorläufige Vorschau') && wizardWrites === 0,
+      'room selection shows a provisional preview without saving');
+    await until(() => wizardRoot.querySelector('iframe')?.contentDocument?.querySelector('cms-switch')
+      ?.config?.device === 'Lamp', 'room selection preview did not render');
+    check(wizardRoot.querySelector('iframe').inert, 'room selection preview is inert');
+    const firstRoom = wizardRoot.querySelector('.cms-setup-wizard-room input');
+    firstRoom.checked = false; firstRoom.dispatchEvent(new Event('change'));
+    await until(() => wizardRoot.querySelector('iframe')?.contentDocument?.querySelector('cms-switch')
+      ?.config?.device === 'Lamp2', 'room selection did not update its preview');
+    firstRoom.checked = true; firstRoom.dispatchEvent(new Event('change'));
+    await until(() => wizardRoot.querySelector('iframe')?.contentDocument?.querySelector('cms-switch')
+      ?.config?.device === 'Lamp', 'room selection preview did not restore');
+    wizardButton('Weiter');
+    const firstDevice = wizardRoot.querySelector('.cms-setup-wizard-list input');
+    await until(() => wizardRoot.querySelector('iframe')?.contentDocument?.querySelector('cms-switch')
+      ?.config?.device === 'Lamp', 'device selection preview did not render');
+    firstDevice.checked = false; firstDevice.dispatchEvent(new Event('change'));
+    await until(() => !wizardRoot.querySelector('iframe')?.contentDocument?.querySelector('cms-switch'),
+      'device selection did not remove the widget from its preview');
+    firstDevice.checked = true; firstDevice.dispatchEvent(new Event('change'));
+    await until(() => wizardRoot.querySelector('iframe')?.contentDocument?.querySelector('cms-switch')
+      ?.config?.device === 'Lamp', 'device selection preview did not restore');
+    check(wizardWrites === 0, 'room and device preview changes do not write drafts');
+    wizardButton('Nächster Raum');
+    wizardButton('Vorschläge prüfen');
+    await until(() => wizardRoot.querySelector('.cms-settings-preview iframe'), 'wizard preview missing');
+    let wizardFrame = wizardRoot.querySelector('.cms-settings-preview iframe');
+    await until(() => wizardFrame.contentDocument?.querySelector('.cms-freeform-widget cms-switch'),
+      'wizard actual freeform widget did not render');
+    check(wizardFrame.inert && wizardFrame.contentWindow.innerWidth === 1920
+      && wizardFrame.contentWindow.innerHeight === 1080, 'wizard preview is inert and uses target dimensions');
+    const compactWidget = wizardFrame.contentDocument.querySelector('.cms-freeform-widget');
+    check(compactWidget.offsetHeight === 120,
+      'actual wizard preview renders the compact card height');
+    await until(() => wizardFrame.contentDocument?.querySelectorAll('.cms-freeform-navigation .cms-nav-link').length === 2,
+      'both wizard navigation links must render');
+    const navBox = wizardFrame.contentDocument.querySelector('.cms-freeform-navigation');
+    const navigationBounds = navBox.getBoundingClientRect();
+    const navLinks = [...navBox.querySelectorAll('.cms-nav-link')];
+    check(navLinks.every(link => {
+      const bounds = link.getBoundingClientRect();
+      return bounds.bottom <= navigationBounds.bottom + 1 && bounds.right <= navigationBounds.right + 1;
+    }), `all wizard navigation links fit their reserved region: ${JSON.stringify({
+      nav:navigationBounds.toJSON(), links:navLinks.map(link => link.getBoundingClientRect().toJSON()),
+      cls:navBox.querySelector('.cms-nav').className,
+    })}`);
+    check(wizardWrites === 0, 'wizard preview performs no draft write');
+    const guidedPages = [...wizardRoot.querySelectorAll('select')]
+      .find(select => select.parentElement.textContent.includes('Vorschauseite'));
+    check(guidedPages.options.length === 2, 'guided preview offers every generated page');
+    const firstPreviewDevice = wizardFrame.contentDocument.querySelector('cms-switch').config.device;
+    const firstPageId = guidedPages.value;
+    guidedPages.value = [...guidedPages.options].find(option => option.value !== firstPageId).value;
+    guidedPages.dispatchEvent(new Event('change'));
+    await until(() => {
+      const current = wizardRoot.querySelector('.cms-settings-preview iframe');
+      return current?.contentDocument?.querySelector('cms-switch')?.config?.device
+        && current.contentDocument.querySelector('cms-switch').config.device !== firstPreviewDevice;
+    }, 'guided preview did not switch pages');
+    guidedPages.value = firstPageId;
+    guidedPages.dispatchEvent(new Event('change'));
+    await until(() => wizardRoot.querySelector('.cms-settings-preview iframe')
+      ?.contentDocument?.querySelector('cms-switch')?.config?.device === firstPreviewDevice,
+    'guided preview did not switch back');
+    await until(() => ![...wizardRoot.querySelectorAll('button')]
+      .find(button => button.textContent === 'Layoutdichte wählen').disabled, 'highlights preview was not confirmed');
+    wizardButton('Layoutdichte wählen');
+    await until(() => ![...wizardRoot.querySelectorAll('button')]
+      .find(button => button.textContent === 'Zur Zusammenfassung').disabled, 'density preview was not confirmed');
+    wizardButton('Zur Zusammenfassung');
+    wizardFrame = wizardRoot.querySelector('.cms-settings-preview iframe');
+    const wizardSave = [...wizardRoot.querySelectorAll('button')]
+      .find(button => button.textContent === 'Als Entwurf übernehmen');
+    await until(() => !wizardSave.disabled, 'guided preview was not confirmed');
+    const checkboxes = wizardRoot.querySelectorAll('.cms-setup-wizard-page input[type=checkbox]');
+    checkboxes[1].checked = false;
+    checkboxes[1].dispatchEvent(new Event('change'));
+    window.dispatchEvent(new MessageEvent('message', {origin:location.origin,source:wizardFrame.contentWindow,
+      data:{type:'fhem-cms-settings-preview-updated',revision:1}}));
+    check(wizardSave.disabled, 'outdated preview completion cannot enable saving the changed candidate');
+    await until(() => !wizardFrame.contentDocument?.querySelector('.cms-freeform-widget cms-switch'),
+      'wizard preview did not remove the deselected widget');
+    checkboxes[1].checked = true;
+    checkboxes[1].dispatchEvent(new Event('change'));
+    await until(() => wizardFrame.contentDocument?.querySelector('.cms-freeform-widget cms-switch'),
+      'wizard preview did not restore the selected widget');
+    check(wizardRoot.textContent.includes('Freiraum:'), 'wizard preview reports the measured whitespace');
+    checkboxes[0].checked = false;
+    checkboxes[0].dispatchEvent(new Event('change'));
+    checkboxes[2].checked = false;
+    checkboxes[2].dispatchEvent(new Event('change'));
+    check(!wizardRoot.querySelector('iframe')
+      && wizardRoot.textContent.includes('Vorschau nicht verfügbar')
+      && [...wizardRoot.querySelectorAll('button')]
+        .find(button => button.textContent === 'Als Entwurf übernehmen').disabled,
+    'invalid selection hides the stale preview and reports an error');
+    checkboxes[0].checked = true;
+    checkboxes[0].dispatchEvent(new Event('change'));
+    checkboxes[2].checked = true;
+    checkboxes[2].dispatchEvent(new Event('change'));
+    await until(() => wizardRoot.querySelector('.cms-settings-preview iframe')
+      ?.contentDocument?.querySelector('.cms-freeform-widget cms-switch'),
+    'valid selection did not restore the preview');
+    wizardButton('Abbrechen');
+    check(!wizardRoot.querySelector('iframe') && wizardWrites === 0, 'wizard cancel disposes preview without saving');
+
+    const existingPlan = createSchema5RoomPlan('Alt', [{name:'Old',rooms:['Alt'],
+      readings:{state:'off'},sets:'on:noArg off:noArg'}], new Set(['Old']));
+    const existingTarget = wizardTargetLayout('tablet', false);
+    const existing = buildWizardFreeformConfig(initial, [existingPlan], 'Alt',
+      existingTarget.canvas, existingTarget.layout).config;
+    const existingBefore = structuredClone(existing);
+    const existingRoot = document.createElement('dialog');
+    document.body.append(existingRoot);
+    let appended;
+    new Schema5SetupWizard({root:existingRoot, freeformSupported:true,
+      controller:{snapshot:() => ({live:initial,draft:existing,token:'token'}),
+        saveDraft:async config => { appended = structuredClone(config); return {draft:config}; }},
+      client:{jsonlist:async () => [{name:'NewLamp',rooms:['Neu'],
+        readings:{state:'off'},sets:'on:noArg off:noArg'},
+        {name:'OtherLamp',rooms:['Weiter'],readings:{state:'off'},sets:'on:noArg off:noArg'}]},
+      createSettingsPreview:({pageId,onStatus}) => new Schema5SettingsPreview({browser:window,pageId,onStatus}),
+      onClose:() => {}});
+    existingRoot.showModal();
+    const existingButton = label => [...existingRoot.querySelectorAll('button')]
+      .find(button => button.textContent === label).click();
+    const existingLayout = [...existingRoot.querySelectorAll('select')]
+      .find(select => [...select.options].some(option => option.value === 'freeform'));
+    existingLayout.value = 'freeform'; existingLayout.dispatchEvent(new Event('change'));
+    existingButton('Räume und Geräte auswählen');
+    existingButton('Weiter zur Raumauswahl');
+    await until(() => existingRoot.textContent.includes('Räume auswählen'), 'existing setup scan failed');
+    existingButton('Weiter');
+    existingButton('Nächster Raum');
+    existingButton('Vorschläge prüfen');
+    await until(() => existingRoot.querySelector('.cms-settings-preview iframe'), 'existing setup preview missing');
+    const existingFrame = existingRoot.querySelector('.cms-settings-preview iframe');
+    await until(() => existingFrame.contentDocument?.querySelector('.cms-freeform-widget cms-switch'),
+      'appended freeform page did not render in actual preview');
+    check(existingFrame.inert && existingFrame.contentDocument.querySelector('cms-switch').config.device === 'NewLamp',
+      'existing setup preview is inert and shows the new page, not the old start page');
+    const firstNewPage = existingRoot.querySelector('.cms-setup-wizard-page input[type=checkbox]');
+    firstNewPage.checked = false; firstNewPage.dispatchEvent(new Event('change'));
+    await until(() => {
+      const frame = existingRoot.querySelector('.cms-settings-preview iframe');
+      return frame?.contentDocument?.querySelector('cms-switch')?.config?.device === 'OtherLamp';
+    }, 'preview did not switch to the next included new page');
+    check(existingRoot.querySelector('.cms-settings-preview iframe').inert,
+      'switching the preview page preserves the action lock');
+    firstNewPage.checked = true; firstNewPage.dispatchEvent(new Event('change'));
+    const existingPage = [...existingRoot.querySelectorAll('label')]
+      .find(label => label.textContent.startsWith('Vorschauseite')).querySelector('select');
+    existingPage.value = [...existingPage.options].find(option => option.textContent === 'Weiter').value;
+    existingPage.dispatchEvent(new Event('change'));
+    await until(() => existingRoot.querySelector('.cms-settings-preview iframe')
+      ?.contentDocument?.querySelector('cms-switch')?.config?.device === 'OtherLamp',
+    'explicitly selected second preview page did not render');
+    await until(() => ![...existingRoot.querySelectorAll('button')]
+      .find(button => button.textContent === 'Layoutdichte wählen').disabled,
+    'existing page preview was not confirmed');
+    existingButton('Layoutdichte wählen');
+    await until(() => ![...existingRoot.querySelectorAll('button')]
+      .find(button => button.textContent === 'Zur Zusammenfassung').disabled, 'existing density preview was not confirmed');
+    existingButton('Zur Zusammenfassung');
+    await until(() => ![...existingRoot.querySelectorAll('button')]
+      .find(button => button.textContent === 'Als Entwurf übernehmen').disabled, 'existing summary preview was not confirmed');
+    existingButton('Als Entwurf übernehmen');
+    check(existingRoot.textContent.includes('Vorhandenen Entwurf ergänzen') && !appended,
+      'existing draft requires a separate confirmation before saving');
+    check(existingRoot.textContent.includes('Die Wizard-Erstellung kann anschließend im Datei-Menü rückgängig gemacht werden')
+      && existingRoot.textContent.includes('solange der Entwurf nicht anderweitig verändert wurde'),
+    'confirmation explains when wizard undo is available');
+    existingButton('Zurück');
+    await until(() => existingRoot.querySelector('.cms-settings-preview iframe')
+      ?.contentDocument?.querySelector('cms-switch')?.config?.device === 'OtherLamp',
+    'returning from confirmation restores selection and preview');
+    check([...existingRoot.querySelectorAll('label')]
+      .find(label => label.textContent.startsWith('Vorschauseite'))
+      .querySelector('select').selectedOptions[0].textContent === 'Weiter',
+    'returning from confirmation keeps the explicitly selected preview page');
+    await until(() => ![...existingRoot.querySelectorAll('button')]
+      .find(button => button.textContent === 'Als Entwurf übernehmen').disabled,
+    'restored page preview was not confirmed');
+    existingButton('Als Entwurf übernehmen');
+    existingButton('Entwurf ergänzen');
+    await until(() => appended, 'existing setup draft was not saved');
+    check(JSON.stringify(appended.pages[0]) === JSON.stringify(existingBefore.pages[0])
+      && JSON.stringify(appended.settings) === JSON.stringify(existingBefore.settings)
+      && appended.pages[1].layoutMode === 'freeform',
+    'saving an appended freeform page leaves the existing page and settings unchanged');
+    existingRoot.remove();
+
+    const sharedGrid = structuredClone(initial);
+    sharedGrid.settings.pageCanvas = {width:1024,height:768};
+    sharedGrid.pages[0].widgets.push({id:'old',type:'fhem-switch',device:'Old',
+      reading:'state',on:'on',off:'off',grid:{col:1,row:2,w:4,h:2}});
+    const sharedRoot = document.createElement('dialog');
+    document.body.append(sharedRoot);
+    let sharedSaved;
+    new Schema5SetupWizard({root:sharedRoot, freeformSupported:true,
+      controller:{snapshot:() => ({live:sharedGrid,draft:null,token:'token'}),
+        saveDraft:async config => { sharedSaved = structuredClone(config); return {draft:config}; }},
+      client:{jsonlist:async () => [{name:'NewLamp',rooms:['Neu'],
+        readings:{state:'off'},sets:'on:noArg off:noArg'}]},
+      createSettingsPreview:({pageId,onStatus}) => new Schema5SettingsPreview({browser:window,pageId,onStatus}),
+      onClose:() => {}});
+    sharedRoot.showModal();
+    const sharedButton = label => [...sharedRoot.querySelectorAll('button')]
+      .find(button => button.textContent === label).click();
+    const sharedLayout = [...sharedRoot.querySelectorAll('select')]
+      .find(select => [...select.options].some(option => option.value === 'freeform'));
+    sharedLayout.value = 'freeform'; sharedLayout.dispatchEvent(new Event('change'));
+    sharedButton('Räume und Geräte auswählen');
+    sharedButton('Weiter zur Raumauswahl');
+    await until(() => sharedRoot.textContent.includes('Räume auswählen'), 'shared grid scan failed');
+    sharedButton('Weiter'); sharedButton('Vorschläge prüfen');
+    await until(() => sharedRoot.querySelector('.cms-settings-preview iframe')
+      ?.contentDocument?.querySelector('cms-switch')?.config?.device === 'NewLamp',
+    'shared grid setup did not preview the appended freeform page');
+    await until(() => ![...sharedRoot.querySelectorAll('button')]
+      .find(button => button.textContent === 'Layoutdichte wählen').disabled,
+    'shared grid preview was not confirmed');
+    sharedButton('Layoutdichte wählen');
+    await until(() => ![...sharedRoot.querySelectorAll('button')]
+      .find(button => button.textContent === 'Zur Zusammenfassung').disabled, 'shared density preview was not confirmed');
+    sharedButton('Zur Zusammenfassung');
+    await until(() => ![...sharedRoot.querySelectorAll('button')]
+      .find(button => button.textContent === 'Als Entwurf übernehmen').disabled, 'shared summary preview was not confirmed');
+    sharedButton('Als Entwurf übernehmen');
+    await until(() => sharedSaved, 'shared grid setup was not saved');
+    check(JSON.stringify(sharedSaved.pages[0]) === JSON.stringify(sharedGrid.pages[0])
+      && JSON.stringify(sharedSaved.settings) === JSON.stringify(sharedGrid.settings)
+      && sharedSaved.pages[1].layoutMode === 'freeform',
+    'appending freeform to a shared grid preserves the existing page and format');
+    sharedRoot.remove();
+
+    const magicRoot = document.createElement('dialog');
+    document.body.append(magicRoot);
+    let magicSaved;
+    new Schema5SetupWizard({root:magicRoot, freeformSupported:true,
+      controller:{snapshot:() => ({live:initial,draft:null,token:'token'}),
+        saveDraft:async config => { magicSaved = structuredClone(config); return {draft:config}; }},
+      client:{jsonlist:async () => [
+        {name:'MagicLamp',rooms:['Küche'],readings:{state:'off'},sets:'on:noArg off:noArg'},
+        {name:'MagicBlind',rooms:['Küche'],readings:{pct:'40'},sets:'pct:slider,0,1,100'},
+        {name:'MagicSecond',rooms:['Wohnzimmer'],readings:{state:'off'},sets:'on:noArg off:noArg'},
+        {name:'Temp1',rooms:['Wohnzimmer'],readings:{temperature:'21'},sets:''},
+        {name:'Temp2',rooms:['Wohnzimmer'],readings:{temperature:'22'},sets:''},
+        {name:'Humidity',rooms:['Wohnzimmer'],readings:{humidity:'51'},sets:''},
+        {name:'Heat',type:'CUL_HM',rooms:['Wohnzimmer'],readings:{},sets:''},
+        {name:'Heat_A',parent:'Heat',type:'CUL_HM',rooms:['CUL_HM'],
+          readings:{'measured-temp':'21','desired-temp':'20'},sets:'desired-temp:on,off,5.0,20.0,30.0'},
+        {name:'Heat_B',parent:'Heat',type:'CUL_HM',rooms:['CUL_HM'],
+          readings:{'measured-temp':'21','desired-temp':'20'},sets:'desired-temp:on,off,5.0,20.0,30.0'},
+        {name:'HeatElsewhere',type:'CUL_HM',rooms:['Wohnzimmer'],readings:{},sets:''},
+        {name:'HeatElsewhere_Climate',parent:'HeatElsewhere',type:'CUL_HM',rooms:['Küche','CUL_HM'],
+          readings:{'measured-temp':'21','desired-temp':'20'},sets:'desired-temp:on,off,5.0,20.0,30.0'},
+        {name:'NoRoom',rooms:[],readings:{state:'off'},sets:'on:noArg off:noArg'},
+        {name:'Opaque',rooms:['Garage'],readings:{},sets:''}],
+        logReadings:async () => ({source:'filelog',readings:[]})},
+      createSettingsPreview:({pageId,onStatus}) => new Schema5SettingsPreview({browser:window,pageId,onStatus}),
+      onClose:() => {}});
+    magicRoot.showModal();
+    const magicButton = label => [...magicRoot.querySelectorAll('button')]
+      .find(button => button.textContent === label).click();
+    const magicLayout = [...magicRoot.querySelectorAll('select')]
+      .find(select => [...select.options].some(option => option.value === 'freeform'));
+    magicLayout.value = 'freeform'; magicLayout.dispatchEvent(new Event('change'));
+    magicButton('Magic - auf gut Glück');
+    await until(() => magicRoot.querySelector('.cms-settings-preview iframe')
+      ?.contentDocument?.querySelector('cms-switch')?.config?.device === 'MagicSecond',
+    'magic preview did not render the actual proposed page');
+    const magicFrame = magicRoot.querySelector('.cms-settings-preview iframe');
+    check(magicFrame.inert && !magicSaved && magicRoot.textContent.includes('Freiraum'),
+      'magic preview is action-free and does not save before confirmation');
+    check(magicRoot.textContent.includes('Garage: Nicht automatisch übernommen: Opaque'),
+      'magic preview explains omitted unsupported devices and rooms');
+    check(magicRoot.textContent.includes('Wohnzimmer: Mehrere Temperatur- oder Luftfeuchtequellen'),
+      'magic preview explains ambiguous climate sources');
+    check(magicRoot.textContent.includes('Für Heat kommen mehrere Thermostatkanäle in Frage: Heat_A, Heat_B')
+      && magicRoot.textContent.includes('Keiner wurde automatisch zugeordnet'),
+      'magic preview explains ambiguous thermostat channels');
+    check(magicRoot.textContent.includes('Für HeatElsewhere wurden Thermostatkanäle mit anderer Raumzuordnung')
+      && magicRoot.textContent.includes('HeatElsewhere_Climate'),
+      'magic preview explains channels explicitly assigned to another room');
+    check(magicRoot.textContent.includes('Geräte ohne gültige Raumzuordnung wurden nicht automatisch übernommen: NoRoom'),
+      'magic preview reports devices without a room');
+    const magicSave = [...magicRoot.querySelectorAll('button')]
+      .find(button => button.textContent === 'Als Entwurf übernehmen');
+    await until(() => !magicSave.disabled, 'first magic preview was not confirmed');
+    window.dispatchEvent(new MessageEvent('message', {origin:location.origin,source:magicFrame.contentWindow,
+      data:{type:'fhem-cms-settings-preview-error',message:'Veralteter Fehler',revision:0}}));
+    check(!magicSave.disabled && !magicRoot.textContent.includes('Veralteter Fehler'),
+      'stale preview responses cannot invalidate a newer preview');
+    window.dispatchEvent(new MessageEvent('message', {origin:location.origin,source:magicFrame.contentWindow,
+      data:{type:'fhem-cms-settings-preview-error',message:'Testfehler',revision:1}}));
+    check(magicSave.disabled && magicRoot.textContent.includes('Testfehler'),
+      'asynchronous preview errors are visible and prevent saving');
+    check([...magicFrame.contentDocument.querySelectorAll('cms-switch')]
+      .some(widget => widget.config?.device === 'MagicLamp'),
+    'home preview contains highlights from both rooms');
+    const magicPage = [...magicRoot.querySelectorAll('label')]
+      .find(label => label.textContent.startsWith('Vorschauseite')).querySelector('select');
+    magicPage.value = [...magicPage.options].find(option => option.textContent === 'Küche').value;
+    magicPage.dispatchEvent(new Event('change'));
+    await until(() => magicRoot.querySelector('.cms-settings-preview iframe')
+      ?.contentDocument?.querySelector('cms-switch')?.config?.device === 'MagicLamp',
+    'magic preview did not switch to the other proposed page');
+    await until(() => magicRoot.querySelector('.cms-settings-preview iframe')
+      ?.contentDocument?.querySelector('cms-slider')?.widgetConfig?.device === 'MagicBlind',
+    'magic preview did not render the proven slider');
+    check(!magicSaved, 'switching preview pages does not save');
+    await until(() => !magicSave.disabled, 'magic preview did not confirm successful rendering');
+    magicButton('Als Entwurf übernehmen');
+    await until(() => magicSaved, 'magic did not save its confirmed preview');
+    const living = magicSaved.pages.find(page => page.title === 'Wohnzimmer');
+    const kitchen = magicSaved.pages.find(page => page.title === 'Küche');
+    check(magicSaved.pages[0].title === 'Start'
+      && magicSaved.pages[0].widgets.some(widget => widget.device === 'MagicSecond')
+      && magicSaved.pages[0].widgets.some(widget => widget.device === 'MagicLamp')
+      && living.widgets.some(widget => widget.device === 'MagicSecond')
+      && kitchen.widgets.some(widget => widget.device === 'MagicLamp')
+      && kitchen.widgets.some(widget => widget.device === 'MagicBlind' && widget.command === 'pct')
+      && !living.widgets.some(widget => widget.device === 'HeatElsewhere_Climate')
+      && kitchen.widgets.some(widget => widget.type === 'thermostat'
+        && widget.device === 'HeatElsewhere_Climate')
+      && !magicSaved.pages.flatMap(page => page.widgets).some(widget =>
+        widget.type === 'thermostat' && ['Heat_A', 'Heat_B'].includes(widget.device)),
+      'magic saves the home overview and both previewed room pages');
+    magicRoot.remove();
+
+    const rooms = Array.from({length: 10}, (_, index) => {
+      const room = `Raum ${index} ${'langer Seitentitel '.repeat(5)}`;
+      const name = `Lamp${index}`;
+      return createSchema5RoomPlan(room, [{name, rooms:[room], readings:{state:'off'},
+        sets:'on:noArg off:noArg'}], new Set([name]));
+    });
+    const preview = new Schema5SettingsPreview({browser:window, pageId:'start'});
+    document.body.append(preview.element);
+    for (const [target, rotated, type] of [
+      ['desktop',false,'desktop'], ['tablet',false,'tablet'], ['tablet',true,'tablet'],
+      ['phone',false,'mobile'], ['phone',true,'mobile'],
+    ]) {
+      const {canvas, layout} = wizardTargetLayout(target, rotated);
+      const {width, height} = canvas;
+      const generated = buildWizardFreeformConfig(initial, rooms, rooms[0].room, canvas, layout);
+      preview.update(generated.config, null, {width,height,type});
+      await until(() => preview.ready && preview.frame.contentWindow.innerWidth === width
+        && preview.frame.contentDocument?.querySelectorAll('.cms-nav-link').length === rooms.length
+        && preview.frame.contentDocument?.querySelector('.cms-freeform-widget cms-switch')
+        && Number.parseFloat(preview.frame.contentDocument?.querySelector('.cms-freeform-widget')?.style.width)
+          === generated.config.pages[0].widgets[0].rect.w,
+      `${type}: generated preview did not render`);
+      const doc = preview.frame.contentDocument;
+      const nav = doc.querySelector('.cms-freeform-navigation');
+      const widget = doc.querySelector('.cms-freeform-widget');
+      if (!nav.hidden) {
+        const bounds = nav.getBoundingClientRect();
+        const links = [...nav.querySelectorAll('.cms-nav-link')];
+        check(links.every(link => {
+          const box = link.getBoundingClientRect();
+          return box.bottom <= bounds.bottom + 1 && box.right <= bounds.right + 1;
+        }), `${type}: long navigation labels fit their reserved region`);
+        check(widget.getBoundingClientRect().top >= bounds.bottom - 1,
+          `${type}: navigation does not overlap widgets`);
+      } else {
+        check(!doc.querySelector('.cms-freeform-compact-navigation').hidden
+          && doc.querySelector('.cms-freeform-compact-navigation .cms-nav-burger'),
+        `${type}: compact navigation remains available`);
+      }
+      if (type === 'desktop') {
+        const renamed = structuredClone(generated.config);
+        renamed.pages[1].title = 'Anderer Raum';
+        preview.update(renamed, null, {width,height,type});
+        await until(() => [...preview.frame.contentDocument.querySelectorAll('.cms-nav-link')]
+          .some(link => link.textContent === 'Anderer Raum'),
+        'preview navigation did not update after renaming another page');
+        check(preview.frame.contentDocument.querySelectorAll('.cms-nav-link').length === rooms.length,
+          'preview navigation follows changes to other pages');
+        renamed.navigation.items = [{page:renamed.pages[1].id, hidden:true}];
+        preview.update(renamed, null, {width,height,type});
+        await until(() => preview.frame.contentDocument.querySelectorAll('.cms-nav-link').length === rooms.length - 1,
+          'preview navigation did not reflect the hidden page');
+        check(![...preview.frame.contentDocument.querySelectorAll('.cms-nav-link')]
+          .some(link => link.textContent === 'Anderer Raum'), 'preview respects navigation visibility');
+      }
+    }
+    const ambiguousHeating = [
+      {name:'Heat',type:'CUL_HM',rooms:['Küche'],readings:{}},
+      ...['Heat_A','Heat_B'].map(name => ({name,type:'CUL_HM',parent:'Heat',rooms:['Küche'],
+        readings:{'measured-temp':'21','desired-temp':'20'},sets:'desired-temp:on,off,5.0,20.0,30.0'})),
+      {name:'Light',type:'dummy',rooms:['Küche'],readings:{state:'off'},sets:'on off'},
+    ];
+    const safeMagic = createSchema5MagicPlan(ambiguousHeating);
+    const {canvas:safeCanvas,layout:safeLayout} = wizardTargetLayout('phone', false);
+    const safeConfig = buildWizardFreeformConfig(initial, safeMagic.pages, safeMagic.startRoom, safeCanvas, safeLayout);
+    preview.update(safeConfig.config, null, {width:safeCanvas.width,height:safeCanvas.height,type:'mobile'});
+    await until(() => preview.frame.contentDocument?.querySelector('cms-switch')?.config?.device === 'Light',
+      'safe magic preview did not render the unambiguous light');
+    check(!preview.frame.contentDocument.querySelector('cms-thermostat')
+      && !safeConfig.config.pages[0].widgets.some(widget => widget.type === 'thermostat'),
+    'ambiguous thermostat channels are absent from actual preview and generated draft');
+    const colorLight = {name:'ColorLight',type:'MQTT2_DEVICE',rooms:['Küche'],
+      readings:{state:'on',pct:'45',rgb:'ffffff'},
+      sets:'on:noArg off:noArg pct:slider,0,1,100 rgb:colorpicker,RGB'};
+    const lightPlans = [createSchema5MagicPlan([colorLight]).pages[0],
+      createSchema5RoomPlan('Küche', [colorLight], new Set(['ColorLight']))];
+    for (const plan of lightPlans) {
+      const generated = buildWizardFreeformConfig(initial, [plan], 'Küche', safeCanvas, safeLayout);
+      preview.update(generated.config, null, {width:safeCanvas.width,height:safeCanvas.height,type:'mobile'});
+      await until(() => preview.frame.contentDocument?.querySelector('cms-light-control')?.config?.device === 'ColorLight',
+        'wizard light preview did not render');
+      const light = preview.frame.contentDocument.querySelector('cms-light-control');
+      await light.updateComplete;
+      check(preview.frame.inert && light.config.controls.rgb.command === 'rgb'
+        && light.config.controls.brightness.command === 'pct',
+      'both wizard modes preview the real inactive light control with proven mappings');
+      check(!preview.frame.contentDocument.querySelector('cms-switch, cms-slider'),
+        'light controls are not duplicated by separate switch or slider widgets');
+      light.data = [colorLight];
+      await light.updateComplete;
+      const tile = light.shadowRoot.querySelector('[data-tile]');
+      check(light.shadowRoot.querySelector('[data-brightness-value]')?.textContent.trim() === '45 %'
+        && light.shadowRoot.querySelector('[data-open-colors]'),
+      'the suggested control renders real supported brightness and color actions');
+      check(tile.scrollWidth <= tile.clientWidth + 1 && tile.scrollHeight <= tile.clientHeight + 1,
+        'the generated phone geometry fits the light controls without scrolling');
+    }
+    const weatherDevice = {name:'Weather',alias:'DWD Küche',type:'DWD_OpenData',rooms:['Küche'],
+      readings:{fc0_date:'2026-12-02',fc0_0_time:'10:00',fc0_0_TTT:'6.4'}};
+    const weatherPlans = [createSchema5MagicPlan([weatherDevice]).pages[0],
+      createSchema5RoomPlan('Küche', [weatherDevice], new Set(['Weather']))];
+    for (const plan of weatherPlans) {
+      const generated = buildWizardFreeformConfig(initial, [plan], 'Küche', safeCanvas, safeLayout);
+      preview.update(generated.config, null, {width:safeCanvas.width,height:safeCanvas.height,type:'mobile'});
+      await until(() => preview.frame.contentDocument?.querySelector('cms-weather')?.config?.config?.device === 'Weather',
+        'wizard weather preview did not render');
+      const weather = preview.frame.contentDocument.querySelector('cms-weather');
+      check(preview.frame.inert && weather.config.config.dataSource === 'fhem_dwd'
+        && weather.shadowRoot.querySelector('[data-title]')?.textContent === 'DWD Küche',
+      'both wizard modes render the real inactive weather widget with the confirmed DWD source');
+    }
+    const futureRegistry = createWizardWidgetRegistry([...wizardWidgetAdapters, wizardSelectAdapter]);
+    const modeDevice = {name:'ModeDevice',rooms:['Küche'],readings:{mode:'eco'},sets:'mode:auto,eco,boost'};
+    const modePlans = [createSchema5MagicPlan([modeDevice], new Map(), futureRegistry).pages[0],
+      createSchema5RoomPlan('Küche', [modeDevice], new Set(['ModeDevice']), new Map(), futureRegistry)];
+    for (const plan of modePlans) {
+      const generated = buildWizardFreeformConfig(initial, [plan], 'Küche', safeCanvas, safeLayout, futureRegistry);
+      preview.update(generated.config, null, {width:safeCanvas.width,height:safeCanvas.height,type:'mobile'});
+      await until(() => preview.frame.contentDocument?.querySelector('cms-select')?.config?.device === 'ModeDevice',
+        'future adapter preview did not render');
+      const select = preview.frame.contentDocument.querySelector('cms-select');
+      select.data = [modeDevice];
+      check(preview.frame.inert && select.config.command === 'mode'
+        && select.shadowRoot.querySelector('select')?.value === 'eco',
+      'both wizard modes render the registered adapter with real choices in an inactive preview');
+    }
+    const windowDevice = {name:'Window',type:'Sensor',rooms:['Küche'],
+      readings:{contact:'open'},sets:''};
+    const contactPlans = [
+      createSchema5MagicPlan([windowDevice]).pages[0],
+      createSchema5RoomPlan('Küche', [windowDevice], new Set(['Window'])),
+    ];
+    for (const plan of contactPlans) {
+      const {canvas,layout} = wizardTargetLayout('phone', false);
+      const generated = buildWizardFreeformConfig(initial, [plan], 'Küche', canvas, layout);
+      preview.update(generated.config, null, {width:canvas.width,height:canvas.height,type:'mobile'});
+      await until(() => preview.frame.contentDocument?.querySelector('cms-sensor-card')?.config?.device === 'Window',
+        'wizard contact preview did not render');
+      const card = preview.frame.contentDocument.querySelector('cms-sensor-card');
+      check(card.config.variant === 'contact' && card.config.reading === 'contact' && preview.frame.inert,
+        'both wizard modes preview the real read-only contact card');
+      check(card.shadowRoot.textContent.includes('Unbekannt'),
+        'missing live preview data does not claim a confirmed contact state');
+    }
+    const multiContact = {name:'Multi',type:'Sensor',rooms:['Küche'],
+      readings:{door:'open',window:'closed'},sets:''};
+    const selectedContact = createSchema5RoomPlan('Küche', [multiContact], new Set(['Multi']),
+      new Map(), undefined, new Map([['Multi', 'window']]));
+    const {canvas:contactCanvas,layout:contactLayout} = wizardTargetLayout('phone', false);
+    const contactConfig = buildWizardFreeformConfig(initial, [selectedContact], 'Küche', contactCanvas, contactLayout);
+    preview.update(contactConfig.config, null,
+      {width:contactCanvas.width,height:contactCanvas.height,type:'mobile'});
+    await until(() => preview.frame.contentDocument?.querySelector('cms-sensor-card')?.config?.device === 'Multi',
+      'manually selected contact preview did not render');
+    const selectedCard = preview.frame.contentDocument.querySelector('cms-sensor-card');
+    check(selectedCard.config.reading === 'window' && selectedCard.config.variant === 'contact'
+      && preview.frame.inert, 'explicit contact choice reaches the real inert preview');
+    preview.close();
+    preview.element.remove();
     result.dataset.result = 'pass';
     result.textContent = JSON.stringify({ checks });
   } catch (error) {
