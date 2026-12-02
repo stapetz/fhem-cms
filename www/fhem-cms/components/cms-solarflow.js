@@ -216,7 +216,8 @@ class FHEMCMSSolarFlow extends HTMLElement {
           background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%238a9a8f' stroke-width='1.5' stroke-linecap='round'/%3E%3C/svg%3E");
           background-repeat: no-repeat; background-position: right 0.5em center; background-size: 0.65em;
           padding-right: 1.6em; }
-        .source-info summary { min-height: 48px; display: flex; align-items: center; cursor: pointer; }
+        .source-info { min-width: 0; overflow-wrap: anywhere; }
+        .source-info summary { min-width: 0; min-height: 48px; display: flex; align-items: center; cursor: pointer; }
         .source-info summary::before { content: '▸'; margin-right: .4em; }
         .source-info[open] summary::before { content: '▾'; }
         .source-info p { white-space: pre-wrap; overflow-wrap: anywhere; }
