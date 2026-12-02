@@ -67,14 +67,16 @@
         }))},
       ]};
     let editedNavigation = false;
-    const editing = {onEdit:id => { if (id === '__nav') editedNavigation = true; }, onChange:() => {}, onFreeformChange:() => {}};
+    let resizedNavigation;
+    const editing = {onEdit:id => { if (id === '__nav') editedNavigation = true; }, onChange:() => {},
+      onFreeformChange:(id,rect) => {if (id === '__nav') resizedNavigation = rect;}};
     const compactNav = Object.assign(document.createElement('nav'), {className:'cms-nav'});
     compactNav.append(Object.assign(document.createElement('button'), {className:'cms-nav-burger',textContent:'☰'}));
-    for (let index = 0; index < 20; index++) {
+    for (let index = 0; index < 6; index++) {
       compactNav.append(Object.assign(document.createElement('a'),
         {className:'cms-nav-link',textContent:`Raum ${index} mit langem Seitentitel`,href:'#'}));
     }
-    view = mountFreeform(root, {...page,navigationRect:{x:20,y:20,w:960,h:80}}, compactNav, render);
+    view = mountFreeform(root, {...page,navigationRect:{x:20,y:20,w:120,h:48}}, compactNav, render, {editing:true});
     let stopEditing = mountFreeformEditor(root, page, view, editing, compactNav);
     await paint();
     const compactEdit = root.querySelector('.cms-compact-navigation-edit');
@@ -85,18 +87,42 @@
     const targetBounds = compactEdit.getBoundingClientRect();
     check(document.elementFromPoint(targetBounds.x + targetBounds.width / 2,
       targetBounds.y + targetBounds.height / 2) === compactEdit, 'compact edit target is not covered by the burger');
+    const burgerBounds = compactNav.querySelector('.cms-nav-burger').getBoundingClientRect();
+    check(targetBounds.left >= burgerBounds.right - 1 && targetBounds.left - burgerBounds.right < 16,
+      `navigation pencil is adjacent to its burger instead of at the far viewport edge (${targetBounds.left},${burgerBounds.right})`);
     compactEdit.click();
-    check(editedNavigation, 'compact edit button opens navigation settings');
+    check(!editedNavigation && !view.navBox.hidden && view.navBox.classList.contains('cms-widget-selected'),
+      'compact edit selects and reveals the actual navigation instead of opening a blocking settings dialog');
+    const resizeHandle = root.querySelector('.cms-freeform-handles [data-dir="se"]');
+    check(Boolean(resizeHandle), 'selected compact navigation exposes resize handles');
+    resizeHandle.setPointerCapture = () => {};
+    resizeHandle.hasPointerCapture = () => false;
+    const scale = view.getScale();
+    for (const [type,x,y] of [['pointerdown',100,100],['pointermove',100+840*scale,100+200*scale],
+      ['pointerup',100+840*scale,100+200*scale]]) {
+      resizeHandle.dispatchEvent(new PointerEvent(type,{bubbles:true,pointerId:51,button:0,clientX:x,clientY:y}));
+    }
+    check(resizedNavigation?.w === 960 && resizedNavigation?.h > 48,
+      'navigation resize saves the new pixel dimensions');
+    document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));
+    await paint();
+    check(!compactNav.hasAttribute('data-compact') && !view.navBox.hidden && view.compactNavigation.hidden,
+      'enlarged navigation automatically replaces the burger when the links fit');
     stopEditing();
     check(!root.querySelector('.cms-compact-navigation-edit'), 'compact edit target is removed on editor cleanup');
     stopEditing = mountFreeformEditor(root, page, view, editing, compactNav);
     check(root.querySelectorAll('.cms-compact-navigation-edit').length === 1,
       'remounting the editor does not duplicate navigation actions');
+    check(compactNav.querySelectorAll('.cms-navigation-settings').length === 1,
+      'remounting does not duplicate fallback navigation settings');
     stopEditing();
     view.destroy();
     root.replaceChildren();
     editedNavigation = false;
-    if (new URLSearchParams(location.search).has('grid')) {
+    if (params.has('compact-editor')) {
+      result.textContent = '{"checks": 1}';
+      result.dataset.result = 'pass';
+    } else if (params.has('grid')) {
       root.classList.add('grid-stack');
       config.pages[0].widgets[0].grid.row = 3;
       const grid = mountSchema5Widgets(GridStack, root, config, 'grid', document.createElement('nav'), {}, new Map(), editing);
@@ -104,8 +130,9 @@
       result.textContent = 'grid ready';
     } else if (new URLSearchParams(location.search).has('navigation')) {
       root.classList.add('cms-grid-guides');
+      config.settings.pageNavigationRect.w = 120;
       editing.onFreeformChange = (id, rect) => { result.dataset.saved = JSON.stringify({id, rect}); };
-      const freeform = mountSchema5Widgets(GridStack, root, config, 'grid', document.createElement('nav'), {}, new Map(), editing);
+      const freeform = mountSchema5Widgets(GridStack, root, config, 'grid', compactNav.cloneNode(true), {}, new Map(), editing);
       window.addEventListener('pagehide', () => freeform.destroy(), {once:true});
       result.textContent = 'navigation ready';
     } else {

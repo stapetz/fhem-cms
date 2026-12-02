@@ -72,6 +72,7 @@ export function mountFreeform(root, page, navigation, render, {background, editi
   root.append(viewport);
   let stacked = null;
   let compact = false;
+  let navigationEditing = false;
   let scale = 1;
   const pinPosition = widget => widget.position ?? pinPercentPoint({
     x: widget.rect.x + widget.rect.w / 2, y: widget.rect.y + widget.rect.h / 2,
@@ -150,7 +151,7 @@ export function mountFreeform(root, page, navigation, render, {background, editi
       canvas.style.setProperty('--cms-landscape-nav-target', `${24 / byWidth}px`);
       viewport.classList.remove('cms-freeform-stack');
     }
-    const showBurger = Boolean(burger) && (mobilePortrait
+    const showBurger = !navigationEditing && Boolean(burger) && (mobilePortrait
       || (mobileLandscape && (stack || !navigationFits(byWidth)))
       || (!small && !navigationFits(byWidth, false)));
     if (showBurger !== compact) {
@@ -248,6 +249,10 @@ export function mountFreeform(root, page, navigation, render, {background, editi
   resize();
   return {
     canvas, wrappers, navBox, compactNavigation, navigationRect, getScale: () => scale,
+    setNavigationEditing(active) {
+      navigationEditing = active;
+      resize();
+    },
     isPin: id => pinStates.get(id) === true,
     getPinFrame: () => ({...imageFrame}), pinPosition, placePin,
     destroy() {

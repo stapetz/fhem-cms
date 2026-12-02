@@ -1,0 +1,10 @@
+{
+  "date": "2026-12-02",
+  "version": "1.53.7-dev",
+  "title": "Kompakte Navigation direkt auswaehlen und vergroessern",
+  "changes": [
+    "Bearbeitungsstift direkt neben das Burgermenue statt an den rechten Seitenrand setzen.",
+    "Stift waehlt die aufgeklappte Navigation mit Groessenanpassern aus; nach der Bearbeitung bei genug Platz wieder Seitenlinks zeigen.",
+    "Navigationskonfiguration erhalten und doppelte Ersatzaktionen beim erneuten Editorstart vermeiden."
+  ]
+}

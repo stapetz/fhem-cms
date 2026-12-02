@@ -454,6 +454,9 @@ for (const [name, fixtures] of [
     [['140_asset_multiple.html', 17], ['140_asset_multiple.html?width=390', 17]]],
   ['Slideshow playback loads local images and handles missing files',
     [['139_slideshow_playback.html', 9]]],
+  ['Compact navigation pencil selects a resizable navigation beside its burger',
+    [['93_freeform.html?compact-editor=1', 1], ['93_freeform.html?compact-editor=1&width=820', 1],
+      ['93_freeform.html?compact-editor=1&width=390', 1]]],
   ['FHEM system monitor displays safe source data and configuration',
     [['120_system_monitor.html', 10], ['120_system_monitor.html?width=390', 10]]],
   ['Eventmonitor popup, standalone window and live event controls',
@@ -1746,10 +1749,14 @@ test('editor tools require activation and Freeform navigation supports real poin
     await browserResult(profile, `http://127.0.0.1:${server.address().port}/t/93_freeform.html?grid`, child, async command => {
       const ready = await command('Runtime.evaluate', {expression:
         `new Promise(resolve => { const timer = setInterval(() => {
-          if (document.querySelector('#result')?.textContent !== 'grid ready') return;
+          const output = document.querySelector('#result');
+          if (output?.textContent !== 'grid ready' && !output?.dataset.result) return;
           clearInterval(timer); resolve();
         },25); })`, awaitPromise:true, timeout:30000});
       assert.ok(!ready.exceptionDetails, JSON.stringify(ready));
+      const state = await command('Runtime.evaluate', {expression:
+        `document.querySelector('#result').textContent`, returnByValue:true});
+      assert.equal(state.result.value, 'grid ready');
       await command('Runtime.evaluate', {expression:
         `document.querySelector('.grid-stack-item:not(.cms-responsive-navigation) > .grid-stack-item-content').click()`});
       await command('Input.dispatchKeyEvent', {type:'keyDown', key:'Escape', code:'Escape', windowsVirtualKeyCode:27});
@@ -1779,23 +1786,27 @@ test('editor tools require activation and Freeform navigation supports real poin
         },25);
       })`);
       assert.equal(await read(`document.querySelector('#result').textContent`), 'navigation ready');
-      const center = await point('.cms-freeform-navigation');
+      const center = await point('.cms-compact-navigation-edit');
       await mouse('mouseMoved', center, 0);
-      assert.equal(await read(`document.elementFromPoint(${center.x},${center.y})?.closest('.cms-freeform-navigation')?.className`),
-        'cms-freeform-navigation', `Navigation hit at ${JSON.stringify(center)}`);
+      assert.equal(await read(`document.elementFromPoint(${center.x},${center.y})?.classList.contains('cms-compact-navigation-edit')`),
+        true, `Compact navigation pencil hit at ${JSON.stringify(center)}`);
       await mouse('mousePressed', center, 1);
       await mouse('mouseReleased', center, 0);
       await pause(40);
       assert.equal(await read(`document.querySelectorAll('.cms-freeform-handles button').length`), 8);
       const handle = await point('.cms-freeform-handles [data-dir=se]');
       await mouse('mousePressed', handle, 1);
-      await mouse('mouseMoved', {x:handle.x+40,y:handle.y+20}, 1);
+      await mouse('mouseMoved', {x:handle.x+400,y:handle.y+200}, 1);
       await pause(40);
       assert.match(await read(`document.querySelector('.cms-freeform-handles .cms-widget-dimensions')?.textContent`), /\d+ × \d+ px/);
-      await mouse('mouseReleased', {x:handle.x+40,y:handle.y+20}, 0);
+      await mouse('mouseReleased', {x:handle.x+400,y:handle.y+200}, 0);
       const saved = await read(`JSON.parse(document.querySelector('#result').dataset.saved)`);
       assert.equal(saved.id, '__nav');
       assert.ok(saved.rect.w > 500 && saved.rect.h > 55);
+      await command('Input.dispatchKeyEvent', {type:'keyDown', key:'Escape', code:'Escape', windowsVirtualKeyCode:27});
+      assert.equal(await read(`document.querySelector('.cms-freeform-compact-navigation').hidden`), true,
+        'Navigation with enough room stays expanded after finishing the real resize gesture');
+      await read(`document.querySelector('.cms-freeform-navigation').click()`);
       const move = await point('.cms-freeform-navigation .cms-widget-drag');
       await mouse('mousePressed', move, 1);
       await mouse('mouseMoved', {x:move.x+40,y:move.y}, 1);

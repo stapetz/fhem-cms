@@ -2542,8 +2542,14 @@ body:has(> .cms-shell .cms-freeform-landscape-full) {
   height: auto;
 }
 .cms-freeform-compact-navigation .cms-nav-burger { min-width: 44px; min-height: 44px; }
-.cms-freeform-compact-navigation:has(.cms-compact-navigation-edit) { min-height: 48px; }
-.cms-compact-navigation-edit { position: absolute; top: 0; right: 0; min-width: 48px; min-height: 48px; }
+.cms-freeform-compact-navigation:not([hidden]):has(.cms-compact-navigation-edit) {
+  display: flex; align-items: flex-start; gap: 4px; min-height: 48px;
+}
+.cms-freeform-compact-navigation:has(.cms-compact-navigation-edit) .cms-nav {
+  position: relative; inset: auto; flex: none; max-width: calc(100% - 52px);
+}
+.cms-compact-navigation-edit { flex: none; min-width: 48px; min-height: 48px; }
+.cms-nav[data-compact] .cms-navigation-settings { display: none; }
 .cms-wizard-rotate { min-width: 48px; min-height: 48px; }
 .cms-freeform-compact-navigation .cms-nav[data-open] {
   width: min(24rem, 100%);
