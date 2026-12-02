@@ -94,6 +94,30 @@ try {
   check(getComputedStyle(item.shadowRoot.querySelector('img[data-frame]')).animationName
     === (new URLSearchParams(location.search).has('reduced') ? 'none' : 'fade'),
   'fade respects the reduced-motion preference');
+  for (let change = 0; change < 3; change++) {
+    await new Promise(resolve => setTimeout(resolve, 300));
+    await item.playback.move(1);
+    await item.updateComplete;
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    const frame = item.shadowRoot.querySelector('img[data-frame]');
+    const animation = frame.getAnimations()[0];
+    check(new URLSearchParams(location.search).has('reduced')
+      ? !animation
+      : animation?.playState === 'running' && Number(animation.currentTime) < 200,
+    `fade restarts on consecutive image change ${change + 1}`);
+    if (animation) {
+      animation.pause();
+      animation.currentTime = 300;
+      const opacity = Number(getComputedStyle(frame).opacity);
+      check(opacity > 0.1 && opacity < 0.95,
+        'fade has a visible intermediate opacity after 300ms instead of an immediate cut');
+      check(frame.previousElementSibling?.getAttribute('src') !== frame.getAttribute('src'),
+        'fade blends two different image sources');
+      animation.finish();
+    }
+  }
+  await item.playback.select(1);
+  await item.updateComplete;
   item.shadowRoot.querySelector('article').dispatchEvent(new KeyboardEvent('keydown', {key:'ArrowLeft',bubbles:true}));
   await waitFor(() => item.current.index === 0);
   check(item.current.source === `media/${id('a')}.png`, 'keyboard goes to previous image');

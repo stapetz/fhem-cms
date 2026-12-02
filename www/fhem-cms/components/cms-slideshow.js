@@ -24,7 +24,7 @@ export class FHEMCMSSlideshow extends LitElement {
     article { position:relative; width:100%; height:100%; overflow:hidden; border-radius:20px;
       container-type:inline-size; touch-action:pan-y; }
     img { position:absolute; inset:0; display:block; width:100%; height:100%; }
-    img[data-transition="fade"] { animation:fade .25s ease; }
+    img[data-transition="fade"] { animation:fade .6s ease both; }
     img[data-transition="slide"] { animation:slide .25s ease; }
     @keyframes fade { from { opacity:0; } to { opacity:1; } }
     @keyframes slide { from { opacity:.5; transform:translateX(10%); } to { opacity:1; transform:none; } }

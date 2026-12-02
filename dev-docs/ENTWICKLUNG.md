@@ -438,6 +438,17 @@ Widgettyp im Editor oder Backend verfügbar. #325 bleibt in Arbeit.
 
 ## Slideshow: interne Quellen und Wiedergabe (dev, Teilstand Refs #320, #321 und #323)
 
+Nach der Rueckmeldung zu kaum erkennbarem Fade (#321) dauert Ueberblenden
+600 statt 250 ms und haelt seinen Anfangszustand bereits vor dem ersten
+Animationsframe. Slide und harter Schnitt bleiben unveraendert.
+`t/142_slideshow_widget.html` prueft drei aufeinanderfolgende Wechsel,
+laufende Animationen, die echte Zwischen-Deckkraft nach 300 ms und
+unterschiedliche alte/neue Bildquellen; Reduced Motion bleibt animationsfrei.
+Desktop und 390px haben je 71, Reduced Motion 65 Browserchecks.
+Die bisherige reine Animationsnamen-Pruefung war kein Nachweis fuer einen
+wahrnehmbaren Verlauf. Die konkrete Safari-Rueckmeldung ist durch lokale
+Chrome-Tests allein nicht abschliessend als behoben nachgewiesen.
+
 Die Standardtimer in `slideshow-playback.js` rufen `globalThis.setTimeout`
 und `globalThis.clearTimeout` mit dem globalen Browserkontext auf. Native
 Timer duerfen nicht als Methoden des Players aufgerufen werden: WebKit

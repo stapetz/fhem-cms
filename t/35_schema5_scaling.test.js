@@ -444,8 +444,8 @@ async function testServer() {
 
 for (const [name, fixtures] of [
   ['Slideshow widget renders, configures and handles navigation',
-    [['142_slideshow_widget.html', 62], ['142_slideshow_widget.html?width=390', 62],
-      ['142_slideshow_widget.html?reduced=1', 62]]],
+    [['142_slideshow_widget.html', 71], ['142_slideshow_widget.html?width=390', 71],
+      ['142_slideshow_widget.html?reduced=1', 65]]],
   ['Slideshow bounds real image network requests for large catalogs',
     [['144_slideshow_network.html', 16]]],
   ['Slideshow indicators scroll by touch in narrow tiles',
