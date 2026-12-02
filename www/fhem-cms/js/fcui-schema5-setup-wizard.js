@@ -1940,39 +1940,100 @@ export class Schema5SetupWizard {
     ]);
   }
 
-  async #apply(isMagic = false) {
+  async #apply(isMagic = false, confirmedExistingDraft = false, previewPage = '') {
     if (this.#busy || this.#closed) return;
     let saveStarted = false;
+    let uploadedBackground;
+    let saved = false;
+    const generation = this.#renderGeneration;
     try {
       const state = this.#controller.snapshot();
       if (state.token !== this.#state.token) throw new Error('Der Konfigurationsstand hat sich geändert. Bitte die Seite neu laden.');
+      if (state.draft && !confirmedExistingDraft) {
+        this.#confirmExistingDraft(isMagic, previewPage);
+        return;
+      }
       const source = state.draft || state.live;
       this.#busy = true;
       this.#progress(3, 'Seiten und Widgets vorbereiten');
-      let config = buildSchema5SetupConfig(source, this.#pages, this.#startRoom);
-      if (isMagic) {
-        this.#progress(3, 'Standardhintergrund laden');
-        const background = await this.#client.uploadMagicBackground();
-        if (this.#suspended || this.#closed) return;
-        for (const page of config.pages) page.background = background;
+      let config;
+      if (this.#layoutMode === 'freeform') {
+        ({config} = this.#buildFreeform(source));
+      } else {
+        config = buildSchema5SetupConfig(source, this.#pages, this.#startRoom, this.#registry);
       }
-      if (typeof this.#fitNavigation === 'function') config = this.#fitNavigation(config);
-      config = arrangeSchema5SetupPages(config);
+      if (this.#theme !== null) {
+        if (!isSchema5InitialSetup(source)
+          || !CMS_THEMES.some(([value]) => value === this.#theme)) {
+          throw new Error('Ungültiges Wizard-Farbschema.');
+        }
+        config.theme = this.#theme;
+      }
+      const existing = new Map(source.pages.map(page => [page.id, page]));
+      const generated = new Set(config.pages.filter(page => {
+        const old = existing.get(page.id);
+        return !old || (old.widgets.length === 0 && page.widgets.length > 0);
+      }).map(page => page.id));
+      if (this.#layoutMode === 'grid') {
+        if (isSchema5InitialSetup(source) && typeof this.#fitNavigation === 'function') config = this.#fitNavigation(config);
+        config = arrangeSchema5SetupPages(config, generated);
+      }
+      if (isMagic && this.#layoutMode === 'grid') {
+        const needsBackground = config.pages.filter(page => generated.has(page.id)
+          && (!existing.has(page.id) || !Object.hasOwn(existing.get(page.id), 'background')));
+        if (needsBackground.length) {
+          this.#progress(3, 'Standardhintergrund laden');
+          uploadedBackground = magicBackgroundUpload(await this.#client.uploadMagicBackground());
+          if (this.#suspended || this.#closed || generation !== this.#renderGeneration) {
+            await this.#client.cleanupMagicBackground(uploadedBackground.path, uploadedBackground.cleanupToken);
+            uploadedBackground = undefined;
+            return;
+          }
+          for (const page of needsBackground) page.background = uploadedBackground.path;
+        }
+      }
       this.#saving = true;
       saveStarted = true;
+      this.#root.children[3].inert = true;
+      for (const action of this.#root.children[4].children) action.disabled = true;
       this.#status.removeAttribute('data-error');
       this.#status.textContent = isMagic ? 'Erstelle die Oberfläche …' : 'Entwurf wird gespeichert …';
       if (isMagic) this.#status.setAttribute('data-loading', '');
       else this.#status.removeAttribute('data-loading');
       this.#status.setAttribute('aria-busy', String(isMagic));
       this.#progress(4, 'Layout angeordnet; Entwurf speichern');
-      const result = await this.#controller.saveDraft(config, state.token);
+      const save = this.#controller.saveWizardDraft || this.#controller.saveDraft;
+      const result = await save.call(this.#controller, config, state.token);
+      saved = true;
+      if (uploadedBackground && typeof this.#client.releaseMagicBackground === 'function') {
+        const {path, cleanupToken} = uploadedBackground;
+        uploadedBackground = undefined;
+        void this.#client.releaseMagicBackground(path, cleanupToken).catch(error => {
+          console.error('FHEM CMS: Magic-Hintergrund-Lease konnte nicht freigegeben werden', error);
+        });
+      }
+      uploadedBackground = undefined;
       if (this.#suspended || this.#closed) return;
       this.#progress(5, 'Entwurf gespeichert');
       this.#onComplete?.();
       this.#finish({ saved: true, state: result });
     } catch (error) {
-      if (this.#suspended || this.#closed) return;
+      if (uploadedBackground && !saved) {
+        try {
+          if (typeof this.#client.cleanupMagicBackground !== 'function') {
+            throw new Error('Bereinigungsfunktion ist nicht verfügbar');
+          }
+          await this.#client.cleanupMagicBackground(uploadedBackground.path, uploadedBackground.cleanupToken);
+        } catch (cleanupError) {
+          const message = cleanupError?.message || String(cleanupError);
+          error = new Error(`${error?.message || String(error)}; Magic-Hintergrund blieb möglicherweise bestehen: ${message}`);
+          if (this.#suspended || this.#closed) {
+            console.error('FHEM CMS: Magic-Hintergrund konnte nach abgebrochener Erstellung nicht bereinigt werden', cleanupError);
+          }
+        }
+        uploadedBackground = undefined;
+      }
+      if (this.#suspended || this.#closed || (!saveStarted && generation !== this.#renderGeneration)) return;
       this.#status.removeAttribute('data-loading');
       this.#status.setAttribute('aria-busy', 'false');
       this.#status.setAttribute('data-error', '');
@@ -1998,6 +2059,8 @@ export class Schema5SetupWizard {
   #finish(outcome) {
     if (this.#closed) return;
     this.#closed = true;
+    this.#preview?.close();
+    this.#preview = null;
     if (typeof this.#root.close === 'function' && this.#root.open) this.#root.close();
     this.#root.remove();
     this.#onClose(outcome);
@@ -2006,6 +2069,8 @@ export class Schema5SetupWizard {
   suspend() {
     if (this.#closed || this.#suspended) return;
     this.#suspended = true;
+    this.#preview?.close();
+    this.#preview = null;
     this.#root.hidden = true;
     if (!this.#busy) this.close();
   }
@@ -2013,6 +2078,8 @@ export class Schema5SetupWizard {
   close() {
     if (this.#closed) return;
     this.#closed = true;
+    this.#preview?.close();
+    this.#preview = null;
     if (typeof this.#root.close === 'function' && this.#root.open) this.#root.close();
     this.#root.replaceChildren();
   }

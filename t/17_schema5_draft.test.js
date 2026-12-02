@@ -18,6 +18,39 @@ const config = () => ({
   ] }],
 });
 
+test('wizard draft saves expose a verified one-step rollback without changing live', async () => {
+  const live = config();
+  const previous = config();
+  previous.pages[0].title = 'Vorheriger Entwurf';
+  let state = { live, draft: previous, token: 'a'.repeat(64), wizardRollback: false };
+  const controller = new Schema5DraftController({
+    read: async () => structuredClone(state),
+    save: async () => { throw new Error('wizard must use the dedicated save action'); },
+    wizardSave: async (draft, token) => {
+      assert.equal(token, state.token);
+      state = { live, draft: structuredClone(draft), token: 'b'.repeat(64), wizardRollback: true };
+    },
+    wizardUndo: async (token) => {
+      assert.equal(token, state.token);
+      state = { live, draft: structuredClone(previous), token: 'c'.repeat(64), wizardRollback: false };
+    },
+    publish: async () => {},
+    discard: async () => {},
+  });
+  await controller.reload();
+  const wizardDraft = config();
+  wizardDraft.pages[0].title = 'Wizard';
+  const saved = await controller.saveWizardDraft(wizardDraft, 'a'.repeat(64));
+  assert.equal(saved.draft.pages[0].title, 'Wizard');
+  assert.equal(saved.wizardRollback, true);
+  assert.equal(saved.live.pages[0].title, live.pages[0].title);
+  const undone = await controller.undoWizard(saved.token);
+  assert.equal(undone.draft.pages[0].title, 'Vorheriger Entwurf');
+  assert.equal(undone.wizardRollback, false);
+  assert.equal(undone.live.pages[0].title, live.pages[0].title);
+  await assert.rejects(controller.undoWizard(undone.token), /keine rueckgaengig/);
+});
+
 test('widget duplication creates a distinct copy in a free grid position and saves only a draft', async () => {
   const live = config();
   let state = { live, draft: null, token: 'a'.repeat(64) };

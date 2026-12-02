@@ -182,12 +182,19 @@ sub FHEMCMS_AssetUsage {
     my ($dir) = FHEMCMS_AssetPaths($name);
     my $href = $asset->{image} ? "media/$asset->{file}" : "../../fhemcms-assets/$name/$asset->{id}";
     my @usage;
+    my @configs;
     for my $entry (['config.json', 'Live'], ['draft.json', 'Entwurf']) {
         my $path = File::Spec->catfile($dir, $entry->[0]);
         next if ($entry->[0] eq 'draft.json' && !-e $path && !-l $path);
         my ($bytes, $error) = FHEMCMS_ReadFile($path);
         die "$error\n" if (defined($error));
-        my $config = FHEMCMS_AssetDecode($bytes);
+        push(@configs, [FHEMCMS_AssetDecode($bytes), $entry->[1]]);
+    }
+    my ($rollbackConfig, $rollbackError) = FHEMCMS_WizardRollbackDraft($dir);
+    die "$rollbackError\n" if (defined($rollbackError));
+    push(@configs, [$rollbackConfig, 'Wizard-Rücknahme']) if (defined($rollbackConfig));
+    for my $entry (@configs) {
+        my ($config, $source) = @{$entry};
         die "Verwendungen koennen nicht sicher geprueft werden\n" if (ref($config) ne 'HASH' || ref($config->{pages}) ne 'ARRAY');
         for my $page (@{$config->{pages}}) {
             die "Ungueltige Seite bei Verwendungspruefung\n" if (ref($page) ne 'HASH' || ref($page->{widgets}) ne 'ARRAY');
@@ -196,13 +203,13 @@ sub FHEMCMS_AssetUsage {
                     || $page->{background} !~ m{\Amedia/[0-9a-f]{32}\.(?:png|jpg|gif)\z}));
             if ($asset->{image} && defined($page->{background})
                 && $page->{background} eq $href) {
-                push(@usage, { source => $entry->[1], page => $page->{id},
+                push(@usage, { source => $source, page => $page->{id},
                     pageTitle => $page->{title}, widget => 'background', title => 'Seitenhintergrund' });
             }
             for my $widget (@{$page->{widgets}}) {
                 if (index($ASSET_JSON->encode($widget), $href) >= 0
                     || (!$asset->{image} && index($ASSET_JSON->encode($widget), "/$asset->{id}") >= 0)) {
-                    push(@usage, { source => $entry->[1], page => $page->{id},
+                    push(@usage, { source => $source, page => $page->{id},
                         pageTitle => $page->{title}, widget => $widget->{id}, title => $widget->{title} // $widget->{type} });
                 }
             }

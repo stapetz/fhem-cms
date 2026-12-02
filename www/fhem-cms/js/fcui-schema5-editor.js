@@ -59,6 +59,7 @@ export class Schema5Editor {
   #previewToggle;
   #publish;
   #discard;
+  #undoWizard;
   #reloadButton;
   #status;
   #content;
@@ -122,6 +123,9 @@ export class Schema5Editor {
     this.#discard = document.createElement('button');
     this.#discard.type = 'button';
     this.#discard.textContent = 'Entwurf verwerfen';
+    this.#undoWizard = document.createElement('button');
+    this.#undoWizard.type = 'button';
+    this.#undoWizard.textContent = 'Wizard-Erstellung rückgängig machen';
     this.#reloadButton = document.createElement('button');
     this.#reloadButton.type = 'button';
     this.#reloadButton.textContent = 'Zustand erneut laden';
@@ -140,7 +144,7 @@ export class Schema5Editor {
     this.#arrange = document.createElement('button');
     this.#arrange.type = 'button';
     this.#arrange.textContent = 'Widgets automatisch anordnen';
-    for (const button of [this.#page, this.#publish, this.#discard, this.#reloadButton,
+    for (const button of [this.#page, this.#publish, this.#discard, this.#undoWizard, this.#reloadButton,
       this.#widgets, this.#arrange]) {
       button.className = 'cms-button';
     }
@@ -165,7 +169,7 @@ export class Schema5Editor {
     this.#previewToggle.title = 'In der Seitenvorschau wirken Geräteaktionen wie in der Live-Ansicht.';
     this.#previewToggle.className = 'cms-button cms-grid-toggle';
     this.#previewToggle.setAttribute('aria-pressed', 'false');
-    const fileActions = [this.#publish, this.#discard, this.#backup, this.#assets];
+    const fileActions = [this.#publish, this.#discard, this.#undoWizard, this.#backup, this.#assets];
     this.#menu('Datei', fileActions);
     this.#menu('Bearbeiten', [this.#page, ...createCmsAdminMenuLinks({ adminMenuEnabled })]);
     this.#menu('Einfügen', [this.#widgets, this.#addDevice, this.#setup]);
@@ -213,6 +217,7 @@ export class Schema5Editor {
     });
     this.#publish.addEventListener('click', () => this.#draftAction('publish'));
     this.#discard.addEventListener('click', () => this.#draftAction('discard'));
+    this.#undoWizard.addEventListener('click', () => this.#undoWizardDraft());
     this.#reloadButton.addEventListener('click', () => this.#reload().catch((error) => this.#error(error)));
   }
 
@@ -275,6 +280,8 @@ export class Schema5Editor {
   }
 
   #setActions(enabled, hasDraft) {
+    const hasWizardRollback = enabled && typeof this.#controller.undoWizard === 'function'
+      && this.#controller.snapshot().wizardRollback === true;
     this.#page.disabled = !enabled;
     this.#widgets.disabled = !enabled;
     this.#addDevice.disabled = !enabled;
@@ -286,6 +293,8 @@ export class Schema5Editor {
     this.#previewToggle.disabled = !enabled;
     this.#publish.disabled = !enabled || !hasDraft;
     this.#discard.disabled = !enabled || !hasDraft;
+    this.#undoWizard.hidden = !hasWizardRollback;
+    this.#undoWizard.disabled = !enabled || !hasWizardRollback;
   }
 
   #onHide = () => {
@@ -608,6 +617,29 @@ export class Schema5Editor {
       this.#status.textContent = action === 'publish' ? 'Entwurf wird veröffentlicht …' : 'Entwurf wird verworfen …';
       const result = await (action === 'publish'
         ? this.#controller.publishDraft(state.token) : this.#controller.discardDraft(state.token));
+      await this.#display(result, actionGeneration);
+    } catch (error) {
+      if (actionGeneration === this.#generation) this.#error(error);
+    }
+  }
+
+  async #undoWizardDraft() {
+    if (!this.#active || this.#suspended || !this.#view || this.#undoWizard.disabled) return;
+    let actionGeneration = this.#generation;
+    try {
+      const state = this.#controller.snapshot();
+      const generation = this.#generation;
+      if (!this.#browser.confirm('Die letzte Wizard-Erstellung rückgängig machen? Der Live-Stand bleibt unverändert.')) return;
+      if (!this.#active || this.#suspended || generation !== this.#generation) return;
+      this.#generation += 1;
+      actionGeneration = this.#generation;
+      this.#setActions(false, false);
+      this.#view.stop();
+      this.#view = null;
+      this.#content.replaceChildren();
+      this.#status.removeAttribute('data-error');
+      this.#status.textContent = 'Wizard-Erstellung wird rückgängig gemacht …';
+      const result = await this.#controller.undoWizard(state.token);
       await this.#display(result, actionGeneration);
     } catch (error) {
       if (actionGeneration === this.#generation) this.#error(error);

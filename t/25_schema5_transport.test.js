@@ -123,6 +123,14 @@ test('versioned transport and public command enforce state, validation and backu
     const discarded = await second.discardDraft(recovered.token);
     assert.equal(discarded.draft, null);
     assert.equal(discarded.live.pages[0].title, 'Änderung');
+    const wizardDraft = structuredClone(discarded.live);
+    wizardDraft.pages[0].title = 'Wizard';
+    const wizardSaved = await second.saveWizardDraft(wizardDraft, discarded.token);
+    assert.equal(wizardSaved.wizardRollback, true);
+    assert.equal(wizardSaved.live.pages[0].title, 'Änderung');
+    const wizardUndone = await second.undoWizard(wizardSaved.token);
+    assert.equal(wizardUndone.draft, null);
+    assert.equal(wizardUndone.live.pages[0].title, 'Änderung');
     assert.match(invoke('public', 'save', discarded.token, 'e30=').error, /ungueltig/);
   } finally {
     globalThis.fetch = originalFetch;

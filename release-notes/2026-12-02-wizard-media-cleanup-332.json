@@ -1,0 +1,8 @@
+{
+  "date": "2026-12-02",
+  "version": "1.52.0-dev",
+  "title": "Nicht verwendete Magic-Hintergruende bereinigen",
+  "changes": [
+    "Fehlgeschlagene Wizard-Speicherungen bereinigen neue, ungenutzte Bilder sicher. Refs #332"
+  ]
+}
