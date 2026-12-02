@@ -788,13 +788,20 @@ if (child) {
       const doc = preview.frame.contentDocument;
       const nav = doc.querySelector('.cms-freeform-navigation');
       const widget = doc.querySelector('.cms-freeform-widget');
+      check(generated.config.pages[0].navigationRect.h <= 100,
+        `${type}: many-room navigation reserves only a compact row`);
+      check(widget.getBoundingClientRect().top < height / 2,
+        `${type}: the first widget remains visible in the upper half of the device`);
       if (!nav.hidden) {
         const bounds = nav.getBoundingClientRect();
         const links = [...nav.querySelectorAll('.cms-nav-link')];
         check(links.every(link => {
           const box = link.getBoundingClientRect();
           return box.bottom <= bounds.bottom + 1 && box.right <= bounds.right + 1;
-        }), `${type}: long navigation labels fit their reserved region`);
+        }), `${type}: long navigation labels fit their reserved region: ${JSON.stringify({
+          nav:bounds.toJSON(), cls:nav.querySelector('.cms-nav').outerHTML.slice(0,1000),
+          links:links.map(link => link.getBoundingClientRect().toJSON()),
+        })}`);
         check(widget.getBoundingClientRect().top >= bounds.bottom - 1,
           `${type}: navigation does not overlap widgets`);
       } else {

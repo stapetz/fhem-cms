@@ -16,6 +16,22 @@ den bisherigen oder einen früher geplanten Stand; sie sind kein Nachweis, dass 
 neue Ziel bereits umgesetzt ist. Übergang, Datenmigration und abweichendes Verhalten
 werden vor der jeweiligen Umsetzung geklärt und in den Issues festgehalten.
 
+## Wizard-Navigationshoehe (dev, 1.52.1-dev, Refs #330)
+
+Neue Freeform-Wizardseiten reservieren fuer die horizontale, adaptive
+Navigation genau eine Zeile, unabhaengig von der Zahl der Raumseiten.
+Bei Platzmangel nutzt die Navigation ihr kompaktes Menue, auch auf dem
+Desktop, damit lange Seitentitel keine Widgets ueberdecken.
+Bestehende Seitenformate und Navigationsrechtecke bleiben unveraendert.
+Bereits mit uebergrosser Navigation gespeicherte Entwuerfe werden nicht
+automatisch umgebaut; fuer den korrigierten Vorschlag den Wizard erneut
+auf einem leeren Teststand ausfuehren.
+
+Regression: `node --test t/52_schema5_setup_wizard.test.js` prueft 20 Raeume
+mit und ohne Magic-Startuebersicht auf allen Zielgeraeten und in beiden
+Ausrichtungen. Navigationshoehe hoechstens 100 Pixel, erste Widgets in der
+oberen Geraetehaelfte und kein Ueberlappen der Navigation sind Pflicht.
+
 ## Wizard-Discovery: erster Teilstand (dev, Refs #327)
 
 Magic beschränkt Geräte nicht mehr auf eine feste Typ-Positivliste, sondern
