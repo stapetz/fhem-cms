@@ -467,7 +467,7 @@ export class Schema5PagePanel {
     const height = size('Höhe (px)', initial.height);
     const advanced = inherited ? element('div') : extras;
     const scaling = select(advanced, 'Skalierung', [['fit', 'Automatisch (Browserbreite nutzen)'], ['width', 'Breite füllen'], ['none', '1:1, bei Platzmangel verkleinern']], initial.scaling, 'cms-freeform-advanced');
-    const snap = select(advanced, 'Fangraster', [1, 5, 10].map(n => [n, `${n} px`]), initial.snapGrid, 'cms-freeform-advanced');
+    const snap = select(advanced, 'Fangraster', [1, 5, 10, 20].map(n => [n, `${n} px`]), initial.snapGrid, 'cms-freeform-advanced');
     const mobile = select(advanced, 'Smartphone und Tablet', [['stack', 'Stapeln'], ['scale', 'Layout behalten']], initial.mobileBehavior, 'cms-freeform-advanced');
     const button = (text, fn) => {
       const control = element('button', text);

@@ -973,7 +973,7 @@ sub FHEMCMS_ValidateConfig {
         if (exists($canvas->{snapGrid})) {
             my $snap = $canvas->{snapGrid};
             return 'Ungueltiger Wert fuer canvas.snapGrid'
-                if (!$isPixelInt->($snap, 1, 10) || ($snap != 1 && $snap != 5 && $snap != 10));
+                if (!$isPixelInt->($snap, 1, 20) || ($snap != 1 && $snap != 5 && $snap != 10 && $snap != 20));
         }
         return 'Ungueltiger Wert fuer canvas.mobileBehavior'
             if (exists($canvas->{mobileBehavior}) && (!defined($canvas->{mobileBehavior}) || ref($canvas->{mobileBehavior})

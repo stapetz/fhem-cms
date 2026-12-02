@@ -197,6 +197,11 @@ $legacy->{pages}[0]{layoutMode} = 'grid';
 like(FHEMCMS_ValidateConfig($legacy, 5), qr/layoutMode/, 'schema 5 rejects schema 6 fields');
 
 my $defaults = $json->decode($bytes);
+$defaults->{pages}[1]{canvas}{snapGrid} = 20;
+is(FHEMCMS_ValidateConfig($defaults, 6), undef, '20 pixel snap grid is accepted in schema 6');
+$defaults->{settings}{pageCanvas} = {width => 1280, height => 800, snapGrid => 20};
+is(FHEMCMS_ValidateConfig($defaults, 6), undef, '20 pixel snap grid is accepted for shared canvas');
+delete $defaults->{settings}{pageCanvas};
 delete @{$defaults->{pages}[1]{canvas}}{qw(scaling snapGrid mobileBehavior)};
 $defaults->{pages}[0]{layoutMode} = 'grid';
 is(FHEMCMS_ValidateConfig($defaults, 6), undef, 'optional canvas settings and explicit grid are accepted');

@@ -71,7 +71,7 @@ like(FHEMCMS_WriteVersion5Draft($dataDir, $next, $gridState->{token}, 1), qr/min
     'grid-only schema bump refused');
 $next->{pages}[0]{layoutMode} = 'freeform';
 $next->{pages}[0]{background} = "media/$mediaName";
-$next->{pages}[0]{canvas} = {width => 200, height => 200};
+$next->{pages}[0]{canvas} = {width => 200, height => 200, snapGrid => 20};
 $next->{pages}[0]{renderAsPins} = JSON::PP::true;
 $next->{pages}[0]{backgroundDim} = 0.25;
 $next->{pages}[0]{overrideBackground} = JSON::PP::true;

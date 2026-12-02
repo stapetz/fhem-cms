@@ -76,6 +76,9 @@ test('drag and resize find the nearest guide; Alt disables raster and guides', (
     {rect: {...rect, w: 54}, guides: []});
   assert.equal(freeformGesture(rect, 'w', 100, 0, canvas, [], true).rect.w, 10);
   assert.equal(freeformGesture(rect, 'move', -200, 300, canvas, [], true).rect.y, 150);
+  const grid20 = {...canvas, snapGrid: 20};
+  assert.deepEqual(freeformGesture({x: 20, y: 20, w: 40, h: 40}, 'move', 11, 11, grid20, [], false).rect,
+    {x: 40, y: 40, w: 40, h: 40});
 });
 
 test('mobile reader order clusters rows and is deterministic for equal coordinates', () => {

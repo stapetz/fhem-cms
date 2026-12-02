@@ -498,6 +498,105 @@ export function buildSchema5SetupConfig(source, plans, startRoom = '', registry 
   return config;
 }
 
+export function buildWizardFreeformConfig(source, plans, startRoom, canvas, layout,
+  registry = defaultWizardWidgetRegistry) {
+  const existingCanvas = source?.pages && hasExistingCanvas(source)
+    ? cmsPageCanvas(source) : null;
+  if (!existingCanvas && (source?.settings?.pageCanvas || source?.settings?.sharedFreeformSize
+    || source?.pages?.some(page => page.layoutMode === 'freeform' || page.widgets?.length))) {
+    throw new Error('Das gemeinsame Seitenformat muss vor der Freeform-Erstellung berücksichtigt werden.');
+  }
+  if (!existingCanvas && !startRoom) throw new Error('Eine Wizard-Startseite ist für das Freeform-Layout erforderlich.');
+  if (existingCanvas && startRoom) throw new Error('Die bestehende Startseite muss beibehalten werden.');
+  if (!layout || !Number.isInteger(layout.top) || !Number.isInteger(layout.gap)
+    || layout.top < 48 + layout.gap) {
+    throw new Error('Der Wizard muss ausreichend Platz für die Navigation lassen.');
+  }
+  const density = layout.density ?? 'comfortable';
+  if (!['comfortable', 'compact'].includes(density)) throw new Error('Ungültige Wizard-Layoutdichte.');
+  const config = buildSchema5SetupConfig(source, plans, startRoom, registry);
+  if (!existingCanvas) config.navigation.orientation = 'horizontal';
+  canvas = existingCanvas ? {...existingCanvas} : canvas;
+  const step = existingCanvas || canvas.snapGrid === 20 ? 20 : 1;
+  const alignUp = value => Math.ceil(value / step) * step;
+  const navMargin = alignUp(layout.margin);
+  const navRowHeight = Math.max(64, Math.ceil(canvas.width / 75 * 1.05 * 1.6) + 8);
+  const navHeight = alignUp(config.pages.length * navRowHeight + Math.max(0, config.pages.length - 1) * 8);
+  const grid = source.navigation.grid;
+  const cell = canvas.width / Number(source.settings.gridColumns);
+  const existingNavigation = existingCanvas && (cmsPageNavigationRect(source)
+    ?? fitFreeformRect({x:(grid.col - 1) * cell, y:(grid.row - 1) * cell,
+      w:grid.w * cell, h:grid.h * cell}, canvas));
+  const safeLayout = {...layout, step, top: existingCanvas
+    ? Math.max(layout.top, alignUp(existingNavigation.y + existingNavigation.h + layout.gap))
+    : Math.max(layout.top, navHeight + alignUp(layout.gap))};
+  const initialPage = source.pages.find(page => page.id === 'start');
+  const reuseStart = Boolean(startRoom && initialPage && initialPage.title === 'Start'
+    && initialPage.layoutMode !== 'freeform' && initialPage.widgets.length === 0);
+  const results = [];
+  for (const plan of plans.filter(entry => entry.included)) {
+    const page = reuseStart && plan.room === startRoom
+      ? config.pages.find(entry => entry.id === 'start')
+      : config.pages.find(entry => entry.title === plan.title.trim());
+    if (!page) throw new Error(`Wizard-Seite „${plan.title}“ wurde nicht erstellt.`);
+    const suggestions = plan.widgets.filter(entry => entry.included);
+    if (suggestions.length !== page.widgets.length) throw new Error('Wizard-Widgetzuordnung ist unvollständig.');
+    const items = page.widgets.map((widget, index) => {
+      const adapter = registry.require(widget.type);
+      const metadata = adapter.bento(suggestions[index]);
+      if (metadata.compactHeight !== undefined && (!Number.isInteger(metadata.compactHeight)
+        || metadata.compactHeight < metadata.minHeight || metadata.compactHeight > metadata.height)) {
+        throw new Error(`Ungültige kompakte Höhe für „${widget.type}“`);
+      }
+      return {...metadata, height: density === 'compact' ? metadata.compactHeight ?? metadata.height : metadata.height,
+        id: widget.id, priority: adapter.priority + 1};
+    });
+    const result = planWizardBento(items, canvas, safeLayout);
+    if (existingCanvas && result.canvas.height !== canvas.height) {
+      throw new Error('Die neuen Widgets passen nicht in das bestehende Seitenformat. Bitte weniger Widgets auswählen.');
+    }
+    const rectangles = new Map(result.rectangles.map(({id, rect}) => [id, rect]));
+    page.layoutMode = 'freeform';
+    page.canvas = result.canvas;
+    if (!existingCanvas) page.navigationRect = {x: navMargin, y: navMargin,
+      w: Math.floor((result.canvas.width - 2 * navMargin) / step) * step, h: navHeight};
+    for (const widget of page.widgets) widget.rect = rectangles.get(widget.id);
+    const navigation = existingNavigation || page.navigationRect;
+    results.push({page: page.id, occupied: navigation.w * navigation.h
+      + result.rectangles.reduce((sum, {rect}) => sum + rect.w * rect.h, 0)});
+  }
+  const height = Math.max(...results.map(({page}) => config.pages.find(entry => entry.id === page).canvas.height));
+  for (const result of results) {
+    const page = config.pages.find(entry => entry.id === result.page);
+    page.canvas.height = height;
+    result.whitespace = 1 - result.occupied / (page.canvas.width * height);
+    result.whitespaceTargetMet = result.whitespace >= 0.25 && result.whitespace <= 0.30;
+    delete result.occupied;
+  }
+  config.schemaVersion = 6;
+  schema5GridItems(config, config.pages[0].id);
+  return {config, results};
+}
+
+function retainGuidedChoices(page, previous) {
+  if (!previous) return page;
+  page.title = previous.title;
+  page.included = previous.included;
+  const choices = new Map();
+  for (const widget of previous.widgets) {
+    const {included, ...identity} = widget;
+    const key = JSON.stringify(identity);
+    if (!choices.has(key)) choices.set(key, []);
+    choices.get(key).push(included);
+  }
+  for (const widget of page.widgets) {
+    const {included, ...identity} = widget;
+    const matches = choices.get(JSON.stringify(identity));
+    if (matches?.length) widget.included = matches.shift();
+  }
+  return page;
+}
+
 export class Schema5SetupWizard {
   #root;
   #controller;
