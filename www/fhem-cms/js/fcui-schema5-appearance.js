@@ -4,6 +4,10 @@ export const LIQUID_DEFAULTS = { liquidIntensity: 47, liquidTransparency: 12 };
 export const NAVIGATION_STYLES = [
   ['classic', 'Klassisch'], ['tabs', 'Register'], ['underline', 'Unterstrichen'], ['cards', 'Kacheln'],
 ];
+export const CMS_THEMES = [
+  ['dark', 'Forest Green'], ['light', 'Hell'], ['liquid-glass', 'Liquid Glass'],
+  ['oled-black', 'OLED Black'], ['catppuccin-mocha', 'Catppuccin Mocha'],
+];
 
 export function navigationStyle(navigation) {
   const style = navigation?.style === undefined ? 'classic' : navigation.style;

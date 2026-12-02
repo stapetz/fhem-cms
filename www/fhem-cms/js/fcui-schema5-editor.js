@@ -32,7 +32,7 @@ export function createSchema5Editor({ GridStack, root, draftClient, liveClient, 
   const widgetServices = {
     ...(services === undefined ? createSchema5WidgetServices(draftClient) : services),
     freeformSupported: draftClient.freeformSupported === true,
-    createSettingsPreview: ({ pageId }) => new Schema5SettingsPreview({ browser, pageId }),
+    createSettingsPreview: ({ pageId, onStatus }) => new Schema5SettingsPreview({ browser, pageId, onStatus }),
   };
   return new Schema5Editor({ GridStack, root, controller, client: liveClient, services: widgetServices, browser,
     adminMenuEnabled: draftClient.adminMenuEnabled === true });
@@ -742,6 +742,8 @@ export class Schema5Editor {
         root: container,
         controller: this.#controller,
         client: this.#client,
+        freeformSupported: this.#services.freeformSupported === true,
+        createSettingsPreview: this.#services.createSettingsPreview,
         fitNavigation: (config) => this.#fitNavigation(config, view),
         onComplete: () => this.#markSetupWizardSeen(this.#controller.snapshot()),
         onDismiss: () => this.#markSetupWizardSeen(this.#controller.snapshot()),
