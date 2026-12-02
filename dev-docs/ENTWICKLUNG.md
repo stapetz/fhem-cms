@@ -185,8 +185,10 @@ sind: Ihre Thermostatvorschläge werden nicht über den direkten Raumscan
 Kanäle mit expliziter Zuordnung zu einem anderen nichttechnischen Raum werden
 nicht dem Raum des übergeordneten Geräts zugewiesen. Auch diese Abweichung
 wird in der Vorschau erklärt; im Rastermodus wird die Erstellung gestoppt.
-In der geführten Raumauswahl kann die Reihenfolge per Drag-and-drop oder mit
-beschrifteten 48-Pixel-Pfeilschaltflächen geändert werden; die Auswahl bleibt dabei erhalten,
+In der geführten Raumauswahl steht je Raum nur ein 48-Pixel-Rastergriff ganz
+links. Er erlaubt Drag-and-drop, Touch-/Stiftziehen und nach Fokussieren die
+Tasten Hoch/Runter sowie Pos1/Ende. Separate Pfeilbuttons entfallen.
+Abgebrochene Touch-Gesten aendern die Reihenfolge nicht. Die Auswahl bleibt dabei erhalten,
 und der erste ausgewählte Raum wird zunächst als Startseite vorgeschlagen.
 Die generierten Raumseiten behalten ihre gewählte Reihenfolge. Der bestehende
 Schutz einer vorhandenen Freeform-Startseite gilt unverändert.
@@ -255,8 +257,20 @@ im Assistenten besitzen mindestens 48 × 48 CSS-Pixel. Dies ist ein Teil des
 Guided Mode, nicht der vollständige fünfstufige Ablauf.
 Im geführten Freeform-Ablauf folgen auf die Geräteauswahl getrennte Ansichten
 für Widgetvorschläge, Layoutdichte und Zusammenfassung. Jede zeigt die echte
-aktionsfreie Vorschau; ein Vorschaufehler sperrt das Weitergehen oder Speichern.
+aktionsfreie Vorschau. Vorschaufehler nennen den betroffenen Raum als lesbaren
+Inline-Text statt nur als Statussymbol. Die Vorschauseiten bleiben auch bei
+einem ungueltigen Layout auswaehlbar. Von den Highlights ist der Wechsel zur
+Dichtekorrektur weiterhin erlaubt; der Wechsel zur Zusammenfassung und das
+Speichern bleiben dagegen bis zur erfolgreichen Vorschau gesperrt.
+Ein zu grosses Layout muss durch kompakte Dichte, ein breiteres Zielgeraet
+oder weniger Highlights korrigiert werden; keine Widgets werden still verworfen.
 Seitenauswahl und Dichte bleiben bei Zurück und erneutem Weiter erhalten.
+Die vier Cockpit-Aktionen teilen am Desktop eine gleich hohe Zeile; kleinere
+Ansichten nutzen ein ausgerichtetes Zwei- bzw. Einspaltenraster.
+Regression: `node --test t/52_schema5_setup_wizard.test.js` und Browserfall
+`Einrichtungsassistent zeigt echten Fortschritt` in `t/35_schema5_scaling.test.js`.
+Dieser prueft auch einen echten Hoehenueberlauf mit 48 Schaltern und die
+Korrektur ueber kompakte Dichte bis zur Zusammenfassung, ohne zu speichern.
 Für Freeform folgt auf das Cockpit ein eigener Zweckschritt mit der bestehenden
 Startseite als Orientierung. Raum- und Geräteauswahl zeigen einen vorläufigen
 Vorschlag ohne historische Daten; bei Auswahländerungen wird er aktualisiert.

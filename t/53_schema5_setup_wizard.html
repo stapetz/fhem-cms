@@ -87,6 +87,15 @@ try {
   check(!!root.querySelector('[data-panel="setup"]'), 'first-run wizard opens');
   check(![...root.querySelectorAll('button')].some((entry) => entry.textContent === 'Abbrechen'),
     'welcome has no cancel button');
+  const welcomeButtons = [...root.querySelector('.cms-setup-wizard-welcome-actions').children];
+  const welcomeBounds = welcomeButtons.map(entry => entry.getBoundingClientRect());
+  check(welcomeBounds.every(bounds => bounds.width > 0 && bounds.height >= 48
+    && bounds.left >= 0 && bounds.right <= innerWidth),
+  `welcome actions fit their available width: ${JSON.stringify(welcomeBounds)}`);
+  check(innerWidth < 1000 || welcomeBounds.every(bounds => Math.abs(bounds.top - welcomeBounds[0].top) < 1
+    && Math.abs(bounds.height - welcomeBounds[0].height) < 1), 'desktop welcome actions share one aligned row');
+  check(innerWidth >= 480 || welcomeBounds.every(bounds => Math.abs(bounds.left - welcomeBounds[0].left) < 1
+    && Math.abs(bounds.width - welcomeBounds[0].width) < 1), 'phone welcome actions use aligned full-width rows');
   const purposeLabel = [...root.querySelectorAll('[data-panel="setup"] label')]
     .find(label => label.textContent.includes('Einsatzzweck für die geführte Auswahl'));
   const purpose = purposeLabel?.querySelector('select');
@@ -101,14 +110,14 @@ try {
   check(document.activeElement === purpose, 'guided purpose selector is keyboard focusable');
   button('Räume und Geräte auswählen');
   await waitFor(() => root.textContent.includes('Räume auswählen'));
-  const roomUp = root.querySelector('[aria-label="Raum 02 nach oben"]');
+  const roomUp = root.querySelector('[aria-label="Raum 02 verschieben"]');
   check(roomUp && roomUp.getBoundingClientRect().width >= 48 && roomUp.getBoundingClientRect().height >= 48,
     'room ordering is accessible with touch-sized controls');
   const secondRoomChoice = roomUp.closest('.cms-setup-wizard-room').querySelector('input');
   secondRoomChoice.checked = false;
   secondRoomChoice.dispatchEvent(new Event('change'));
   roomUp.focus();
-  roomUp.click();
+  roomUp.dispatchEvent(new KeyboardEvent('keydown', {key:'ArrowUp',bubbles:true,cancelable:true}));
   check(root.querySelector('.cms-setup-wizard-room').textContent.includes('Raum 02'),
     'moving a room up changes the selected order');
   const movedChoice = root.querySelector('.cms-setup-wizard-room input');
@@ -117,6 +126,9 @@ try {
   movedChoice.dispatchEvent(new Event('change'));
   check(root.querySelector('[data-panel="setup"]').contains(document.activeElement),
     'room ordering keeps keyboard focus in the wizard');
+  check([...root.querySelectorAll('.cms-setup-wizard-room')].every(row =>
+    row.firstElementChild.matches('[data-room-drag]') && row.querySelectorAll('button').length === 1),
+  'room rows have only their leftmost grid handle, without up/down buttons');
   const dragHandle = root.querySelector('[data-room-drag]');
   const dropRoom = root.querySelectorAll('.cms-setup-wizard-room')[1];
   const transfer = new DataTransfer();
@@ -141,6 +153,28 @@ try {
     'dragging can also move a room earlier');
   check(root.querySelector('[data-panel="setup"]').contains(document.activeElement),
     'after dragging, keyboard focus remains on the moved room controls');
+  const touchHandle = root.querySelector('[data-room-drag]');
+  touchHandle.scrollIntoView({block:'center'});
+  touchHandle.setPointerCapture = () => {};
+  touchHandle.hasPointerCapture = () => false;
+  const touchFrom = touchHandle.getBoundingClientRect();
+  const touchTo = root.querySelectorAll('.cms-setup-wizard-room')[1].getBoundingClientRect();
+  const touchEvent = type => new PointerEvent(type, {bubbles:true,pointerType:'touch',pointerId:23,button:0,
+    clientX:touchFrom.x + touchFrom.width / 2,
+    clientY:type === 'pointerdown' ? touchFrom.y + touchFrom.height / 2 : touchTo.y + touchTo.height / 2});
+  touchHandle.dispatchEvent(touchEvent('pointerdown'));
+  touchHandle.dispatchEvent(touchEvent('pointermove'));
+  touchHandle.dispatchEvent(touchEvent('pointercancel'));
+  touchHandle.dispatchEvent(touchEvent('pointerup'));
+  check(root.querySelector('.cms-setup-wizard-room').textContent.includes('Raum 02'),
+    'cancelled touch reorder preserves the original room order');
+  touchHandle.dispatchEvent(touchEvent('pointerdown'));
+  touchHandle.dispatchEvent(touchEvent('pointermove'));
+  touchHandle.dispatchEvent(touchEvent('pointerup'));
+  check(root.querySelectorAll('.cms-setup-wizard-room')[1].textContent.includes('Raum 02'),
+    'touch drag reorders through the left grid handle');
+  root.querySelectorAll('[data-room-drag]')[1]
+    .dispatchEvent(new KeyboardEvent('keydown', {key:'ArrowUp',bubbles:true,cancelable:true}));
   button('Weiter');
   check(root.textContent.includes('Geräte in „Raum 02“ auswählen'),
     'the first room in the selected order is processed first');
@@ -638,6 +672,60 @@ try {
   await waitFor(() => savingOutcome?.saved);
   check(savingOutcome.saved === true, 'save confirmation closes the wizard');
   savingWizard.close();
+  root.replaceChildren();
+  const recoveryRoot = document.createElement('section');
+  recoveryRoot.dataset.panel = 'setup';
+  recoveryRoot.className = 'cms-editor-dialog';
+  root.append(recoveryRoot);
+  let recoveryPreview, recoveryStatus;
+  const recoveryWizard = new Schema5SetupWizard({root:recoveryRoot,
+    controller:{snapshot:() => ({live,draft:null,token:'token'}),
+      saveDraft:() => { throw new Error('Invalid preview must never save'); }},
+    client:{jsonlist:async () => Array.from({length:49}, (_,index) => ({
+      name:`Overflow${index}`, type:'Shelly', rooms:[index < 48 ? 'Voller Raum' : 'Zweiter Raum'],
+      readings:{state:'off'},sets:'on:noArg off:noArg',
+    }))}, onClose:() => {},freeformSupported:true,
+    createSettingsPreview:({onStatus}) => ({element:document.createElement('div'),
+      update:config => { recoveryPreview = config; recoveryStatus = onStatus; onStatus('updated'); },close() {}})});
+  const recoveryAction = text => [...recoveryRoot.querySelectorAll('button')]
+    .find(entry => entry.textContent === text);
+  const recoveryChoice = text => [...recoveryRoot.querySelectorAll('label')]
+    .find(entry => entry.firstChild.textContent.trim() === text)?.querySelector('select');
+  const recoveryLayout = recoveryRoot.querySelector('select');
+  recoveryLayout.value = 'freeform'; recoveryLayout.dispatchEvent(new Event('change'));
+  const recoveryTarget = recoveryChoice('Zielgerät für Freeform');
+  recoveryTarget.value = 'phone'; recoveryTarget.dispatchEvent(new Event('change'));
+  recoveryAction('Räume und Geräte auswählen').click();
+  recoveryAction('Weiter zur Raumauswahl').click();
+  await waitFor(() => recoveryRoot.textContent.includes('Räume auswählen'));
+  recoveryAction('Weiter').click();
+  recoveryAction('Nächster Raum').click();
+  recoveryAction('Vorschläge prüfen').click();
+  await waitFor(() => recoveryRoot.querySelector('h2')?.textContent === 'Highlights auswählen');
+  check(recoveryRoot.textContent.includes('maximale Canvas-Höhe')
+    && recoveryRoot.textContent.includes('Raum „Voller Raum“'), 'overflow names the room requiring correction');
+  const recoveryError = recoveryRoot.querySelector('.cms-setup-wizard-preview [data-error]');
+  const recoveryErrorStyle = getComputedStyle(recoveryError);
+  check(parseFloat(recoveryErrorStyle.fontSize) >= 12 && recoveryErrorStyle.position === 'static',
+    'blocking preview errors are readable inline rather than hidden in a zero-font status icon');
+  const recoverySelect = recoveryChoice('Vorschauseite');
+  check(recoverySelect.options.length === 2, 'preview pages remain selectable when geometry cannot be built');
+  check(!recoveryAction('Layoutdichte wählen').disabled, 'invalid comfortable layout does not lock access to density');
+  recoveryAction('Layoutdichte wählen').click();
+  check(recoveryAction('Zur Zusammenfassung').disabled, 'invalid density cannot advance to saving');
+  const recoveryDensity = recoveryChoice('Layoutdichte');
+  recoveryDensity.value = 'compact'; recoveryDensity.dispatchEvent(new Event('change'));
+  check(!recoveryAction('Zur Zusammenfassung').disabled && recoveryPreview.schemaVersion === 6,
+    'compact density recovers the actual overflowing layout');
+  const pageChoice = recoveryChoice('Vorschauseite');
+  pageChoice.value = pageChoice.options[1].value; pageChoice.dispatchEvent(new Event('change'));
+  const chosenPage = pageChoice.value;
+  recoveryAction('Zur Zusammenfassung').click();
+  check(recoveryChoice('Vorschauseite').value === chosenPage,
+    'preview page selection survives the transition to summary');
+  recoveryStatus('error');
+  check(recoveryAction('Als Entwurf übernehmen').disabled, 'preview rendering errors keep final saving blocked');
+  recoveryWizard.close();
   output.dataset.result = 'pass';
   output.textContent = JSON.stringify({ checks });
 } catch (error) {
