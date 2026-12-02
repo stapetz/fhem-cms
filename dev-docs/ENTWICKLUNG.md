@@ -4393,6 +4393,14 @@ Im Bearbeitungsmodus (`layoutMode = !VIEW_MODE`, kein Umschalter mehr) liegt üb
 
 ## Slideshow: interne Quellen und Wiedergabe (dev, Teilstand Refs #320, #321 und #323)
 
+Die Standardtimer in `slideshow-playback.js` rufen `globalThis.setTimeout`
+und `globalThis.clearTimeout` mit dem globalen Browserkontext auf. Native
+Timer duerfen nicht als Methoden des Players aufgerufen werden: WebKit
+weist den falschen Receiver zurueck. Injizierte Testtimer bleiben moeglich.
+`t/137_slideshow_playback.test.js` prueft einen strikten globalen Receiver,
+Autoplay und Dispose; `t/139_slideshow_playback.html` prueft native Timer,
+Bildwechsel und Pausieren im Browser.
+
 Neue Assetmanager-Uploads speichern den serverseitigen Abschlusszeitpunkt
 `uploadedAt` als ganzzahlige Unix-Sekunden. Deduplizierung, Umbenennen und
 Verschieben erhalten den ursprünglichen Zeitpunkt. Ältere Katalogeinträge und

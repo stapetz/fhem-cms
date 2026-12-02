@@ -453,7 +453,7 @@ for (const [name, fixtures] of [
   ['Assetmanager selects multiple images and folders',
     [['140_asset_multiple.html', 17], ['140_asset_multiple.html?width=390', 17]]],
   ['Slideshow playback loads local images and handles missing files',
-    [['139_slideshow_playback.html', 6]]],
+    [['139_slideshow_playback.html', 9]]],
   ['FHEM system monitor displays safe source data and configuration',
     [['120_system_monitor.html', 10], ['120_system_monitor.html?width=390', 10]]],
   ['Eventmonitor popup, standalone window and live event controls',

@@ -1,7 +1,7 @@
 import { openEmbeddedTool } from './embedded-tool-dialog.js';
 
 const THEMES = new Set(['dark', 'light', 'liquid-glass', 'oled-black', 'catppuccin-mocha']);
-const BACKGROUND = /^\/(?:[A-Za-z0-9_.-]+\/)*fhem-cms\/[A-Za-z0-9_.-]{1,128}\/media\/[0-9a-f]{32}\.(?:png|jpg|gif)$/;
+const BACKGROUND = /^\/(?:[A-Za-z0-9_.-]+\/)*(?:fhem-cms\/[A-Za-z0-9_.-]{1,128}\/media\/[0-9a-f]{32}\.(?:png|jpg|gif)|fhemcms-images\/[A-Za-z0-9_.-]{1,128}\/[0-9a-f]{32})$/;
 const LIQUID = {
   blur: ['--cms-liquid-blur', 30, 'px'],
   gloss: ['--cms-liquid-gloss', 0.2, ''],

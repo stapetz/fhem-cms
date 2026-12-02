@@ -38,7 +38,9 @@ export function loadSlideshowImage(source, signal) {
 }
 
 export class SlideshowPlayback {
-  constructor({ load, onChange, onLoop = null, setTimer = setTimeout, clearTimer = clearTimeout }) {
+  constructor({ load, onChange, onLoop = null,
+    setTimer = (callback, delay) => globalThis.setTimeout(callback, delay),
+    clearTimer = id => globalThis.clearTimeout(id) }) {
     if (typeof load !== 'function' || typeof onChange !== 'function'
       || (onLoop !== null && typeof onLoop !== 'function')
       || typeof setTimer !== 'function' || typeof clearTimer !== 'function') {
