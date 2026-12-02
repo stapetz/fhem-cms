@@ -1,10 +1,10 @@
 import { isValidName } from './fhem-client.js';
 import { schema5WidgetSuggestions } from './fcui-schema5-setup-wizard.js';
 import { suggestedReading } from './device-suggestions.js';
-import { sliderCommands } from './slider-commands.js';
+import { sliderCommandReading, sliderCommands } from './slider-commands.js';
 import { parseDiscreteSetCommands } from './select-commands.js';
 import { solarEnergySuggestions, solarPowerReadings } from './solar-energy-suggestions.js';
-import { contactReading } from './contact-status.js';
+import { deviceContactReading } from './contact-status.js';
 import { batteryReading } from './battery-status.js';
 import { climateReadings } from './climate-values.js';
 import { deviceStatusReading } from './device-status.js';
@@ -22,10 +22,7 @@ export function deviceWidgetSuggestions(device, devices = [], logInfo = null) {
   const result = new Map();
   const add = (type, fields) => result.set(type, { title, ...fields });
   const reading = suggestedReading(names, 'fhem-value') || names[0];
-  const contactReadings = Object.fromEntries(Object.entries(readings)
-    .filter(([name]) => /contact|window|door|fenster|tuer|tür/i.test(name)));
-  const contact = contactReading(contactReadings)
-    || (/contact|window|door|fenster|tuer|tür/i.test(device.type || '') ? contactReading(readings) : '');
+  const contact = deviceContactReading(device);
   if (contact) add('contact-card', { device: device.name, reading: contact, variant: 'contact' });
   const battery = batteryReading(readings);
   if (battery) add('battery-card', {device: device.name, reading: battery, variant: 'battery'});
@@ -75,8 +72,7 @@ export function deviceWidgetSuggestions(device, devices = [], logInfo = null) {
   }
   const light = suggestedLightWidget(device);
   if (light) add('fhem-light', light);
-  const sliderReading = (command) => names.includes(command) ? command
-    : command === 'dim' && names.includes('pct') ? 'pct' : '';
+  const sliderReading = command => sliderCommandReading(command, names);
   const slider = sliderCommands(sets).find(({ command }) => sliderReading(command));
   if (slider) {
     add('fhem-slider', { device: device.name, command: slider.command,

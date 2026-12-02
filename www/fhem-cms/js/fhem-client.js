@@ -118,7 +118,30 @@ export class FhemClient {
         const owner = item.Internals && typeof item.Internals.device === 'string' ? item.Internals.device : '';
         const parent = isValidName(owner) && owner !== item.Name ? owner : '';
         const sets = typeof item.PossibleSets === 'string' ? item.PossibleSets : '';
+        const metadataWarnings = [];
+        let groups;
+        if (attributes.group !== undefined) {
+          if (typeof attributes.group !== 'string' || attributes.group.length > 1024
+            || /[\x00-\x1f\x7f]/.test(attributes.group)) {
+            metadataWarnings.push('group');
+          } else {
+            const values = attributes.group.split(',').map(value => value.trim()).filter(Boolean);
+            if (values.length > 50 || values.some(value => value.length > 128)) metadataWarnings.push('group');
+            else if (values.length) groups = [...new Set(values)];
+          }
+        }
+        let genericDeviceType;
+        if (attributes.genericDeviceType !== undefined) {
+          if (typeof attributes.genericDeviceType !== 'string'
+            || !/^[A-Za-z0-9_-]{1,64}$/.test(attributes.genericDeviceType)) {
+            metadataWarnings.push('genericDeviceType');
+          } else {
+            genericDeviceType = attributes.genericDeviceType;
+          }
+        }
         return { name: item.Name, alias, type, room, rooms, parent, readings, sets,
+          ...(groups ? { groups } : {}), ...(genericDeviceType ? { genericDeviceType } : {}),
+          ...(metadataWarnings.length ? { metadataWarnings } : {}),
           ...(Object.keys(readingTimes).length ? { readingTimes } : {}) };
       });
   }
