@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-02",
+  "version": "1.53.5-dev",
+  "title": "Slideshow mit deutlicherem Ueberblenden",
+  "changes": [
+    "Fade auf 600 ms verlaengert und Anfangszustand abgesichert; Slide, Schnitt und Reduced Motion bleiben erhalten.",
+    "Sichtbaren Zwischenzustand und wiederholte Bildwechsel im Browser statt nur Animationsnamen geprueft."
+  ]
+}
