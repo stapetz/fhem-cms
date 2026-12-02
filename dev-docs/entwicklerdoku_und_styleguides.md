@@ -130,8 +130,23 @@ Standard. Datenvertrag und Migration stehen in der
 - Raster und Freeform: Verschieben und Widget-Aktionen direkt am Widget;
   acht Griffe an Ecken und Kanten. Die Navigation hat in beiden Modi dieselbe
   Position und Größe und ist auf der Startseite bearbeitbar. Auf kleinen
-  Ansichten steht das unskalierte Burger-Menü vor dem Canvas. „Seiteneinstellungen“ zeigt
+  Ansichten steht das unskalierte Burger-Menü vor dem Canvas. Im Editor steht
+  der Navigationsstift direkt neben dem Burger statt am rechten Seitenrand.
+  Er waehlt die echte Navigationsflaeche mit ihren acht Groessenanpassern aus;
+  waehrend der Auswahl bleibt diese aufgeklappt. Escape oder eine andere
+  Auswahl aktiviert wieder die automatische Platzpruefung: Bei ausreichender
+  Breite und Hoehe erscheinen die Links statt des Burgers. Der Einstellungsstift
+  an der ausgewaehlten Navigation oeffnet weiterhin ihre Konfiguration.
+  „Seiteneinstellungen“ zeigt
   im Menü und im Dialog den Namen der aktuellen Seite.
+- Regression fuer die kompakte Navigationsbearbeitung (#336):
+  `node --test --test-name-pattern='Compact navigation pencil|editor tools require activation' t/35_schema5_scaling.test.js`.
+  Erwartet werden ein erreichbarer 48px-Stift direkt am Burger, Auswahl statt
+  Einstellungsdialog, acht Anfasser, gespeicherte Pixelmasse und die Rueckkehr
+  zu Seitenlinks nach Vergroessern und Escape. Die erste Pruefung laeuft
+  zusaetzlich mit 820px und 390px Ansichtsbreite. Der zweite Fall prueft
+  echte Mausgesten im gemeinsamen Raster-Canvas; kein Live-Speichern und
+  keine Geraetebefehle. Die FHEM-Geraeteabnahme bleibt separat.
 - Ein Klick aktiviert Widget-Aktionen, Verschiebefläche und Größenanfasser;
   erneuter Klick deaktiviert sie. Kein separates Verschiebesymbol. Während
   der Größenänderung zeigt das Widget Breite und Höhe in Pixeln. Mobile

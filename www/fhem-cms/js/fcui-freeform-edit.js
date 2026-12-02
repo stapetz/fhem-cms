@@ -144,13 +144,13 @@ export function mountFreeformEditor(root, page, view, editing, navigation, editN
   }
   const size = doc.createElement('span');
   size.className = 'cms-widget-dimensions';
-  if (editNavigation && !view.navBox.querySelector('.cms-widget-config')) {
-    button(navigation, '✎', 'Navigation einstellen', () => editing.onEdit('__nav'));
-  }
+  const navigationSettings = editNavigation && !view.navBox.querySelector('.cms-widget-config')
+    ? button(navigation, '✎', 'Navigation einstellen', () => editing.onEdit('__nav')) : undefined;
+  navigationSettings?.classList.add('cms-navigation-settings');
   let compactNavigationEdit;
   if (editNavigation && view.compactNavigation) {
     compactNavigationEdit = button(view.compactNavigation, '✎', 'Navigation bearbeiten',
-      () => editing.onEdit('__nav'));
+      () => select('__nav', true));
     compactNavigationEdit.className = 'cms-button cms-compact-navigation-edit';
   }
   const row = name => {
@@ -264,6 +264,7 @@ export function mountFreeformEditor(root, page, view, editing, navigation, editN
     } else selection = next;
     if (!target) additiveMode = false;
     selected = selection[0];
+    view.setNavigationEditing?.(selected === nav);
     overlay.replaceChildren();
     handles = undefined;
     updateToolbar();
@@ -420,6 +421,8 @@ export function mountFreeformEditor(root, page, view, editing, navigation, editN
     end({}, false);
     events.abort();
     compactNavigationEdit?.remove();
+    navigationSettings?.remove();
+    view.setNavigationEditing?.(false);
     for (const widget of selection) {
       entries.get(widget.id).classList.remove('cms-widget-multi-selected', 'cms-widget-group-selected');
     }
