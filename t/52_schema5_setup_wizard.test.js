@@ -14,6 +14,7 @@ import {
   schema5TemperatureChartSuggestion,
   schema5WidgetSuggestions,
   wizardDeviceTableRows,
+  wizardDeviceChoices,
   wizardTargetLayout,
   Schema5SetupWizard,
 } from '../www/fhem-cms/js/fcui-schema5-setup-wizard.js';
@@ -25,6 +26,148 @@ const initialConfig = () => ({
   schemaVersion: 5, theme: 'dark', settings: { layoutMode: 'grid', gridColumns: 12 },
   navigation: { orientation: 'horizontal', grid: { col: 1, row: 1, w: 12, h: 1 } },
   pages: [{ id: 'start', title: 'Start', widgets: [] }],
+});
+
+const wizardRoomRows = root => root.children[3].children[1].children
+  .filter(node => node.className === 'cms-setup-wizard-room');
+const wizardDeviceControls = root => root.children[3].children.slice(1).map(card => card.children[0]);
+
+test('guided widget alternatives keep explicit climate, graph and contact choices separate', () => {
+  const temperature = {name:'Temp',rooms:['A'],readings:{temperature:'21.3'}};
+  const humidity = {name:'Humidity',rooms:['A'],readings:{humidity:'45'}};
+  const contact = {name:'Doors',rooms:['A'],readings:{door:'open',window:'closed',windowTemperature:'20'}};
+  const logs = new Map([['Temp',{source:'mixed',readings:['temperature']}]]);
+  const choices = wizardDeviceChoices(temperature, logs.get('Temp'));
+  const graph = choices.find(choice => choice.widgets[0]?.type === 'fhem-graph');
+  const chart = choices.find(choice => choice.widgets[0]?.type === 'fhem-chart' && choice.key !== 'auto');
+  const value = choices.find(choice => choice.widgets[0]?.type === 'fhem-value' && choice.key !== 'auto');
+  assert.ok(graph && chart && value);
+  assert.equal(graph.key, wizardDeviceChoices(temperature).find(choice =>
+    choice.widgets[0]?.type === 'fhem-graph').key, 'late logging metadata does not change choice identity');
+  assert.deepEqual(graph.widgets[0].series, [{device:'Temp',reading:'temperature',source:'auto',
+    label:'Temperatur',color:'#0A84FF',unit:'°C'}]);
+  const devices = [temperature, humidity];
+  const selected = new Set(['Temp','Humidity']);
+  const original = createSchema5RoomPlan('A',devices,selected,logs);
+  assert.ok(original.widgets.some(widget => widget.type === 'fhem-table'), 'automatic climate combination remains');
+  for (const choice of [value, graph, chart]) {
+    const plan = createSchema5RoomPlan('A',devices,selected,logs,undefined,undefined,
+      new Map([['Temp',choice.key]]));
+    assert.ok(plan.widgets.some(widget => widget.device === 'Temp' && widget.type === choice.widgets[0].type));
+    assert.equal(plan.widgets.some(widget => widget.type === 'fhem-table'), false,
+      'automatic grouping cannot replace the explicit widget choice');
+    const config = buildSchema5SetupConfig(initialConfig(),[plan],'A');
+    assertDraftRoundTrip(config);
+    const {canvas,layout} = wizardTargetLayout('phone',false);
+    assertDraftRoundTrip(buildWizardFreeformConfig(initialConfig(),[plan],'A',canvas,layout).config);
+  }
+  const contacts = wizardDeviceChoices(contact).filter(choice => choice.widgets[0]?.type === 'smart-card');
+  assert.deepEqual(contacts.map(choice => choice.widgets[0].reading), ['door','window']);
+  const contactPlan = createSchema5RoomPlan('A',[contact],new Set(['Doors']),new Map(),undefined,undefined,
+    new Map([['Doors',contacts[1].key]]));
+  assert.deepEqual(contactPlan.widgets.map(({type,reading,variant}) => ({type,reading,variant})),
+    [{type:'smart-card',reading:'window',variant:'contact'}]);
+  assert.deepEqual(contactPlan.ambiguousContacts, []);
+  assert.throws(() => createSchema5RoomPlan('A',devices,selected,logs,undefined,undefined,
+    new Map([['Temp','invalid']])), /Widget-Auswahl.*nicht mehr verfügbar/);
+  assert.deepEqual(wizardDeviceChoices(null), []);
+  assert.deepEqual(wizardDeviceChoices({...temperature,name:'bad;name'}), []);
+});
+
+test('guided graph preferences do not change Magic logging discovery or its automatic widgets', async () => {
+  class Element {
+    constructor() {this.children = []; this.listeners = {}; this.attributes = {}; this.value = '';}
+    append(...children) {this.children.push(...children);}
+    replaceChildren(...children) {this.children = children;}
+    remove() {}
+    setAttribute(name,value) {this.attributes[name] = value;}
+    removeAttribute(name) {delete this.attributes[name];}
+    addEventListener(name,fn) {this.listeners[name] = fn;}
+    fire(name) {return this.listeners[name]?.();}
+  }
+  const previous = globalThis.document;
+  globalThis.document = {createElement:() => new Element()};
+  try {
+    let logs = 0, saved;
+    const root = new Element();
+    new Schema5SetupWizard({root,
+      controller:{snapshot:() => ({live:initialConfig(),draft:null,token:'token'}),
+        saveDraft:async config => {saved = config;return {draft:config};}},
+      client:{jsonlist:async () => [{name:'Meter',rooms:['A'],readings:{power:'520'}}],
+        logReadings:async () => {logs++;return {source:'filelog',readings:[]};},
+        uploadMagicBackground:async () => `media/${'a'.repeat(32)}.jpg`},onClose:() => {}});
+    const action = text => root.children[4].children.find(node => node.textContent === text).fire('click');
+    await action('Räume und Geräte auswählen');
+    action('Weiter');
+    const select = wizardDeviceControls(root)[0].children[1].children[0];
+    select.value = JSON.stringify(['fhem-graph','power','']);select.fire('change');
+    action('Zurück zu den Räumen');
+    action('Zurück');
+    await action('Magic - auf gut Glück');
+    assert.equal(logs,0,'Magic does not scan histories requested only in the abandoned guided flow');
+    assert.ok(saved);
+    assert.equal(saved.pages.some(page => page.widgets.some(widget => widget.type === 'fhem-graph')),false);
+  } finally {globalThis.document = previous;}
+});
+
+test('guided non-temperature graph selection loads logging, retains choices and disposes device previews', async () => {
+  class Element {
+    constructor() { this.children = []; this.listeners = {}; this.attributes = {}; this.value = ''; }
+    append(...children) { this.children.push(...children); }
+    replaceChildren(...children) { this.children = children; }
+    remove() {}
+    setAttribute(name,value) { this.attributes[name] = value; }
+    removeAttribute(name) { delete this.attributes[name]; }
+    addEventListener(name,fn) { this.listeners[name] = fn; }
+    fire(name) { return this.listeners[name]?.(); }
+  }
+  const previous = globalThis.document;
+  globalThis.document = {createElement:() => new Element()};
+  try {
+    let active = 0, logCalls = 0, saved;
+    let readings = [];
+    const root = new Element();
+    const wizard = new Schema5SetupWizard({root,
+      controller:{snapshot:() => ({live:initialConfig(),draft:null,token:'token'}),
+        saveDraft:async config => {saved = config;return {draft:config};}},
+      client:{jsonlist:async () => [{name:'Meter',rooms:['A'],readings:{power:'520',state:'active'}}],
+        logReadings:async name => {assert.equal(name,'Meter');logCalls++;return {source:'filelog',readings};}},
+      createDevicePreview:({widgets,device}) => {
+        assert.equal(device.name,'Meter'); assert.ok(widgets.length);
+        active++;
+        return () => {active--;};
+      },onClose:() => {}});
+    const action = text => root.children[4].children.find(node => node.textContent === text).fire('click');
+    await action('Räume und Geräte auswählen');
+    action('Weiter');
+    assert.equal(active,1);
+    const select = () => wizardDeviceControls(root)[0].children[1].children[0];
+    const graphKey = JSON.stringify(['fhem-graph','power','']);
+    select().value = graphKey; select().fire('change');
+    assert.equal(active,1,'changing presentation disposes the previous preview');
+    action('Zurück zu den Räumen');
+    assert.equal(active,0);
+    action('Weiter');
+    assert.equal(select().value,graphKey);
+    await action('Zusammenfassung');
+    assert.equal(logCalls,1,'a numeric power graph checks logging even without temperature');
+    assert.match(root.children[2].textContent,/power.*nicht als geloggtes Reading/);
+    assert.equal(saved,undefined);
+    readings = ['power'];
+    await action('Zusammenfassung');
+    assert.equal(active,0,'leaving devices releases all previews');
+    action('Zurück');
+    assert.equal(select().value,graphKey);
+    assert.equal(active,1);
+    await action('Zusammenfassung');
+    await action('Als Entwurf übernehmen');
+    assert.equal(active,0);
+    assert.equal(saved.pages[0].widgets[0].type,'fhem-graph');
+    assert.equal(saved.pages[0].widgets[0].series[0].source,'filelog');
+    assertDraftRoundTrip(saved);
+    wizard.close();
+    assert.equal(active,0,'closing after save cannot dispose previews twice');
+  } finally {globalThis.document = previous;}
 });
 
 function withMagicBackground(config, pages = config.pages.map(page => page.id)) {
@@ -829,7 +972,7 @@ test('wizard proposes DWD weather only with a valid dated forecast in both modes
   }
 });
 
-test('ambiguous contacts are reported before either wizard mode saves', async () => {
+test('guided defaults do not require contact mapping while Magic still reports ambiguity', async () => {
   class Element {
     constructor() { this.children = []; this.listeners = {}; this.attributes = {}; this.value = ''; }
     append(...children) { this.children.push(...children); }
@@ -866,7 +1009,8 @@ test('ambiguous contacts are reported before either wizard mode saves', async ()
         action('Weiter');
         await action('Zusammenfassung');
         const section = root.children[3].children.find(node => node.className === 'cms-setup-wizard-page');
-        assert.ok(section.children.some(node => /Mehrere Kontakt-Readings.*door, window/.test(node.textContent)));
+        assert.equal(section.children.some(node => /Mehrere Kontakt-Readings/.test(node.textContent)), false,
+          'generic guided suggestions are not contact cards and need no contact question');
       } else {
         await action('Magic - auf gut Glück');
         if (mode === 'grid-magic') {
@@ -952,19 +1096,18 @@ test('guided contact selection survives navigation and rejects changes during lo
         readings:{temperature:'21',door:'open',window:'closed'}}],
       logReadings:() => new Promise(resolve => {resolveLog = resolve;})},onClose:() => {}});
     const action = label => root.children[4].children.find(node => node.textContent === label).fire('click');
-    const select = () => root.children[3].children.find(node =>
-      node.textContent?.startsWith('Kontakt-Reading')).children[0];
+    const select = () => wizardDeviceControls(root)[0].children[1].children[0];
     await action('Räume und Geräte auswählen');
     action('Weiter');
-    select().value = 'door'; select().fire('change');
+    select().value = JSON.stringify(['smart-card','door','']); select().fire('change');
     action('Zurück zu den Räumen');
     action('Weiter');
-    assert.equal(select().value, 'door');
+    assert.equal(select().value, JSON.stringify(['smart-card','door','']));
     const pending = action('Zusammenfassung');
-    select().value = 'window'; select().fire('change');
+    select().value = JSON.stringify(['smart-card','window','']); select().fire('change');
     resolveLog({source:'filelog',readings:['temperature']});
     await pending;
-    assert.match(root.children[2].textContent, /Kontaktauswahl angepasst/);
+    assert.match(root.children[2].textContent, /Widgetauswahl angepasst/);
     assert.equal(writes, 0);
     const retry = action('Zusammenfassung');
     resolveLog({source:'filelog',readings:['temperature']});
@@ -1132,7 +1275,6 @@ test('a new adapter reaches wizard preview and save in both modes and layouts', 
           if (freeform) await action('Als Entwurf übernehmen');
         } else {
           await action('Räume und Geräte auswählen');
-          if (freeform) await action('Weiter zur Raumauswahl');
           action('Weiter');
           await action(freeform ? 'Vorschläge prüfen' : 'Zusammenfassung');
           if (freeform) {
@@ -1663,8 +1805,7 @@ test('guided device discovery cannot override navigation after success or failur
       const action = label => root.children[4].children.find(node => node.textContent === label).fire('click');
       const layout = root.children[3].children[3].children[0];
       layout.value = 'freeform'; layout.fire('change');
-      action('Räume und Geräte auswählen');
-      const pending = action('Weiter zur Raumauswahl');
+      const pending = action('Räume und Geräte auswählen');
       action('Zurück');
       assert.equal(root.children[0].textContent, 'Einrichtungsassistent');
       if (fail) reject(new Error('Scan fehlgeschlagen'));
@@ -1673,8 +1814,7 @@ test('guided device discovery cannot override navigation after success or failur
       assert.equal(root.children[0].textContent, 'Einrichtungsassistent', 'old scan cannot replace the cockpit');
       assert.equal(root.children[2].textContent, '', 'old scan cannot overwrite the cockpit status');
       if (!fail) {
-        action('Räume und Geräte auswählen');
-        await action('Weiter zur Raumauswahl');
+        await action('Räume und Geräte auswählen');
         assert.equal(root.children[0].textContent, 'Räume auswählen',
           'a completed read remains available for an explicit new attempt');
       }
@@ -1754,7 +1894,7 @@ test('guided log scan rejects a device selection changed while awaiting results'
     await action('Räume und Geräte auswählen');
     action('Weiter');
     const pending = action('Zusammenfassung');
-    const input = root.children[3].children[1].children[0];
+    const input = wizardDeviceControls(root)[0].children[0].children[0];
     input.checked = false;
     input.fire('change');
     resolveLog({source:'filelog',readings:['temperature']});
@@ -1979,25 +2119,24 @@ test('guided and magic flows retain an existing freeform start page', async () =
     assert.equal(root.children[3].children[4].children[0].disabled, true, 'existing target size is locked');
     assert.equal(root.children[3].children[5].children[0].disabled, true, 'existing theme is locked');
     await action(root, 'Räume und Geräte auswählen');
-    await action(root, 'Weiter zur Raumauswahl');
     assert.equal(root.children[0].textContent, 'Räume auswählen');
     assert.equal(preview.updates.at(-1).candidate.pages.at(-1).widgets.length, 1,
       'room selection shows a provisional candidate without writing');
-    const roomCheck = root.children[3].children[0].children[1].children[0];
+    const roomCheck = wizardRoomRows(root)[0].children[1].children[0];
     const roomPreview = preview;
     roomCheck.checked = false; roomCheck.fire('change');
     assert.equal(roomPreview.closed, true, 'deselecting the last room closes the provisional preview');
-    assert.match(root.children[3].children.at(-1).children.at(-1).textContent, /mindestens einen Raum/);
+    assert.match(root.children[3].children[1].children.at(-1).children.at(-1).textContent, /mindestens einen Raum/);
     roomCheck.checked = true; roomCheck.fire('change');
     assert.equal(preview.updates.at(-1).candidate.pages.at(-1).widgets.length, 1);
     assert.equal(saved, undefined);
     action(root, 'Weiter');
-    const deviceCheck = root.children[3].children[1].children[0];
+    const deviceCheck = wizardDeviceControls(root)[0].children[0].children[0];
     deviceCheck.checked = false; deviceCheck.fire('change');
-    assert.equal(preview.updates.at(-1).candidate.pages.at(-1).widgets.length, 0,
-      'device selection updates the provisional candidate');
+    assert.equal(root.children[3].children[1].children[1].hidden, true,
+      'deselecting the device hides its own preview');
     deviceCheck.checked = true; deviceCheck.fire('change');
-    assert.equal(preview.updates.at(-1).candidate.pages.at(-1).widgets.length, 1);
+    assert.equal(root.children[3].children[1].children[1].hidden, false);
     await action(root, 'Vorschläge prüfen');
     assert.equal(preview.pageId, 'setup-1', 'preview shows the generated page instead of the existing start page');
     assert.deepEqual(preview.updates[0].dimensions, {width:1024,height:768,type:'tablet'});
@@ -2021,7 +2160,6 @@ test('guided and magic flows retain an existing freeform start page', async () =
     const sharedLayout = root.children[3].children[3].children[0];
     sharedLayout.value = 'freeform'; sharedLayout.fire('change');
     await action(root, 'Räume und Geräte auswählen');
-    await action(root, 'Weiter zur Raumauswahl');
     action(root, 'Weiter');
     await action(root, 'Vorschläge prüfen');
     assert.equal(preview.pageId, 'setup-1');
@@ -2044,7 +2182,6 @@ test('guided and magic flows retain an existing freeform start page', async () =
     const crowdedLayout = root.children[3].children[3].children[0];
     crowdedLayout.value = 'freeform'; crowdedLayout.fire('change');
     await action(root, 'Räume und Geräte auswählen');
-    await action(root, 'Weiter zur Raumauswahl');
     action(root, 'Weiter');
     await action(root, 'Vorschläge prüfen');
     assert.ok(root.children[3].children.some(child =>
@@ -2113,7 +2250,7 @@ test('guided room defaults exclude technical rooms and system devices without re
     await action('Räume und Geräte auswählen');
     assert.match(root.children[2].textContent, /FHEM nicht erreichbar/, 'discovery errors are visible');
     await action('Räume und Geräte auswählen');
-    const rooms = root.children[3].children;
+    const rooms = wizardRoomRows(root);
     const choice = row => row.children[1].children[0].checked;
     assert.deepEqual(rooms.map(row => choice(row)), [false, false, true, false]);
     assert.match(rooms[3].children[1].children[1].textContent, /Ohne Raum \(1 Geräte\)/);
@@ -2122,21 +2259,21 @@ test('guided room defaults exclude technical rooms and system devices without re
     action('Zurück');
     await action('Räume und Geräte auswählen');
     assert.equal(queries, 2, 'successful discovery is reused; the failed attempt was retried');
-    assert.equal(choice(root.children[3].children[0]), true, 'explicit room selection survives going back');
-    const hiddenAgain = root.children[3].children[0].children[1].children[0];
+    assert.equal(choice(wizardRoomRows(root)[0]), true, 'explicit room selection survives going back');
+    const hiddenAgain = wizardRoomRows(root)[0].children[1].children[0];
     hiddenAgain.checked = false; hiddenAgain.fire('change');
     action('Weiter');
-    assert.match(root.children[3].children[1].children[1].textContent, /Ungültige Hinweise: group/);
-    assert.match(root.children[3].children[2].children[1].textContent, /Gruppe: Lampen.*Hinweis: light/);
-    const selected = root.children[3].children.slice(1).map(label => label.children[0].checked);
+    assert.match(wizardDeviceControls(root)[0].children[0].children[1].textContent, /Ungültige Hinweise: group/);
+    assert.match(wizardDeviceControls(root)[1].children[0].children[1].textContent, /Gruppe: Lampen.*Hinweis: light/);
+    const selected = wizardDeviceControls(root).map(controls => controls.children[0].children[0].checked);
     assert.deepEqual(selected, [false, true], 'system devices remain available but not preselected');
-    const helperChoice = root.children[3].children[1].children[0];
+    const helperChoice = wizardDeviceControls(root)[0].children[0].children[0];
     helperChoice.checked = true; helperChoice.fire('change');
     action('Zurück zu den Räumen');
     action('Zurück');
     await action('Räume und Geräte auswählen');
     action('Weiter');
-    assert.equal(root.children[3].children[1].children[0].checked, true,
+    assert.equal(wizardDeviceControls(root)[0].children[0].children[0].checked, true,
       'explicit device selection survives returning to the welcome screen');
     action('Zurück zu den Räumen');
     action('Zurück');
@@ -2178,15 +2315,15 @@ test('guided purpose selects one suitable room without overriding later user cho
     purpose.value = 'room'; purpose.fire('change');
     await action('Räume und Geräte auswählen');
     const choice = row => row.children[1].children[0];
-    assert.deepEqual(root.children[3].children.map(row => choice(row).checked), [false,true,false]);
-    choice(root.children[3].children[2]).checked = true;
-    choice(root.children[3].children[2]).fire('change');
+    assert.deepEqual(wizardRoomRows(root).map(row => choice(row).checked), [false,true,false]);
+    choice(wizardRoomRows(root)[2]).checked = true;
+    choice(wizardRoomRows(root)[2]).fire('change');
     action('Zurück');
     purpose = root.children[3].children.find(node => node.textContent === 'Einsatzzweck für die geführte Auswahl ').children[0];
     assert.equal(purpose.value, 'room');
     purpose.value = 'energy'; purpose.fire('change');
     await action('Räume und Geräte auswählen');
-    assert.deepEqual(root.children[3].children.map(row => choice(row).checked), [false,true,true],
+    assert.deepEqual(wizardRoomRows(root).map(row => choice(row).checked), [false,true,true],
       'changing purpose never silently overrides an existing selection');
     action('Weiter');
     action('Nächster Raum');
@@ -2231,9 +2368,9 @@ test('guided energy and security preselect only confirmed capabilities without h
         .find(node => node.textContent === 'Einsatzzweck für die geführte Auswahl ').children[0];
       purposeSelect.value = purpose; purposeSelect.fire('change');
       await action('Räume und Geräte auswählen');
-      assert.deepEqual(root.children[3].children.map(row => row.children[1].children[0].checked), expectedRooms);
+      assert.deepEqual(wizardRoomRows(root).map(row => row.children[1].children[0].checked), expectedRooms);
       action('Weiter');
-      const rows = root.children[3].children.slice(1);
+      const rows = wizardDeviceControls(root).map(controls => controls.children[0]);
       assert.deepEqual(rows.filter(row => row.children[0].checked).map(row => row.children[1].textContent.split(' — ')[0]),
         [selected]);
       assert.ok(rows.some(row => !row.children[0].checked), 'other devices remain explicitly selectable');
@@ -2247,7 +2384,7 @@ test('guided energy and security preselect only confirmed capabilities without h
     purposeSelect.value = 'energy'; purposeSelect.fire('change');
     await root.children[4].children.find(node => node.textContent === 'Räume und Geräte auswählen').fire('click');
     assert.match(root.children[2].textContent, /Kein Raum ist vorausgewählt/);
-    const choice = root.children[3].children[0].children[1].children[0];
+    const choice = wizardRoomRows(root)[0].children[1].children[0];
     choice.checked = true; choice.fire('change');
     assert.equal(root.children[2].textContent, '', 'the explanation clears after a manual selection');
   } finally { globalThis.document = previous; }
@@ -2485,7 +2622,7 @@ test('guided can explicitly add unassigned devices without conflating an existin
       ]},onClose:() => {}});
     const action = label => root.children[4].children.find(node => node.textContent === label).fire('click');
     await action('Räume und Geräte auswählen');
-    const [existing, unassigned] = root.children[3].children;
+    const [existing, unassigned] = wizardRoomRows(root);
     assert.match(existing.children[1].children[1].textContent, /^Ohne Raum \(/);
     assert.match(unassigned.children[1].children[1].textContent, /^Ohne Raum \(2\)/);
     assert.equal(unassigned.children[1].children[0].checked, false);
@@ -2543,7 +2680,6 @@ test('a registered adapter reaches discovery, preview and save through both wiza
           if (freeform) await action('Als Entwurf übernehmen');
         } else {
           await action('Räume und Geräte auswählen');
-          if (freeform) await action('Weiter zur Raumauswahl');
           action('Weiter');
           await action(freeform ? 'Vorschläge prüfen' : 'Zusammenfassung');
           if (freeform) {
@@ -2618,24 +2754,22 @@ test('guided and magic can opt into a valid freeform draft for a selected device
       assert.ok(item, `missing ${label}`);
       return item.fire('click');
     };
-    const configure = (root, compact = false) => {
+    const configure = root => {
       const content = root.children[3];
       const layout = content.children[3].children[0];
       const target = content.children[4].children[0];
-      const rotation = content.children[8]?.children[1];
+      const rotation = content.children[7]?.children[1];
       const theme = content.children[5].children[0];
-      const density = content.children[6].children[0];
       assert.equal(target.disabled, true);
-      assert.equal(density.disabled, true);
+      assert.equal(content.children.some(child => child.textContent?.includes('Layoutdichte')), false,
+        'density is not asked twice');
       layout.value = 'freeform'; layout.fire('change');
       assert.equal(target.disabled, false);
-      assert.equal(density.disabled, false);
       target.value = 'desktop'; target.fire('change');
       if (rotation) assert.equal(rotation.hidden, true);
       target.value = 'phone'; target.fire('change');
       if (rotation) assert.equal(rotation.hidden, false);
       theme.value = 'light'; theme.fire('change');
-      if (compact) { density.value = 'compact'; density.fire('change'); }
     };
     const verify = (width = 390) => {
       assert.equal(saved.schemaVersion, 6);
@@ -2660,13 +2794,12 @@ test('guided and magic can opt into a valid freeform draft for a selected device
       assert.equal(validation.status, 0, validation.stderr);
     };
     let root = launch();
-    configure(root, true);
+    configure(root);
     await action(root, 'Räume und Geräte auswählen');
     action(root, 'Zurück');
-    assert.equal(root.children[3].children[6].children[0].value, 'compact',
-      'layout density remains selected when returning to the welcome screen');
+    assert.equal(root.children[3].children[5].children[0].value, 'light',
+      'theme remains selected when returning to the welcome screen');
     await action(root, 'Räume und Geräte auswählen');
-    await action(root, 'Weiter zur Raumauswahl');
     action(root, 'Weiter');
     await action(root, 'Vorschläge prüfen');
     assert.equal(saved, undefined);
@@ -2689,8 +2822,7 @@ test('guided and magic can opt into a valid freeform draft for a selected device
     preview.onStatus('updated');
     const densityLabel = root.children[3].children.find(child => child.textContent === 'Layoutdichte ');
     const density = densityLabel.children[0];
-    assert.equal(density.value, 'compact');
-    density.value = 'comfortable'; density.fire('change');
+    assert.equal(density.value, 'comfortable');
     assert.equal(preview.updates.at(-1).candidate.pages[0].widgets[0].rect.h, 140,
       'density change updates actual preview geometry');
     density.value = 'compact'; density.fire('change');
@@ -2749,14 +2881,13 @@ test('guided and magic can opt into a valid freeform draft for a selected device
     assert.equal(preview.closed, true);
     saved = undefined;
     root = launch();
-    configure(root, true);
+    configure(root);
     const tablet = root.children[3].children[4].children[0];
     tablet.value = 'tablet';
     tablet.fire('change');
-    const tabletRotation = root.children[3].children[8].children[1];
+    const tabletRotation = root.children[3].children[7].children[1];
     tabletRotation.fire('click');
     await action(root, 'Räume und Geräte auswählen');
-    await action(root, 'Weiter zur Raumauswahl');
     action(root, 'Weiter');
     await action(root, 'Vorschläge prüfen');
     assert.deepEqual(preview.updates[0].dimensions, {width:768,height:1024,type:'tablet'});
@@ -2775,9 +2906,8 @@ test('guided and magic can opt into a valid freeform draft for a selected device
     const largeTablet = root.children[3].children[4].children[0];
     largeTablet.value = 'tablet-large';
     largeTablet.fire('change');
-    root.children[3].children[8].children[1].fire('click');
+    root.children[3].children[7].children[1].fire('click');
     await action(root, 'Räume und Geräte auswählen');
-    await action(root, 'Weiter zur Raumauswahl');
     action(root, 'Weiter');
     await action(root, 'Vorschläge prüfen');
     assert.deepEqual(preview.updates[0].dimensions, {width:800,height:1280,type:'tablet'});
@@ -2793,13 +2923,12 @@ test('guided and magic can opt into a valid freeform draft for a selected device
     saved = undefined;
     root = launch();
     configure(root, true);
-    const rotation = root.children[3].children[8].children[1];
+    const rotation = root.children[3].children[7].children[1];
     devices.push({name:'OtherLamp',type:'Shelly',rooms:['Bad'],
       readings:{state:'off'},sets:'on:noArg off:noArg'});
     const guidedRoot = launch();
     configure(guidedRoot);
     await action(guidedRoot, 'Räume und Geräte auswählen');
-    await action(guidedRoot, 'Weiter zur Raumauswahl');
     action(guidedRoot, 'Weiter');
     action(guidedRoot, 'Nächster Raum');
     await action(guidedRoot, 'Vorschläge prüfen');

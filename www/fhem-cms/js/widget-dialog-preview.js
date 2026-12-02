@@ -1,4 +1,4 @@
-import { createWidgetElement, dataFor, isLiveWidget } from './widget-factory.js';
+import { createWidgetElement, dataFor, groupSnapshots, isLiveWidget } from './widget-factory.js';
 
 export function mountWidgetDialogPreview(item, widget, services, subtitleInput) {
   const dialog = item.shadowRoot.querySelector('[data-dialog]');
@@ -23,25 +23,7 @@ export function mountWidgetDialogPreview(item, widget, services, subtitleInput) 
     .cms-dialog-widget-preview-stage { width: min(100%, 220px); height: 110px; overflow: hidden; }
     .cms-dialog-widget-preview-stage > * { display: block; transform-origin: top left; }
   `;
-  const reject = async () => { throw new Error('Geräteaktionen sind in der Vorschau gesperrt'); };
-  const readServices = ['pages', 'iconUrl', 'listDevices', 'listAllDevices', 'listIcons',
-    'systemMonitorDevices', 'systemLogSizes', 'conditionSnapshots', 'logReadings', 'logDevices',
-    'history', 'weather', 'weatherGeocode', 'weatherDevices', 'weatherStations', 'weatherTemperature'];
-  const previewServices = Object.fromEntries(readServices
-    .filter(name => services[name] !== undefined).map(name => [name, services[name]]));
-  Object.assign(previewServices, {setCommand: reject, setTarget: reject, saveWidget: reject,
-    deleteWidget: reject, previewWidget: reject, savePopupSettings: reject, openPageModal: reject});
-  if (typeof services.assetAction === 'function') {
-    previewServices.assetAction = request => {
-      if (!request || request.op !== 'list' || Object.keys(request).length !== 1) {
-        throw new Error('Assetänderungen sind in der Vorschau gesperrt');
-      }
-      return services.assetAction(request);
-    };
-  }
-  if (typeof services.listSlideshowAssets === 'function') {
-    previewServices.listSlideshowAssets = () => services.listSlideshowAssets();
-  }
+  const previewServices = readOnlyWidgetServices(services);
   const source = [...doc.querySelectorAll('.cms-freeform-widget > *, .grid-stack-item-content > *')]
     .find(element => element.config?.id === widget.id && element.offsetWidth && element.offsetHeight);
   let loadedDevices = [];
@@ -166,4 +148,86 @@ export function mountWidgetDialogPreview(item, widget, services, subtitleInput) 
     section.remove();
     style.remove();
   };
+}
+
+export function readOnlyWidgetServices(services) {
+  const reject = async () => { throw new Error('Geräteaktionen sind in der Vorschau gesperrt'); };
+  const readServices = ['pages', 'iconUrl', 'listDevices', 'listAllDevices', 'listIcons',
+    'systemMonitorDevices', 'systemLogSizes', 'conditionSnapshots', 'logReadings', 'logDevices',
+    'history', 'weather', 'weatherGeocode', 'weatherDevices', 'weatherStations', 'weatherTemperature'];
+  const previewServices = Object.fromEntries(readServices
+    .filter(name => services[name] !== undefined).map(name => [name, services[name]]));
+  Object.assign(previewServices, {setCommand: reject, setTarget: reject, saveWidget: reject,
+    deleteWidget: reject, previewWidget: reject, savePopupSettings: reject, openPageModal: reject});
+  if (typeof services.assetAction === 'function') {
+    previewServices.assetAction = request => {
+      if (!request || request.op !== 'list' || Object.keys(request).length !== 1) {
+        throw new Error('Assetänderungen sind in der Vorschau gesperrt');
+      }
+      return services.assetAction(request);
+    };
+  }
+  if (typeof services.listSlideshowAssets === 'function') {
+    previewServices.listSlideshowAssets = () => services.listSlideshowAssets();
+  }
+  return previewServices;
+}
+
+export function mountWizardDevicePreview({container, widgets, devices, registry, services, theme}) {
+  const doc = container.ownerDocument;
+  const safeServices = readOnlyWidgetServices(services);
+  const snapshots = groupSnapshots(devices.map(device => device.name), devices);
+  const observers = [];
+  const mounts = [];
+  const dispose = () => {
+    for (const observer of observers) observer.disconnect();
+    for (const stage of mounts) stage.remove();
+  };
+  container.setAttribute('data-cms-theme', theme || 'dark');
+  const entries = widgets.map(suggestion => {
+    const adapter = registry.require(suggestion.type);
+    const geometry = adapter.bento(suggestion);
+    const width = Math.max(400, geometry.minWidth || 0);
+    const height = Math.max(200, geometry.height || geometry.minHeight || 0);
+    return {suggestion,adapter,width,height,fields:registry.fields(suggestion.type,suggestion)};
+  });
+  try {
+    for (const [index, {suggestion,adapter,width,height,fields}] of entries.entries()) {
+      const stage = doc.createElement('div');
+      stage.className = 'cms-setup-wizard-device-stage';
+      const widget = {...fields,
+        id:`wizard-device-preview-${index}`,type:suggestion.type,
+        ...(adapter.titleField === false ? {} : {title:suggestion.title}),
+        grid:{col:1,row:1,w:6,h:adapter.gridHeight(suggestion)}};
+      const preview = createWidgetElement(widget, safeServices, snapshots, true);
+      preview.inert = true;
+      preview.setAttribute('aria-hidden', 'true');
+      preview.style.width = `${width}px`;
+      preview.style.height = `${height}px`;
+      const resize = new ResizeObserver(entries => {
+        const scale = Math.min(1, entries[0].contentRect.width / width);
+        stage.style.height = `${height * scale}px`;
+        preview.style.transform = `scale(${scale})`;
+      });
+      const mount = () => {
+        stage.replaceChildren(preview);
+        resize.observe(stage);
+      };
+      container.append(stage);
+      mounts.push(stage);
+      observers.push(resize);
+      const visibility = new IntersectionObserver(entries => {
+        if (!entries.some(entry => entry.isIntersecting)) return;
+        visibility.disconnect();
+        mount();
+      });
+      visibility.observe(stage);
+      observers.push(visibility);
+      stage.style.minHeight = '100px';
+    }
+  } catch (error) {
+    dispose();
+    throw error;
+  }
+  return dispose;
 }

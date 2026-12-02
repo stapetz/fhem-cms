@@ -306,6 +306,46 @@ export function schema5WidgetSuggestions(device, logInfo, registry = defaultWiza
   ];
 }
 
+export function wizardDeviceChoices(device, logInfo, registry = defaultWizardWidgetRegistry) {
+  if (!device || !isValidName(device.name) || !device.readings
+    || typeof device.readings !== 'object' || Array.isArray(device.readings)) return [];
+  const automatic = schema5WidgetSuggestions(device, logInfo, registry);
+  const names = {'fhem-value':'Messwert', 'fhem-table':'Tabelle', 'fhem-chart':'Einfaches Diagramm',
+    'fhem-graph':'Graph', 'smart-card':'Kontaktkarte', 'fhem-switch':'Schalter',
+    'fhem-light':'Lichtsteuerung', 'fhem-slider':'Slider', thermostat:'Thermostat',
+    'fhem-solarflow':'Energiefluss', 'fhem-volvoconnect':'VolvoConnect', weather:'Wetter'};
+  const choices = [{key:'auto', label:`Vorschlag: ${automatic.map(widget => names[widget.type] || widget.type).join(', ') || 'Keine passende Vorlage'}`,
+    widgets:automatic}];
+  const add = widget => {
+    registry.require(widget.type);
+    const key = JSON.stringify([widget.type, widget.reading || '', widget.command || '']);
+    if (choices.some(choice => choice.key === key)) return;
+    choices.push({key, label:`${names[widget.type] || widget.type}${widget.reading ? ` · ${widget.reading}` : ''}`,
+      widgets:[widget]});
+  };
+  automatic.forEach(add);
+  const rows = wizardDeviceTableRows(device);
+  const alias = typeof device.alias === 'string' && device.alias.trim()
+    && !/[\x00-\x1f\x7f]/.test(device.alias) ? device.alias.trim() : device.name;
+  const title = alias.slice(0, 64);
+  if (rows.length) add({type:'fhem-table', device:device.name, title, rows, label:'Messwerte'});
+  for (const row of rows) {
+    const value = {type:'fhem-value', ...row, title:`${title || device.name} — ${row.label}`.slice(0, 64)};
+    add(value);
+    if (!Number.isFinite(Number(device.readings[row.reading])) || String(device.readings[row.reading]).trim() === '') continue;
+    const source = logInfo?.source && ['dblog','filelog'].includes(logInfo.source) ? logInfo.source : 'auto';
+    add({...value,type:'fhem-chart',source});
+    add({...value,type:'fhem-graph',series:[{device:device.name,reading:row.reading,source,
+      label:row.label,color:'#0A84FF',...(row.unit ? {unit:row.unit} : {})}]});
+  }
+  for (const reading of deviceContactCandidates(device)) {
+    const contact = registry.extraSuggestions({...device,readings:{[reading]:device.readings[reading]}},
+      logInfo, {type:'smart-card'}).find(widget => widget.variant === 'contact' && widget.reading === reading);
+    if (contact) add(contact);
+  }
+  return choices;
+}
+
 function combineClimateSensors(suggestions) {
   const climateInTable = suggestions.some(widget => widget.type === 'fhem-table' && Array.isArray(widget.rows)
     && widget.rows.some(row => row.label === 'Temperatur' || row.label === 'Luftfeuchtigkeit'));
@@ -476,9 +516,11 @@ export function createSchema5MagicPlan(devices, loggedReadingsByDevice = new Map
 }
 
 export function createSchema5RoomPlan(room, devices, selectedNames, loggedReadingsByDevice = new Map(),
-  registry = defaultWizardWidgetRegistry, contactChoices = new Map()) {
+  registry = defaultWizardWidgetRegistry, contactChoices = new Map(), widgetChoices = null) {
   const selected = devices.filter(({ name }) => selectedNames.has(name));
-  const suggestions = selected.flatMap((device) =>
+  const automaticDevices = selected.filter(device => !widgetChoices?.has(device.name)
+    || widgetChoices.get(device.name) === 'auto');
+  const suggestions = automaticDevices.flatMap((device) =>
     schema5WidgetSuggestions(device, loggedReadingsByDevice.get(device.name), registry));
   for (const device of selected) {
     const reading = contactChoices.get(device.name);
@@ -496,7 +538,13 @@ export function createSchema5RoomPlan(room, devices, selectedNames, loggedReadin
     }
     suggestions.push(...contacts);
   }
-  const widgets = combineClimateSensors(suggestions)
+  const explicit = selected.filter(device => !automaticDevices.includes(device)).flatMap(device => {
+    const choice = wizardDeviceChoices(device, loggedReadingsByDevice.get(device.name), registry)
+      .find(entry => entry.key === widgetChoices.get(device.name));
+    if (!choice) throw new Error(`Die Widget-Auswahl für „${device.name}“ ist nicht mehr verfügbar.`);
+    return choice.widgets;
+  });
+  const widgets = [...combineClimateSensors(suggestions), ...explicit]
     .map((suggestion) => ({ ...suggestion, included: true }));
   const supportedDevices = new Set(widgets.flatMap(({ device, rows }) =>
     [device, ...(rows || []).map(row => row.device)]));
@@ -506,7 +554,7 @@ export function createSchema5RoomPlan(room, devices, selectedNames, loggedReadin
     included: true,
     widgets,
     ambiguousClimate: ambiguousClimateSources(suggestions),
-    ambiguousContacts: ambiguousContacts(selected).filter(({device}) => !contactChoices.has(device)),
+    ambiguousContacts: widgetChoices ? [] : ambiguousContacts(automaticDevices).filter(({device}) => !contactChoices.has(device)),
     unsupported: selected.filter(({ name }) => !supportedDevices.has(name)).map(({ name }) => name),
   };
 }
@@ -834,7 +882,9 @@ export class Schema5SetupWizard {
   #roomOrder = [];
   #selectedRooms = new Set();
   #selectedDevices = new Map();
-  #contactChoices = new Map();
+  #widgetChoices = new Map();
+  #createDevicePreview;
+  #devicePreviews = [];
   #roomNames = [];
   #roomIndex = 0;
   #pages = [];
@@ -865,7 +915,7 @@ export class Schema5SetupWizard {
   #renderGeneration = 0;
 
   constructor({ root, controller, client, onClose, onComplete, onDismiss, fitNavigation, freeformSupported = false,
-    createSettingsPreview, measureNavigation, registry = defaultWizardWidgetRegistry }) {
+    createSettingsPreview, createDevicePreview, measureNavigation, registry = defaultWizardWidgetRegistry }) {
     if (!root || root.children.length || !controller || typeof controller.snapshot !== 'function'
       || !client || typeof client.jsonlist !== 'function' || typeof onClose !== 'function'
       || !registry || ['require', 'fields', 'extraSuggestions'].some(name => typeof registry[name] !== 'function')) {
@@ -883,6 +933,7 @@ export class Schema5SetupWizard {
     this.#fitNavigation = fitNavigation;
     this.#freeformSupported = freeformSupported === true;
     this.#createSettingsPreview = createSettingsPreview;
+    this.#createDevicePreview = createDevicePreview;
     this.#measureNavigation = measureNavigation;
     this.#registry = registry;
     this.#status = element('p');
@@ -897,6 +948,7 @@ export class Schema5SetupWizard {
     this.#renderGeneration += 1;
     this.#preview?.close();
     this.#preview = null;
+    this.#clearDevicePreviews();
     this.#status.removeAttribute('data-error');
     this.#status.removeAttribute('data-loading');
     this.#status.setAttribute('aria-busy', 'false');
@@ -907,6 +959,11 @@ export class Schema5SetupWizard {
     footer.className = `cms-panel-footer ${footerClass}`.trim();
     footer.append(...actions);
     this.#root.replaceChildren(heading, intro, this.#status, content, footer);
+  }
+
+  #clearDevicePreviews() {
+    for (const dispose of this.#devicePreviews) dispose();
+    this.#devicePreviews = [];
   }
 
   #renderWelcome() {
@@ -957,11 +1014,8 @@ export class Schema5SetupWizard {
       theme.disabled = existingFreeform;
       theme.addEventListener('change', () => { this.#theme = theme.value; updateCockpitPreview(); });
       themeLabel.append(theme);
-      const {label: densityLabel, select: density} = densityChoice(this.#density,
-        value => { this.#density = value; }, 'Layoutdichte für Freeform ');
       const updateTargetControls = () => {
         target.disabled = this.#layoutMode !== 'freeform' || existingFreeform;
-        density.disabled = this.#layoutMode !== 'freeform';
         rotate.hidden = target.disabled || this.#target === 'desktop';
       };
       layout.addEventListener('change', () => {
@@ -975,7 +1029,7 @@ export class Schema5SetupWizard {
         updateCockpitPreview();
       });
       updateTargetControls();
-      content.append(layoutLabel, targetLabel, themeLabel, densityLabel,
+      content.append(layoutLabel, targetLabel, themeLabel,
         element('p', existingFreeform
           ? 'Neue Freeform-Seiten verwenden das vorhandene Seitenformat und Farbschema. Bestehende Seiten und die Startseite bleiben erhalten.'
           : 'Freeform erstellt einen bearbeitbaren Schema-6-Entwurf ohne Standardhintergrund; die Live-Seite bleibt unverändert.'));
@@ -1092,72 +1146,16 @@ export class Schema5SetupWizard {
         }
       }
     };
-    this.#render('Einrichtungsassistent', 'FHEM-Räume und Geräte auswählen', content, [
+    this.#render('Einrichtungsassistent', 'Darstellung und Einsatzzweck festlegen; danach Räume und Geräte auswählen.', content, [
       button(isSchema5InitialSetup(config) ? 'Mit leerer Startseite fortfahren' : 'Ohne Änderungen fortfahren', () => {
         this.#onComplete?.();
         this.#finish({ saved: false });
       }),
       button('Räume und Geräte prüfen', scan),
-      button('Räume und Geräte auswählen', () => this.#layoutMode === 'freeform'
-        ? this.#renderGuidedPurpose() : this.#loadDevices()),
+      button('Räume und Geräte auswählen', () => this.#loadDevices()),
       button('Magic - auf gut Glück', () => this.#magic()),
     ], 'cms-setup-wizard-welcome-actions');
     updateCockpitPreview();
-  }
-
-  #renderGuidedPurpose() {
-    const content = element('div');
-    content.className = 'cms-setup-wizard-content';
-    const label = element('label', 'Einsatzzweck ');
-    const purpose = element('select');
-    for (const [value, text] of GUIDED_PURPOSES) {
-      const option = element('option', text);
-      option.value = value;
-      purpose.append(option);
-    }
-    purpose.value = this.#guidedPurpose;
-    purpose.addEventListener('change', () => {
-      if (!GUIDED_PURPOSES.some(([value]) => value === purpose.value)) {
-        this.#status.setAttribute('data-error', '');
-        this.#status.textContent = 'Ungültiger Einsatzzweck.';
-        purpose.value = this.#guidedPurpose;
-        return;
-      }
-      this.#guidedPurpose = purpose.value;
-      this.#status.removeAttribute('data-error');
-      this.#status.textContent = '';
-    });
-    label.append(purpose);
-    const previewContainer = element('div');
-    const message = element('p', 'Die bestehende Startseite dient als Orientierung. Der Vorschlag entsteht nach der Geräteauswahl.');
-    const error = element('p');
-    error.className = 'cms-status';
-    error.setAttribute('role', 'status');
-    content.append(label, message, previewContainer, error);
-    this.#render('Einsatzzweck wählen', 'Schritt 1 von 5: Wofür möchten Sie das Dashboard nutzen?', content, [
-      button('Zurück', () => this.#renderWelcome()),
-      button('Weiter zur Raumauswahl', () => this.#loadDevices(), 'cms-button cms-panel-save'),
-      button('Abbrechen', () => this.#cancel(), 'cms-button cms-panel-close'),
-    ]);
-    try {
-      if (typeof this.#createSettingsPreview !== 'function') throw new Error('Der Vorschau-Dienst ist nicht verfügbar.');
-      const source = this.#source;
-      const existing = hasExistingCanvas(source);
-      const canvas = existing ? cmsPageCanvas(source) : wizardTargetLayout(this.#target, this.#rotateTarget).canvas;
-      const config = structuredClone(source);
-      if (!existing) config.theme = this.#theme;
-      const type = existing ? (canvas.width < 600 ? 'mobile' : canvas.width < 1200 ? 'tablet' : 'desktop')
-        : this.#target === 'phone' ? 'mobile' : this.#target === 'tablet-large' ? 'tablet' : this.#target;
-      this.#preview = this.#createSettingsPreview({pageId:'start'});
-      previewContainer.append(this.#preview.element);
-      this.#preview.update(config, null, {width:canvas.width, height:canvas.height, type});
-    } catch (failure) {
-      this.#preview?.close();
-      this.#preview = null;
-      previewContainer.replaceChildren();
-      error.textContent = `Vorschau nicht verfügbar: ${failure.message || String(failure)}`;
-      error.setAttribute('data-error', '');
-    }
   }
 
   #progress(value, label) {
@@ -1367,32 +1365,39 @@ export class Schema5SetupWizard {
     }
   }
 
-  async #loadTemperatureReadings(devices, { preserveStatus = false, generation = this.#renderGeneration } = {}) {
+  async #loadTemperatureReadings(devices, { preserveStatus = false, generation = this.#renderGeneration,
+    widgetChoices = new Map() } = {}) {
     this.#status.setAttribute('data-loading', '');
     this.#status.setAttribute('aria-busy', 'true');
     const candidates = [...new Map(devices.flatMap((device) => {
       if (!device || !isValidName(device.name) || !device.readings
         || typeof device.readings !== 'object' || Array.isArray(device.readings)) return [];
-      const reading = suggestedReading(temperatureReadings(device.readings), 'fhem-chart');
+      const chosenHistory = [...widgetChoices.values()].flatMap(choices => {
+        const key = choices.get(device.name);
+        if (!key || key === 'auto') return [];
+        return wizardDeviceChoices(device, undefined, this.#registry).find(choice => choice.key === key)
+          ?.widgets.filter(widget => ['fhem-chart','fhem-graph'].includes(widget.type)) || [];
+      });
+      const reading = suggestedReading(temperatureReadings(device.readings), 'fhem-chart') || chosenHistory[0]?.reading;
       return reading ? [[device.name, { device, reading }]] : [];
     })).values()];
     const readings = new Map();
     const warnings = [];
     const failures = [];
-    this.#progress(1, 'Geloggte Temperatur-Readings prüfen');
+    this.#progress(1, 'Geloggte Verlaufs-Readings prüfen');
     if (!candidates.length) {
-      this.#progress(2, 'Keine Temperaturdaten zu prüfen');
+      this.#progress(2, 'Keine Verlaufsdaten zu prüfen');
       return { readings, warnings, failures };
     }
     if (typeof this.#client.logReadings !== 'function') {
-      failures.push('Die geloggten Temperatur-Readings konnten mit diesem FHEM-Client nicht geprüft werden.');
+      failures.push('Die geloggten Verlaufs-Readings konnten mit diesem FHEM-Client nicht geprüft werden.');
       return { readings, warnings, failures };
     }
 
     for (let offset = 0; offset < candidates.length; offset += 4) {
       const batch = candidates.slice(offset, offset + 4);
       if (!preserveStatus) {
-        this.#status.textContent = `Temperaturverläufe werden geprüft (${Math.min(offset + batch.length, candidates.length)}/${candidates.length}) …`;
+        this.#status.textContent = `Verlaufsdaten werden geprüft (${Math.min(offset + batch.length, candidates.length)}/${candidates.length}) …`;
       }
       const results = await Promise.all(batch.map(async ({ device, reading }) => {
         try {
@@ -1410,13 +1415,13 @@ export class Schema5SetupWizard {
         return { readings, warnings, failures };
       }
       this.#progress(1 + Math.min(offset + batch.length, candidates.length) / candidates.length,
-        `Temperaturdaten geprüft: ${Math.min(offset + batch.length, candidates.length)}/${candidates.length}`);
+        `Verlaufsdaten geprüft: ${Math.min(offset + batch.length, candidates.length)}/${candidates.length}`);
       for (const { device, reading, result, error } of results) {
         if (error) {
           const message = error.message || String(error);
           const detail = /Kein DbLog-Device|Kein DbLog- oder FileLog-Device/.test(message)
-            ? `${device.name}: keine DbLog-/FileLog-Quelle vorhanden; kein Temperaturverlauf ergänzt.`
-            : `${device.name}: Temperaturverlauf konnte nicht geprüft werden (${message}).`;
+            ? `${device.name}: keine DbLog-/FileLog-Quelle vorhanden; kein Verlauf ergänzt.`
+            : `${device.name}: Verlauf konnte nicht geprüft werden (${message}).`;
           (detail.includes('keine DbLog-') ? warnings : failures).push(detail);
           continue;
         }
@@ -1424,8 +1429,8 @@ export class Schema5SetupWizard {
         if (result.warnings?.length) warnings.push(`${device.name}: ${result.warnings.join(' ')}`);
         if (!result.readings.includes(reading)) {
           warnings.push(result.warnings?.length
-            ? `${device.name}: ${reading} konnte nicht vollständig geprüft werden; kein Temperaturverlauf ergänzt.`
-            : `${device.name}: ${reading} ist nicht geloggt; kein Temperaturverlauf ergänzt.`);
+            ? `${device.name}: ${reading} konnte nicht vollständig geprüft werden; kein Verlauf ergänzt.`
+            : `${device.name}: ${reading} ist nicht geloggt; kein Verlauf ergänzt.`);
         }
       }
     }
@@ -1435,6 +1440,10 @@ export class Schema5SetupWizard {
   async #loadDevices() {
     if (this.#busy || this.#closed) return;
     this.#busy = true;
+    this.#render('Geräte laden', 'FHEM-Räume und Geräte werden gelesen.', element('p', 'Bitte warten …'), [
+      button('Zurück', () => this.#renderWelcome()),
+      button('Abbrechen', () => this.#cancel(), 'cms-button cms-panel-close'),
+    ]);
     const generation = this.#renderGeneration;
     this.#status.textContent = 'FHEM-Geräte werden geladen …';
     this.#status.setAttribute('data-loading', '');
@@ -1474,6 +1483,7 @@ export class Schema5SetupWizard {
       this.#renderRooms();
     } catch (error) {
       if (this.#suspended || this.#closed || generation !== this.#renderGeneration) return;
+      this.#renderWelcome();
       this.#status.removeAttribute('data-loading');
       this.#status.setAttribute('aria-busy', 'false');
       this.#status.setAttribute('data-error', '');
@@ -1485,7 +1495,7 @@ export class Schema5SetupWizard {
 
   #renderRooms(focusRoom = '') {
     const content = element('div');
-    content.className = 'cms-setup-wizard-list';
+    content.className = 'cms-setup-wizard-list cms-setup-wizard-rooms';
     let updateSelectionPreview = () => {};
     let focusTarget;
     let draggedRoom = '';
@@ -1572,7 +1582,9 @@ export class Schema5SetupWizard {
         content.append(row);
       }
     }
-    this.#render('Räume auswählen', `${this.#layoutMode === 'freeform' ? 'Schritt 2 von 5: ' : ''}Für jeden ausgewählten Raum wird eine eigene Seite vorbereitet. Zum Sortieren den Rastergriff links ziehen oder fokussieren und die Pfeiltasten verwenden.`, content, [
+    const bulk = element('div');
+    bulk.className = 'cms-setup-wizard-bulk';
+    bulk.append(
       button('Alle auswählen', () => {
         this.#selectedRooms = new Set(this.#rooms.keys());
         this.#renderRooms();
@@ -1581,8 +1593,11 @@ export class Schema5SetupWizard {
         this.#selectedRooms.clear();
         this.#renderRooms();
       }),
-      button('Zurück', () => this.#layoutMode === 'freeform'
-        ? this.#renderGuidedPurpose() : this.#renderWelcome()),
+    );
+    const roomContent = element('div');
+    roomContent.append(bulk, content);
+    this.#render('Räume auswählen', `${this.#layoutMode === 'freeform' ? 'Schritt 2 von 5: ' : ''}Für jeden ausgewählten Raum wird eine eigene Seite vorbereitet. Zum Sortieren den Rastergriff links ziehen oder fokussieren und die Pfeiltasten verwenden.`, roomContent, [
+      button('Zurück', () => this.#renderWelcome()),
       this.#rooms.size
         ? button('Weiter', () => this.#continueRooms(), 'cms-button cms-panel-save')
         : button('Mit leerer Startseite fortfahren', () => {
@@ -1613,9 +1628,11 @@ export class Schema5SetupWizard {
     const room = this.#roomNames[this.#roomIndex];
     const devices = this.#rooms.get(room) || [];
     const selected = this.#selectedDevices.get(room);
+    if (!this.#widgetChoices.has(room)) this.#widgetChoices.set(room, new Map());
+    const selections = this.#widgetChoices.get(room);
     const content = element('div');
     content.className = 'cms-setup-wizard-list';
-    let updateSelectionPreview = () => {};
+    const previews = [];
     content.append(element('p', `Raum ${this.#roomIndex + 1} von ${this.#roomNames.length}`));
     if (!devices.length) content.append(element('p', 'In diesem Raum wurden keine Geräte gefunden.'));
     for (const device of devices) {
@@ -1632,37 +1649,70 @@ export class Schema5SetupWizard {
       const details = [device.type, device.parent ? `Kanal von ${device.parent}` : '',
         groups.length ? `Gruppe: ${groups.join(', ')}` : '', hint ? `Hinweis: ${hint}` : '',
         warnings.length ? `Ungültige Hinweise: ${warnings.join(', ')}` : ''].filter(Boolean).join(' · ');
-      let contactSelect;
-      content.append(checkbox(details ? `${name} — ${details}` : name, selected.has(device.name), (checked) => {
+      const card = element('div');
+      card.className = 'cms-setup-wizard-device';
+      const controls = element('div');
+      const stage = element('div');
+      stage.className = 'cms-setup-wizard-device-preview';
+      stage.setAttribute('aria-label', `Widget-Vorschau für ${name}`);
+      const choices = wizardDeviceChoices(device, this.#loggedReadings.get(device.name), this.#registry);
+      const label = element('label', `Darstellung für ${name} `);
+      const select = element('select');
+      select.setAttribute('data-widget-choice', device.name);
+      for (const choice of choices) {
+        const option = element('option', choice.label);
+        option.value = choice.key;
+        select.append(option);
+      }
+      select.value = selections.get(device.name) || 'auto';
+      select.disabled = !selected.has(device.name);
+      let dispose;
+      const update = () => {
+        dispose?.();
+        dispose = null;
+        stage.replaceChildren();
+        stage.removeAttribute('data-error');
+        stage.hidden = !selected.has(device.name);
+        if (stage.hidden) return;
+        try {
+          const choice = choices.find(entry => entry.key === select.value);
+          if (!choice) throw new Error('Die gewählte Darstellung ist nicht mehr verfügbar.');
+          if (!choice.widgets.length) {
+            stage.append(element('p', 'Keine passende Vorlage. Wählen Sie eine andere Darstellung.'));
+            return;
+          }
+          if (typeof this.#createDevicePreview !== 'function') throw new Error('Der Widget-Vorschau-Dienst ist nicht verfügbar.');
+          dispose = this.#createDevicePreview({container:stage, widgets:choice.widgets, device,
+            devices:this.#devices, registry:this.#registry, theme:this.#theme ?? this.#source.theme});
+        } catch (error) {
+          stage.append(element('p', `Vorschau nicht verfügbar: ${error.message || String(error)}`));
+          stage.setAttribute('data-error', '');
+        }
+      };
+      previews.push(() => {
+        this.#devicePreviews.push(() => dispose?.());
+        update();
+      });
+      controls.append(checkbox(details ? `${name} — ${details}` : name, selected.has(device.name), (checked) => {
         if (checked) selected.add(device.name);
         else selected.delete(device.name);
-        if (contactSelect) contactSelect.disabled = !checked;
-        updateSelectionPreview();
+        select.disabled = !checked;
+        update();
       }));
-      const candidates = deviceContactCandidates(device);
-      if (candidates.length > 1) {
-        const label = element('label', `Kontakt-Reading für ${name} `);
-        label.className = 'cms-setup-wizard-contact';
-        const select = element('select');
-        contactSelect = select;
-        select.disabled = !selected.has(device.name);
-        const empty = element('option', 'Nicht zuordnen');
-        empty.value = '';
-        select.append(empty);
-        for (const reading of candidates) {
-          const option = element('option', reading);
-          option.value = reading;
-          select.append(option);
+      select.addEventListener('change', () => {
+        if (!choices.some(choice => choice.key === select.value)) {
+          this.#status.textContent = 'Ungültige Widget-Auswahl.';
+          this.#status.setAttribute('data-error', '');
+          select.value = selections.get(device.name) || 'auto';
+          return;
         }
-        select.value = this.#contactChoices.get(device.name) || '';
-        select.addEventListener('change', () => {
-          if (select.value) this.#contactChoices.set(device.name, select.value);
-          else this.#contactChoices.delete(device.name);
-          updateSelectionPreview();
-        });
-        label.append(select);
-        content.append(label);
-      }
+        selections.set(device.name, select.value);
+        update();
+      });
+      label.append(select);
+      controls.append(label);
+      card.append(controls, stage);
+      content.append(card);
     }
     const actions = [
       button('Alle auswählen', () => {
@@ -1693,8 +1743,8 @@ export class Schema5SetupWizard {
         }
       }, 'cms-button cms-panel-save'));
     actions.push(button('Abbrechen', () => this.#cancel(), 'cms-button cms-panel-close'));
-    this.#render(`Geräte in „${room}“ auswählen`, `${this.#layoutMode === 'freeform' ? 'Schritt 3 von 5: ' : ''}Nicht ausgewählte Geräte werden nicht in die Zusammenfassung aufgenommen.`, content, actions);
-    if (this.#layoutMode === 'freeform') updateSelectionPreview = this.#guidedSelectionPreview(content);
+    this.#render(`Geräte in „${room}“ auswählen`, `${this.#layoutMode === 'freeform' ? 'Schritt 3 von 5: ' : ''}Widget-Vorschläge können geändert werden. Vorschauen sind nicht bedienbar. Diagramme und Graphen benötigen geloggte Readings. Kontaktkarten zeigen offen/geschlossen und sind keine Rollladensteuerung.`, content, actions);
+    for (const preview of previews) preview();
   }
 
   #guidedSelectionPreview(content) {
@@ -1713,7 +1763,8 @@ export class Schema5SetupWizard {
         const rooms = this.#roomOrder.filter(room => this.#selectedRooms.has(room));
         if (!rooms.length) throw new Error('Wählen Sie mindestens einen Raum für die Vorschau.');
         const pages = rooms.map(room => retainGuidedChoices(createSchema5RoomPlan(room, this.#rooms.get(room) || [],
-          this.#selectedDevices.get(room) || new Set(), new Map(), this.#registry, this.#contactChoices),
+          this.#selectedDevices.get(room) || new Set(), new Map(), this.#registry, new Map(),
+          this.#widgetChoices.get(room) || new Map()),
         this.#guidedPages.get(room)));
         const source = this.#source;
         const existing = hasExistingCanvas(source);
@@ -1754,27 +1805,46 @@ export class Schema5SetupWizard {
     try {
       const selectedByRoom = new Map(this.#roomNames.map(room =>
         [room, new Set(this.#selectedDevices.get(room) || [])]));
-      const contactChoices = new Map(this.#contactChoices);
+      const widgetChoices = new Map(this.#roomNames.map(room => [room,
+        new Map(this.#widgetChoices.get(room) || [])]));
       const selectedNames = new Set(this.#roomNames.flatMap((room) =>
         [...selectedByRoom.get(room)]));
       const selectedDevices = [...new Map([...this.#rooms.values()].flat()
         .filter(({ name }) => selectedNames.has(name)).map((device) => [device.name, device])).values()];
-      const logs = await this.#loadTemperatureReadings(selectedDevices);
+      const logs = await this.#loadTemperatureReadings(selectedDevices, {widgetChoices});
       if (this.#suspended || this.#closed || generation !== this.#renderGeneration) return;
       if (this.#roomNames.some(room => {
         const selected = this.#selectedDevices.get(room) || new Set();
         const previous = selectedByRoom.get(room);
         return selected.size !== previous.size || [...selected].some(name => !previous.has(name));
-      }) || contactChoices.size !== this.#contactChoices.size
-        || [...contactChoices].some(([name, reading]) => this.#contactChoices.get(name) !== reading)) {
-        throw new Error('Die Geräteauswahl wurde während der Prüfung geändert oder die Kontaktauswahl angepasst. Bitte die Zusammenfassung erneut erstellen.');
+      }) || this.#roomNames.some(room => {
+        const previous = widgetChoices.get(room);
+        const current = this.#widgetChoices.get(room) || new Map();
+        return previous.size !== current.size || [...previous].some(([name, key]) => current.get(name) !== key);
+      })) {
+        throw new Error('Die Geräteauswahl wurde während der Prüfung geändert oder die Widgetauswahl angepasst. Bitte die Zusammenfassung erneut erstellen.');
       }
       this.#loggedReadings = logs.readings;
       this.#temperatureWarnings = logs.warnings;
       this.#temperatureFailures = logs.failures;
+      for (const [room, choices] of widgetChoices) {
+        for (const device of this.#rooms.get(room) || []) {
+          if (!selectedByRoom.get(room).has(device.name) || !choices.has(device.name)) continue;
+          const choice = wizardDeviceChoices(device, logs.readings.get(device.name), this.#registry)
+            .find(entry => entry.key === choices.get(device.name));
+          for (const widget of choice?.widgets || []) {
+            if (['fhem-chart','fhem-graph'].includes(widget.type)
+              && !logs.readings.get(device.name)?.readings.includes(widget.reading)) {
+              throw new Error(`„${device.name} · ${widget.reading}“ ist nicht als geloggtes Reading verfügbar. `
+                + 'Bitte Logging prüfen oder eine andere Darstellung wählen.');
+            }
+          }
+        }
+      }
       this.#pages = this.#roomNames.map((room) => {
         const page = retainGuidedChoices(createSchema5RoomPlan(room, this.#rooms.get(room) || [],
-          this.#selectedDevices.get(room), this.#loggedReadings, this.#registry, contactChoices),
+          this.#selectedDevices.get(room), this.#loggedReadings, this.#registry, new Map(),
+          widgetChoices.get(room)),
         this.#guidedPages.get(room));
         this.#guidedPages.set(room, page);
         return page;
@@ -2229,6 +2299,7 @@ export class Schema5SetupWizard {
   }
 
   #finish(outcome) {
+    this.#clearDevicePreviews();
     if (this.#closed) return;
     this.#closed = true;
     this.#preview?.close();
@@ -2239,6 +2310,7 @@ export class Schema5SetupWizard {
   }
 
   suspend() {
+    this.#clearDevicePreviews();
     if (this.#closed || this.#suspended) return;
     this.#suspended = true;
     this.#preview?.close();
@@ -2248,6 +2320,7 @@ export class Schema5SetupWizard {
   }
 
   close() {
+    this.#clearDevicePreviews();
     if (this.#closed) return;
     this.#closed = true;
     this.#preview?.close();
