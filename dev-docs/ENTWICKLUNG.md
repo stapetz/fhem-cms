@@ -4259,6 +4259,11 @@ zusätzlich die tatsächliche Perl-Persistenz ohne verwaiste Widgets und ohne
   oder sein Zugriff unklar, keine entfernte `dev`-Instanz als Ersatz deployen;
   Einschränkung benennen und den Entwickler fragen.
 - Vor jedem Push die aktuelle Branch-Version mit `git pull --rebase --autostash` aktualisieren. Bei einem neuen Branch ohne Remote-Tracking-Branch zuerst den passenden Remote-Branch festlegen bzw. abrufen.
+- Falls GitHub einen Push-Workflow nicht ausloest, koennen die unveraenderten
+  Pruefungen gezielt mit `gh workflow run fcui-build.yml --ref dev` sowie
+  die Controls-Erzeugung mit `gh workflow run update.yml --ref dev`
+  nachgestartet werden. Beide Laeufe am tatsaechlichen `head_sha` pruefen;
+  ein erfolgreicher Lauf fuer einen alten Commit ersetzt keine neue Pruefung.
 - FHEM-Update-Link und -Befehl erst nach abgeschlossener, erfolgreicher
   Ueberwachung aller Build-/Test- und Controls-Workflows zum betreffenden Commit
   ausgeben. Anschliessend die ueber die Update-URL ausgelieferte Controls-Datei
