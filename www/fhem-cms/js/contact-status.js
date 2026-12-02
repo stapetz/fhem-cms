@@ -22,6 +22,7 @@ export function deviceContactCandidates(device) {
   const readings = device?.readings;
   if (!readings || typeof readings !== 'object' || Array.isArray(readings)) return [];
   return Object.keys(readings).filter(name => isValidName(name)
+    && !/^windowOpen(?:Duration|Temperature)$/i.test(name)
     && /contact|window|door|fenster|tuer|tür/i.test(name));
 }
 

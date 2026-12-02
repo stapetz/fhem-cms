@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-02",
+  "version": "1.52.2-dev",
+  "title": "Wizard: Entwurf neu erstellen, Navigation und Standardbild",
+  "changes": [
+    "Wizardentwuerfe nach Warnung vollstaendig neu erstellen; auf aktiven Live-Oberflaechen keinen Einrichtungsassistenten mehr anbieten.",
+    "Navigation passend messen und kompaktes Menue direkt bearbeiten; Inhaltsgroessen fuer Diagramme, Tabellen und Slider korrigieren.",
+    "Komplexe Geraete als lesende Readingtabelle; Kontaktfehlalarme fuer Volvo und Thermostat-Fenstereinstellungen vermeiden.",
+    "Drehsymbol nur an Smartphone-/Tablet-Vorschauen; Magic-Standardbild auch in Freeform."
+  ]
+}

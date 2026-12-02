@@ -16,6 +16,69 @@ den bisherigen oder einen früher geplanten Stand; sie sind kein Nachweis, dass 
 neue Ziel bereits umgesetzt ist. Übergang, Datenmigration und abweichendes Verhalten
 werden vor der jeweiligen Umsetzung geklärt und in den Issues festgehalten.
 
+## Wizard: Erstinstallation, Wiederholung und Standardbild (lokale Nachbesserung)
+
+Der Einfuegen-Eintrag und der manuelle Editoraufruf sind nur fuer eine
+unveraenderte initiale Live-Konfiguration freigegeben. Ein vorhandener
+Entwurf verhindert die Wiederholung nicht: Neue Vorschlaege werden aus der
+leeren Live-Konfiguration statt aus dem alten Entwurf erstellt. Beim Oeffnen
+und vor dem Speichern wird gewarnt, dass alle Entwurfsseiten geloescht und
+neu angelegt werden. Erst die ausdrueckliche Ersetzungsbestaetigung speichert;
+Abbruch und Vorschau veraendern nichts. Die vorhandene Tokenpruefung und
+Wizard-Ruecknahme bleiben erhalten. Nach Veroeffentlichung sowie fuer alte
+aktive CMS-Geraete ist der Menueeintrag verborgen und ein veralteter
+manueller Aufruf wird sichtbar abgewiesen.
+
+Magic zeigt auch in Freeform das mitgelieferte Strandfoto. Die aktionsfreie
+Vorschau bekommt dafuer ausschliesslich einen booleschen Hinweis und verwendet
+die feste mitgelieferte Bildadresse, niemals frei uebergebene URLs.
+Erst die Uebernahme laedt das Bild ueber den vorhandenen validierten
+Magic-Medienpfad mit Bereinigungs-Lease hoch und setzt den Medienpfad auf
+allen neuen Seiten. Schema-/Pfadvalidierung bleiben unveraendert.
+Uploadfehler verhindern das Speichern; Speicherfehler nutzen die vorhandene
+referenzgeschuetzte Bereinigung. Volvo-/Thermostat-Spezialwidgets erzeugen
+keinen zusaetzlichen Kontakt-Mehrdeutigkeitsfehler. Die MAX-Einstellungen
+`windowOpenDuration` und `windowOpenTemperature` sind keine Kontaktkandidaten;
+echte uneindeutige Kontakt-Readings werden weiterhin gemeldet.
+
+Regressionen: `node --test t/19_schema5_editor.test.js
+t/52_schema5_setup_wizard.test.js t/105_pin_readings.test.js
+t/132_automatic_widget_icon.test.js t/70_device_first.test.js`
+sowie die Chrome-Faelle `Einrichtungsassistent` und `page settings preview`
+in `t/35_schema5_scaling.test.js`: Entwurf erneut ersetzen ohne doppelte
+Seiten, Abbruch, Konflikttoken, aktive Altgeraete, veroeffentlichter
+Wizardstand und sichtbares Standardbild ohne Vorschau-Upload.
+
+## Wizard: inhaltsgerechte Navigation und Karten (lokale Nachbesserung)
+
+Der Editor misst neue Freeform-Wizardnavigationen mit dem echten Renderer
+in der Zielbreite. Ueberschaubare Umbrueche erhalten ihre tatsaechliche Hoehe;
+bei mehr als einem Drittel der Geraetehoehe wird stattdessen eine kompakte
+Zeile reserviert. Der Desktop-Fit prueft auch mehrzeilige Linkrechtecke.
+Gespeicherte Formate und Navigationsrechtecke bleiben unveraendert.
+Im kompakten Menue gibt es im Editor einen eigenen, unskalierten
+48-Pixel-Knopf zum Bearbeiten der Navigation; er wird beim Beenden entfernt.
+
+Ein reiner Statusvorschlag fuer ein komplexes Geraet wird bei mehreren
+geeigneten Readings durch eine lesende Tabelle mit hoechstens 20 ausgewaehlten
+Readingreferenzen ersetzt. Bekannte Messwerte haben Vorrang, weitere numerische
+Readings folgen vor Texten. Technische Geheimnisfelder, Kontrollzeichen,
+URL-/JSON-Nutzlasten und lange Texte werden nicht automatisch vorgeschlagen.
+Spezialwidgets und bewusst ausgeschlossene oder mehrdeutige Zuordnungen bleiben
+erhalten. Tabellenhoehen beruecksichtigen die Zeilenzahl; Diagramme und Slider
+reservieren ausreichend Platz fuer Header, Plot bzw. Touch-Steuerung.
+Das Drehsymbol steht direkt an den Freeform-Vorschauen nur fuer Smartphone
+und Tablets ohne vorgegebenes Bestandsformat zur Verfuegung.
+
+Regressionen: `node --test t/52_schema5_setup_wizard.test.js
+t/136_wizard_bento.test.js t/93_freeform.test.js t/19_schema5_editor.test.js`
+und `node --test --test-name-pattern='page settings preview|Einrichtungsassistent|editor tools require activation'
+t/35_schema5_scaling.test.js`.
+Chrome prueft reale Karten einzeln und kombiniert auf Phone, Tablet und Desktop
+mit `scrollHeight <= clientHeight + 1` und `scrollWidth <= clientWidth + 1`,
+die gemessene mehrzeilige Navigation, Vorschau-/Speicherparitaet,
+den erreichbaren Bearbeitenknopf und das ausgeblendete Desktop-Drehsymbol.
+
 ## Wizard-Navigationshoehe (dev, 1.52.1-dev, Refs #330)
 
 Neue Freeform-Wizardseiten reservieren fuer die horizontale, adaptive

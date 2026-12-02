@@ -65,7 +65,9 @@ export class Schema5SettingsPreview {
     this.stage.style.height = `${this.height * scale}px`;
   }
 
-  update(config, preset, dimensions = null) {
+  update(config, preset, dimensions = null, magicBackground = false) {
+    if (typeof magicBackground !== 'boolean') throw new Error('Ungültiger Vorschauhintergrund');
+    this.magicBackground = magicBackground;
     this.config = config;
     this.revision++;
     this.onStatus?.('loading');
@@ -107,6 +109,7 @@ export class Schema5SettingsPreview {
     if (this.closed || !this.ready || !this.config) return;
     this.frame.contentWindow.postMessage({
       type: UPDATE, pageId: this.pageId, config: this.config, revision: this.revision,
+      magicBackground: this.magicBackground,
     }, this.origin);
   }
 
@@ -125,6 +128,7 @@ export function listenForSettingsPreview({ view, browser = window }) {
   let pending;
   let running = false;
   let closed = false;
+  let usedMagicBackground = false;
   const report = (error, revision) => browser.parent.postMessage({
     type: ERROR, message: error.message || String(error), revision,
   }, origin);
@@ -134,7 +138,7 @@ export function listenForSettingsPreview({ view, browser = window }) {
     let revision;
     try {
       while (pending && !closed) {
-        const { config, pageId } = pending;
+        const { config, pageId, magicBackground } = pending;
         revision = pending.revision;
         pending = null;
         schema5GridItems(config, pageId);
@@ -159,6 +163,7 @@ export function listenForSettingsPreview({ view, browser = window }) {
             !== JSON.stringify(config.pages.map(({id, title, kiosk}) => ({id, title, kiosk})));
         if (view.current !== pageId || view.config.settings.gridColumns !== config.settings.gridColumns
           || sharedFrameChanged || sharedBackgroundChanged || navigationChanged
+          || magicBackground !== usedMagicBackground
           || ((page?.layoutMode === 'freeform' || previous?.layoutMode === 'freeform')
             && (JSON.stringify(page) !== JSON.stringify(previous)
               || background !== schema5PageBackground(view.config, pageId)))) {
@@ -172,6 +177,13 @@ export function listenForSettingsPreview({ view, browser = window }) {
         for (const nav of view.root.querySelectorAll('.cms-nav')) {
           nav.setAttribute('data-nav-style', navigationStyle(config.navigation));
         }
+        if (magicBackground && !background) {
+          const builtin = `url("${new URL('../images/sunnybeach.jpg', import.meta.url).href}")`;
+          const viewport = view.root.querySelector('.cms-freeform-viewport');
+          if (viewport) viewport.style.setProperty('--cms-canvas-image', builtin);
+          else root.style.setProperty('--cms-page-image', builtin);
+        }
+        usedMagicBackground = magicBackground;
         if (!pending && !closed) browser.parent.postMessage({ type: UPDATED, revision }, origin);
       }
     } catch (error) {
@@ -183,7 +195,12 @@ export function listenForSettingsPreview({ view, browser = window }) {
   };
   const onMessage = event => {
     if (closed || event.origin !== origin || event.source !== browser.parent || event.data?.type !== UPDATE) return;
-    pending = { config: event.data.config, pageId: event.data.pageId, revision: event.data.revision };
+    if (event.data.magicBackground !== undefined && typeof event.data.magicBackground !== 'boolean') {
+      report(new Error('Ungültiger Vorschauhintergrund'), event.data.revision);
+      return;
+    }
+    pending = { config: event.data.config, pageId: event.data.pageId, revision: event.data.revision,
+      magicBackground: event.data.magicBackground === true };
     void apply();
   };
   const close = () => {

@@ -105,10 +105,19 @@ export function mountFreeform(root, page, navigation, render, {background, editi
     if (compact) {
       probe.inert = true;
       probe.style.visibility = 'hidden';
+      probe.removeAttribute('data-compact');
+      probe.removeAttribute('data-open');
       navBox.append(probe);
       navBox.hidden = false;
     }
     try {
+      if (!checkTargets) {
+        const bounds = probe.getBoundingClientRect();
+        return [...probe.querySelectorAll('.cms-nav-link')].filter(link => !link.hidden).every(link => {
+          const box = link.getBoundingClientRect();
+          return box.right <= bounds.right + .5 && box.bottom <= bounds.bottom + .5;
+        });
+      }
       const required = measureSchema5Navigation(probe, byWidth);
       return required.width <= probe.clientWidth + .5 && required.height <= probe.clientHeight + .5
         && (!checkTargets || (required.minTarget >= 23.99 && required.minFont >= 12));
@@ -237,7 +246,7 @@ export function mountFreeform(root, page, navigation, render, {background, editi
   }
   resize();
   return {
-    canvas, wrappers, navBox, navigationRect, getScale: () => scale,
+    canvas, wrappers, navBox, compactNavigation, navigationRect, getScale: () => scale,
     isPin: id => pinStates.get(id) === true,
     getPinFrame: () => ({...imageFrame}), pinPosition, placePin,
     destroy() {

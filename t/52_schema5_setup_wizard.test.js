@@ -13,6 +13,7 @@ import {
   schema5ReadingSuggestions,
   schema5TemperatureChartSuggestion,
   schema5WidgetSuggestions,
+  wizardDeviceTableRows,
   wizardTargetLayout,
   Schema5SetupWizard,
 } from '../www/fhem-cms/js/fcui-schema5-setup-wizard.js';
@@ -25,6 +26,14 @@ const initialConfig = () => ({
   navigation: { orientation: 'horizontal', grid: { col: 1, row: 1, w: 12, h: 1 } },
   pages: [{ id: 'start', title: 'Start', widgets: [] }],
 });
+
+function withMagicBackground(config, pages = config.pages.map(page => page.id)) {
+  const expected = structuredClone(config);
+  for (const page of expected.pages) {
+    if (pages.includes(page.id)) page.background = `media/${'a'.repeat(32)}.jpg`;
+  }
+  return expected;
+}
 
 function assertDraftRoundTrip(config) {
   const persisted = spawnSync('perl', ['-e', `
@@ -56,6 +65,59 @@ function assertDraftRoundTrip(config) {
   assert.deepEqual(JSON.parse(persisted.stdout), config,
     'the complete configuration survives a real draft save without modifying live');
 }
+
+test('wizard uses bounded reading tables instead of status-only fallbacks for complex devices', () => {
+  for (const type of ['MQTT2_DEVICE', 'FB_CALLMONITOR', 'SolaxModbus']) {
+    const device = {name:'Complex',type,readings:{state:'connected',
+      ac_output_power:'1200', daily_yield:'4.5', call_duration:'35',
+      apiToken:'private', password:'private', private_key:'private', key:'private',
+      subscription:'technical', payload:'{"raw":"data"}'}};
+    const [table] = schema5WidgetSuggestions(device);
+    assert.equal(table.type, 'fhem-table');
+    assert.ok(table.rows.some(row => row.reading === 'ac_output_power'));
+    assert.ok(table.rows.some(row => row.reading === 'call_duration'));
+    assert.ok(!table.rows.some(row => /password|token|key|subscription|payload/i.test(row.reading)));
+    assert.ok(table.rows.every(row => !Object.hasOwn(row, 'value')));
+  }
+  const rows = wizardDeviceTableRows({name:'Many',readings:Object.fromEntries(
+    Array.from({length:50}, (_, index) => [`value_${index}`, `${index}`]))});
+  assert.equal(rows.length, 20);
+  assert.equal(schema5WidgetSuggestions({name:'Single',readings:{state:'ok'}})[0].type, 'fhem-value');
+  for (const type of ['MQTT2_DEVICE','FB_CALLMONITOR','SolaxModbus']) {
+    const [table] = schema5WidgetSuggestions({name:'NoState',type,
+      readings:{ac_output_power:'1200',daily_yield:'4.5'}});
+    assert.equal(table.type, 'fhem-table', `${type} does not require a separate state reading`);
+    assert.equal(table.rows.length, 2);
+  }
+});
+
+test('Magic does not mistake specialized car and thermostat readings for ambiguous contact cards', () => {
+  const devices = [
+    {name:'Car',type:'VolvoConnect',rooms:['Garage'],
+      readings:{doors_frontLeftDoor:'closed',doors_frontRightDoor:'closed'}},
+    {name:'Heating',rooms:['Office'],readings:{temperature:'21',desiredTemperature:'22',
+      windowOpenDuration:'15',windowOpenTemperature:'12'},sets:'desiredTemperature:slider,5,0.5,30'},
+    {name:'UnsupportedHeat',type:'MAX',rooms:['Office'],readings:{temperature:'21',desiredTemperature:'22',
+      windowOpenDuration:'15',windowOpenTemperature:'12'}},
+    {name:'RealContact',rooms:['Hall'],readings:{door:'open',window:'closed'}},
+  ];
+  const plan = createSchema5MagicPlan(devices);
+  for (const room of ['Garage','Office']) {
+    assert.deepEqual(plan.pages.find(page => page.room === room).ambiguousContacts, []);
+  }
+  assert.equal(plan.omittedRooms.find(page => page.room === 'Hall').ambiguousContacts[0].device, 'RealContact');
+});
+
+test('wizard reserves content-sized chart and table heights', () => {
+  const chart = wizardWidgetAdapters.find(adapter => adapter.type === 'fhem-chart');
+  const table = wizardWidgetAdapters.find(adapter => adapter.type === 'fhem-table');
+  const slider = wizardWidgetAdapters.find(adapter => adapter.type === 'fhem-slider');
+  assert.ok(chart.bento().height >= 360);
+  assert.ok(slider.bento().height >= 320);
+  for (const count of [2,8,20]) {
+    assert.ok(table.bento({rows:Array(count)}).height >= 160 + count * 56);
+  }
+});
 
 test('wizard keeps many-room navigation compact and room widgets visible on the target device', () => {
   const devices = Array.from({length:20}, (_, index) => ({
@@ -1056,7 +1118,7 @@ test('a new adapter reaches wizard preview and save in both modes and layouts', 
         assert.ok(saved.pages.some(page => page.widgets.some(widget =>
           widget.type === 'future-widget' && widget.device === 'FutureDevice'
             && widget.reading === 'custom')));
-        if (freeform) assert.deepEqual(saved, previewConfig);
+        if (freeform) assert.deepEqual(saved, magic ? withMagicBackground(previewConfig) : previewConfig);
       }
     }
   } finally { globalThis.document = previous; }
@@ -1792,7 +1854,7 @@ test('cockpit preview preserves configurations without an explicit theme', () =>
       assert.deepEqual(preview.dimensions, {width:1024,height:768,type:'tablet'});
       assert.equal(preview.config.theme, undefined);
       assert.deepEqual(source, before, 'preview does not modify the source configuration');
-      assert.equal(root.children[3].children[6].children[0].value, 'dark');
+      assert.equal(root.children[3].children[5].children[0].value, 'dark');
       layout.value = 'grid'; layout.fire('change');
       assert.equal(preview.closed, true);
     }
@@ -1886,7 +1948,7 @@ test('guided and magic flows retain an existing freeform start page', async () =
     const layout = root.children[3].children[3].children[0];
     layout.value = 'freeform'; layout.fire('change');
     assert.equal(root.children[3].children[4].children[0].disabled, true, 'existing target size is locked');
-    assert.equal(root.children[3].children[6].children[0].disabled, true, 'existing theme is locked');
+    assert.equal(root.children[3].children[5].children[0].disabled, true, 'existing theme is locked');
     await action(root, 'Räume und Geräte auswählen');
     await action(root, 'Weiter zur Raumauswahl');
     assert.equal(root.children[0].textContent, 'Räume auswählen');
@@ -1973,7 +2035,8 @@ test('guided and magic flows retain an existing freeform start page', async () =
     assert.equal(preview.pageId, 'setup-1');
     const magicCandidate = preview.updates.at(-1).candidate;
     await action(root, 'Als Entwurf übernehmen');
-    assert.deepEqual(saved, magicCandidate, 'magic preview is the saved candidate');
+    assert.deepEqual(saved, withMagicBackground(magicCandidate, ['setup-1']),
+      'magic saves the previewed geometry and materializes its built-in background');
     assert.deepEqual(saved.pages[0], original.pages[0]);
     assert.deepEqual(saved.settings, original.settings);
     assert.equal(saved.pages[1].layoutMode, 'freeform');
@@ -2205,7 +2268,8 @@ test('guided and magic require explicit confirmation before replacing an existin
         await action('Zusammenfassung');
         await action('Als Entwurf übernehmen');
       }
-      assert.equal(root.children[0].textContent, 'Vorhandenen Entwurf ergänzen');
+      assert.equal(root.children[0].textContent, 'Vorhandenen Entwurf ersetzen');
+      assert.match(root.children[3].children[0].textContent, /Alle bisher erstellten Seiten im Entwurf werden gelöscht und neu angelegt/);
       assert.match(root.children[3].children[1].textContent, /Datei-Menü.*rückgängig gemacht/);
       assert.equal(saves, 0);
       assert.equal(uploads, 0);
@@ -2216,15 +2280,16 @@ test('guided and magic require explicit confirmation before replacing an existin
         await action('Als Entwurf übernehmen');
       }
       token = 'changed';
-      await action('Entwurf ergänzen');
+      await action('Entwurf ersetzen');
       assert.match(root.children[2].textContent, /Konfigurationsstand hat sich geändert/);
       assert.equal(saves, 0, 'a stale confirmation never saves');
       assert.equal(uploads, 0, 'a stale confirmation never uploads a background');
       token = 'token';
-      await action('Entwurf ergänzen');
+      await action('Entwurf ersetzen');
       assert.equal(saves, 1);
       assert.equal(uploads, magic ? 1 : 0);
-      assert.deepEqual(saved.pages.find(page => page.id === 'start').widgets, original.pages[0].widgets);
+      assert.ok(!saved.pages.flatMap(page => page.widgets).some(widget => widget.id === 'old'));
+      assert.equal(saved.pages.length, 1, 'repeating setup replaces pages instead of adding duplicates');
       assert.deepEqual(draft, original);
       assert.deepEqual(live, initialConfig());
     }
@@ -2391,7 +2456,7 @@ test('a registered adapter reaches discovery, preview and save through both wiza
         assert.ok(saved, `${magic ? 'Magic' : 'Guided'} saves`);
         assert.ok(saved.pages.some(page => page.widgets.some(widget =>
           widget.type === 'fhem-select' && widget.command === 'mode')));
-        if (freeform) assert.deepEqual(saved, previewConfig);
+        if (freeform) assert.deepEqual(saved, magic ? withMagicBackground(previewConfig) : previewConfig);
       }
     }
   } finally { globalThis.document = previous; }
@@ -2434,6 +2499,7 @@ test('guided and magic can opt into a valid freeform draft for a selected device
       new Schema5SetupWizard({root,controller,freeformSupported:true,client:{
         jsonlist: async () => devices,
         uploadMagicBackground: async () => { uploads++; return `media/${'a'.repeat(32)}.jpg`; },
+        cleanupMagicBackground: async () => {},
       },createSettingsPreview: previewAvailable ? ({pageId, onStatus}) => {
         assert.ok(pageId === 'start' || pageId === 'setup-2');
         preview = {element:new Element(), updates:[], closed:false, onStatus,
@@ -2455,18 +2521,18 @@ test('guided and magic can opt into a valid freeform draft for a selected device
       const content = root.children[3];
       const layout = content.children[3].children[0];
       const target = content.children[4].children[0];
-      const rotation = content.children[5].children[0];
-      const theme = content.children[6].children[0];
-      const density = content.children[7].children[0];
+      const rotation = content.children[8]?.children[1];
+      const theme = content.children[5].children[0];
+      const density = content.children[6].children[0];
       assert.equal(target.disabled, true);
       assert.equal(density.disabled, true);
       layout.value = 'freeform'; layout.fire('change');
       assert.equal(target.disabled, false);
       assert.equal(density.disabled, false);
       target.value = 'desktop'; target.fire('change');
-      assert.equal(rotation.disabled, true);
+      if (rotation) assert.equal(rotation.hidden, true);
       target.value = 'phone'; target.fire('change');
-      assert.equal(rotation.disabled, false);
+      if (rotation) assert.equal(rotation.hidden, false);
       theme.value = 'light'; theme.fire('change');
       if (compact) { density.value = 'compact'; density.fire('change'); }
     };
@@ -2496,7 +2562,7 @@ test('guided and magic can opt into a valid freeform draft for a selected device
     configure(root, true);
     await action(root, 'Räume und Geräte auswählen');
     action(root, 'Zurück');
-    assert.equal(root.children[3].children[7].children[0].value, 'compact',
+    assert.equal(root.children[3].children[6].children[0].value, 'compact',
       'layout density remains selected when returning to the welcome screen');
     await action(root, 'Räume und Geräte auswählen');
     await action(root, 'Weiter zur Raumauswahl');
@@ -2536,6 +2602,12 @@ test('guided and magic can opt into a valid freeform draft for a selected device
       'compact', 'density is retained on backward and forward navigation');
     action(root, 'Zur Zusammenfassung');
     assert.equal(root.children[0].textContent, 'Zusammenfassung');
+    const summaryRotation = root.children[3].children.find(child => child.className === 'cms-button cms-wizard-rotate');
+    summaryRotation.fire('click');
+    assert.deepEqual(preview.updates.at(-1).dimensions, {width:844,height:390,type:'mobile'});
+    assert.match(root.children[3].children.find(child => child.className === 'cms-setup-wizard-overview').textContent,
+      /Querformat \(844 × 390\)/, 'rotation also updates the visible summary');
+    summaryRotation.fire('click');
     const overview = root.children[3].children.find(child => child.className === 'cms-setup-wizard-overview');
     assert.equal(overview.attributes['aria-live'], 'polite');
     assert.match(overview.textContent, /1 ausgewählte Seite · Smartphone · Hochformat \(390 × 844\) · Hell/);
@@ -2580,9 +2652,8 @@ test('guided and magic can opt into a valid freeform draft for a selected device
     const tablet = root.children[3].children[4].children[0];
     tablet.value = 'tablet';
     tablet.fire('change');
-    const tabletRotation = root.children[3].children[5].children[0];
-    tabletRotation.checked = true;
-    tabletRotation.fire('change');
+    const tabletRotation = root.children[3].children[8].children[1];
+    tabletRotation.fire('click');
     await action(root, 'Räume und Geräte auswählen');
     await action(root, 'Weiter zur Raumauswahl');
     action(root, 'Weiter');
@@ -2603,8 +2674,7 @@ test('guided and magic can opt into a valid freeform draft for a selected device
     const largeTablet = root.children[3].children[4].children[0];
     largeTablet.value = 'tablet-large';
     largeTablet.fire('change');
-    root.children[3].children[5].children[0].checked = true;
-    root.children[3].children[5].children[0].fire('change');
+    root.children[3].children[8].children[1].fire('click');
     await action(root, 'Räume und Geräte auswählen');
     await action(root, 'Weiter zur Raumauswahl');
     action(root, 'Weiter');
@@ -2622,7 +2692,7 @@ test('guided and magic can opt into a valid freeform draft for a selected device
     saved = undefined;
     root = launch();
     configure(root, true);
-    const rotation = root.children[3].children[5].children[0];
+    const rotation = root.children[3].children[8].children[1];
     devices.push({name:'OtherLamp',type:'Shelly',rooms:['Bad'],
       readings:{state:'off'},sets:'on:noArg off:noArg'});
     const guidedRoot = launch();
@@ -2648,10 +2718,15 @@ test('guided and magic can opt into a valid freeform draft for a selected device
     preview.onStatus('updated');
     assert.equal(guidedSave.disabled, false);
     action(guidedRoot, 'Abbrechen');
-    rotation.checked = true;
-    rotation.fire('change');
+    rotation.fire('click');
     await action(root, 'Magic - auf gut Glück');
     assert.equal(saved, undefined, 'magic preview does not save');
+    const magicDimensions = structuredClone(preview.updates.at(-1).dimensions);
+    root.children[3].children.find(child => child.className === 'cms-button cms-wizard-rotate').fire('click');
+    assert.deepEqual(preview.updates.at(-1).dimensions,
+      {...magicDimensions,width:magicDimensions.height,height:magicDimensions.width});
+    root.children[3].children.find(child => child.className === 'cms-button cms-wizard-rotate').fire('click');
+    assert.deepEqual(preview.updates.at(-1).dimensions, magicDimensions);
     const pageChoice = root.children[3].children.find(child => child.textContent === 'Vorschauseite ').children[0];
     const chosenPage = pageChoice.children.find(option => option.value !== 'start').value;
     const firstPagePreview = preview;
@@ -2688,10 +2763,10 @@ test('guided and magic can opt into a valid freeform draft for a selected device
     const magicPreview = preview.updates.at(-1).candidate;
     await action(root, 'Als Entwurf übernehmen');
     verify(844);
-    assert.deepEqual(saved, magicPreview);
+    assert.deepEqual(saved, withMagicBackground(magicPreview));
     assert.equal(saved.pages[0].widgets[0].rect.h, 120, 'magic uses the same compact layout');
     assert.ok(saved.pages[0].canvas.height >= 390);
-    assert.equal(uploads, 0, 'freeform generation does not create an asset before the draft transaction');
+    assert.equal(uploads, 1, 'freeform Magic uploads its standard background only when saving');
     devices.pop();
     saved = undefined;
     root = launch(false);
@@ -2713,7 +2788,7 @@ test('guided and magic can opt into a valid freeform draft for a selected device
     await action(root, 'Magic - auf gut Glück');
     await action(root, 'Als Entwurf übernehmen');
     assert.equal(saved, undefined);
-    assert.equal(uploads, 0, 'uncertain freeform save leaves no uploaded background behind');
+    assert.equal(uploads, 2, 'an uncertain save runs the existing background cleanup path');
     assert.match(root.children[2].textContent, /Speichern nicht bestätigt/);
   } finally {
     globalThis.document = previous;

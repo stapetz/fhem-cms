@@ -400,7 +400,9 @@ try {
       createSettingsPreview: ({onStatus}) => ({element:document.createElement('div'),
         update: candidate => { latestPreview = structuredClone(candidate); onStatus?.('updated'); }, close: () => {}})},
     client:{endpoint:{pathname:'/wizard-test'},cmsDevice:'WizardTest',
-      jsonlist:async () => devices.slice(0, 2), subscribe() {},unsubscribe() {}}});
+      jsonlist:async () => devices.slice(0, 2),
+      uploadMagicBackground:async () => `media/${'a'.repeat(32)}.jpg`,
+      subscribe() {},unsubscribe() {}}});
   await editor.start();
   const magicLayout = root.querySelector('[data-panel="setup"] select');
   magicLayout.value = 'freeform'; magicLayout.dispatchEvent(new Event('change'));
@@ -415,7 +417,10 @@ try {
   const magicDraft = structuredClone(latestPreview);
   button('Als Entwurf übernehmen');
   await waitFor(() => state.draft?.schemaVersion === 6 && root.querySelector('.cms-freeform-widget cms-switch'));
-  check(JSON.stringify(state.draft) === JSON.stringify(magicDraft), 'magic home draft matches its preview');
+  check(state.draft.pages.every(page => page.background === `media/${'a'.repeat(32)}.jpg`),
+    'Magic stores its standard image on every Freeform page');
+  for (const page of magicDraft.pages) page.background = `media/${'a'.repeat(32)}.jpg`;
+  check(JSON.stringify(state.draft) === JSON.stringify(magicDraft), 'magic home draft matches its preview and standard image');
   check([...root.querySelectorAll('.cms-nav-link')].some(link => link.textContent.includes('Raum 01'))
     && [...root.querySelectorAll('.cms-nav-link')].some(link => link.textContent.includes('Raum 02')),
     'both room pages are linked from navigation');
@@ -430,6 +435,82 @@ try {
     'navigation returns to the home overview');
   check(live.pages.length === 1 && live.pages[0].widgets.length === 0, 'magic leaves live unchanged');
   editor.stop();
+  state = {live,draft:null,token:'a'.repeat(64),setupIdentity:'f'.repeat(64)};
+  latestPreview = null;
+  editor = new Schema5Editor({GridStack,root,controller,browser:window,
+    services:{freeformSupported:true,iconUrl:() => '',setCommand:async () => { throw new Error('No device commands'); },
+      createSettingsPreview:({onStatus}) => ({element:document.createElement('div'),
+        update:candidate => { latestPreview = structuredClone(candidate); onStatus?.('updated'); },close:() => {}})},
+    client:{endpoint:{pathname:'/wizard-test'},cmsDevice:'WizardTest',
+      jsonlist:async () => devices.slice(0,17),
+      uploadMagicBackground:async () => `media/${'a'.repeat(32)}.jpg`,
+      subscribe() {},unsubscribe() {}}});
+  await editor.start();
+  const measuredLayout = root.querySelector('[data-panel="setup"] select');
+  measuredLayout.value = 'freeform'; measuredLayout.dispatchEvent(new Event('change'));
+  const measuredTarget = [...root.querySelectorAll('[data-panel="setup"] select')]
+    .find(select => [...select.options].some(option => option.value === 'desktop'));
+  measuredTarget.value = 'desktop'; measuredTarget.dispatchEvent(new Event('change'));
+  button('Magic - auf gut Glück');
+  await waitFor(() => latestPreview && root.textContent.includes('Magic-Vorschau'));
+  const measuredPage = latestPreview.pages[0];
+  check(measuredPage.navigationRect.h > 80 && measuredPage.navigationRect.h <= 360,
+    `navigation reserves its real wrapped height instead of one row per page (${measuredPage.navigationRect.h}px)`);
+  check(measuredPage.widgets.every(widget => widget.rect.y >= measuredPage.navigationRect.y + measuredPage.navigationRect.h),
+    'measured navigation does not overlap generated content');
+  const measuredDraft = structuredClone(latestPreview);
+  button('Als Entwurf übernehmen');
+  await waitFor(() => state.draft?.pages.length === 18 && root.querySelector('.cms-freeform-widget cms-switch'));
+  for (const page of measuredDraft.pages) page.background = `media/${'a'.repeat(32)}.jpg`;
+  check(JSON.stringify(state.draft) === JSON.stringify(measuredDraft), 'measured navigation is saved exactly as previewed');
+  if (innerWidth > 700) {
+    check(!root.querySelector('.cms-freeform-navigation').hidden,
+      'fitting multirow desktop navigation does not collapse unnecessarily');
+  }
+  editor.stop();
+  const previousWizardDraft = structuredClone(state.draft);
+  latestPreview = null;
+  const restartServices = {freeformSupported:true,iconUrl:() => '',setCommand:async () => { throw new Error('No device commands'); },
+    createSettingsPreview:({onStatus}) => ({element:document.createElement('div'),
+      update:candidate => { latestPreview = structuredClone(candidate); onStatus?.('updated'); },close:() => {}})};
+  const restartClient = {endpoint:{pathname:'/wizard-test'},cmsDevice:'WizardTest',
+    jsonlist:async () => devices.slice(0,2),
+    uploadMagicBackground:async () => `media/${'a'.repeat(32)}.jpg`,subscribe() {},unsubscribe() {}};
+  editor = new Schema5Editor({GridStack,root,controller,browser:window,services:restartServices,client:restartClient});
+  await editor.start();
+  const setupAction = () => [...root.querySelectorAll('.cms-toolbar button')]
+    .find(entry => entry.textContent === 'Einrichtungsassistent');
+  check(!setupAction().hidden, 'an unpublished Wizard draft can be regenerated');
+  setupAction().click();
+  check(root.textContent.includes('Alle bisher erstellten Seiten im Entwurf'),
+    'restarting setup warns that all draft pages will be replaced');
+  const restartLayout = root.querySelector('[data-panel="setup"] select');
+  restartLayout.value = 'freeform'; restartLayout.dispatchEvent(new Event('change'));
+  button('Magic - auf gut Glück');
+  await waitFor(() => latestPreview && root.textContent.includes('Magic-Vorschau'));
+  check(latestPreview.pages.length === 3 && !latestPreview.pages.some(page => page.title === 'Raum 17'),
+    'the new preview starts from the empty live configuration instead of appending to the previous draft');
+  button('Als Entwurf übernehmen');
+  await waitFor(() => root.textContent.includes('Vorhandenen Entwurf ersetzen'));
+  check(JSON.stringify(state.draft) === JSON.stringify(previousWizardDraft),
+    'the original draft remains unchanged until replacement is explicitly confirmed');
+  button('Entwurf ersetzen');
+  await waitFor(() => state.draft.pages.length === 3 && !root.querySelector('[data-panel="setup"]'));
+  check(state.draft.pages.length === 3 && state.live.pages.length === 1,
+    'regeneration replaces the draft without changing live pages');
+  editor.stop();
+  const publishedWizard = structuredClone(state.draft);
+  const oldActiveCms = structuredClone(live);
+  oldActiveCms.pages[0].widgets = [{id:'old',type:'text',markdown:'Existing CMS',
+    grid:{col:1,row:2,w:4,h:2}}];
+  for (const published of [publishedWizard,oldActiveCms]) {
+    state = {live:published,draft:null,token:'a'.repeat(64),setupIdentity:'f'.repeat(64)};
+    editor = new Schema5Editor({GridStack,root,controller,browser:window,services:restartServices,client:restartClient});
+    await editor.start();
+    check(setupAction().hidden && !root.querySelector('[data-panel="setup"]'),
+      'published Wizard pages and older active CMS devices do not offer setup');
+    editor.stop();
+  }
   editor = null;
   const beforePurposeScan = JSON.stringify(state);
   const purposeRoot = document.createElement('section');
