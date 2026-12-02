@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-01",
+  "version": "1.51.4-dev",
+  "title": "Energiequellen im Info-Dialog",
+  "changes": [
+    "Beide Energiewidgets zeigen Messwerte und Quellen im Info-Dialog.",
+    "Im Konfigurator stehen die ausgewaehlten Quellen vor der Vorschau."
+  ]
+}

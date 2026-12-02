@@ -85,10 +85,11 @@ try {
   check(!$('[data-edge="pv-home"] .energy').hasAttribute('hidden'), 'PV to home flow active');
   check($('[data-power="pv"]').textContent === '2,5 kW' && $('[data-balance]').hidden,
     'automatic kW display with balanced flow');
-  const details = $('.source-info');
-  check(details.querySelector('summary').getBoundingClientRect().height >= 48, 'source details meet touch size');
-  details.querySelector('summary').click();
-  check(details.open && $('[data-source-details]').textContent.includes('PV / power; Rohwert: 2500; eingestellte Einheit: W'),
+  const info = $('[data-source-button] button');
+  check(info.getBoundingClientRect().height >= 48 && info.getAttribute('aria-haspopup') === 'dialog',
+    'source details have an accessible touch target');
+  info.click();
+  check($('[data-source-dialog]').open && $('[data-source-details]').textContent.includes('PV / power; Rohwert: 2500; eingestellte Einheit: W'),
     'source details reveal raw value and unit');
   const hostile = snapshots();
   const hostileReading = '<scr' + 'ipt>123</scr' + 'ipt>';
@@ -96,7 +97,8 @@ try {
   mounted.update(hostile, null);
   check($('[data-source-details]').textContent.includes(hostileReading)
     && !$('[data-source-details]').querySelector('script'), 'untrusted reading stays text');
-  details.querySelector('summary').click();
+  $('[data-source-dialog]').dispatchEvent(new KeyboardEvent('keydown', {key:'Escape', bubbles:true}));
+  check(!$('[data-source-dialog]').open, 'source dialog closes with Escape');
   const unbalanced = snapshots();
   unbalanced.get('Grid')[0].readings.power = '1001';
   mounted.update(unbalanced, null);
@@ -272,6 +274,8 @@ try {
   'complete configuration fits actual desktop, tablet or phone viewport');
   check($('[data-dialog]').open && host.shadowRoot.querySelectorAll('.source').length === 29,
     'configuration contains every reading from original design');
+  check($('[data-config-source-details]').textContent.includes('PV / power; Rohwert: 2500'),
+    'configuration displays the selected source and its raw value');
   check(host.shadowRoot.querySelector('[data-source-key="pv"] [data-device]').value === 'PV',
     'per-field device restored');
   check($('[name="gridSign"]').value === 'export-positive' && $('[name="batterySign"]').value === 'charge-positive',
@@ -279,6 +283,9 @@ try {
   $('[name="gridSign"]').value = 'import-positive';
   $('[name="batterySign"]').value = 'discharge-positive';
   $('[data-source-key="pv"] [data-power-unit]').value = 'kW';
+  $('[data-source-key="pv"] [data-power-unit]').dispatchEvent(new Event('change', {bubbles:true}));
+  check($('[data-config-source-details]').textContent.includes('eingestellte Einheit: kW'),
+    'configuration source details follow unsaved unit changes');
   $('[data-source-key="grid"] [data-power-unit]').value = 'W';
   await host.saveConfig();
   check(writes === 1 && saved.sections.length === 3 && saved.readings.grid.device === 'Grid',

@@ -90,16 +90,18 @@ try {
   const graph = $('[data-station="pv"]');
   check($('[data-value="pv"]').textContent === '1,25kW', 'automatic kW formatting');
   check($('[data-balance]').hidden, 'balanced measurements have no warning');
-  const details = $('.source-info');
-  check(details.querySelector('summary').getBoundingClientRect().height >= 48, 'source details have a touch target');
-  details.querySelector('summary').click();
-  check(details.open && $('[data-source-details]').textContent.includes('Demo / pv; Rohwert: 1250; eingestellte Einheit: W'),
+  const info = $('[data-source-button] button');
+  check(info.getBoundingClientRect().height >= 48 && info.getAttribute('aria-haspopup') === 'dialog',
+    'source details have an accessible touch target');
+  info.click();
+  check($('[data-source-dialog]').open && $('[data-source-details]').textContent.includes('Demo / pv; Rohwert: 1250; eingestellte Einheit: W'),
     'source device, reading, raw value and configured unit are visible');
   const hostileReading = '<scr' + 'ipt>123</scr' + 'ipt>';
   host.data = snapshots({pv: hostileReading});
   check($('[data-source-details]').textContent.includes(hostileReading)
     && !$('[data-source-details]').querySelector('script'), 'untrusted reading stays text');
-  details.querySelector('summary').click();
+  $('[data-source-dialog] .cms-close-button').click();
+  check(!$('[data-source-dialog]').open, 'source dialog closes with the shared close button');
   host.data = snapshots({grid: '201'});
   check(!$('[data-balance]').hidden && $('[data-balance]').textContent.includes('weicht ab')
     && !host.shadowRoot.querySelector('animateMotion'), 'unbalanced data has no flow animation and shows a warning');
@@ -185,9 +187,14 @@ try {
     saveWidget: async value => { saved = value; } };
   await host.openConfig();
   const form = $('[data-form]');
+  check($('[data-config-source-details]').textContent.includes('Demo / pv; Rohwert:'),
+    'configuration displays the selected source and its raw value');
   check(form.elements.gridSign.value === 'export-positive' && form.elements.batterySign.value === 'charge-positive',
     'legacy sign conventions remain defaults');
   form.elements['unit-pv'].value = 'kW';
+  form.elements['unit-pv'].dispatchEvent(new Event('change', {bubbles:true}));
+  check($('[data-config-source-details]').textContent.includes('eingestellte Einheit: kW'),
+    'configuration source details follow unsaved unit changes');
   form.elements['unit-grid'].value = 'kW';
   form.elements.gridSign.value = 'import-positive';
   form.elements.batterySign.value = 'discharge-positive';
