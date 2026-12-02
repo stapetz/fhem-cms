@@ -147,6 +147,12 @@ export function mountFreeformEditor(root, page, view, editing, navigation, editN
   if (editNavigation && !view.navBox.querySelector('.cms-widget-config')) {
     button(navigation, '✎', 'Navigation einstellen', () => editing.onEdit('__nav'));
   }
+  let compactNavigationEdit;
+  if (editNavigation && view.compactNavigation) {
+    compactNavigationEdit = button(view.compactNavigation, '✎', 'Navigation bearbeiten',
+      () => editing.onEdit('__nav'));
+    compactNavigationEdit.className = 'cms-button cms-compact-navigation-edit';
+  }
   const row = name => {
     const line = doc.createElement('div');
     line.className = 'cms-freeform-property-row';
@@ -413,6 +419,7 @@ export function mountFreeformEditor(root, page, view, editing, navigation, editN
   return () => {
     end({}, false);
     events.abort();
+    compactNavigationEdit?.remove();
     for (const widget of selection) {
       entries.get(widget.id).classList.remove('cms-widget-multi-selected', 'cms-widget-group-selected');
     }

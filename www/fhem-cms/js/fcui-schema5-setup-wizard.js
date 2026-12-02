@@ -153,7 +153,28 @@ export function schema5ReadingSuggestions(device) {
   });
 }
 
-function schema5BaseWidgetSuggestions(device) {
+export function wizardDeviceTableRows(device) {
+  if (!device || !isValidName(device.name) || !device.readings
+    || typeof device.readings !== 'object' || Array.isArray(device.readings)) return [];
+  const known = schema5ReadingSuggestions(device);
+  const names = new Set(known.map(row => row.reading));
+  const additional = Object.entries(device.readings).filter(([name, value]) =>
+    isValidName(name) && !names.has(name)
+    && !/(?:password|passwd|secret|token|credential|(?:api|private|access|wpa).?key|auth|session|subscription|associatedWith|IODev|attrTemplate|(?:^|[_-])(?:key|pin)(?:$|[_-]))/i.test(name)
+    && (typeof value === 'string' || typeof value === 'number')
+    && String(value).trim() !== '' && String(value).length <= 128
+    && !/[\x00-\x1f\x7f]/.test(String(value))
+    && !/^(?:https?:|[{\[])/i.test(String(value).trim()))
+    .sort(([left, a], [right, b]) =>
+      Number(!Number.isFinite(Number(a))) - Number(!Number.isFinite(Number(b)))
+      || left.localeCompare(right, 'de'))
+    .map(([reading]) => ({device:device.name, reading,
+      label:reading.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/[_-]+/g, ' ').slice(0, 32)}));
+  return [...known, ...additional].slice(0, 20).map(({device:name, reading, label, unit}) =>
+    ({device:name, reading, label, ...(unit ? {unit} : {})}));
+}
+
+function schema5BaseWidgetSuggestions(device, withReadingTable) {
   if (!device || !isValidName(device.name) || !device.readings
     || typeof device.readings !== 'object' || Array.isArray(device.readings)) return [];
   const readings = device.readings;
@@ -233,6 +254,12 @@ function schema5BaseWidgetSuggestions(device) {
         device: name, reading, label, ...(unit ? { unit } : {}),
       })) }];
   }
+  if (withReadingTable && !sliderSuggestion.length && !values.length && !deviceContactCandidates(device).length) {
+    const rows = wizardDeviceTableRows(device);
+    if (rows.length > 1) {
+      return [{type:'fhem-table', device:device.name, title, label:'Messwerte (Auswahl)', rows}];
+    }
+  }
   const selected = values.length ? values : sliderSuggestion.length ? [] : schema5ReadingSuggestions(device).slice(0, 1);
   return [...sliderSuggestion, ...selected.map((suggestion) => ({ ...suggestion, type: 'fhem-value' }))];
 }
@@ -256,8 +283,8 @@ export function schema5TemperatureChartSuggestion(device, logInfo) {
 }
 
 export function schema5WidgetSuggestions(device, logInfo, registry = defaultWizardWidgetRegistry) {
-  const base = schema5BaseWidgetSuggestions(device);
   const extra = registry.extraSuggestions(device, logInfo);
+  const base = schema5BaseWidgetSuggestions(device, !extra.length);
   const charts = schema5TemperatureChartSuggestion(device, logInfo);
   const matchingValue = (widget, chart) => widget.type === 'fhem-value'
     && widget.device === chart.device && widget.reading === chart.reading;
@@ -320,6 +347,8 @@ function ambiguousClimateSources(suggestions) {
 
 function ambiguousContacts(devices) {
   return devices.flatMap(device => {
+    if (schema5WidgetSuggestions(device).some(widget =>
+      ['thermostat', 'fhem-volvoconnect'].includes(widget.type))) return [];
     const readings = deviceContactCandidates(device);
     return readings.length > 1 ? [{device:device.name, readings}] : [];
   });
@@ -698,7 +727,12 @@ export function buildWizardFreeformConfig(source, plans, startRoom, canvas, layo
   const alignUp = value => Math.ceil(value / step) * step;
   const navMargin = alignUp(layout.margin);
   const navRowHeight = Math.max(64, Math.ceil(canvas.width / 75 * 1.05 * 1.6) + 8);
-  const navHeight = alignUp(navRowHeight);
+  if (layout.navigationHeight !== undefined
+    && (!Number.isInteger(layout.navigationHeight) || layout.navigationHeight < 48
+      || layout.navigationHeight > canvas.height / 2)) {
+    throw new Error('Ungültige gemessene Navigationshöhe.');
+  }
+  const navHeight = alignUp(Math.max(navRowHeight, layout.navigationHeight ?? 0));
   const grid = source.navigation.grid;
   const cell = canvas.width / Number(source.settings.gridColumns);
   const existingNavigation = existingCanvas && (cmsPageNavigationRect(source)
@@ -816,12 +850,14 @@ export class Schema5SetupWizard {
   #cockpitScanned = false;
   #theme = null;
   #createSettingsPreview;
+  #measureNavigation;
   #registry;
+  #source;
   #preview = null;
   #renderGeneration = 0;
 
   constructor({ root, controller, client, onClose, onComplete, onDismiss, fitNavigation, freeformSupported = false,
-    createSettingsPreview, registry = defaultWizardWidgetRegistry }) {
+    createSettingsPreview, measureNavigation, registry = defaultWizardWidgetRegistry }) {
     if (!root || root.children.length || !controller || typeof controller.snapshot !== 'function'
       || !client || typeof client.jsonlist !== 'function' || typeof onClose !== 'function'
       || !registry || ['require', 'fields', 'extraSuggestions'].some(name => typeof registry[name] !== 'function')) {
@@ -831,12 +867,15 @@ export class Schema5SetupWizard {
     this.#controller = controller;
     this.#client = client;
     this.#state = controller.snapshot();
+    this.#source = isSchema5InitialSetup(this.#state.live) ? this.#state.live
+      : this.#state.draft || this.#state.live;
     this.#onClose = onClose;
     this.#onComplete = onComplete;
     this.#onDismiss = onDismiss;
     this.#fitNavigation = fitNavigation;
     this.#freeformSupported = freeformSupported === true;
     this.#createSettingsPreview = createSettingsPreview;
+    this.#measureNavigation = measureNavigation;
     this.#registry = registry;
     this.#status = element('p');
     this.#status.className = 'cms-status cms-setup-wizard-status';
@@ -865,11 +904,13 @@ export class Schema5SetupWizard {
   #renderWelcome() {
     const content = element('div');
     content.className = 'cms-setup-wizard-content';
-    const config = this.#state.draft || this.#state.live;
+    const config = this.#source;
     const existingFreeform = hasExistingCanvas(config);
     let updateCockpitPreview = () => {};
     content.append(
-      element('p', 'Der Assistent erstellt eine erste Oberfläche aus FHEM-Räumen und ausgewählten Geräten. Vorhandene Seiten und Widgets bleiben erhalten.'),
+      element('p', this.#state.draft && isSchema5InitialSetup(this.#state.live)
+        ? 'Alle bisher erstellten Seiten im Entwurf werden bei der Übernahme gelöscht und neu angelegt. Bis zur Bestätigung bleibt Ihr Entwurf unverändert.'
+        : 'Der Assistent erstellt eine erste Oberfläche aus FHEM-Räumen und ausgewählten Geräten.'),
       element('p', 'Für unterstützte Geräte werden passende Widgets vorgeschlagen. Schalter und Thermostate können Geräte steuern. Magic erstellt einen Entwurf; eine Veröffentlichung erfolgt nicht. Bei Freeform wird das Ergebnis vor dem Speichern gezeigt.'),
       element('p', 'Magic berücksichtigt geeignete Räume und Geräte innerhalb der CMS-Grenzen von 50 Seiten und 200 Widgets pro Seite. Geräte werden anhand unterstützter Readings und Befehlen vorgeschlagen; Systemgeräte und technische Räume bleiben ausgeschlossen.'),
     );
@@ -894,8 +935,7 @@ export class Schema5SetupWizard {
       }
       target.value = this.#target;
       targetLabel.append(target);
-      const rotate = checkbox('Smartphone oder Tablet drehen', this.#rotateTarget,
-        checked => { this.#rotateTarget = checked; updateCockpitPreview(); });
+      const rotate = this.#rotationButton(() => updateCockpitPreview());
       const themeLabel = element('label', 'Farbschema ');
       const theme = element('select');
       for (const [value, text] of CMS_THEMES) {
@@ -913,7 +953,7 @@ export class Schema5SetupWizard {
       const updateTargetControls = () => {
         target.disabled = this.#layoutMode !== 'freeform' || existingFreeform;
         density.disabled = this.#layoutMode !== 'freeform';
-        rotate.children[0].disabled = target.disabled || this.#target === 'desktop';
+        rotate.hidden = target.disabled || this.#target === 'desktop';
       };
       layout.addEventListener('change', () => {
         this.#layoutMode = layout.value;
@@ -926,7 +966,7 @@ export class Schema5SetupWizard {
         updateCockpitPreview();
       });
       updateTargetControls();
-      content.append(layoutLabel, targetLabel, rotate, themeLabel, densityLabel,
+      content.append(layoutLabel, targetLabel, themeLabel, densityLabel,
         element('p', existingFreeform
           ? 'Neue Freeform-Seiten verwenden das vorhandene Seitenformat und Farbschema. Bestehende Seiten und die Startseite bleiben erhalten.'
           : 'Freeform erstellt einen bearbeitbaren Schema-6-Entwurf ohne Standardhintergrund; die Live-Seite bleibt unverändert.'));
@@ -937,7 +977,7 @@ export class Schema5SetupWizard {
         const error = element('p');
         error.className = 'cms-status';
         error.setAttribute('role', 'status');
-        section.append(message, previewContainer, error);
+        section.append(message, rotate, previewContainer, error);
         content.append(section);
         updateCockpitPreview = () => {
           section.hidden = this.#layoutMode !== 'freeform';
@@ -1092,7 +1132,7 @@ export class Schema5SetupWizard {
     ]);
     try {
       if (typeof this.#createSettingsPreview !== 'function') throw new Error('Der Vorschau-Dienst ist nicht verfügbar.');
-      const source = this.#state.draft || this.#state.live;
+      const source = this.#source;
       const existing = hasExistingCanvas(source);
       const canvas = existing ? cmsPageCanvas(source) : wizardTargetLayout(this.#target, this.#rotateTarget).canvas;
       const config = structuredClone(source);
@@ -1171,7 +1211,7 @@ export class Schema5SetupWizard {
           || page.otherRoomThermostats.length || page.ambiguousContacts.length)) {
         throw new Error('Mehrdeutige Thermostatkanäle, Kontakt-Readings oder abweichende Raumzuordnungen erkannt. Bitte die geführte Einrichtung verwenden oder Freeform mit Vorschau wählen.');
       }
-      const source = this.#state.draft || this.#state.live;
+      const source = this.#source;
       const home = this.#layoutMode === 'freeform' && isSchema5InitialSetup(source)
         ? magicHomePlans(plan.pages) : null;
       this.#pages = home ? home.pages : plan.pages;
@@ -1197,6 +1237,23 @@ export class Schema5SetupWizard {
     }
   }
 
+  #rotationButton(update) {
+    let rotate;
+    rotate = button('⟳', () => {
+      if (this.#saving || this.#busy) return;
+      this.#rotateTarget = !this.#rotateTarget;
+      rotate.setAttribute('aria-pressed', String(this.#rotateTarget));
+      update();
+    });
+    rotate.className = 'cms-button cms-wizard-rotate';
+    rotate.title = 'Vorschau drehen';
+    rotate.setAttribute('aria-label', 'Vorschau drehen');
+    rotate.setAttribute('aria-pressed', String(this.#rotateTarget));
+    rotate.hidden = this.#layoutMode !== 'freeform' || this.#target === 'desktop'
+      || hasExistingCanvas(this.#source);
+    return rotate;
+  }
+
   #renderMagicPreview(selectedPage = '') {
     const content = element('div');
     content.className = 'cms-setup-wizard-preview';
@@ -1204,7 +1261,7 @@ export class Schema5SetupWizard {
     const error = element('p');
     error.className = 'cms-status';
     error.setAttribute('role', 'status');
-    const source = this.#state.draft || this.#state.live;
+    const source = this.#source;
     if (isSchema5InitialSetup(source)) {
       const highlights = this.#pages[0].widgets.length;
       const total = this.#pages.slice(1).reduce((sum, page) => sum + page.widgets.length, 0);
@@ -1265,7 +1322,7 @@ export class Schema5SetupWizard {
       select.value = results.some(item => item.page === selectedPage) ? selectedPage : result.page;
       label.append(select);
       const previewContainer = element('div');
-      content.append(label, previewContainer);
+      content.append(label, this.#rotationButton(() => this.#renderMagicPreview(select.value)), previewContainer);
       const type = hasExistingCanvas(source) ? (canvas.width < 600 ? 'mobile' : canvas.width < 1200 ? 'tablet' : 'desktop')
         : this.#target === 'phone' ? 'mobile' : this.#target === 'tablet-large' ? 'tablet' : this.#target;
       const showPage = () => {
@@ -1283,7 +1340,7 @@ export class Schema5SetupWizard {
           previewContainer.replaceChildren(this.#preview.element);
           info.textContent = `${this.#pages.length} Seiten · ${canvas.width} × ${canvas.height} · ${theme} · Freiraum ${Math.round(selected.whitespace * 100)} %`
             + (selected.whitespaceTargetMet ? '' : ' (Ziel 25–30 %; Mindestgrößen und Platzbedarf haben Vorrang)');
-          this.#preview.update(config, null, {width:canvas.width, height:canvas.height, type});
+          this.#preview.update(config, null, {width:canvas.width, height:canvas.height, type}, true);
           error.textContent = '';
           error.removeAttribute('data-error');
         } catch (failure) {
@@ -1621,7 +1678,7 @@ export class Schema5SetupWizard {
     const error = element('p');
     error.className = 'cms-status';
     error.setAttribute('role', 'status');
-    section.append(info, previewContainer, error);
+    section.append(info, this.#rotationButton(() => update()), previewContainer, error);
     content.append(section);
     let pageId = '';
     const update = () => {
@@ -1632,7 +1689,7 @@ export class Schema5SetupWizard {
         const pages = rooms.map(room => retainGuidedChoices(createSchema5RoomPlan(room, this.#rooms.get(room) || [],
           this.#selectedDevices.get(room) || new Set(), new Map(), this.#registry, this.#contactChoices),
         this.#guidedPages.get(room)));
-        const source = this.#state.draft || this.#state.live;
+        const source = this.#source;
         const existing = hasExistingCanvas(source);
         const included = pages.filter(page => page.included);
         const startRoom = hasExistingFreeform(source) || existing ? ''
@@ -1696,7 +1753,7 @@ export class Schema5SetupWizard {
         this.#guidedPages.set(room, page);
         return page;
       });
-      const source = this.#state.draft || this.#state.live;
+      const source = this.#source;
       this.#startRoom = hasExistingFreeform(source) || (this.#layoutMode === 'freeform' && hasExistingCanvas(source)) ? ''
         : this.#guidedStartRoom ?? this.#pages[0]?.room ?? '';
       this.#renderPreview();
@@ -1715,7 +1772,7 @@ export class Schema5SetupWizard {
   #titleConflict(page) {
     if (!page.title.trim()) return 'Bitte einen Seitentitel eingeben.';
     if (page.title.length > 128 || /[\x00-\x1f\x7f]/.test(page.title)) return 'Ungültiger Seitentitel.';
-    const config = this.#state.draft || this.#state.live;
+    const config = this.#source;
     const reusableStart = config.pages.some((entry) => entry.id === 'start'
       && entry.title === 'Start' && entry.layoutMode !== 'freeform' && !entry.widgets.length);
     const effectiveTitle = (entry) => reusableStart && entry.room === this.#startRoom
@@ -1749,7 +1806,7 @@ export class Schema5SetupWizard {
         overview.textContent = `${countText} · Rasterlayout · Zweck: ${purpose}`;
         return;
       }
-      const source = this.#state.draft || this.#state.live;
+      const source = this.#source;
       const existingCanvas = hasExistingCanvas(source) ? cmsPageCanvas(source) : null;
       if (existingCanvas) {
         overview.textContent = `${countText} · Bestehendes Seitenformat (${existingCanvas.width} × ${existingCanvas.height}) · ${CMS_THEMES.find(([value]) => value === (source.theme ?? 'dark'))?.[1]} · Zweck: ${purpose}`;
@@ -1765,7 +1822,7 @@ export class Schema5SetupWizard {
     const startSelect = element('select');
     const updateStartOptions = () => {
       const selected = this.#pages.filter((page) => page.included);
-      const source = this.#state.draft || this.#state.live;
+      const source = this.#source;
       const keepStart = hasExistingFreeform(source) || (this.#layoutMode === 'freeform' && hasExistingCanvas(source));
       if ((!keepStart || this.#startRoom) && !selected.some((page) => page.room === this.#startRoom)) {
         this.#startRoom = keepStart ? '' : selected[0]?.room || '';
@@ -1793,8 +1850,8 @@ export class Schema5SetupWizard {
     });
     startLabel.append(startSelect);
     content.append(startLabel, element('p', 'Neue Widgets werden automatisch angeordnet. Bestehende Seiten und ihre Widgetpositionen bleiben erhalten.'));
-    if (hasExistingFreeform(this.#state.draft || this.#state.live)
-      || (this.#layoutMode === 'freeform' && hasExistingCanvas(this.#state.draft || this.#state.live))) {
+    if (hasExistingFreeform(this.#source)
+      || (this.#layoutMode === 'freeform' && hasExistingCanvas(this.#source))) {
       content.append(element('p', 'Zum Schutz des vorhandenen Seitenformats bleibt die bisherige Startseite erhalten.'));
     }
     for (const message of [...this.#temperatureWarnings, ...this.#temperatureFailures]) {
@@ -1827,7 +1884,7 @@ export class Schema5SetupWizard {
       const conflict = element('p');
       conflict.className = 'cms-status';
       const updateConflict = () => {
-        const config = this.#state.draft || this.#state.live;
+        const config = this.#source;
         const usesStart = page.room === this.#startRoom
           && config.pages.some((entry) => entry.id === 'start' && entry.title === 'Start'
             && entry.layoutMode !== 'freeform' && !entry.widgets.length);
@@ -1916,14 +1973,15 @@ export class Schema5SetupWizard {
       error.className = 'cms-status';
       error.setAttribute('role', 'status');
       if (phase === 'density') content.append(densityLabel);
-      content.append(previewLabel, previewContainer, error);
+      content.append(previewLabel, this.#rotationButton(() => updateLivePreview()), previewContainer, error);
       let previewPage = null;
       let selectedPage = previousPage;
       updateLivePreview = () => {
         save.disabled = true;
+        updateOverview();
         try {
           if (typeof this.#createSettingsPreview !== 'function') throw new Error('Der Vorschau-Dienst ist nicht verfügbar.');
-          const {config, canvas, results} = this.#buildFreeform(this.#state.draft || this.#state.live);
+          const {config, canvas, results} = this.#buildFreeform(this.#source);
           const result = results.find(item => item.page === selectedPage)
             || results.find(item => item.page === 'start') || results[0];
           if (!result) throw new Error('Keine Vorschauseite vorhanden.');
@@ -1952,7 +2010,7 @@ export class Schema5SetupWizard {
             : `Freiraum: ${percent} % (Ziel 25–30 %; Mindestgrößen und Platzbedarf haben Vorrang).`;
           error.removeAttribute('data-error');
           this.#preview.element.hidden = false;
-          const existing = hasExistingCanvas(this.#state.draft || this.#state.live);
+          const existing = hasExistingCanvas(this.#source);
           const type = existing ? (canvas.width < 600 ? 'mobile' : canvas.width < 1200 ? 'tablet' : 'desktop')
             : this.#target === 'phone' ? 'mobile' : this.#target === 'tablet-large' ? 'tablet' : this.#target;
           this.#preview.update(config, null, {width:canvas.width, height:canvas.height, type});
@@ -1988,7 +2046,11 @@ export class Schema5SetupWizard {
         gap:canvas.width < 600 ? 12 : 16, top:64};
     }
     layout.density = this.#density;
-    const {config, results} = buildWizardFreeformConfig(source, pages, startRoom, canvas, layout, this.#registry);
+    let {config, results} = buildWizardFreeformConfig(source, pages, startRoom, canvas, layout, this.#registry);
+    if (!existingCanvas && this.#measureNavigation) {
+      layout.navigationHeight = this.#measureNavigation(config, canvas, layout);
+      ({config, results} = buildWizardFreeformConfig(source, pages, startRoom, canvas, layout, this.#registry));
+    }
     if (!existingCanvas) {
       if (!CMS_THEMES.some(([value]) => value === this.#theme)) throw new Error('Ungültiges Wizard-Farbschema.');
       config.theme = this.#theme;
@@ -2000,18 +2062,18 @@ export class Schema5SetupWizard {
     const content = element('div');
     content.className = 'cms-setup-wizard-content';
     content.append(
-      element('p', 'Die neuen Seiten und Widgets werden dem vorhandenen Entwurf hinzugefügt. '
-        + 'Beim Speichern wird dieser Entwurf ersetzt; die veröffentlichte Oberfläche bleibt unverändert.'),
+      element('p', 'Alle bisher erstellten Seiten im Entwurf werden gelöscht und neu angelegt. '
+        + 'Die veröffentlichte Oberfläche bleibt unverändert.'),
       element('p', 'Die Wizard-Erstellung kann anschließend im Datei-Menü rückgängig gemacht werden, '
         + 'solange der Entwurf nicht anderweitig verändert wurde.'),
     );
-    this.#render('Vorhandenen Entwurf ergänzen', 'Bitte bestätigen Sie die Änderung Ihres bestehenden Entwurfs.', content, [
+    this.#render('Vorhandenen Entwurf ersetzen', 'Bitte bestätigen Sie die Neuerstellung Ihres Entwurfs.', content, [
       button('Zurück', () => {
         if (!isMagic) this.#renderPreview(previewPage, 'summary');
         else if (this.#layoutMode === 'freeform') this.#renderMagicPreview(previewPage);
         else this.#renderWelcome();
       }),
-      button('Entwurf ergänzen', () => this.#apply(isMagic, true), 'cms-button cms-panel-save'),
+      button('Entwurf ersetzen', () => this.#apply(isMagic, true), 'cms-button cms-panel-save'),
       button('Abbrechen', () => this.#cancel(), 'cms-button cms-panel-close'),
     ]);
   }
@@ -2029,7 +2091,7 @@ export class Schema5SetupWizard {
         this.#confirmExistingDraft(isMagic, previewPage);
         return;
       }
-      const source = state.draft || state.live;
+      const source = this.#source;
       this.#busy = true;
       this.#progress(3, 'Seiten und Widgets vorbereiten');
       let config;
@@ -2054,7 +2116,7 @@ export class Schema5SetupWizard {
         if (isSchema5InitialSetup(source) && typeof this.#fitNavigation === 'function') config = this.#fitNavigation(config);
         config = arrangeSchema5SetupPages(config, generated);
       }
-      if (isMagic && this.#layoutMode === 'grid') {
+      if (isMagic) {
         const needsBackground = config.pages.filter(page => generated.has(page.id)
           && (!existing.has(page.id) || !Object.hasOwn(existing.get(page.id), 'background')));
         if (needsBackground.length) {

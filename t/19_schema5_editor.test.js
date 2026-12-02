@@ -487,14 +487,10 @@ test('editor connects view and grid draft, and suspends in-flight writes on page
 
     const setup = insertMenu.children[1].children.find(node => node.textContent === 'Einrichtungsassistent');
     const writesBeforeSetup = writes;
+    assert.equal(setup.hidden, true, 'published existing CMS devices do not offer the setup wizard');
     setup.fire('click');
-    const setupPanel = content.children[0];
-    assert.equal(setupPanel.children[0].textContent, 'Einrichtungsassistent');
-    assert.equal(writes, writesBeforeSetup, 'opening setup does not save a draft');
-    findDescendant(setupPanel, node => node.textContent === 'Ohne Änderungen fortfahren').fire('click');
-    await new Promise(resolve => setTimeout(resolve, 0));
-    assert.equal(writes, writesBeforeSetup, 'closing setup without changes does not save');
-    assert.equal(setup.disabled, false, 'setup can be reopened after dismissal');
+    assert.match(root.children[1].textContent, /vor der ersten Veröffentlichung/);
+    assert.equal(writes, writesBeforeSetup, 'a stale wizard action cannot modify an active configuration');
 
     edit.fire('click');
     const pendingPanel = content.children[0];

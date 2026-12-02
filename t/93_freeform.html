@@ -68,6 +68,34 @@
       ]};
     let editedNavigation = false;
     const editing = {onEdit:id => { if (id === '__nav') editedNavigation = true; }, onChange:() => {}, onFreeformChange:() => {}};
+    const compactNav = Object.assign(document.createElement('nav'), {className:'cms-nav'});
+    compactNav.append(Object.assign(document.createElement('button'), {className:'cms-nav-burger',textContent:'☰'}));
+    for (let index = 0; index < 20; index++) {
+      compactNav.append(Object.assign(document.createElement('a'),
+        {className:'cms-nav-link',textContent:`Raum ${index} mit langem Seitentitel`,href:'#'}));
+    }
+    view = mountFreeform(root, {...page,navigationRect:{x:20,y:20,w:960,h:80}}, compactNav, render);
+    let stopEditing = mountFreeformEditor(root, page, view, editing, compactNav);
+    await paint();
+    const compactEdit = root.querySelector('.cms-compact-navigation-edit');
+    const editBounds = compactEdit.getBoundingClientRect();
+    check(!view.compactNavigation.hidden && editBounds.width >= 48 && editBounds.height >= 48,
+      'compact navigation has an unscaled accessible edit target');
+    compactEdit.scrollIntoView({block:'center'});
+    const targetBounds = compactEdit.getBoundingClientRect();
+    check(document.elementFromPoint(targetBounds.x + targetBounds.width / 2,
+      targetBounds.y + targetBounds.height / 2) === compactEdit, 'compact edit target is not covered by the burger');
+    compactEdit.click();
+    check(editedNavigation, 'compact edit button opens navigation settings');
+    stopEditing();
+    check(!root.querySelector('.cms-compact-navigation-edit'), 'compact edit target is removed on editor cleanup');
+    stopEditing = mountFreeformEditor(root, page, view, editing, compactNav);
+    check(root.querySelectorAll('.cms-compact-navigation-edit').length === 1,
+      'remounting the editor does not duplicate navigation actions');
+    stopEditing();
+    view.destroy();
+    root.replaceChildren();
+    editedNavigation = false;
     if (new URLSearchParams(location.search).has('grid')) {
       root.classList.add('grid-stack');
       config.pages[0].widgets[0].grid.row = 3;

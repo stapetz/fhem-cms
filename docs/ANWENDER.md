@@ -207,8 +207,11 @@ Datenquellen werden durch das neue Design nicht verändert.
 ## Schema-5-Editor bedienen
 
 Der Einrichtungsassistent wird bei einer neuen,
-leeren CMS-Konfiguration einmal angeboten. Er lässt sich im Editor jederzeit
-über **Einfügen → Einrichtungsassistent** erneut öffnen. Nach `purge` und Neuanlage erscheint
+leeren CMS-Konfiguration einmal angeboten. Solange noch keine eingerichtete
+Oberfläche veröffentlicht wurde, lässt er sich über
+**Einfügen → Einrichtungsassistent** erneut öffnen. Nach Veröffentlichung
+verschwindet dieser Eintrag; auch bei älteren, bereits aktiven CMS-Geräten
+wird er nicht angeboten. Nach `purge` und Neuanlage erscheint
 er automatisch erneut. Die manuelle Auswahl zeigt vor dem Speichern eine Vorschau.
 **Magic - auf gut Glück** erstellt einen Entwurf, veröffentlicht ihn aber nicht:
 Beim experimentellen Freeform-Layout wird die echte, aktionsfreie Vorschau
@@ -219,8 +222,11 @@ der geführten Auswahl ist die Übernahme erst nach
 erfolgreichem Laden der aktuellen Freeform-Vorschau möglich. Im Rastermodus
 wird Magic direkt gespeichert.
 Wenn bereits ein Entwurf vorhanden ist, verlangt die Übernahme eine zusätzliche
-Bestätigung. Dabei wird der bestehende Entwurf ergänzt und neu gespeichert;
-die veröffentlichte Oberfläche bleibt unverändert. Nach dem Speichern kann die
+Bestätigung mit dem Hinweis **Alle bisher erstellten Seiten im Entwurf werden
+gelöscht und neu angelegt**. Erst **Entwurf ersetzen** übernimmt die neue
+Einrichtung vollständig; vorhandene Entwurfsseiten werden nicht ergänzt.
+Bis dahin bleibt der bisherige Entwurf unverändert.
+Die veröffentlichte Oberfläche wird nicht verändert. Nach dem Speichern kann die
 letzte Wizard-Erstellung im Datei-Menü rückgängig gemacht werden. Dabei wird der
 vorherige Entwurf bytegenau wiederhergestellt; die Live-Oberfläche bleibt
 unverändert. Die Rücknahme ist nur verfügbar, solange der Entwurf nicht
@@ -230,10 +236,18 @@ davon automatisch zugeordnet. Die Freeform-Vorschau nennt die Kandidaten;
 im Rastermodus wird die Erstellung gestoppt. Über die geführte Einrichtung
 können Sie die passenden Geräte und Kanäle selbst auswählen.
 Ein Kanal mit einer abweichenden Raumzuordnung wird ebenfalls nicht automatisch
-dem Raum des übergeordneten Geräts zugeordnet.
+dem Raum des übergeordneten Geräts zugeordnet. Tür-/Fensterreadings eines
+Volvo-Spezialwidgets und die Thermostateinstellungen für Fenster-offen-Dauer
+und -Temperatur gelten nicht als mehrdeutige Kontaktkarten.
+Magic verwendet das mitgelieferte Strandfoto als Standardhintergrund auf allen
+neu erzeugten Seiten, auch bei Freeform. Die Freeform-Vorschau zeigt das Bild
+ohne Upload; erst bei der Übernahme wird es als dedupliziertes Medium des
+CMS-Geräts gespeichert. Ein fehlgeschlagener Upload verhindert das Speichern.
 Für Freeform stehen Smartphone (390 × 844), Tablet (1024 × 768),
 großes Tablet (1280 × 800) und Desktop (1920 × 1080) als Zielgeräte bereit;
-Smartphone und Tablets können gedreht werden. Auch in der geführten
+Smartphone und Tablets können über das Drehsymbol direkt an der Vorschau
+gedreht werden. Für Desktop und bereits vorgegebene Seitenformate wird es
+nicht angeboten. Auch in der geführten
 Freeform-Zusammenfassung lassen sich die erzeugten Vorschauseiten umschalten.
 Bei der Freeform-Auswahl zeigt der Einstieg die aktuelle Startseite als
 aktionsfreie Orientierung in den gewählten Maßen und dem gewählten Farbschema.
@@ -250,6 +264,22 @@ oder kompakte Layoutdichte. Die Vorschau zeigt die jeweilige Anordnung;
 anschließend prüfen Sie die Zusammenfassung vor der Übernahme. Mit **Zurück**
 bleiben die getroffenen Entscheidungen erhalten. In Magic wählen Sie die
 Layoutdichte direkt in der Vorschau.
+
+Komplexe Geräte ohne passendes Spezialwidget, etwa MQTT-Geräte oder
+Telefonmonitore, erhalten bei mehreren geeigneten Readings eine lesende
+Tabelle statt einer reinen Statusanzeige. Die automatische Auswahl enthält
+höchstens 20 Readings; sie kann danach im Widgetdialog angepasst werden.
+Neue Freeform-Navigationen werden passend zum Inhalt bemessen. Bei sehr vielen
+Einträgen erscheint ein kompaktes Menü; daneben steht im Bearbeitungsmodus
+ein eigener Knopf **Navigation bearbeiten**.
+
+**Wizard auf demselben CMS-Device neu testen:** Solange die erzeugten Seiten
+nur im Entwurf liegen und die veröffentlichte Oberfläche noch leer ist,
+öffnen Sie erneut **Einfügen → Einrichtungsassistent**. Bei der Übernahme
+bestätigen Sie **Entwurf ersetzen**. Dabei gehen sämtliche Änderungen dieses
+Entwurfs verloren; ein vorheriges Verwerfen oder ein neues CMS-Device ist
+nicht erforderlich. Ein Abbruch erhält den bisherigen Entwurf.
+Bereits veröffentlichte Seiten werden dadurch nicht gelöscht.
 Bei einer unveränderten leeren Erstinstallation erzeugt Freeform-Magic eine
 Startübersicht mit bis zu zwölf erkannten Widgets aus den Räumen und zusätzlich
 für jeden geeigneten Raum eine eigene, über die Navigation erreichbare Seite.
@@ -490,6 +520,19 @@ Die Größe und Skalierung für alle Raster- und Freeform-Seiten stellst du unte
 **Seiteneinstellungen** auf der Startseite ein. Auch die Position und Größe
 der Navigation bearbeitest du dort direkt an der Navigation. Andere Seiten
 übernehmen diese Einstellungen; ihr Widget-Layout bleibt Raster oder Freeform.
+Für Freeform stehen Fangraster von 1, 5, 10 und 20 Pixeln zur Auswahl.
+Das experimentelle Freeform-Layout des Einrichtungsassistenten verwendet
+20 Pixel. Ältere CMS-Versionen können diese Einstellung nicht lesen; vor einem
+Downgrade eine passende Sicherung der Konfiguration wiederherstellen.
+Im Einrichtungsassistenten kann für neue Freeform-Seiten „Komfortabel und
+luftig“ oder „Kompakt“ gewählt werden. Kompakt verkleinert dafür geeignete
+Schalter-, Wert- und Thermostatkacheln; Tabellen und andere komplexe Kacheln
+behalten ihren Platzbedarf. Die geführte Vorschau zeigt die gewählte Größe.
+Sind bereits Freeform-Seiten oder ein gemeinsames Seitenformat vorhanden,
+übernehmen neue Seiten dieses Format und das Farbschema; die bestehende
+Startseite bleibt erhalten. Wenn
+die ausgewählten Widgets nicht in dieses Format passen, müssen weniger Widgets
+ausgewählt werden. Bestehende Seiten werden dafür nicht umskaliert.
 Unter **Seiteneinstellungen → Navigationsstil** stehen Klassisch, Register,
 Unterstrichen und Kacheln zur Auswahl. Die Auswahl gilt für alle Seiten und
 ist sofort in der Vorschau sichtbar. **Speichern** übernimmt sie in den Entwurf;
@@ -1339,6 +1382,33 @@ Das Entfernen eines Bildes löscht dort ebenfalls die Vorschau.
 automatisch mitgeführt. Vor dem Löschen einer verlinkten Seite müssen die
 betroffenen Links geändert oder entfernt werden.
 
+### Slideshow (Entwicklungsstand)
+
+Über **Einfügen → Widget hinzufügen → Slideshow** lässt sich eine Bildfolge
+aus lokalen Assets anlegen. Wählen Sie einzelne Bilder in ihrer gewünschten
+Reihenfolge oder einen Ordner im Assetmanager. Der Ordner enthält nur seine
+direkten Bilder; Änderungen werden beim nächsten Durchlauf beziehungsweise
+spätestens nach 30 Sekunden eingelesen. Unterstützt werden PNG, JPEG, GIF und
+WebP, sofern der jeweilige Dateityp im Assetmanager freigegeben ist.
+Bei einer turnusmäßigen Aktualisierung zwischen Bildwechseln bleibt das
+gerade angezeigte Bild erhalten, solange es im Ordner vorhanden ist. Wurde es
+entfernt, beginnt die Bildfolge mit dem ersten verfügbaren Bild.
+
+Im Dialog sind Bild-Einpassung, transparenter oder farbiger Hintergrund,
+Autoplay, Intervall (1–3600 Sekunden, Standard 10), Übergang und optionale
+Pfeile und Punkte einstellbar. Mit Pfeiltasten oder horizontalem Wischen
+wechseln Sie Bilder; ein manueller Wechsel setzt das Autoplay-Intervall
+zurück. Ist die Punktleiste breiter als die Kachel, lässt sie sich horizontal
+scrollen. Ein einzelnes Bild benötigt keinen Wechseltimer. Fehlende Bilder und
+Katalogfehler werden angezeigt; bei Datumssortierung stehen Bilder ohne
+bekanntes Uploaddatum zuletzt.
+
+Direkt ausgewählte Bilder und referenzierte Ordner sind gegen Löschen
+geschützt, solange Live oder Entwurf darauf verweisen. Die Bilder innerhalb
+eines dynamisch ausgewählten Ordners können weiterhin geändert oder gelöscht
+werden. Einstellungen werden als Entwurf gespeichert und erst durch
+Veröffentlichen live.
+
 ### Assetmanager: Bilder und Dokumente
 
 Über **Datei → Assetmanager** verwalten Sie die Assets des aktuellen CMS-Devices.
@@ -1374,6 +1444,10 @@ Bilder stehen automatisch im gemeinsamen Stammordner zur Verfügung.
   Dasselbe gilt beim ersten Fehler eines Auftrags.
   Identische Dateien werden wiederverwendet, nicht dupliziert; eine vorhandene
   Datei bleibt dabei in ihrem bisherigen Ordner.
+  Neue Uploads erhalten einen serverseitigen Uploadzeitpunkt. Für ältere oder
+  über den früheren Medien-Upload angelegte Dateien ist dieser Zeitpunkt nicht
+  bekannt. Beim Umbenennen, Verschieben oder erneuten Hochladen identischer
+  Dateien bleibt der ursprüngliche Eintrag unverändert.
 - Die Suche ist vorerst nicht verfügbar. Eine verlässliche Suchfunktion ist als
   spätere Erweiterung in [Issue #126](https://github.com/stapetz/fhem-cms/issues/126)
   vorgemerkt. Zur Navigation Ordnerkacheln und Pfad verwenden.
@@ -1390,7 +1464,7 @@ Bilder stehen automatisch im gemeinsamen Stammordner zur Verfügung.
   gespeicherte Bild-/Dokumentadressen nicht.
 - Ausgewählte Bilder werden rechts als **Bildvorschau** angezeigt. Beim
   Darüberfahren steht **Bild in voller Größe anschauen**; Klick öffnet das
-  Original in einem neuen Tab. Vorhandene EXIF-Daten in JPEG-/PNG-Bildern werden
+  Original in einem neuen Tab. Vorhandene EXIF-Daten in JPEG-, PNG- und WebP-Bildern werden
   lokal im Browser ausgelesen. **i** auf der Vorschau öffnet die Informationen
   (z. B. Kamera, Aufnahmedatum, Belichtung und gegebenenfalls GPS-Standort).
   Es werden keine Metadaten an externe Dienste übertragen. Ohne EXIF erscheint
@@ -1423,8 +1497,8 @@ Bilder stehen automatisch im gemeinsamen Stammordner zur Verfügung.
   **OK** bestätigt den Ausschnitt, **Abbrechen** verwirft ihn. Erst
   **Variante erstellen** lädt das Ergebnis als neue Variante hoch; das Original
   bleibt unverändert. PNG und JPEG bleiben in ihrem
-  Format, ein einzelnes GIF-Bild wird als PNG gespeichert; Bildmetadaten werden
-  nicht in die Variante übernommen. Animierte GIFs und APNGs werden abgewiesen.
+  Format, einzelne GIF- und WebP-Bilder werden als PNG gespeichert; Bildmetadaten werden
+  nicht in die Variante übernommen. Animierte GIFs, APNGs und WebP-Bilder werden abgewiesen.
   Bearbeitung ist auf 8192 Pixel je Seite und 16 Megapixel begrenzt; die
   konfigurierten Uploadlimits und erlaubten Dateitypen gelten auch für Varianten.
   Varianten lassen sich einzeln auswählen und löschen. Beim Verschieben folgt
@@ -1469,12 +1543,18 @@ Administrationsfunktionen für alle berechtigten CMS-Bearbeiter gleich.
 
 | Vorgabe | Standard |
 |---|---|
-| Bilder | PNG, JPEG, GIF; höchstens 3 MiB je Datei |
+| Bilder | PNG, JPEG, GIF, WebP; höchstens 3 MiB je Datei |
 | Dokumente | PDF, Word (`doc`, `docx`), Excel (`xls`, `xlsx`), PowerPoint (`ppt`, `pptx`), OpenDocument (`odt`, `ods`, `odp`), TXT und CSV |
 | Dokumentgröße | höchstens 20 MiB je Datei |
 | Gesamtspeicher | 500 MiB je CMS-Device |
 
 Typen können per Checkbox für neue Uploads gesperrt/freigegeben werden.
+In bestehenden Assetkatalogen bleibt die bisherige Dateitypen-Einstellung
+unverändert; fehlt dort WebP, kann die Endung `webp` unter Administration
+ergänzt und freigegeben werden.
+In freiem HTML können lokale WebP-Bilder auch in CSS-Hintergründen über
+`url(media/<Asset-ID>.webp)` eingebunden werden; der gespeicherte Pfad bleibt
+dabei unverändert.
 Weitere Endungen können ergänzt werden; aktive Web-/Skriptformate wie HTML,
 SVG oder JavaScript bleiben gesperrt. Bestehende Dateien eines später gesperrten
 Typs bleiben erhalten. Größenlimits lassen sich konfigurieren, mit technischen

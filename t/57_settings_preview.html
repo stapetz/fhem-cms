@@ -402,13 +402,14 @@ if (child) {
     await until(() => cockpitFrame.contentDocument?.documentElement?.getAttribute('data-cms-theme') === 'light',
       'cockpit theme did not update');
     check(initial.theme === 'dark', 'cockpit theme changes do not modify the source configuration');
-    const rotate = [...wizardRoot.querySelectorAll('label')]
-      .find(label => label.textContent.includes('Smartphone oder Tablet drehen')).querySelector('input');
-    rotate.checked = true; rotate.dispatchEvent(new Event('change'));
+    const rotate = wizardRoot.querySelector('button[aria-label="Vorschau drehen"]');
+    check(rotate && !rotate.hidden && rotate.parentElement.contains(cockpitFrame),
+      'tablet rotation is an icon directly next to its preview');
+    rotate.click();
     await until(() => cockpitFrame.contentWindow.innerWidth === 768 && cockpitFrame.contentWindow.innerHeight === 1024,
       'cockpit orientation did not update');
     check(cockpitFrame.contentWindow.innerWidth === 768, 'cockpit preview rotates immediately');
-    rotate.checked = false; rotate.dispatchEvent(new Event('change'));
+    rotate.click();
     cockpitTheme.value = 'dark'; cockpitTheme.dispatchEvent(new Event('change'));
     wizardLayout.value = 'grid'; wizardLayout.dispatchEvent(new Event('change'));
     check(!cockpitFrame.isConnected && !wizardRoot.querySelector('.cms-settings-preview iframe'),
@@ -417,6 +418,8 @@ if (child) {
     check(wizardRoot.querySelector('.cms-settings-preview iframe') !== cockpitFrame,
       'switching to freeform creates a fresh preview');
     wizardTarget.value = 'desktop'; wizardTarget.dispatchEvent(new Event('change'));
+    check(wizardRoot.querySelector('button[aria-label="Vorschau drehen"]').hidden,
+      'desktop does not offer a rotation control');
     const density = [...wizardRoot.querySelectorAll('select')].find(select =>
       [...select.options].some(option => option.value === 'compact'));
     check(density && !density.disabled, 'freeform layout offers a density selection');
@@ -584,7 +587,10 @@ if (child) {
     firstNewPage.checked = true; firstNewPage.dispatchEvent(new Event('change'));
     const existingPage = [...existingRoot.querySelectorAll('label')]
       .find(label => label.textContent.startsWith('Vorschauseite')).querySelector('select');
-    existingPage.value = [...existingPage.options].find(option => option.textContent === 'Weiter').value;
+    const replacementOption = [...existingPage.options].find(option => option.textContent === 'Weiter')
+      || [...existingPage.options].find(option => option.textContent === 'Start');
+    existingPage.value = replacementOption.value;
+    const replacementTitle = replacementOption.textContent;
     existingPage.dispatchEvent(new Event('change'));
     await until(() => existingRoot.querySelector('.cms-settings-preview iframe')
       ?.contentDocument?.querySelector('cms-switch')?.config?.device === 'OtherLamp',
@@ -599,7 +605,7 @@ if (child) {
     await until(() => ![...existingRoot.querySelectorAll('button')]
       .find(button => button.textContent === 'Als Entwurf übernehmen').disabled, 'existing summary preview was not confirmed');
     existingButton('Als Entwurf übernehmen');
-    check(existingRoot.textContent.includes('Vorhandenen Entwurf ergänzen') && !appended,
+    check(existingRoot.textContent.includes('Vorhandenen Entwurf ersetzen') && !appended,
       'existing draft requires a separate confirmation before saving');
     check(existingRoot.textContent.includes('Die Wizard-Erstellung kann anschließend im Datei-Menü rückgängig gemacht werden')
       && existingRoot.textContent.includes('solange der Entwurf nicht anderweitig verändert wurde'),
@@ -610,18 +616,18 @@ if (child) {
     'returning from confirmation restores selection and preview');
     check([...existingRoot.querySelectorAll('label')]
       .find(label => label.textContent.startsWith('Vorschauseite'))
-      .querySelector('select').selectedOptions[0].textContent === 'Weiter',
+      .querySelector('select').selectedOptions[0].textContent === replacementTitle,
     'returning from confirmation keeps the explicitly selected preview page');
     await until(() => ![...existingRoot.querySelectorAll('button')]
       .find(button => button.textContent === 'Als Entwurf übernehmen').disabled,
     'restored page preview was not confirmed');
     existingButton('Als Entwurf übernehmen');
-    existingButton('Entwurf ergänzen');
+    existingButton('Entwurf ersetzen');
     await until(() => appended, 'existing setup draft was not saved');
-    check(JSON.stringify(appended.pages[0]) === JSON.stringify(existingBefore.pages[0])
-      && JSON.stringify(appended.settings) === JSON.stringify(existingBefore.settings)
-      && appended.pages[1].layoutMode === 'freeform',
-    'saving an appended freeform page leaves the existing page and settings unchanged');
+    check(appended.pages.length === 2
+      && !appended.pages.flatMap(page => page.widgets).some(widget => widget.device === 'Old')
+      && JSON.stringify(existing) === JSON.stringify(existingBefore),
+    'replacement creates only the new pages and does not mutate the original draft object');
     existingRoot.remove();
 
     const sharedGrid = structuredClone(initial);
@@ -691,7 +697,8 @@ if (child) {
           readings:{'measured-temp':'21','desired-temp':'20'},sets:'desired-temp:on,off,5.0,20.0,30.0'},
         {name:'NoRoom',rooms:[],readings:{state:'off'},sets:'on:noArg off:noArg'},
         {name:'Opaque',rooms:['Garage'],readings:{},sets:''}],
-        logReadings:async () => ({source:'filelog',readings:[]})},
+        logReadings:async () => ({source:'filelog',readings:[]}),
+        uploadMagicBackground:async () => `media/${'a'.repeat(32)}.jpg`},
       createSettingsPreview:({pageId,onStatus}) => new Schema5SettingsPreview({browser:window,pageId,onStatus}),
       onClose:() => {}});
     magicRoot.showModal();
@@ -705,6 +712,12 @@ if (child) {
       ?.contentDocument?.querySelector('cms-switch')?.config?.device === 'MagicSecond',
     'magic preview did not render the actual proposed page');
     const magicFrame = magicRoot.querySelector('.cms-settings-preview iframe');
+    await until(() => magicFrame.contentDocument?.querySelector('.cms-freeform-viewport')
+      ?.style.getPropertyValue('--cms-canvas-image').includes('sunnybeach.jpg'),
+    'Magic preview did not display its standard image');
+    check(magicFrame.contentDocument.querySelector('.cms-freeform-viewport')
+      .style.getPropertyValue('--cms-canvas-image').includes('sunnybeach.jpg'),
+    'Magic shows the bundled standard image without uploading during preview');
     check(magicFrame.inert && !magicSaved && magicRoot.textContent.includes('Freiraum'),
       'magic preview is action-free and does not save before confirmation');
     check(magicRoot.textContent.includes('Garage: Nicht automatisch übernommen: Opaque'),
@@ -824,6 +837,45 @@ if (child) {
           'preview navigation did not reflect the hidden page');
         check(![...preview.frame.contentDocument.querySelectorAll('.cms-nav-link')]
           .some(link => link.textContent === 'Anderer Raum'), 'preview respects navigation visibility');
+      }
+    }
+    const sizingDevices = [
+      {name:'HistorySensor',alias:'Temperaturverlauf im Wohnbereich mit langem Sensornamen',
+        readings:{temperature:'21'},rooms:['Sizing']},
+      {name:'ReadingDevice',type:'MQTT2_DEVICE',readings:{state:'connected',
+        ...Object.fromEntries(Array.from({length:8}, (_, index) => [`solar_output_${index}`, `${index}`]))},
+        rooms:['Sizing']},
+      {name:'SizingSwitch',readings:{state:'on'},sets:'on:noArg off:noArg',rooms:['Sizing']},
+      {name:'SizingSlider',readings:{pct:'50'},sets:'pct:slider,0,1,100',rooms:['Sizing']},
+      {name:'SizingHeat',readings:{temperature:'21',desiredTemperature:'22'},
+        sets:'desiredTemperature:slider,5,.5,30',rooms:['Sizing']},
+    ];
+    const sizingRoom = createSchema5RoomPlan('Sizing', sizingDevices,
+      new Set(sizingDevices.map(device => device.name)),
+      new Map([['HistorySensor',{source:'dblog',readings:['temperature']}]]));
+    const sizingOverflows = [];
+    for (const target of ['phone','tablet','desktop']) {
+      const {canvas,layout} = wizardTargetLayout(target, false);
+      for (const suggestion of [null, ...sizingRoom.widgets]) {
+        const plan = suggestion ? {...sizingRoom,widgets:[suggestion]} : sizingRoom;
+        const {config:candidate} = buildWizardFreeformConfig(initial, [plan], 'Sizing', canvas, layout);
+        preview.update(candidate, null, {width:canvas.width,height:canvas.height,
+          type:target === 'phone' ? 'mobile' : target});
+        await until(() => preview.ready
+          && preview.frame.contentDocument?.querySelectorAll('.cms-freeform-widget').length === candidate.pages[0].widgets.length
+          && [...preview.frame.contentDocument.querySelectorAll('.cms-freeform-widget')].every(wrapper =>
+            wrapper.querySelector(':scope > :not(.cms-widget-tools)')?.shadowRoot?.querySelector('.tile')),
+        `${target}: sizing preview did not render all widgets`);
+        await new Promise(resolve => setTimeout(resolve, 150));
+        for (const host of preview.frame.contentDocument.querySelectorAll('.cms-freeform-widget > :not(.cms-widget-tools)')) {
+          for (const content of host.shadowRoot?.querySelectorAll('.tile, .table-card') || []) {
+            if (content.scrollHeight > content.clientHeight + 1 || content.scrollWidth > content.clientWidth + 1) {
+              sizingOverflows.push(`${target}: ${host.tagName} ${content.className}`
+                + ` (${content.clientWidth}×${content.clientHeight} vs ${content.scrollWidth}×${content.scrollHeight})`);
+            }
+          }
+        }
+        check(sizingOverflows.length === 0, `wizard cards must fit without scrollbars: ${sizingOverflows.join('; ')}`);
       }
     }
     const ambiguousHeating = [

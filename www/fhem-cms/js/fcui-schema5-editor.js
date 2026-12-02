@@ -140,6 +140,7 @@ export class Schema5Editor {
     this.#setup = document.createElement('button');
     this.#setup.type = 'button';
     this.#setup.textContent = 'Einrichtungsassistent';
+    this.#setup.hidden = true;
     this.#setup.className = 'cms-button';
     this.#arrange = document.createElement('button');
     this.#arrange.type = 'button';
@@ -286,6 +287,7 @@ export class Schema5Editor {
     this.#widgets.disabled = !enabled;
     this.#addDevice.disabled = !enabled;
     this.#setup.disabled = !enabled;
+    if (enabled) this.#setup.hidden = !isSchema5InitialSetup(this.#controller.snapshot().live);
     this.#arrange.disabled = !enabled;
     this.#backup.disabled = !enabled;
     this.#assets.disabled = !enabled;
@@ -755,6 +757,11 @@ export class Schema5Editor {
   #openSetupWizard() {
     if (!this.#active || this.#suspended || !this.#view) return;
     try {
+      if (!isSchema5InitialSetup(this.#controller.snapshot().live)) {
+        this.#status.setAttribute('data-error', '');
+        this.#status.textContent = 'Der Einrichtungsassistent ist nur vor der ersten Veröffentlichung verfügbar.';
+        return;
+      }
       const view = this.#view;
       this.#generation += 1;
       this.#setActions(false, false);
@@ -768,6 +775,7 @@ export class Schema5Editor {
         client: this.#client,
         freeformSupported: this.#services.freeformSupported === true,
         createSettingsPreview: this.#services.createSettingsPreview,
+        measureNavigation: (config, canvas, layout) => this.#measureWizardNavigation(config, canvas, layout, view),
         fitNavigation: (config) => this.#fitNavigation(config, view),
         onComplete: () => this.#markSetupWizardSeen(this.#controller.snapshot()),
         onDismiss: () => this.#markSetupWizardSeen(this.#controller.snapshot()),
@@ -885,6 +893,28 @@ export class Schema5Editor {
     } catch (error) {
       this.#content.replaceChildren();
       this.#error(error);
+    }
+  }
+
+  #measureWizardNavigation(config, canvas, layout, view) {
+    const host = document.createElement('div');
+    host.className = 'cms-schema5-grid';
+    const step = canvas.snapGrid === 20 ? 20 : 1;
+    const margin = Math.ceil(layout.margin / step) * step;
+    const width = Math.floor((canvas.width - 2 * margin) / step) * step;
+    Object.assign(host.style, {position:'absolute', visibility:'hidden', pointerEvents:'none', width:`${width}px`});
+    host.style.setProperty('--cms-view-width', `${canvas.width}px`);
+    const nav = view.navigation(config.pages[0].id, config, false);
+    nav.setAttribute('data-adaptive', '');
+    nav.style.height = 'auto';
+    host.append(nav);
+    this.#content.append(host);
+    try {
+      const height = Math.ceil(nav.getBoundingClientRect().height / step) * step;
+      if (!Number.isFinite(height) || height < 1) throw new Error('Wizard-Navigation konnte nicht gemessen werden.');
+      return height <= canvas.height / 3 ? Math.max(48, height) : 48;
+    } finally {
+      host.remove();
     }
   }
 
