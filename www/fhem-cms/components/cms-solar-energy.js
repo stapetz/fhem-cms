@@ -6,6 +6,7 @@ import { widgetDesignCss, detailCardCss } from '../js/widget-design.js';
 import { updateWidgetDom } from '../js/widget-dom.js';
 import { createManualFieldTracker } from '../js/device-suggestions.js';
 import { solarEnergySuggestions, suggestedSolarSource } from '../js/solar-energy-suggestions.js';
+import { formatSolarPower, solarPowerKeys, solarSourceDetails } from '../js/solar-power.js';
 import {
   solarEnergyFields, solarYieldFields, MAX_SOLAR_SECTIONS, validateSolarEnergy,
   solarEnergyModel, solarNumber,
@@ -156,6 +157,10 @@ class FHEMCMSSolarEnergy extends HTMLElement {
         .device-row { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: .5rem; }
         .source { display: grid; gap: .4rem; padding: .5rem 0; border-top: 1px solid var(--cms-border,#43564a); }
         .hint { margin: 0; font-size: .86rem; color: var(--cms-muted,#a5c9b2); overflow-wrap: anywhere; }
+        .source-info summary { min-height: 48px; display: flex; align-items: center; cursor: pointer; }
+        .source-info summary::before { content: '▸'; margin-right: .4em; }
+        .source-info[open] summary::before { content: '▾'; }
+        .source-info p { white-space: pre-wrap; overflow-wrap: anywhere; }
         .actions { display: flex; flex-wrap: wrap; gap: .5rem; justify-content: flex-end; }
         .error { min-height: 1em; color: var(--cms-danger,#ffb4a8); overflow-wrap: anywhere; }
       </style>
@@ -172,6 +177,8 @@ class FHEMCMSSolarEnergy extends HTMLElement {
               <strong data-power="${key}">–</strong><small data-note="${key}"></small>
               ${key === 'bat' ? '<progress max="100" aria-label="Speicher-Ladestand" hidden></progress>' : ''}</div>`).join('')}
         </div>
+        <p data-balance role="status" hidden></p>
+        <details class="source-info"><summary>Messwerte und Quellen</summary><p data-source-details></p></details>
         <div class="sections" data-sections></div><div class="totals" data-totals hidden></div>
       </article>
       <dialog data-dialog aria-labelledby="solar-energy-title">
@@ -276,7 +283,8 @@ class FHEMCMSSolarEnergy extends HTMLElement {
       const sourceKey = key === 'bat' ? 'battery' : key;
       const station = this.$(`[data-station="${key}"]`);
       station.hidden = ['grid', 'bat'].includes(key) && !config.readings?.[sourceKey];
-      this.$(`[data-power="${key}"]`).textContent = `${compact(value, ['pv', 'home'].includes(key) ? 1 : 0)} W`;
+      const formatted = formatSolarPower(value);
+      this.$(`[data-power="${key}"]`).textContent = `${formatted.value}${formatted.unit ? ` ${formatted.unit}` : ''}`;
       this.$(`[data-power="${key}"]`).hidden = !config.readings?.[sourceKey];
       station.dataset.state = value !== null && value < 0 ? 'negative' : 'neutral';
       const note = this.$(`[data-note="${key}"]`);
@@ -286,6 +294,13 @@ class FHEMCMSSolarEnergy extends HTMLElement {
         station.querySelector('.label').textContent = `🔋 Speicher${config.readings?.soc ? ` (${model.soc === null ? '–' : format(model.soc, 0)}%)` : ''}`;
         note.textContent = '− Entladen / + Laden';
       }
+      const balance = this.$('[data-balance]');
+      balance.hidden = model.balance === 'balanced';
+      const balanceMessage = model.balance === 'unbalanced'
+        ? 'Energiebilanz weicht ab – keine Flussanimation'
+        : 'Energiebilanz unbekannt – PV, Haus, Netz und Speicher prüfen; keine Flussanimation';
+      if (balance.textContent !== balanceMessage) balance.textContent = balanceMessage;
+      this.$('[data-source-details]').textContent = solarSourceDetails(config, this.snapshot, config.readings || {});
       if (key === 'grid') note.textContent = '+ Einspeisung / − Bezug';
     }
     const progress = this.$('progress');
@@ -337,7 +352,7 @@ class FHEMCMSSolarEnergy extends HTMLElement {
     totals.hidden = !totals.children.length;
   }
 
-  sourceField(key, label, source) {
+  sourceField(key, label, source, powerUnit) {
     const row = node('div', undefined, 'source');
     row.dataset.sourceKey = key;
     const deviceLabel = node('label', `${label}: Device`);
@@ -358,6 +373,15 @@ class FHEMCMSSolarEnergy extends HTMLElement {
     select.dataset.reading = '';
     readingLabel.append(select);
     row.append(deviceLabel, readingLabel);
+    if (powerUnit !== undefined) {
+      const unitLabel = node('label', `${label}: Einheit`);
+      const unit = node('select');
+      unit.dataset.powerUnit = '';
+      unit.append(new Option('Gemeinsame Einheit', ''), new Option('W', 'W'), new Option('kW', 'kW'));
+      unit.value = powerUnit;
+      unitLabel.append(unit);
+      row.append(unitLabel);
+    }
     this.setSource(row, source?.device || '', source?.reading || '');
     return row;
   }
@@ -474,7 +498,8 @@ class FHEMCMSSolarEnergy extends HTMLElement {
     try {
       this.devices = await this.services.listAllDevices();
       if (revision !== this.dialogRevision || !this.isConnected) return;
-      this.$('[data-sources]').replaceChildren(...solarEnergyFields.map(([key, label]) => this.sourceField(key, label, config.readings?.[key])));
+      this.$('[data-sources]').replaceChildren(...solarEnergyFields.map(([key, label]) =>
+        this.sourceField(key, label, config.readings?.[key], solarPowerKeys.includes(key) ? config.powerUnits?.[key] || '' : undefined)));
       this.$('[data-section-fields]').replaceChildren();
       for (const section of config.sections || []) this.addSection(section);
       this.manualFields.reset();
@@ -504,6 +529,9 @@ class FHEMCMSSolarEnergy extends HTMLElement {
       gridSign: form.elements.gridSign.value, batterySign: form.elements.batterySign.value,
       threshold: Number(form.elements.threshold.value), deriveHome: false,
     };
+    const powerUnits = Object.fromEntries([...this.$('[data-sources]').querySelectorAll('[data-power-unit]')]
+      .filter(select => select.value).map(select => [select.closest('.source').dataset.sourceKey, select.value]));
+    if (Object.keys(powerUnits).length) next.powerUnits = powerUnits;
     const title = form.elements.title.value.trim();
     if (title) next.title = title;
     if (!form.elements.showTitle.checked) next.showTitle = false;

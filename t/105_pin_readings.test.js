@@ -154,7 +154,7 @@ test('Pin source normalization covers table, both solar contracts, sections, sli
     const solar = {type: 'fhem-solarflow', ...sources, unit: 'kW',
       showOnPin: {'readings.pv': true, 'readings.soc': true}};
     assert.deepEqual(pinReadingValues(solar, snapshots({power: '1.234', soc: '55.6'})),
-      [{value: '1234', unit: 'W'}, {value: '56', unit: '%'}]);
+      [{value: '1,23', unit: 'kW'}, {value: '56', unit: '%'}]);
   }
   const solar = {type: 'fhem-solar-energy', powerUnit: 'kW', energyUnit: 'kWh',
     readings: {pv: {device: 'Demo', reading: 'power'}, day: {device: 'Demo', reading: 'yield'}},
@@ -162,13 +162,22 @@ test('Pin source normalization covers table, both solar contracts, sections, sli
     showOnPin: {'readings.pv': true, 'readings.day': true, 'sections.0.month': true}};
   assert.equal(pinReadingFields(solar).length, 3);
   assert.deepEqual(pinReadingValues(solar, snapshots({power: '1.234', yield: '3.456', month: '50.23'})),
-    [{value: '1234.0', unit: 'W'}, {value: '3.46', unit: 'kWh'}, {value: '50.2', unit: 'kWh'}]);
+    [{value: '1,23', unit: 'kW'}, {value: '3.46', unit: 'kWh'}, {value: '50.2', unit: 'kWh'}]);
   const signed = {type: 'fhem-solar-energy', powerUnit: 'kW', gridSign: 'import-positive',
     batterySign: 'discharge-positive', readings: {grid: {device: 'Demo', reading: 'grid'},
       battery: {device: 'Demo', reading: 'battery'}},
     showOnPin: {'readings.grid': true, 'readings.battery': true}};
   assert.deepEqual(pinReadingValues(signed, snapshots({grid: '1', battery: '-0.5'})),
-    [{value: '-1000', unit: 'W'}, {value: '500', unit: 'W'}]);
+    [{value: '-1', unit: 'kW'}, {value: '500', unit: 'W'}]);
+  for (const type of ['fhem-solarflow', 'fhem-solar-energy']) {
+    const mixed = {...signed, type, powerUnit: 'W', unit: 'W', powerUnits: {grid: 'kW'}};
+    assert.deepEqual(pinReadingValues(mixed, snapshots({grid: '1', battery: '-0.5'})),
+      [{value: '-1', unit: 'kW'}, {value: '0,5', unit: 'W'}]);
+  }
+  const badSolar = {type: 'fhem-solarflow', device: 'Demo', readings: {pv: 'power'},
+    showOnPin: {'readings.pv': true}};
+  assert.deepEqual(pinReadingValues(badSolar, snapshots({power: '12broken'})), [{value: '–', unit: ''}]);
+  assert.deepEqual(pinReadingValues(badSolar, snapshots({power: '12 W'})), [{value: '12', unit: 'W'}]);
   assert.deepEqual(pinReadingValues({...value, type: 'fhem-slider', showOnPin: {reading: true}},
     snapshots({temperature: '52,0%'})), [{value: '52', unit: ''}]);
   assert.deepEqual(pinReadingValues({...value, type: 'fhem-select', labels: {on: 'Eingeschaltet'},
