@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-02",
+  "version": "1.52.1-dev",
+  "title": "Wizard-Seiten mit vielen Raeumen sichtbar halten",
+  "changes": [
+    "Horizontale Wizard-Navigation reserviert nur eine Zeile statt einer je Seite.",
+    "Raumwidgets beginnen wieder im sichtbaren Bereich des Zielgeraets.",
+    "Lange Freeform-Navigation nutzt bei Platzmangel auch am Desktop das Menue.",
+    "Bestehende gespeicherte Layouts bleiben unveraendert. Refs #330"
+  ]
+}

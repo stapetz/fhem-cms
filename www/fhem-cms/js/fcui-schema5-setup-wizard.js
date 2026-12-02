@@ -698,7 +698,7 @@ export function buildWizardFreeformConfig(source, plans, startRoom, canvas, layo
   const alignUp = value => Math.ceil(value / step) * step;
   const navMargin = alignUp(layout.margin);
   const navRowHeight = Math.max(64, Math.ceil(canvas.width / 75 * 1.05 * 1.6) + 8);
-  const navHeight = alignUp(config.pages.length * navRowHeight + Math.max(0, config.pages.length - 1) * 8);
+  const navHeight = alignUp(navRowHeight);
   const grid = source.navigation.grid;
   const cell = canvas.width / Number(source.settings.gridColumns);
   const existingNavigation = existingCanvas && (cmsPageNavigationRect(source)

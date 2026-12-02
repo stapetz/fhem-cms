@@ -57,6 +57,34 @@ function assertDraftRoundTrip(config) {
     'the complete configuration survives a real draft save without modifying live');
 }
 
+test('wizard keeps many-room navigation compact and room widgets visible on the target device', () => {
+  const devices = Array.from({length:20}, (_, index) => ({
+    name:`Lamp${index}`, type:'Shelly', rooms:[`Raum ${index + 1}`],
+    readings:{state:'off'}, sets:'on:noArg off:noArg',
+  }));
+  const magic = createSchema5MagicPlan(devices);
+  const home = magicHomePlans(magic.pages);
+  for (const target of ['phone', 'tablet', 'tablet-large', 'desktop']) {
+    for (const rotate of [false, true]) {
+      const {canvas, layout} = wizardTargetLayout(target, rotate);
+      for (const plans of [home, {pages:magic.pages, startRoom:magic.startRoom}]) {
+        const {config} = buildWizardFreeformConfig(initialConfig(), plans.pages,
+          plans.startRoom, canvas, layout);
+        assert.equal(config.navigation.orientation, 'horizontal');
+        assert.equal(config.pages.length, plans.pages.length);
+        for (const page of config.pages) {
+          assert.ok(page.navigationRect.h <= 100, `${target}: navigation stays a single compact row`);
+          assert.ok(page.widgets.length > 0);
+          const first = Math.min(...page.widgets.map(widget => widget.rect.y));
+          assert.ok(first < canvas.height / 2, `${target}: widgets start in the first half of the device`);
+          assert.ok(first >= page.navigationRect.y + page.navigationRect.h + layout.gap,
+            `${target}: widgets do not overlap navigation`);
+        }
+      }
+    }
+  }
+});
+
 test('magic home overview preserves every room, distributes highlights and produces a valid draft', () => {
   const devices = Array.from({length: 16}, (_, index) => ({
     name:`Lamp${index}`, type:'Shelly', rooms:[index < 14 ? 'Start' : 'Küche'],

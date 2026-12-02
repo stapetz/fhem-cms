@@ -100,7 +100,7 @@ export function mountFreeform(root, page, navigation, render, {background, editi
   const landscape = browser.matchMedia('(orientation: landscape)');
   const touchTablet = browser.matchMedia('(pointer: coarse) and (min-width: 600px) and (min-height: 600px) and (max-width: 1400px)');
   const touchPhoneLandscape = browser.matchMedia('(pointer: coarse) and (max-width: 1100px) and (max-height: 500px)');
-  function landscapeNavigationFits(byWidth) {
+  function navigationFits(byWidth, checkTargets = true) {
     const probe = compact ? navigation.cloneNode(true) : navigation;
     if (compact) {
       probe.inert = true;
@@ -111,7 +111,7 @@ export function mountFreeform(root, page, navigation, render, {background, editi
     try {
       const required = measureSchema5Navigation(probe, byWidth);
       return required.width <= probe.clientWidth + .5 && required.height <= probe.clientHeight + .5
-        && required.minTarget >= 23.99 && required.minFont >= 12;
+        && (!checkTargets || (required.minTarget >= 23.99 && required.minFont >= 12));
     } finally {
       if (compact) {
         probe.remove();
@@ -140,7 +140,9 @@ export function mountFreeform(root, page, navigation, render, {background, editi
       canvas.style.setProperty('--cms-landscape-nav-target', `${24 / byWidth}px`);
       viewport.classList.remove('cms-freeform-stack');
     }
-    const showBurger = Boolean(burger) && (mobilePortrait || (mobileLandscape && (stack || !landscapeNavigationFits(byWidth))));
+    const showBurger = Boolean(burger) && (mobilePortrait
+      || (mobileLandscape && (stack || !navigationFits(byWidth)))
+      || (!small && !navigationFits(byWidth, false)));
     if (showBurger !== compact) {
       const hadFocus = navigation.contains(doc.activeElement);
       compact = showBurger;
