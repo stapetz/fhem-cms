@@ -25,8 +25,9 @@ require File::Spec->catfile(File::Basename::dirname(File::Spec->rel2abs(__FILE__
 require File::Spec->catfile(File::Basename::dirname(File::Spec->rel2abs(__FILE__)), 'lib', 'FHEMCMS', 'LogIndexJobs.pm');
 require File::Spec->catfile(File::Basename::dirname(File::Spec->rel2abs(__FILE__)), 'lib', 'FHEMCMS', 'FTUI.pm');
 require File::Spec->catfile(File::Basename::dirname(File::Spec->rel2abs(__FILE__)), 'lib', 'FHEMCMS', 'FUIPImport.pm');
+require File::Spec->catfile(File::Basename::dirname(File::Spec->rel2abs(__FILE__)), 'lib', 'FHEMCMS', 'WidgetTree.pm');
 
-our $FHEMCMS_VERSION = '1.54.4-dev';
+our $FHEMCMS_VERSION = '1.54.5-dev';
 our ($readingFnAttributes, $FW_ME);
 our (%attr, %data);
 our $FHEMCMS_MAX_CONFIG_BYTES = 1048576;
@@ -1915,17 +1916,9 @@ sub FHEMCMS_ValidateConfig {
             my @conditions;
             push(@conditions, $widget->{visibility}{condition}) if ($fcui && exists($widget->{visibility}));
             if (($widget->{type} eq 'text' || $widget->{type} eq 'fhem-html') && defined($widget->{html})) {
-                my $markup = $widget->{html};
-                $markup =~ s/<!--(?:(?!-->).)*-->//gs;
-                while ($markup =~ /<(?:span|div)((?:\s+[a-z][a-z0-9-]*\s*=\s*"[^"]*")*)\s*\/?>/gi) {
-                    my $attrs = $1;
-                    while ($attrs =~ /\sdata-cms-(?:if|unless)\s*=\s*"([0-9a-f]+)"/gi) {
-                        my $encoded = $1;
-                        next if (defined(FHEMCMS_ValidateConditionMarkup($encoded)));
-                        my $condition = JSON::PP->new->utf8->decode(pack('H*', $encoded));
-                        push(@conditions, $condition);
-                    }
-                }
+                my ($markupConditions, $markupError) = FHEMCMS_MarkupConditions($widget->{html});
+                return $markupError if (defined($markupError));
+                push(@conditions, @{$markupConditions});
             }
             for my $condition (@conditions) {
                 $conditionRules += @{$condition->{rules}};
@@ -2348,6 +2341,22 @@ sub FHEMCMS_ValidateConditionMarkup {
     my $condition = eval { JSON::PP->new->utf8->decode(pack('H*', $value)) };
     return 'Ungueltige Bedingungsmarkierung' if ($@);
     return FHEMCMS_ValidateCondition($condition);
+}
+
+sub FHEMCMS_MarkupConditions {
+    my ($markup) = @_;
+    my @conditions;
+    $markup =~ s/<!--(?:(?!-->).)*-->//gs;
+    while ($markup =~ /<(?:span|div)((?:\s+[a-z][a-z0-9-]*\s*=\s*"[^"]*")*)\s*\/?>/gi) {
+        my $attrs = $1;
+        while ($attrs =~ /\sdata-cms-(?:if|unless)\s*=\s*"([0-9a-f]+)"/gi) {
+            my $encoded = $1;
+            my $error = FHEMCMS_ValidateConditionMarkup($encoded);
+            return (undef, $error) if (defined($error));
+            push(@conditions, JSON::PP->new->utf8->decode(pack('H*', $encoded)));
+        }
+    }
+    return (\@conditions, undef);
 }
 
 sub FHEMCMS_ValidateFreeHtml {

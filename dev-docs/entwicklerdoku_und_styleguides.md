@@ -77,9 +77,15 @@ noch kein unterstuetztes Speicherformat oder bedienbares Feature.**
 Der unabhaengige Slideshow-Hoehenfix fuehrt keine Containerdaten ein.
 `widget-tree.js`, `cms-widget-container.js` und `widget-tree-preview.js`
 pruefen den unten beschriebenen Hierarchie-/Darstellungsvertrag mit echten
-Bestandswidgets. Die Slottypen werden zentral in `widgetSlots` definiert;
-Backendfaehigkeiten werden erst mit gemeinsamer Speicherformatintegration
-eingefuehrt, nicht als zweite unabhaengige Typenliste.
+Bestandswidgets. Slottypen und Ressourcenlimits stammen gemeinsam aus
+`FHEM/lib/FHEMCMS/widget-tree-contract.json`; `widgetSlots` nutzt das beim
+Build erzeugte und tief eingefrorene Browsermodul. Das Backend nutzt dieselbe
+Quelle fuer die isolierte `FHEMCMS_ValidateWidgetTree`-Strukturpruefung,
+nicht eine zweite unabhaengige Typenliste. Nach Vertragsaenderungen immer
+`npm run build` ausfuehren; Buildcheck prueft die generierte Ausgabe.
+Diese Pruefung ersetzt weder typspezifische Blattvalidierung noch
+die Groessenpruefung der tatsaechlichen Transportbytes. Insbesondere sind
+native JSON-Serialisierungen von Gleitkommazahlen nicht laufzeitidentisch.
 Vor Aktivierung muss der Pilot auch Backend, Entwurf/Live und Vorlagen abdecken.
 
 Der aktuelle Darstellungspilot nutzt zustandserhaltendes `Element.moveBefore`.

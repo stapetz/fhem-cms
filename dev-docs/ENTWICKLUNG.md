@@ -8,6 +8,60 @@ Die Bestandsaufnahme und Gruppierung der Widget-Konfigurationsdialoge steht in
 
 ## Führendes Zielbild und bisheriger Stand
 
+### Widget-Verbund: gemeinsamer Strukturvertrag (lokal, 1.54.5-dev, Refs #191)
+
+Slotfaehigkeiten und Strukturgrenzen stehen jetzt einmalig in
+`FHEM/lib/FHEMCMS/widget-tree-contract.json`. `npm run build` erzeugt daraus
+das tief eingefrorene Browsermodul `widget-tree-contract.js`;
+`npm run build:check` verweigert veraltete Ausgaben.
+Das Backend liest dieselbe kleine statische Datei einmal beim Laden.
+Die normale Controls-Erzeugung erfasst beide deploybaren Dateien.
+
+`FHEMCMS_ValidateWidgetTree` prueft intern dieselben Eltern-/Slotregeln,
+Zyklen, IDs, 16 Elternkanten, 200 Knoten, Reihenfolgewerttypen,
+Phone-Hochformatfelder und gemeinsamen Bedingungsbudgets wie der JS-Index.
+Beide Pruefungen erhalten die Eingaben unveraendert. Gueltige Blatt-Typnamen
+sind dabei keine Freigabe ihrer Konfiguration: Die bestehenden
+typspezifischen Validatoren bleiben fuer spaetere Persistenz verbindlich.
+Noch kein neuer Set-/Import-/Speicherpfad ruft die Strukturpruefung auf.
+Schema 5/6 bleiben strikt flach und lehnen Containerdaten weiterhin ab.
+
+Die Markup-Bedingungsermittlung nutzt einen gemeinsamen Perl-Helfer mit
+der bestehenden Seitenvalidierung. Ungueltige kodierte Bedingungen werden
+explizit abgelehnt. Der JS-IDabgleich wurde am absoluten Stringende
+verankert; ein abschliessender Zeilenumbruch ist auch im Pilot ungueltig.
+
+Die UTF-8-Groessenpruefung im isolierten Index bzw. Validator begrenzt
+jeweils die laufzeiteigene JSON-Serialisierung. Exakte Grenzen fuer
+ASCII-/Umlaut-/Emoji-Inhalte sind getestet. **Das ist noch kein
+kanonisches Transportformat:** JavaScript und JSON::PP stellen manche
+Gleitkommazahlen unterschiedlich dar. Vor einer produktiven Formataktivierung
+muss die 1-MiB-Grenze auf den tatsaechlichen Transportbytes der gesamten
+Konfiguration geprueft werden; keine Gleichheit neu serialisierter
+Zahlen annehmen. Ein eigener Test haelt diese Grenze ausdruecklich fest.
+
+```sh
+npm run build
+node --test t/116_condition.test.js t/146_widget_tree.test.js t/148_widget_tree_parity.test.js
+prove t/*.t
+node --test --test-name-pattern='Widget tree preview|Slideshow widget renders' t/35_schema5_scaling.test.js
+npm run build:check
+perl -c FHEM/01_FHEMCMS.pm
+python3 scripts/generate_changed.py --validate
+git diff --check
+```
+
+Ausgefuehrt: 111 gezielte Node-Tests (darunter 93 Vertrags-/Paritaetstests),
+alle 2130 Perltests in 29 Dateien und 540 Browserpruefungen
+(69 verschachtelter Pilot sowie 159/159/153 Galerie Desktop/Phone/Reduced Motion)
+bestanden. Build/Buildcheck, beide Perl-Syntaxchecks, Releasevalidierung
+und Diffcheck bestanden.
+
+Kein Push/Deployment. Die Gesamtstory bleibt In Progress. Noch offen:
+vollstaendiger Format-/Entwurfs-/Live-/Vorlagenvertrag, explizite
+Formataktivierung, Editor/Teilbaumoperationen und portable Browser-Lifecycle-
+Unterstuetzung. Die gemeinsame Strukturpruefung ist kein Ersatz dafuer.
+
 ### Widget-Verbund: isolierter Darstellungspilot (lokal, 1.54.4-dev, Refs #191)
 
 Nach dem Hoehenfix ist die gemeinsame Darstellungsbasis implementiert,
