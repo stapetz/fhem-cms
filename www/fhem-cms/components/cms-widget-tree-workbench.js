@@ -16,10 +16,11 @@ const catalog = {
 const demoWidgets = () => [
   {id:'home',type:'fhem-container',title:'Wohnbereich'},
   {id:'details',type:'fhem-container',title:'Details',placement:{parent:'home',slot:'content',order:0}},
+  {id:'readings',type:'fhem-container',title:'Messwerte',placement:{parent:'details',slot:'content',order:0}},
   {id:'welcome',type:'text',title:'Willkommen',html:'<p>Text, Bilder und Messwerte lassen sich hier verschachteln.</p>',
-    placement:{parent:'details',slot:'content',order:0}},
+    placement:{parent:'readings',slot:'content',order:0}},
   {id:'temperature',type:'fhem-value',title:'Temperatur',device:'DemoSensor',reading:'temperature',unit:'°C',
-    placement:{parent:'details',slot:'content',order:1}},
+    placement:{parent:'readings',slot:'content',order:1}},
   {id:'gallery',type:'fhem-slideshow',title:'Bilder',placement:{parent:'home',slot:'footer',order:0},
     source:{mode:'files',ids:[imageId,secondImageId],order:'manual'},fit:'contain',background:'transparent',
     autoplay:true,interval:3,transition:'none',arrows:true,dots:true,
@@ -142,7 +143,6 @@ export class FHEMCMSWidgetTreeWorkbench extends LitElement {
       this.selectedId = this.widgets[0]?.id || '';
       return;
     }
-    this.newTitle = selected.title || selected.id;
     this.hiddenOnPhone = selected.responsive?.phonePortrait?.hidden === true;
     const tree = createWidgetTree(this.widgets);
     const roots = tree.roots(false).map(node => node.widget.id);
@@ -261,12 +261,13 @@ export class FHEMCMSWidgetTreeWorkbench extends LitElement {
   }
 
   #import(event) {
-    const file = event.currentTarget.files?.[0];
+    const input = event.currentTarget;
+    const file = input.files?.[0];
     if (!file) return;
     if (file.size > 1048576) {
       this.status = 'JSON-Datei ist größer als 1 MiB.';
       this.statusError = true;
-      event.currentTarget.value = '';
+      input.value = '';
       return;
     }
     file.text().then(text => {
@@ -284,7 +285,7 @@ export class FHEMCMSWidgetTreeWorkbench extends LitElement {
     }).catch(error => {
       this.status = `Datei konnte nicht gelesen werden: ${error.message || error}`;
       this.statusError = true;
-    }).finally(() => { event.currentTarget.value = ''; });
+    }).finally(() => { input.value = ''; });
   }
 
   #export() {

@@ -25,9 +25,9 @@ if (testMode) {
 try {
   await workbench.updateComplete;
   const control = selector => workbench.shadowRoot.querySelector(selector);
-  check(workbench.widgets.length === 6,'loads a nested example without touching CMS storage');
-  check(workbench.shadowRoot.querySelectorAll('cms-widget-container').length === 2,
-    'mounts real nested Lit containers');
+  check(workbench.widgets.length === 7,'loads a nested example without touching CMS storage');
+  check(workbench.shadowRoot.querySelectorAll('cms-widget-container').length === 3,
+    'mounts real containers through three nested levels');
   check(workbench.shadowRoot.querySelectorAll('cms-slideshow').length === 1,
     'mounts a real slideshow widget');
   check(control('#preview').querySelector('.cms-widget-tree-preview').inert,
@@ -44,7 +44,7 @@ try {
   await workbench.updateComplete;
   workbench.shadowRoot.querySelector('[aria-labelledby="edit-title"] .actions button:nth-child(2)').click();
   await workbench.updateComplete;
-  check(workbench.widgets.length === originalCount+5,
+  check(workbench.widgets.length === originalCount+6,
     `duplicates a complete selected subtree (${workbench.widgets.length}; ${workbench.status})`);
   const copy = workbench.widgets.find(widget => widget.id === 'home-copy');
   check(copy && workbench.widgets.some(widget => widget.placement?.parent === copy.id),
@@ -59,6 +59,36 @@ try {
   check(workbench.phonePortrait,'changes only the preview orientation');
   check(workbench.shadowRoot.querySelectorAll('cms-slideshow').length === 2,
     'copied nested media remains mounted in phone preview');
+  const selected = control('[aria-label="Ausgewähltes Widget"]');
+  selected.value = 'note';
+  selected.dispatchEvent(new Event('change',{bubbles:true}));
+  await workbench.updateComplete;
+  const hideOnPhone = control('[aria-label="Im Phone-Hochformat ausblenden"]');
+  hideOnPhone.checked = true;
+  hideOnPhone.dispatchEvent(new Event('change',{bubbles:true}));
+  await workbench.updateComplete;
+  check(workbench.widgets.find(widget => widget.id === 'note').responsive.phonePortrait.hidden,
+    'stores a phone-only visibility override on the selected widget');
+  check(!control('#preview .cms-widget-tree-preview').textContent.includes('Eigenständiger Hinweis'),
+    'hides the widget in phone preview without reserving space');
+  const parent = control('[aria-label="Übergeordneter Bereich"]');
+  parent.value = 'details';
+  parent.dispatchEvent(new Event('change',{bubbles:true}));
+  await workbench.updateComplete;
+  control('[aria-label="Geschwisterreihenfolge"]').value = '2';
+  control('[aria-label="Geschwisterreihenfolge"]').dispatchEvent(new Event('input',{bubbles:true}));
+  control('[aria-labelledby="edit-title"] .actions button:nth-child(1)').click();
+  await workbench.updateComplete;
+  check(workbench.widgets.find(widget => widget.id === 'note').placement.parent === 'details',
+    'moves a root widget into a selected named parent area');
+  const newTitle = control('[aria-label="Titel des neuen Widgets"]');
+  newTitle.value = 'Neues Unterwidget';
+  newTitle.dispatchEvent(new Event('input',{bubbles:true}));
+  control('[aria-labelledby="add-title"] button').click();
+  await workbench.updateComplete;
+  const added = workbench.widgets.find(widget => widget.title === 'Neues Unterwidget');
+  check(added?.placement?.parent === 'details' && added.type === 'text',
+    'adds a new widget to the chosen container area');
   const json = JSON.parse(workbench.configText);
   check(json.length === workbench.widgets.length,'exports the validated complete widget register');
   check(!('schemaVersion' in json),'does not claim the prototype register is a CMS schema');

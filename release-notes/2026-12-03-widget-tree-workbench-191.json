@@ -1,0 +1,10 @@
+{
+  "date": "2026-12-03",
+  "version": "1.54.7-dev",
+  "title": "Widget-Verbund-Testwerkstatt vertiefen",
+  "changes": [
+    "Beispielhierarchie um drei echte verschachtelte Container-Ebenen sowie Text, Messwert und Bildergalerie erweitern.",
+    "Browserregression fuer Hinzufuegen, Kopieren, Verschieben und Phone-Hochformat-Ausblendung ergaenzen.",
+    "Dateiimport der lokalen Testwerkstatt nach asynchronem Lesen sicher zuruecksetzen; keine CMS-Persistenz aktivieren."
+  ]
+}
