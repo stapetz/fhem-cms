@@ -7,6 +7,7 @@
 <div id="pilot"></div>
 <script type="module">
 import { mountWidgetTreePreview } from '../www/fhem-cms/js/widget-tree-preview.js';
+import { duplicateWidgetSubtree, moveWidgetSubtree, removeWidgetSubtree } from '../www/fhem-cms/js/widget-tree-operations.js';
 const output = document.querySelector('#result');
 const root = document.querySelector('#pilot');
 root.style.width = '900px';
@@ -145,6 +146,33 @@ try {
   let rejected = false;
   try { mount.update(new Map()); } catch { rejected = true; }
   check(rejected,'updates after teardown fail explicitly');
+  const originalConfig = JSON.stringify(widgets);
+  const copied = duplicateWidgetSubtree(widgets,'middle',parent('other','footer'));
+  mount = mountWidgetTreePreview(root,copied.widgets,services,snapshots(24));
+  const copiedGallery = copied.idMap.get('slideshow');
+  await waitFor(() => card(copiedGallery).current?.source && card('slideshow').current?.source);
+  const copiedPlayer = card(copiedGallery).playback;
+  const originalPlayer = card('slideshow').playback;
+  check(root.querySelectorAll('cms-slideshow').length === 4,'copy renders both galleries without removing the originals');
+  check(card('other').contains(card(copied.rootId)),'copied subtree belongs to its explicit destination');
+  check(card(copied.idMap.get('inner')).querySelectorAll('cms-slideshow').length === 2,
+    'copied descendant ownership resolves to copied containers, not original parents');
+  check(copiedPlayer !== originalPlayer,'copied slideshows have independent players');
+  mount.setPhonePortrait(true);
+  check(card(copiedGallery).playback === copiedPlayer && !copiedPlayer.disposed,
+    'the copied subtree retains its own player through portrait ordering');
+  check(card(copiedGallery).getBoundingClientRect().height > 70,'copied media has intrinsic height in portrait');
+  mount.destroy();
+  check(copiedPlayer.disposed && originalPlayer.disposed,'teardown releases original and copied players');
+  const moved = moveWidgetSubtree(widgets,'middle',parent('other','header'));
+  const removed = removeWidgetSubtree(moved,'outer');
+  mount = mountWidgetTreePreview(root,removed,services,snapshots(24));
+  await waitFor(() => card('slideshow').current?.source);
+  check(!root.querySelector('[data-widget-id="outer"]'),'deleting the old parent leaves no empty parent widget');
+  check(card('other').contains(card('middle')),'a moved subtree survives deletion of its former parent');
+  check(root.querySelectorAll('cms-slideshow').length === 2,'both galleries remain owned by the moved subtree');
+  check(JSON.stringify(widgets) === originalConfig,'subtree edits preserve the original configuration snapshot');
+  check(writes === 0,'rendering copy/move/delete candidates makes no device or storage writes');
   output.dataset.result = 'pass';
   output.textContent = JSON.stringify({checks});
 } catch (error) {
