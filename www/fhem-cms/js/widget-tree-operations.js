@@ -27,16 +27,29 @@ function place(widget, placement) {
   widget.placement = structuredClone(placement);
 }
 
+function trimGroups(widgets, groups) {
+  for (const group of groups) {
+    const members = widgets.filter(widget => widget.groupId === group);
+    if (members.length === 1) delete members[0].groupId;
+  }
+}
+
 export function removeWidgetSubtree(widgets, id) {
   const tree = createWidgetTree(widgets);
   const ids = subtree(tree, id);
   const groups = new Set([...ids].map(id => tree.nodes.get(id).widget.groupId).filter(Boolean));
   const remaining = [...tree.nodes.values()].filter(node => !ids.has(node.widget.id)).map(node => node.widget);
-  for (const group of groups) {
-    const members = remaining.filter(widget => widget.groupId === group);
-    if (members.length === 1) delete members[0].groupId;
-  }
+  trimGroups(remaining, groups);
   return checked(remaining);
+}
+
+export function extractWidgetSubtree(widgets, id) {
+  const tree = createWidgetTree(widgets);
+  const ids = subtree(tree, id);
+  const extracted = [...tree.nodes.values()].filter(node => ids.has(node.widget.id)).map(node => node.widget);
+  delete tree.nodes.get(id).widget.placement;
+  trimGroups(extracted, new Set(extracted.map(widget => widget.groupId).filter(Boolean)));
+  return checked(extracted);
 }
 
 // Structure only: the caller must separately approve root/slot geometry and persist the full candidate.
@@ -49,10 +62,16 @@ export function moveWidgetSubtree(widgets, id, placement) {
 }
 
 export function duplicateWidgetSubtree(widgets, id, placement, reservedIds = new Set()) {
+  return insertWidgetSubtree(widgets, widgets, id, placement, reservedIds);
+}
+
+// An extracted register is an internal transfer value, not a supported persisted blueprint format.
+export function insertWidgetSubtree(targetWidgets, sourceWidgets, id, placement, reservedIds = new Set()) {
   if (!(reservedIds instanceof Set)) throw new Error('Reservierte Widget-IDs als Set erforderlich');
-  const tree = createWidgetTree(widgets);
+  const target = createWidgetTree(targetWidgets);
+  const tree = targetWidgets === sourceWidgets ? target : createWidgetTree(sourceWidgets);
   const ids = subtree(tree, id);
-  const used = new Set([...tree.nodes.keys(), ...reservedIds]);
+  const used = new Set([...target.nodes.keys(), ...tree.nodes.keys(), ...reservedIds]);
   const idMap = new Map();
   for (const source of ids) {
     const copyId = uniqueWidgetCopyId(source, used);
@@ -71,7 +90,8 @@ export function duplicateWidgetSubtree(widgets, id, placement, reservedIds = new
   for (const copy of copies) if (copy.groupId) {
     groupCounts.set(copy.groupId, (groupCounts.get(copy.groupId) || 0) + 1);
   }
-  const usedGroups = new Set([...used, ...[...tree.nodes.values()].map(node => node.widget.groupId).filter(Boolean)]);
+  const usedGroups = new Set([...used, ...[...tree.nodes.values(), ...target.nodes.values()]
+    .map(node => node.widget.groupId).filter(Boolean)]);
   for (const copy of copies) if (copy.groupId) {
     if (groupCounts.get(copy.groupId) === 1) delete copy.groupId;
     else {
@@ -84,7 +104,7 @@ export function duplicateWidgetSubtree(widgets, id, placement, reservedIds = new
     }
   }
   return {
-    widgets:checked([...tree.nodes.values()].map(node => node.widget).concat(copies)),
+    widgets:checked([...target.nodes.values()].map(node => node.widget).concat(copies)),
     rootId:idMap.get(id),
     idMap,
   };

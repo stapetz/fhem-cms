@@ -8,6 +8,72 @@ Die Bestandsaufnahme und Gruppierung der Widget-Konfigurationsdialoge steht in
 
 ## Führendes Zielbild und bisheriger Stand
 
+### Widget-Verbund: strukturelle Vorlagenuebernahme (lokal, 1.54.7-dev, Refs #191)
+
+Die bestehende Teilbaumbasis kann jetzt einen eigenstaendigen Transferwert
+erzeugen und in ein anderes Seitenregister einsetzen:
+
+- `extractWidgetSubtree(widgets,id)` entnimmt ausschliesslich den gewaehlten
+  Kopf samt saemtlichen Nachfahren ueber alle Slots. Die bisherige
+  Kopfplatzierung wird entfernt; interne Elternverweise bleiben bestehen.
+  Einzelmitglieder von Gruppen werden geloest; interne Mehrfachgruppen
+  bleiben fuer die spaetere Neuvergabe erhalten. Quelldaten bleiben unveraendert.
+- Der Transferwert ist ein normales Widgetregister, **kein neues
+  persistentes Vorlagenformat**. JSON-Roundtrip und die bestehenden
+  `blueprintDevices`-/`remapBlueprintDevice`-Helfer funktionieren ueber
+  das gesamte Register inklusive Sichtbarkeitsregeln, kodierter
+  Markupbedingungen, HTML-Deviceattributen und Platzhaltern.
+- `insertWidgetSubtree(target,source,id,placement,reservedIds)` fuegt einen
+  gewaehlten Quellteilbaum als Kopie mit neuen IDs in ein Zielregister ein.
+  Nur explizite Elternreferenzen werden auf die neuen IDs abgebildet.
+  Ziel-/Quell-IDs und optional reservierte IDs weiterer Seiten werden
+  beruecksichtigt; interne kopierte Gruppen verbinden sich nicht mit
+  vorhandenen Zielgruppen. Keine Quellgeschwister werden mitkopiert.
+- Die bestehende `duplicateWidgetSubtree`-Funktion verwendet denselben
+  Einfuegepfad. Gruppenbereinigung bei Entnahme/Loeschung wird geteilt;
+  keine zweite unabhaengige ID- oder Deviceersetzungslogik.
+- Vor Rueckgabe wird das komplette Zielregister neu geprueft. Es zaehlt
+  dessen endgueltiges Knoten-/Byte-/Bedingungsbudget, nicht die Summe aus
+  Quellregister und Zielregister. Ungueltige Quellen/Ziele oder
+  Tiefenueberschreitung scheitern ohne Teilaenderungen.
+
+Medien-/Ordnerreferenzen werden beibehalten, nicht kopiert oder hochgeladen.
+Die Uebernahme setzt weiterhin denselben CMS-Assetbestand voraus;
+kein Versprechen eines CMS-uebergreifenden Medienexports.
+Page-/Popup-Linkziele werden ebenfalls nicht umgeschrieben. Ein kuenftiger
+Controller muss sie im vollstaendigen Zielkontext pruefen, ebenso
+typspezifische Blattdaten und Wurzel-/Slotgeometrie. Gespeicherte Geometrie
+wird vom Strukturhelfer nicht geraten oder still angepasst.
+
+Der Browserpilot zeigt Entnahme, JSON-Roundtrip, Deviceersetzung und
+Einfuegen mit echten verschachtelten Galerien und Messwerten. Snapshots
+des neuen Devices aktualisieren den Messwert, ohne den Player zu ersetzen;
+Phone-Regeln, intrinsische Bildhoehe und Dispose bleiben wirksam.
+Die Kandidaten werden bewusst in einer inaktiven Vorschau neu aufgebaut;
+noch keine Live-Reparenting-/Editor-/Undo-/Transportintegration.
+
+```sh
+node --test t/116_condition.test.js t/149_widget_tree_operations.test.js t/150_widget_subtree_transfer.test.js t/74_widget_ids.test.js t/17_schema5_draft.test.js t/122_freeform_groups.test.js
+prove t/08_schema5_blueprints.t t/147_widget_tree_boundary.t
+node --test --test-name-pattern='Widget tree preview|Widget-Vorlagen|page and widget duplication|direct widget deletion' t/35_schema5_scaling.test.js
+npm run build:check
+perl -c FHEM/01_FHEMCMS.pm
+python3 scripts/generate_changed.py --validate
+git diff --check
+```
+
+Ausgefuehrt: 59 gezielte Node-Tests einschliesslich realer isolierter
+Perl-Entwurfstransaktionen und 28 Perl-Vorlagen-/Formatgrenztests bestanden.
+Die Browserlaeufe bestanden mit 94 Teilbaum-, 21 Kopier-, 16 Vorlagen-
+und 17 Loeschpruefungen (zusammen 148). Buildcheck, Perl-Syntax,
+Releasevalidierung und Diffcheck bestanden.
+
+Die Backendregression prueft ausserdem, dass abgelehnte Teilbaumregister,
+Container und Platzierungsfelder weder gespeicherte Vorlagen noch deren
+Zustandskennung veraendern. Bestehende flache Vorlagen funktionieren weiter.
+Keine neue Schema-/Vorlagenversion, keine automatische Migration und kein
+neues Einfuegemenue aktiviert. Gesamtstory weiter In Progress; kein Push.
+
 ### Widget-Verbund: atomare Teilbaumoperationen (lokal, 1.54.6-dev, Refs #191)
 
 `widget-tree-operations.js` liefert die naechste gemeinsame Bearbeitungsbasis:

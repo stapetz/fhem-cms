@@ -444,7 +444,7 @@ async function testServer() {
 
 for (const [name, fixtures] of [
   ['Widget tree preview composes nested native widgets without device actions',
-    [['146_widget_tree.html', 81]]],
+    [['146_widget_tree.html', 94]]],
   ['Slideshow widget renders, configures and handles navigation',
     [['142_slideshow_widget.html', 159], ['142_slideshow_widget.html?width=390', 159],
       ['142_slideshow_widget.html?reduced=1', 153]]],

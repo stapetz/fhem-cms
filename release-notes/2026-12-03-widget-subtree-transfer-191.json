@@ -1,0 +1,10 @@
+{
+  "date": "2026-12-03",
+  "version": "1.54.7-dev",
+  "title": "Vorlagenuebernahme fuer Widget-Teilbaeume vorbereiten",
+  "changes": [
+    "Interne Teilbaeume vollstaendig entnehmen und mit neuen Widget- und Gruppen-IDs in andere Register einsetzen; bestehende Kopierfunktion nutzt denselben Einfuegepfad.",
+    "JSON-Roundtrip, bestehende Deviceersetzung, unveraenderte Medienreferenzen und mobile Regeln mit echten verschachtelten Widgets pruefen.",
+    "Bisherige Vorlagenspeicherung lehnt experimentelle Containerdaten weiterhin ab; kein neues Speicherformat oder Vorlagenmenue aktivieren."
+  ]
+}

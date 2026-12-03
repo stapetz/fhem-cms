@@ -200,6 +200,16 @@ gemeinsam mit Tokenpruefung und Gesamtvalidierung ausfuehren.
 Ein allgemeiner Widgetverlauf fuer Undo/Redo ist noch zu integrieren;
 die vorhandene Wizard-Ruecknahme ist kein solcher Verlauf.
 
+`extractWidgetSubtree` entnimmt ein selbstaendiges Register mit genau
+einer Wurzel ohne alte Kopfplatzierung. `insertWidgetSubtree` setzt eine
+solche Auswahl oder einen Teilbaum aus einem vollstaendigen Quellregister
+mit neuen IDs ins Ziel ein; die Duplizierung verwendet denselben Pfad.
+JSON-Roundtrip und bestehende Blueprint-Deviceersetzung gelten fuer alle
+Nachfahren. Ein Transferregister ist noch kein persistentes Vorlagenformat.
+Medienreferenzen setzen denselben CMS-Assetbestand voraus; Linkziele und
+Geometrie benoetigen weiterhin vollstaendige Zielkontextvalidierung.
+Die bisherigen Vorlagenschnittstellen lehnen solche Register weiterhin ab.
+
 Ein Containerdokument wird nicht heimlich als Schema 5/6 gespeichert.
 Der Pilot muss eine neue Formatversion mit ausdruecklicher,
 verlustfreier Entwurfsuebernahme einfuehren; alte Leser muessen unbekannte

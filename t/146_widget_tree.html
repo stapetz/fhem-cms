@@ -7,7 +7,9 @@
 <div id="pilot"></div>
 <script type="module">
 import { mountWidgetTreePreview } from '../www/fhem-cms/js/widget-tree-preview.js';
-import { duplicateWidgetSubtree, moveWidgetSubtree, removeWidgetSubtree } from '../www/fhem-cms/js/widget-tree-operations.js';
+import { duplicateWidgetSubtree, extractWidgetSubtree, insertWidgetSubtree,
+  moveWidgetSubtree, removeWidgetSubtree } from '../www/fhem-cms/js/widget-tree-operations.js';
+import { blueprintDevices, remapBlueprintDevice } from '../www/fhem-cms/js/fcui-schema5-blueprints.js';
 const output = document.querySelector('#result');
 const root = document.querySelector('#pilot');
 root.style.width = '900px';
@@ -173,6 +175,40 @@ try {
   check(root.querySelectorAll('cms-slideshow').length === 2,'both galleries remain owned by the moved subtree');
   check(JSON.stringify(widgets) === originalConfig,'subtree edits preserve the original configuration snapshot');
   check(writes === 0,'rendering copy/move/delete candidates makes no device or storage writes');
+  mount.destroy();
+  const transfer = JSON.parse(JSON.stringify(extractWidgetSubtree(widgets,'outer')));
+  check(!transfer.some(widget => widget.id === 'other'),'extraction excludes unselected sibling roots');
+  check(!Object.hasOwn(transfer.find(widget => widget.id === 'outer'),'placement'),
+    'standalone transfer drops the old root placement');
+  const rebound = remapBlueprintDevice(transfer,'DemoSensor','RoomSensor');
+  check(blueprintDevices(rebound).join(',') === 'RoomSensor','existing blueprint device mapping covers the whole subtree');
+  const imported = insertWidgetSubtree([{id:'destination',type:'fhem-container'}],
+    rebound,'outer',parent('destination','header'));
+  const reboundSnapshots = value => new Map([['RoomSensor',[
+    {name:'RoomSensor',readings:{temperature:String(value)}}]]]);
+  mount = mountWidgetTreePreview(root,imported.widgets,services,reboundSnapshots(21));
+  const importedCard = name => card(imported.idMap.get(name));
+  await waitFor(() => importedCard('slideshow').current?.source
+    && importedCard('reading').shadowRoot.querySelector('[data-value]')?.textContent === '21');
+  const importedPlayer = importedCard('slideshow').playback;
+  check(card('destination').contains(importedCard('outer')),'transferred subtree renders in the new explicit parent slot');
+  check(importedCard('inner').querySelectorAll('cms-slideshow').length === 2,
+    'transferred descendant references resolve to the fresh container IDs');
+  await waitFor(() => importedCard('single').current?.source);
+  check(importedCard('single').current.source === catalog.assets[0].href,
+    'transfer retains the original media reference without re-uploading images');
+  mount.update(reboundSnapshots(24));
+  await waitFor(() => importedCard('reading').shadowRoot.querySelector('[data-value]')?.textContent === '24');
+  check(importedCard('slideshow').playback === importedPlayer,'rebound reading updates do not restart transferred media');
+  mount.setPhonePortrait(true);
+  check(importedCard('reading').parentElement.hidden,'transferred portrait visibility still applies');
+  check(importedCard('slideshow').getBoundingClientRect().height > 70,'transferred media retains intrinsic portrait height');
+  check(importedCard('slideshow').playback === importedPlayer && !importedPlayer.disposed,
+    'portrait order preserves the transferred player instance');
+  check(JSON.stringify(widgets) === originalConfig,'extract/remap/insert never modifies the source page snapshot');
+  check(writes === 0,'transfer candidates perform no device, blueprint or layout writes');
+  mount.destroy();
+  check(importedPlayer.disposed,'teardown releases transferred media players');
   output.dataset.result = 'pass';
   output.textContent = JSON.stringify({checks});
 } catch (error) {
