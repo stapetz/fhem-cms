@@ -46,6 +46,7 @@ const specs = [
   {type:'fhem-graph',chartType:'line',aggregation:'last',range:'24h',granularity:'auto',
     series:[{device:'Demo',reading:'power',source:'auto',label:'Leistung',color:'#123abc'}]},
   {type:'system-monitor',systemDevice:'Demo'},
+  {type:'fhem-container',title:'Widget-Container'},
 ];
 const textSpec = specs.find(spec => spec.type === 'text');
 const snapshot = temperature => new Map([['Demo', [{name:'Demo', readings:{
@@ -57,7 +58,8 @@ const services = {
   setCommand: () => { writes++; throw new Error('Pin presentation must not send commands'); },
 };
 const makeConfig = (widgets = specs) => ({
-  schemaVersion:6, theme:'dark',settings:{layoutMode:'grid',gridColumns:12},
+  schemaVersion:widgets.some(widget => widget.type === 'fhem-container') ? 7 : 6,
+  theme:'dark',settings:{layoutMode:'grid',gridColumns:12},
   navigation:{grid:{col:1,row:1,w:12,h:1}},
   pages:[{id:'home',title:'Grundriss',layoutMode:'freeform',renderAsPins:true,
     canvas:{width:1280,height:800,scaling:'width',mobileBehavior:'scale'},
@@ -190,7 +192,7 @@ try {
     }
     fixture.remove();
     check(Object.keys(PIN_TYPES).length === specs.length, 'all real widget types covered explicitly');
-    for (const spec of specs) check(pinKeepsCard(spec) === ['fhem-clock','text','fhem-link','fhem-graph','system-monitor'].includes(spec.type),
+    for (const spec of specs) check(pinKeepsCard(spec) === ['fhem-clock','text','fhem-link','fhem-graph','system-monitor','fhem-container'].includes(spec.type),
       `${spec.type}: card default`);
 
     for (const scale of [.25,.5,1,1.5]) {

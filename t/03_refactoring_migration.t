@@ -60,7 +60,7 @@ subtest 'new device starts in schema 5 without rewriting existing data' => sub {
     my $initial = read_bytes($live);
     my $config = $json->decode($initial);
     is(FHEMCMS_ValidateConfig($config, 5), undef, 'default passes schema 5 validation');
-    is_deeply($json->decode(FHEMCMS_Get($hash, $name, 'layoutformat')), {schemaVersion => 5, adminMenuEnabled => JSON::PP::false, freeform => JSON::PP::true},
+    is_deeply($json->decode(FHEMCMS_Get($hash, $name, 'layoutformat')), {schemaVersion => 5, adminMenuEnabled => JSON::PP::false, freeform => JSON::PP::true, widgetTree => JSON::PP::true},
         'entry dispatch detects schema 5');
     my ($state, $error) = FHEMCMS_ReadVersion5State($dir);
     is($error, undef, 'schema 5 editor state is readable');
@@ -112,7 +112,7 @@ for my $version (1 .. 3) {
         my $draftBytes = $json->encode($draft);
         write_bytes($livePath, $liveBytes);
         write_bytes($draftPath, $draftBytes);
-        is_deeply($json->decode(FHEMCMS_Get($hash, $name, 'layoutformat')), {schemaVersion => 4, adminMenuEnabled => JSON::PP::false},
+        is_deeply($json->decode(FHEMCMS_Get($hash, $name, 'layoutformat')), {schemaVersion => 4, adminMenuEnabled => JSON::PP::false, widgetTree => JSON::PP::true},
             'format detection preserves historical 48-column semantics even with a draft');
 
         my $expectedGrid = $version < 3
@@ -224,12 +224,12 @@ subtest 'layout format is validated without writing or creating directories' => 
     my $live = File::Spec->catfile($missing, 'config.json');
     my $draft = File::Spec->catfile($missing, 'draft.json');
     my $legacy = read_bytes($live);
-    is_deeply($json->decode(FHEMCMS_Get($hash, $name, 'layoutformat')), {schemaVersion => 4, adminMenuEnabled => JSON::PP::false},
+    is_deeply($json->decode(FHEMCMS_Get($hash, $name, 'layoutformat')), {schemaVersion => 4, adminMenuEnabled => JSON::PP::false, widgetTree => JSON::PP::true},
         'recognises legacy format');
     like(FHEMCMS_Get($hash, $name, 'layoutformat', 'extra'), qr/keine Parameter/, 'rejects extra arguments');
     like(FHEMCMS_Get({NAME => '../bad'}, '../bad', 'layoutformat'), qr/Ungueltiges Device/, 'rejects invalid name');
     write_bytes($draft, '{');
-    is_deeply($json->decode(FHEMCMS_Get($hash, $name, 'layoutformat')), {schemaVersion => 4, adminMenuEnabled => JSON::PP::false},
+    is_deeply($json->decode(FHEMCMS_Get($hash, $name, 'layoutformat')), {schemaVersion => 4, adminMenuEnabled => JSON::PP::false, widgetTree => JSON::PP::true},
         'detection only reports live format and does not hide a draft');
     is(read_bytes($draft), '{', 'draft is unchanged');
     write_bytes($draft, $legacy);
@@ -241,7 +241,7 @@ subtest 'layout format is validated without writing or creating directories' => 
     is($candidateError, undef, 'prepares valid schema 5');
     my $five = $json->encode($candidate);
     write_bytes($live, $five);
-    is_deeply($json->decode(FHEMCMS_Get($hash, $name, 'layoutformat')), {schemaVersion => 5, adminMenuEnabled => JSON::PP::false, freeform => JSON::PP::true},
+    is_deeply($json->decode(FHEMCMS_Get($hash, $name, 'layoutformat')), {schemaVersion => 5, adminMenuEnabled => JSON::PP::false, freeform => JSON::PP::true, widgetTree => JSON::PP::true},
         'recognises valid schema 5 independently of draft');
     like(FHEMCMS_Get($hash, $name, 'draft'), qr/schemaVersion/,
         'legacy draft read detects a format change after initial detection');
@@ -326,7 +326,8 @@ subtest 'prepares a fully specified target without writing or accepting schema 5
         $case->[1]->($bad);
         ok(defined(FHEMCMS_ValidateConfig($bad, 5)), "target rejects $case->[0]");
     }
-    like(FHEMCMS_ValidateConfig($candidate, 7), qr/Validierungsvertrag/, 'unknown validation contract is rejected');
+    like(FHEMCMS_ValidateConfig($candidate, 7), qr/schemaVersion/, 'schema 5 candidate is rejected by schema 7 validation');
+    like(FHEMCMS_ValidateConfig($candidate, 8), qr/Validierungsvertrag/, 'unknown validation contract is rejected');
     my (undef, $parse_error) = FHEMCMS_ParseConfig($json->encode($candidate));
     like($parse_error, qr/schemaVersion/, 'existing API parser does not accept candidate');
 

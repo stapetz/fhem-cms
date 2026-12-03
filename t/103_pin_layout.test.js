@@ -31,7 +31,7 @@ test('optional Pin page fields are strict, Freeform-only and never migrated on r
     }
     for (const schemaVersion of [5, 6]) {
       assert.throws(() => validatePinPage({layoutMode: 'grid', [field]: field === 'renderAsPins' ? false : 0},
-        schemaVersion), /nur auf Schema-6-Freeform/);
+        schemaVersion), /nur auf Schema-6\+-Freeform/);
     }
   }
   const legacy = config();

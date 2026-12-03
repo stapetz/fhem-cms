@@ -341,11 +341,11 @@ export function mountSchema5Widgets(GridStack, root, config, pageId, navigation,
     ? mountPinEditor(root, page, freeform, editing) : null;
   const responsiveAbort = new AbortController();
   const updateVisibility = () => {
-    const phonePortrait = phonePortraitPreview || root.ownerDocument.defaultView.matchMedia?.(
-      '(max-width: 600px) and (orientation: portrait)').matches === true;
+    const phonePortrait = phonePortraitPreview || root.ownerDocument?.defaultView?.matchMedia?.(
+      '(max-width: 600px) and (orientation: portrait)')?.matches === true;
     for (const [id, widget] of widgets) {
       const wrapper = treeWrappers.get(id) || (pixel ? freeform.wrappers.get(id)
-        : elements.get(id)?.closest('.grid-stack-item'));
+        : elements.get(id)?.closest?.('.grid-stack-item'));
       if (!wrapper) continue;
       const result = widget.visibility
         ? evaluateCondition(widget.visibility.condition, (device, reading) => lookupValue(currentSnapshots, device, reading))
@@ -381,9 +381,9 @@ export function mountSchema5Widgets(GridStack, root, config, pageId, navigation,
       }
     }
   };
-  const browser = root.ownerDocument.defaultView;
-  browser.addEventListener('resize', updateVisibility, {signal:responsiveAbort.signal});
-  browser.addEventListener('orientationchange', updateVisibility, {signal:responsiveAbort.signal});
+  const browser = root.ownerDocument?.defaultView;
+  browser?.addEventListener?.('resize', updateVisibility, {signal:responsiveAbort.signal});
+  browser?.addEventListener?.('orientationchange', updateVisibility, {signal:responsiveAbort.signal});
   updateVisibility();
   return {
     measureGrid() {

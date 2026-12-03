@@ -44,7 +44,8 @@ const live = {schemaVersion:5,settings:{layoutMode:'grid',gridColumns:12},
 const controller = {snapshot:() => ({token:'test',live,draft:null}),
   saveWidget:async () => {writes++; throw new Error('unexpected write');},
   deleteWidget:async () => {writes++; throw new Error('unexpected delete');}};
-const services = {history:async () => {calls++; throw new Error('unexpected history');},
+const services = {widgetTreeSupported:true,
+  history:async () => {calls++; throw new Error('unexpected history');},
   weather:async () => {calls++; throw new Error('unexpected weather');},
   setCommand:async () => {calls++; throw new Error('unexpected command');}};
 let panel;
@@ -54,7 +55,7 @@ try {
   await settle();
   const cards = [...root.querySelectorAll('.cms-widget-choice-card')];
   const names = cards.map(card => card.querySelector('.cms-widget-choice').textContent);
-  check(cards.length === Object.keys(WIDGET_PREVIEWS).length && cards.length === 28,
+  check(cards.length === Object.keys(WIDGET_PREVIEWS).length && cards.length === 29,
     'every offered type has a preview');
   check(JSON.stringify(names) === JSON.stringify([...names].sort((a,b) => a.localeCompare(b,'de'))),
     'widget names are sorted alphabetically');
@@ -85,7 +86,7 @@ try {
   }
   for (const type of Object.keys(WIDGET_PREVIEWS)) {
     if (['smart-card', 'contact-card', 'battery-card', 'device-status-card', 'climate-card',
-      'fhem-switch', 'light-card'].includes(type)) continue;
+      'fhem-switch', 'light-card', 'fhem-container'].includes(type)) continue;
     const widget = createWidgetPreview(type, 'Titel').element;
     const large = ['fhem-chart', 'fhem-graph', 'fhem-table', 'fhem-calllist',
       'fhem-solarflow', 'fhem-solar-energy', 'weather', 'system-monitor'].includes(type);
