@@ -99,7 +99,7 @@ UPD 2026-12-03_18:23:17 2065 www/fhem-cms/js/fcui-schema5-transport.js
 UPD 2026-12-02_18:25:05 14254 www/fhem-cms/js/fcui-schema5-view.js
 UPD 2026-12-03_18:23:17 33320 www/fhem-cms/js/fcui-schema5-widget-panel.js
 UPD 2026-12-03_18:23:17 6178 www/fhem-cms/js/fcui-schema5-widget-session.js
-UPD 2026-12-03_18:23:17 21942 www/fhem-cms/js/fcui-schema5-widgets.js
+UPD 2026-12-03_18:40:23 21954 www/fhem-cms/js/fcui-schema5-widgets.js
 UPD 2026-12-03_18:23:17 40901 www/fhem-cms/js/fhem-client.js
 UPD 2026-11-27_22:03:07 81752 www/fhem-cms/js/fhem-cms.js
 UPD 2026-11-22_10:25:12 10205 www/fhem-cms/js/freehtml-css.js
