@@ -7,6 +7,17 @@
 - Dateiimport der lokalen Testwerkstatt nach asynchronem Lesen sicher
   zuruecksetzen; keine CMS-Persistenz aktivieren.
 
+2026-12-03 - 1.54.9-dev: Widget-Container scrollbar, Kindgroessen und
+Verschieben
+- Inhalte mit Ueberhoehe in Widget-Containern scrollbar machen und die
+  Tastaturbedienung ermoeglichen.
+- Bearbeitungsaktionen verschachtelter Widgets von ueberlappenden Seitenwidgets
+  und fremden Geometrieaktionen trennen.
+- Optionale Breite und Hoehe fuer Containerkinder speichern; auf Smartphones
+  untereinander darstellen.
+- Widgets per Ziehgriff oder Dialog zwischen Inhaltsflaechen und Seite
+  verschieben; ungueltige Ziele und Seitenkollisionen melden.
+
 2026-12-03 - 1.54.4-dev: Widget-Verbund als isolierten Darstellungspilot
 absichern
 - Native Inhaltsflaechen und validierte Eltern-/Kindzuordnung mit
