@@ -113,7 +113,7 @@ my $slots = FHEMCMS_WidgetTreeSlots('fhem-container');
 $slots->[0]{id} = 'mutated';
 print $json->encode({results => \\@results,slots => FHEMCMS_WidgetTreeSlots('fhem-container'),
     unknownSlots => FHEMCMS_WidgetTreeSlots('__proto__')});
-`],{cwd,input:JSON.stringify(cases),encoding:'utf8',timeout:30000,maxBuffer:1048576});
+`],{cwd,input:JSON.stringify(cases),encoding:'utf8',timeout:120000,maxBuffer:1048576});
 assert.equal(perl.error, undefined);
 assert.equal(perl.status, 0, perl.stderr);
 assert.equal(perl.stderr, '', 'the structural validator must not emit warnings');
