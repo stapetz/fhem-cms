@@ -12,10 +12,11 @@ Die Bestandsaufnahme und Gruppierung der Widget-Konfigurationsdialoge steht in
 
 Die browserbasierte Werkstatt unter
 `t/151_widget_tree_workbench.html` macht die Teilbaumbasis manuell testbar.
-Sie zeigt echte verschachtelte Container, Text-, Messwert- und
-Galerie-Widgets und bietet Kopieren, Verschieben, Löschen, Hinzufügen sowie
-eine separate Phone-Hochformatvorschau. Das Widgetregister kann lokal als
-JSON geladen oder heruntergeladen werden.
+Sie zeigt drei Ebenen echter verschachtelter Container mit Text-, Messwert-
+und Galerie-Widgets. Teilbaeume lassen sich kopieren, verschieben, loeschen
+und ergaenzen; einzelne Widgets koennen fuer die Phone-Hochformatvorschau
+ausgeblendet werden. Das Widgetregister kann lokal als JSON geladen oder
+heruntergeladen werden.
 
 Die Werkstatt arbeitet ausschliesslich mit Beispieldaten im Browsergedaechtnis.
 Ihre Dienste lehnen FHEM-Befehle und CMS-Speicherung ab; sie ist weder eine
