@@ -50,11 +50,17 @@ for my $invalid (
     [{name => 'Doppelt', widget => $widget}, {name => 'Doppelt', widget => $widget}],
     [{name => 'Ungültig', widget => {%{$widget}, unsupported => 1}}],
     [{name => 'Pfad', widget => {%{$widget}, id => '../widget'}}],
+    [{name => 'Teilbaum', widget => [$widget]}],
+    [{name => 'Teilbaumregister', widgets => [$widget]}],
+    [{name => 'Container', widget => {%{$widget}, type => 'fhem-container'}}],
+    [{name => 'Zuordnung', widget => {%{$widget}, placement => {parent => 'other', slot => 'content'}}}],
 ) {
     my $badPayload = encode_base64($json->encode($invalid), '');
     like(FHEMCMS_Set({NAME => 'CMS'}, 'CMS', 'version5blueprints', $reloaded->{token}, $badPayload),
         qr/(?:doppelt|Ungueltig|ungueltig)/i, 'invalid blueprint data is rejected');
 }
+my $afterInvalid = $json->decode(FHEMCMS_Get({NAME => 'CMS'}, 'CMS', 'version5blueprints'));
+is_deeply($afterInvalid, $reloaded, 'rejected subtree data leaves stored blueprints and token unchanged');
 
 my ($otherError, $otherDir) = FHEMCMS_CreateDataDir('OtherCMS');
 is($otherError, undef, 'creates another CMS data directory');
