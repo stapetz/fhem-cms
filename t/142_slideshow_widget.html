@@ -48,6 +48,7 @@ let holder;
 let disposePreview;
 let editorMount;
 let editorRoot;
+let mobileRoot;
 const parallelItems = [];
 try {
   item = createWidgetElement(widget, services, new Map(), false);
@@ -62,6 +63,69 @@ try {
   check(item.shadowRoot.querySelector('img[data-frame]').getAttribute('src') === `media/${id('a')}.png`, 'first image is shown');
   check(item.shadowRoot.querySelector('.title').textContent === 'Fotos', 'configured title is shown');
   check(item.shadowRoot.querySelectorAll('.dots button').length === 2, 'pagination is shown');
+  mobileRoot = document.createElement('section');
+  mobileRoot.className = 'cms-freeform-stack';
+  const mobileCanvas = document.createElement('div');
+  mobileCanvas.className = 'cms-freeform-canvas';
+  const mobileText = document.createElement('div');
+  mobileText.className = 'cms-freeform-widget';
+  const textCard = document.createElement('cms-text');
+  textCard.config = {id:'mobile-text', type:'text', html:'<p>Text vor den Bildern</p>'};
+  mobileText.append(textCard);
+  mobileCanvas.append(mobileText);
+  const mobileCards = [widget, {...widget, id:'single-image', fit:'contain',
+    source:{mode:'files',ids:[id('b')],order:'manual'}}].map(config => {
+    const wrapper = document.createElement('div');
+    wrapper.className = 'cms-freeform-widget';
+    const card = createWidgetElement(structuredClone(config), services, new Map(), false);
+    wrapper.append(card);
+    mobileCanvas.append(wrapper);
+    return card;
+  });
+  mobileRoot.append(mobileCanvas);
+  document.body.append(mobileRoot);
+  await waitFor(() => mobileCards.every(card => card.current?.source));
+  const mobilePlayers = mobileCards.map(card => card.playback);
+  const mobileSources = mobileCards.map(card => card.current.source);
+  for (const width of [375,390,430,844,390]) {
+    mobileRoot.style.width = `${width}px`;
+    for (const [index, card] of mobileCards.entries()) {
+      const box = card.getBoundingClientRect();
+      const articleBox = card.shadowRoot.querySelector('article').getBoundingClientRect();
+      const imageBox = card.shadowRoot.querySelector('img[data-frame]').getBoundingClientRect();
+      check(Math.abs(box.width - width) < 1 && Math.abs(box.height - width * .75) < 1,
+        `mobile ${index}: auto-height slideshow retains a 4:3 image area at ${width}px`);
+      check(Math.abs(imageBox.height - box.height) < 1 && Math.abs(articleBox.height - box.height) < 1,
+        `mobile ${index}: image and article fill the nonzero host at ${width}px`);
+      check(getComputedStyle(card.shadowRoot.querySelector('img[data-frame]')).objectFit === card.config.fit,
+        `mobile ${index}: flow sizing preserves the configured image fit at ${width}px`);
+      check(card.playback === mobilePlayers[index] && card.current.source === mobileSources[index],
+        `mobile ${index}: resizing preserves playback and image at ${width}px`);
+      check(card.getBoundingClientRect().top >= mobileText.getBoundingClientRect().bottom,
+        `mobile ${index}: gallery stays in flow after the text at ${width}px`);
+    }
+    check(mobileCards[1].getBoundingClientRect().top
+      >= mobileCards[0].getBoundingClientRect().bottom,
+    `both galleries remain separate non-overlapping flow items at ${width}px`);
+  }
+  mobileRoot.className = '';
+  for (const [index, card] of mobileCards.entries()) {
+    card.parentElement.style.width = '320px';
+    card.parentElement.style.height = '180px';
+    const box = card.getBoundingClientRect();
+    check(Math.abs(box.width - 320) < 1 && Math.abs(box.height - 180) < 1,
+      `gallery ${index}: leaving the mobile stack restores explicit desktop dimensions`);
+    check(card.playback === mobilePlayers[index],
+      `gallery ${index}: leaving the stack does not replace playback`);
+    card.parentElement.style.width = '';
+    card.parentElement.style.height = '';
+  }
+  mobileRoot.className = 'cms-freeform-stack';
+  check(mobileCards.every(card => Math.abs(card.getBoundingClientRect().height - 390 * .75) < 1),
+    'returning to the mobile stack restores both intrinsic media heights');
+  mobileRoot.remove();
+  check(mobilePlayers.every(player => player.disposed), 'mobile gallery teardown releases both players');
+  mobileRoot = null;
   const initialPlayback = item.playback;
   for (const [width, height] of [[120,100], [600,350], [300,180]]) {
     item.style.width = `${width}px`;
@@ -465,6 +529,7 @@ try {
   output.dataset.result = 'fail';
   output.textContent = error.stack || String(error);
 } finally {
+  mobileRoot?.remove();
   for (const slideshow of parallelItems) slideshow.remove();
   disposePreview?.();
   editorMount?.destroy();

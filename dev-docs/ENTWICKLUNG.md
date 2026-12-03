@@ -8,6 +8,42 @@ Die Bestandsaufnahme und Gruppierung der Widget-Konfigurationsdialoge steht in
 
 ## Führendes Zielbild und bisheriger Stand
 
+### Widget-Verbund: erstes Arbeitspaket (lokal, 1.54.3-dev, Refs #191)
+
+Die Story ist auf ausdruecklichen Auftrag In Progress; keine Push- oder
+Releasefreigabe. Unterwidgets sollen bei allen fachlich geeigneten bestehenden
+und kuenftigen Widgets einsetzbar sein, nicht nur bei Text und Galerien.
+Der allgemeine Inhaltsflaechen-/Eigentums-/Laufzeitvertrag steht als
+**noch nicht implementierter Architekturentwurf** im
+[Styleguide](entwicklerdoku_und_styleguides.md#widget-verbund-allgemeiner-inhaltsflaechenvertrag-refs-191).
+Noch keine neue Speicherformatversion, Containerdaten oder Editorfunktion.
+
+Der vorgezogene Bestandsfix behebt eine unabhaengige Hoehenregression:
+Freeform-Stack setzt Wrapper und Komponentenhost auf `height:auto`;
+die Slideshow hatte nur absolut positionierten Inhalt und brach deshalb auf
+Hoehe 0 zusammen. Der Artikel nutzt jetzt den bestehenden
+`--cms-widget-height`-Vertrag und ein intrinsisches 4:3-Verhaeltnis.
+Bei definierten Kachelhoehen bleibt deren Groesse vorrangig.
+Es gibt keine gespeicherte Geometrieaenderung, Remounts oder neue Dienste.
+
+Die vorhandene Browserfixture prueft den echten Stack-CSS-Pfad mit Text und
+zwei Galerien (Einzel-/Mehrbild, contain/cover), Breiten
+375/390/430/844/390, nicht ueberlappenden Bildflaechen, explizitem
+Desktop-Rueckwechsel, unveraenderten Playern und sauberem Dispose.
+Der neue Test wurde vor dem Fix reproduzierbar rot und danach gruen.
+Die vollstaendige Containerstory bleibt In Progress; das ist nur ihr
+unabhaengig testbarer Hoehenfix samt Vertragsentwurf.
+
+```sh
+node --test --test-name-pattern='Slideshow widget renders' t/35_schema5_scaling.test.js
+```
+
+Erwartet: 159/159/153 Browserpruefungen fuer Desktop, 390px und Reduced Motion.
+Ausgefuehrt: diese 471 sowie 55 weitere Galerie-/WebP-/Netzwerk-/Touch-
+Browserpruefungen bestanden (insgesamt 526), ausserdem 19 Node- und
+28 Perlpruefungen. Build, Buildcheck, Releasevalidierung, Perl-Syntax und
+Diffcheck bestanden. Echte Safari-/iPad-Abnahme steht aus.
+
 ### Release 1.18.0: abgegrenzter Umfang und Bilddokumentation
 
 Freigabe am 02.12.2026 fuer dev und main einschliesslich Dokumentation,

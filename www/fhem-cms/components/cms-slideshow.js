@@ -25,7 +25,8 @@ export class FHEMCMSSlideshow extends LitElement {
   static styles = css`
     :host { display:block; min-width:0; min-height:0; height:100%; color:var(--cms-text,inherit); }
     * { box-sizing:border-box; }
-    article { position:relative; width:100%; height:100%; overflow:hidden; border-radius:20px;
+    article { position:relative; width:100%; height:var(--cms-widget-height,100%); aspect-ratio:4/3;
+      overflow:hidden; border-radius:20px;
       container-type:inline-size; touch-action:pan-y; }
     img { position:absolute; inset:0; display:block; width:100%; height:100%; }
     img[data-transition="fade"] { animation:fade .6s ease both; }

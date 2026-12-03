@@ -70,6 +70,132 @@ Schalter und Taster verwenden dieselbe responsive Symbolgröße. Reine
 Symbolschalter und -taster dürfen den verfügbaren Platz ausfüllen;
 Spezialwidgets bewahren ihre inhaltsspezifische Darstellung.
 
+### Widget-Verbund: allgemeiner Inhaltsflaechenvertrag (Refs #191)
+
+**Status: Architekturentwurf fuer den naechsten Implementierungsschritt,
+noch kein unterstuetztes Speicherformat oder bedienbares Feature.**
+Der unabhaengige Slideshow-Hoehenfix fuehrt keine Containerdaten ein.
+Vor Aktivierung muss der folgende Vertrag als vertikaler Pilot durch
+Frontend, Backend, Entwurf/Live und Vorlagen getestet werden.
+
+#### Geltungsbereich und Erweiterungspunkt
+
+Die Basis gilt fuer **alle bestehenden und zukuenftigen Widgets, bei denen
+Unterwidgets sinnvoll sind**, nicht nur fuer Text, HTML, Volvo oder Solar.
+Jeder vorhandene Widgettyp soll unveraendert als Kind nutzbar sein. Ob ein
+Widget selbst Inhaltsflaechen anbietet, ist dagegen eine ausdrueckliche
+Faehigkeit seines Typs, keine aus Titel, HTML oder Ueberlagerung abgeleitete
+Heuristik. Ein Schalter benoetigt nicht automatisch eine verschachtelte
+Bedienoberflaeche.
+
+Der Pilot beginnt mit einem allgemeinen nativen Container mit benannten
+Inhaltsflaechen; danach koennen geeignete Widgets dieselben Slots anbieten.
+Eine gemeinsame statische Typbeschreibung definiert stabile Slot-IDs,
+Beschriftungen und unterstuetzte interne Layouts. Keine zweite Liste nur
+fuer den Editor, keine abweichenden Freigaben nur im Backend.
+Die vorhandene Widgetfactory und Dienste bleiben der Instanziierungsweg.
+Fremdes HTML darf weder Slotdefinitionen noch ausfuehrbare Komponenten
+registrieren; Richtext-Sanitizer und CSP werden nicht aufgeweicht.
+
+Text zwischen Galerien ist zunaechst eine Anordnung aus Text- und
+Galerie-Kindern im gemeinsamen Container. Eine spaetere Slotintegration
+direkt in Text-/HTML-Widgets braucht zusaetzlich einen vertrauenswuerdigen
+Platzhaltervertrag; keine Lit-Komponenten als gespeicherte HTML-Strings.
+
+#### Eigentum, Reihenfolge und Grenzen
+
+Als Zielmodell bleibt `page.widgets` ein flaches, eindeutiges
+Widgetregister einschliesslich aller Nachfahren. Ein Kind erhaelt genau
+eine explizite Eltern-/Slotzuordnung; ein Widget ohne Eltern ist ein
+Seitenwurzelwidget. Keine zusaetzlichen gespeicherten `children`-Listen,
+die der Elternzuordnung widersprechen koennen. Die Hierarchie wird aus
+diesem Register abgeleitet; Konfiguration und Devicebindungen existieren
+weiterhin genau einmal pro Widget.
+
+Die spaetere Validierung prueft vor jeder Darstellung/Speicherung:
+
+- Eltern existieren auf derselben Seite und bieten den angegebenen Slot an.
+- IDs bleiben seitenweit eindeutig, auch zwischen verschiedenen Slots.
+- Keine Selbstreferenz, Zyklen, unbekannten Eltern/Slots oder mehrfachen
+  Eigentumszuordnungen. Abbruch mit konkretem Fehler, niemals Abschneiden.
+- Vorhandene Grenzen gelten fuer die ganze Seite: hoechstens 200 Widgets
+  **inklusive** aller Container/Kinder, 200 Bedingungsregeln und
+  4096 Regexzeichen; maximal 50 Seiten und 1 MiB Gesamtkonfiguration.
+- Der Pilot begrenzt die Elterntiefe auf 16 Kanten; diese Schutzgrenze
+  ist in JS und Perl identisch und wird bei 16/17 getestet.
+  Rekursive Verschachtelung ist nicht auf eine feste Produktebene beschraenkt,
+  aber kein Versprechen unbegrenzter CPU-/Speicherressourcen.
+- Interne Geometrie gehoert zum jeweiligen Slot, nie zum Seitenraster.
+  Eltern-/Slotwechsel validieren die neue Geometrie atomar.
+
+Nur Wurzelwidgets gehen an das aeussere GridStack-/Freeformlayout.
+Kinder bleiben Teil ihres Containers. Reihenfolge wird pro Geschwistermenge
+festgelegt; ohne Override bleibt die bestehende dokumentierte Leserichtung.
+Ein stabiler Ursprungsindex bricht Gleichstaende. Mobile Overrides aendern
+weder Desktopgeometrie noch Widgetkonfiguration. DOM-, Fokus- und visuelle
+Reihenfolge muessen gleich bleiben.
+
+#### Darstellung und Laufzeit
+
+Seitenpraesentation und Slotgroesse sind getrennte Eingaben: Ein schmaler
+Slot auf einem Desktop darf intern umbrechen, ohne automatisch als
+Phone-Hochformat zu gelten. Die Seitenpraesentation wird ueber die Hierarchie
+weitergereicht, das interne Layout nutzt die tatsaechliche Inhaltsbreite.
+Vorschau und Seite beziehen beide Eingaben ueber denselben Renderer.
+
+Sichtbarkeit ist eine UND-Verknuepfung der sichtbaren Vorfahren und der
+eigenen Regel. Ein Kind kann verborgene Eltern nicht ueberstimmen.
+Phone-Hochformat-Overrides werden gesondert vom bestehenden
+`hideOnMobile` eingefuehrt; dessen bisherige Stack-Semantik bleibt auf
+unveraenderten Seiten erhalten. Bestehende datenabhaengige
+`collapse`-/`keep-space`-Regeln werden nicht umgedeutet; ein verborgener
+Unterbaum darf keine interaktiven oder fokussierbaren Reste hinterlassen.
+
+Komponenten bleiben bei Liveupdates und Layoutwechseln dieselben Instanzen.
+Snapshots, Stalezustand, Bedingungen, Popups und sichere Aktionen werden fuer
+alle registrierten Widgets verarbeitet, nicht nur fuer Wurzelwidgets.
+Die Knoten duerfen bei Umsortierung nicht unkontrolliert getrennt und neu
+verbunden werden: Das wuerde etwa Slideshow-Timer und Netzwerkanfragen neu
+starten. Mount/Move/Dispose gehoeren deshalb in den gemeinsamen Renderer.
+Ein Timerwechsel aus dem echten Sichtbarkeitslebenszyklus ist getrennt von
+einem ungewollten Remount zu testen.
+
+Medien in automatisch hohen Inhaltsflaechen benoetigen eine eigene
+intrinsische Hoehe. Die Slideshow verwendet dort ein stabiles 4:3-Verhaeltnis
+und `--cms-widget-height: auto`; in explizit hohen Raster-/Freeformkacheln
+fuellt sie weiter deren tatsaechliche Hoehe. Kein Groessensprung pro Bild,
+keine pauschale 64px-Restflaeche und kein Ersetzen der Playerinstanz.
+
+#### Persistenz- und Integrationsgrenze
+
+Ein Containerdokument wird nicht heimlich als Schema 5/6 gespeichert.
+Der Pilot muss eine neue Formatversion mit ausdruecklicher,
+verlustfreier Entwurfsuebernahme einfuehren; alte Leser muessen unbekannte
+Versionen sichtbar ablehnen statt Kinder als freie Seitenwidgets anzuzeigen.
+Die Versionsnummer ist erst mit vollstaendiger Read-/Write-Unterstuetzung
+in allen Transport-, Backup- und Vorlagenpfaden zu aktivieren.
+Bestehende Seiten werden nicht automatisch konvertiert; Entwurf und
+Livebestand bleiben bis zur bestaetigten Veroeffentlichung getrennt.
+
+Vor einem bedienbaren Pilot muessen mindestens diese bestehenden Flaechen
+denselben Hierarchieindex verwenden:
+
+| Flaeche | Erforderliche Integration |
+|---|---|
+| `fcui-schema5-layout.js`, `01_FHEMCMS.pm` | Gleiche Struktur-/Typ-/Budgetvalidierung und Formatversion |
+| `widget-factory.js`, `fcui-schema5-widgets.js` | Gemeinsame Slotfaehigkeiten, einmaliger Mount, Updates fuer alle Knoten |
+| Freeform-/GridStackansicht | Nur Wurzeln aussen, Kinder in internen Layouts, korrekte Autohoehen |
+| `fcui-schema5-draft.js`, Widgetsession | Atomare Teilbaumoperationen, IDs, Besitz und gespeicherte Geometrie erhalten |
+| Widget-/Seiten-/Settingsvorschauen | Gleiche Hierarchie und Groessenaufloesung, bestehende Aktionssperren |
+| Blueprints, Assets, Links/Popups | Teilbaumreferenzen, Mediennutzung und Linkziele vollstaendig pruefen |
+| Editor, Gruppen, vorhandenes Undo/Redo | Eltern-/Kindauswahl, Slotwechsel, Ruecknahme und Loeschumfang eindeutig |
+
+Der erste vertikale Pilot prueft Text, Einzelbild und laufende Slideshow
+auf mindestens drei Ebenen, anschliessend einen nicht medienbezogenen
+Devicewidgettyp. Erst dann fachlich geeignete weitere Elternwidgets anbinden.
+Auto-Grid (#292), eigenes Phone-Pixellayout (#219) und FTUI-Import (#276)
+bleiben getrennte Vorhaben, die denselben Vertrag spaeter nutzen koennen.
+
 ### Automatische Zustands-Symbole
 
 Bestehende und künftige semantisch geeignete Widgets erhalten ohne manuelle
