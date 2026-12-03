@@ -443,6 +443,8 @@ async function testServer() {
 }
 
 for (const [name, fixtures] of [
+  ['Widget tree workbench supports safe local editing and real nested preview',
+    [['151_widget_tree_workbench.html?mode=test', 14]]],
   ['Widget tree preview composes nested native widgets without device actions',
     [['146_widget_tree.html', 94]]],
   ['Slideshow widget renders, configures and handles navigation',

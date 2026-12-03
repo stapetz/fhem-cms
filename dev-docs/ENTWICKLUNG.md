@@ -8,6 +8,33 @@ Die Bestandsaufnahme und Gruppierung der Widget-Konfigurationsdialoge steht in
 
 ## Führendes Zielbild und bisheriger Stand
 
+### Interaktive Widget-Verbund-Testwerkstatt (lokaler Prototyp, Refs #191)
+
+Die browserbasierte Werkstatt unter
+`t/151_widget_tree_workbench.html` macht die Teilbaumbasis manuell testbar.
+Sie zeigt echte verschachtelte Container, Text-, Messwert- und
+Galerie-Widgets und bietet Kopieren, Verschieben, Löschen, Hinzufügen sowie
+eine separate Phone-Hochformatvorschau. Das Widgetregister kann lokal als
+JSON geladen oder heruntergeladen werden.
+
+Die Werkstatt arbeitet ausschliesslich mit Beispieldaten im Browsergedaechtnis.
+Ihre Dienste lehnen FHEM-Befehle und CMS-Speicherung ab; sie ist weder eine
+persistente CMS-Konfiguration noch eine Integration in den regulaeren Editor.
+Zum manuellen Ausprobieren im Repository-Verzeichnis den eng auf Loopback
+gebundenen Testserver starten und die Werkstatt im Browser oeffnen:
+
+```sh
+node scripts/serve-widget-tree-workbench.mjs
+```
+
+`http://127.0.0.1:8766/t/151_widget_tree_workbench.html`
+
+Der Browserlauf prueft die Interaktionen und echte Vorschau mit:
+
+```sh
+node --test --test-name-pattern='Widget tree workbench' t/35_schema5_scaling.test.js
+```
+
 ### Widget-Verbund: strukturelle Vorlagenuebernahme (lokal, 1.54.7-dev, Refs #191)
 
 Die bestehende Teilbaumbasis kann jetzt einen eigenstaendigen Transferwert
