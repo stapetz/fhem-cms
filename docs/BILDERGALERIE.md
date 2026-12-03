@@ -25,6 +25,16 @@ keinen Wechseltimer.
 
 ## Bilder und Wiedergabe einstellen
 
+Ab Entwicklungsstand **1.54.3-dev** bleibt die Bildflaeche auch im
+automatisch hohen mobilen Freeform-Stapel sichtbar: Sie verwendet dort
+ein stabiles **4:3-Seitenverhaeltnis**. In Kacheln mit festgelegter Hoehe
+fuellt die Galerie weiterhin die konfigurierte Flaeche. **Fuellend /
+Vollstaendig** bestimmt unveraendert den Bildzuschnitt.
+
+Uebereinander gelegte Widgets sind weiterhin eigenstaendige Elemente.
+Eine Galerie wird durch Ueberlagerung nicht Teil eines Textwidgets; eine
+allgemeine verschachtelbare Containerfunktion ist noch in Entwicklung.
+
 - **Bilder auswählen:** feste Auswahl, auch aus verschiedenen Assetordnern.
 - **Ordner auswählen:** alle direkten Bilder dieses Ordners; keine Unterordner.
   Änderungen werden bei einem Durchlauf beziehungsweise beim regelmäßigen

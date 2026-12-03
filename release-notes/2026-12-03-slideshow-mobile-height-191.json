@@ -1,0 +1,10 @@
+{
+  "date": "2026-12-03",
+  "version": "1.54.3-dev",
+  "title": "Bildergalerien im mobilen Inhaltsfluss sichtbar halten",
+  "changes": [
+    "Bild anzeigen / Slideshow bei automatischer Hoehe mit stabiler 4:3-Bildflaeche statt zusammengefallener Anzeige darstellen.",
+    "Feste Raster- und Freeformgroessen, contain/cover und unabhaengige Player beim Groessenwechsel erhalten.",
+    "Allgemeinen widgetuebergreifenden Inhaltsflaechenvertrag als Architekturentwurf fuer Widget-Verbuende dokumentieren; noch keine Containerfunktion freischalten."
+  ]
+}
