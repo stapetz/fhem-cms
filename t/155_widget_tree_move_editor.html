@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="de">
+<meta charset="utf-8">
+<title>Widget-Verbund im echten Editor verschieben</title>
+<link rel="stylesheet" href="../www/fhem-cms/css/fhem-cms.css">
+<link rel="stylesheet" href="../www/fhem-cms/css/fcui-gridstack.css">
+<main class="cms-shell"><section id="editor"></section></main>
+<pre id="result">RUNNING</pre>
+<script type="module">
+import { GridStack } from '../www/fhem-cms/js/fcui-runtime.js';
+import { Schema5Editor } from '../www/fhem-cms/js/fcui-schema5-editor.js';
+import { Schema5DraftController } from '../www/fhem-cms/js/fcui-schema5-draft.js';
+
+const output = document.querySelector('#result');
+const root = document.querySelector('#editor');
+const live = {schemaVersion:7,theme:'dark',settings:{layoutMode:'grid',gridColumns:12},
+  navigation:{orientation:'horizontal',grid:{col:1,row:1,w:12,h:1}},
+  pages:[{id:'one',title:'Home',widgets:[
+    {id:'container',type:'fhem-container',title:'Container',grid:{col:1,row:2,w:4,h:3}},
+    {id:'child',type:'text',html:'<p>Text</p>',grid:{col:6,row:4,w:2,h:2},
+      placement:{parent:'container',slot:'content',order:0,size:{width:6,height:120}}},
+    {id:'other',type:'text',html:'<p>Andere</p>',grid:{col:6,row:2,w:2,h:2}},
+  ]}]};
+let state = {live:structuredClone(live),draft:null,token:'a'.repeat(64)};
+let writes = 0;
+const controller = new Schema5DraftController({
+  widgetTreeSupported:true,
+  read:async () => structuredClone(state),
+  save:async (draft, token) => {
+    if (token !== state.token) throw new Error('Zustand veraltet');
+    writes++;
+    state = {live:state.live,draft:structuredClone(draft),token:String(writes).repeat(64)};
+  },
+  publish:async () => { throw new Error('Keine Veröffentlichung'); },
+  discard:async () => { throw new Error('Kein Verwerfen'); },
+});
+const waitFor = async predicate => {
+  for (let count = 0; count < 150; count++) {
+    if (predicate()) return;
+    await new Promise(resolve => setTimeout(resolve,20));
+  }
+  throw new Error('Zeitüberschreitung im Editor');
+};
+let checks = 0;
+const check = (condition,message) => { if (!condition) throw new Error(message); checks++; };
+let editor;
+try {
+  editor = new Schema5Editor({GridStack,root,controller,browser:window,
+    services:{widgetTreeSupported:true,setCommand:async () => { throw new Error('Kein Befehl'); }},
+    client:{jsonlist:async () => [],subscribe() {},unsubscribe() {}}});
+  await editor.start();
+  await waitFor(() => root.querySelector('[data-widget-id="child"] .cms-widget-tree-drag'));
+  const child = root.querySelector('[data-widget-id="child"]');
+  child.click();
+  child.querySelector('.cms-widget-tree-drag').dispatchEvent(new MouseEvent('click',{bubbles:true,detail:0}));
+  const dialog = root.querySelector('.cms-widget-tree-move-dialog');
+  check(dialog?.open,'real editor opens the placement dialog');
+  const select = dialog.querySelector('select');
+  const footer = [...select.options].find(option => option.textContent.includes('Fussbereich'));
+  check(Boolean(footer),'all container areas are available');
+  select.value = footer.value;
+  select.dispatchEvent(new Event('change'));
+  dialog.querySelector('form').requestSubmit();
+  await waitFor(() => writes === 1 && root.querySelector('[data-widget-id="child"]')?.slot === 'footer');
+  check(state.draft.pages[0].widgets[1].placement.slot === 'footer','slot change saved in draft');
+  check(state.draft.pages[0].widgets[1].placement.size.height === 120,'child size survives move');
+  check(state.live.pages[0].widgets[1].placement.slot === 'content','live page remains untouched');
+  check(controller.snapshot().token === '1'.repeat(64),'editor confirmed the new draft token');
+  const updatedChild = root.querySelector('[data-widget-id="child"]');
+  updatedChild.click();
+  updatedChild.querySelector('.cms-widget-tree-drag').dispatchEvent(new MouseEvent('click',{bubbles:true,detail:0}));
+  const detach = root.querySelector('.cms-widget-tree-move-dialog');
+  const target = detach.querySelector('select');
+  target.value = 'root';
+  target.dispatchEvent(new Event('change'));
+  const inputs = detach.querySelectorAll('input[type=number]');
+  inputs[1].value = '6';
+  inputs[2].value = '2';
+  detach.querySelector('form').requestSubmit();
+  await waitFor(() => root.querySelector('[data-error]')?.textContent.includes('überschneidung'));
+  check(writes === 1 && state.draft.pages[0].widgets[1].placement.parent === 'container',
+    'grid collision reports an error without a write');
+  check(Boolean(root.querySelector('[data-widget-id="child"]')),'editor remains usable after a rejected placement');
+  output.dataset.result = 'pass';
+  output.textContent = JSON.stringify({checks});
+} catch (error) {
+  output.dataset.result = 'fail';
+  output.textContent = error.stack || String(error);
+} finally {
+  editor?.stop();
+}
+</script>

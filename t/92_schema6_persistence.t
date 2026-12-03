@@ -233,7 +233,7 @@ push(@{$treeDraft->{pages}[0]{widgets}}, {
 }, {
     id => 'tree-value', type => 'fhem-value', device => 'Demo', reading => 'temperature',
     grid => {col => 1, row => 2, w => 3, h => 2},
-    placement => {parent => 'tree-container', slot => 'content'},
+    placement => {parent => 'tree-container', slot => 'content', size => {width => 6, height => 160}},
     responsive => {phonePortrait => {hidden => JSON::PP::true}},
 });
 is(FHEMCMS_WriteVersion5Draft($dataDir, $treeDraft, $longState->{token}, 1), undef,
@@ -242,6 +242,26 @@ my ($treeState, $treeError) = FHEMCMS_ReadVersion5State($dataDir, 1);
 is($treeError, undef, 'schema 7 widget-tree draft reloads');
 is($treeState->{draft}{schemaVersion}, 7, 'schema 7 is persisted in the draft');
 is_deeply($treeState->{draft}{pages}[0]{widgets}[-1]{placement},
-    {parent => 'tree-container', slot => 'content'}, 'nested widget placement survives persistence');
+    {parent => 'tree-container', slot => 'content', size => {width => 6, height => 160}},
+    'nested widget placement and size survive persistence');
+my $movedTree = $json->decode($json->encode($treeState->{draft}));
+$movedTree->{pages}[0]{widgets}[-1]{placement}{slot} = 'footer';
+$movedTree->{pages}[0]{widgets}[-1]{placement}{order} = 0;
+is(FHEMCMS_WriteVersion5Draft($dataDir, $movedTree, $treeState->{token}, 1), undef,
+    'moving a sized child to another slot saves atomically');
+my ($movedState, $movedError) = FHEMCMS_ReadVersion5State($dataDir, 1);
+is($movedError, undef, 'moved child reloads');
+is_deeply($movedState->{draft}{pages}[0]{widgets}[-1]{placement},
+    {parent => 'tree-container', slot => 'footer', order => 0, size => {width => 6, height => 160}},
+    'moved child retains its size after reload');
+ok(defined(FHEMCMS_WriteVersion5Draft($dataDir, $treeState->{draft}, $treeState->{token}, 1)),
+    'stale token rejects an old placement');
+my $invalidTree = $json->decode($json->encode($movedState->{draft}));
+$invalidTree->{pages}[0]{widgets}[-2]{placement} = {parent => 'tree-container', slot => 'content'};
+ok(defined(FHEMCMS_WriteVersion5Draft($dataDir, $invalidTree, $movedState->{token}, 1)),
+    'cyclic parent placement is rejected');
+my ($afterInvalidTree) = FHEMCMS_ReadVersion5State($dataDir, 1);
+is($afterInvalidTree->{token}, $movedState->{token}, 'rejected moves leave the draft token unchanged');
+is_deeply($afterInvalidTree->{draft}, $movedState->{draft}, 'rejected moves leave the draft unchanged');
 
 done_testing();

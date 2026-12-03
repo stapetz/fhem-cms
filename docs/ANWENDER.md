@@ -561,6 +561,34 @@ erst das Veröffentlichen aktiviert sie live. Bestehende Seiten behalten ohne
   **Vorschau** blendet das Raster immer aus; beim Zurückkehren zur Bearbeitung
   gilt wieder die gespeicherte Rasteranzeige.
 
+### Widgets in Containern anordnen
+
+Füge über **Einfügen → Widget hinzufügen** einen **Widget-Container** hinzu.
+Wähle ein Widget und ziehe seinen zusätzlichen Griff **↕** auf eine der
+eingeblendeten Einfügestellen im Kopf-, Inhalts- oder Fußbereich des
+Containers. Derselbe Griff verschiebt ein Kind innerhalb des Containers, in
+einen anderen Container oder zurück auf eine freie Stelle der Seite. Bei
+langen Inhalten am Rand des Containers verweilen, damit dieser scrollt.
+
+Alternativ den Griff **↕** antippen oder mit der Tastatur aktivieren: Im
+Dialog lassen sich Ziel und Reihenfolge wählen; für die Seitenfläche werden
+Koordinaten eingegeben. Der ganze Unterbaum eines Containers bleibt erhalten.
+Beim Herauslösen werden belegte oder ungültige Seitenpositionen abgelehnt.
+Eine Widgetgruppe muss vorher aufgelöst werden; auf Grundrissseiten ist diese
+Verschiebung noch nicht verfügbar.
+
+Um Größe und Inhalt eines Kindes zu bearbeiten, das Kind im Container
+auswählen und **✎** öffnen. Unter **Größe im Container festlegen** bestimmen
+**Breite (Spalten von 12)** und **Höhe im Container (px)** die Abmessungen.
+Zwei Kinder mit je sechs Spalten stehen nebeneinander, sofern sie in derselben
+Inhaltsfläche aufeinander folgen. Ohne diese Einstellung nimmt ein Kind die
+volle Breite und seine automatische Höhe ein. Im Smartphone-Hochformat
+stehen Kinder untereinander und verwenden ihre automatische Höhe.
+Innerhalb der Inhaltsfläche ergeben sich Positionen aus Reihenfolge und
+Breite; eine freie pixelgenaue Überlagerung ist dort noch nicht möglich.
+Die Änderungen werden im Entwurf gespeichert und erst durch **Veröffentlichen**
+live.
+
 ### Graph: mehrere historische Datenreihen
 
 Unter **Einfügen → Widget hinzufügen → Graph** können bis zu 20 Device- und

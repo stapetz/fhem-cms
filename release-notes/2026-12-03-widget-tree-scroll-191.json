@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-03",
+  "version": "1.54.9-dev",
+  "title": "Widget-Container scrollbar, Kindgroessen und Verschieben",
+  "changes": [
+    "Inhalte mit Ueberhoehe in Widget-Containern scrollbar machen und die Tastaturbedienung ermoeglichen.",
+    "Bearbeitungsaktionen verschachtelter Widgets von ueberlappenden Seitenwidgets und fremden Geometrieaktionen trennen.",
+    "Optionale Breite und Hoehe fuer Containerkinder speichern; auf Smartphones untereinander darstellen.",
+    "Widgets per Ziehgriff oder Dialog zwischen Inhaltsflaechen und Seite verschieben; ungueltige Ziele und Seitenkollisionen melden."
+  ]
+}

@@ -52,11 +52,15 @@ sub FHEMCMS_ValidateWidgetTree {
         if (exists($widget->{placement})) {
             my $p = $widget->{placement};
             return 'Ungueltige Inhaltsflaechen-Zuordnung'
-                if (!$only->($p, qw(parent slot order))
+                if (!$only->($p, qw(parent slot order size))
                     || (exists($p->{order}) && !$is_order->($p->{order}))
                     || (exists($p->{parent}) != exists($p->{slot}))
                     || (exists($p->{parent}) && (!$is_string->($p->{parent}) || $p->{parent} !~ $id
-                        || !$is_string->($p->{slot}) || $p->{slot} !~ $id)));
+                        || !$is_string->($p->{slot}) || $p->{slot} !~ $id))
+                    || (exists($p->{size}) && (!exists($p->{parent})
+                        || !$only->($p->{size}, qw(width height)) || keys(%{$p->{size}}) != 2
+                        || !$is_order->($p->{size}{width}) || $p->{size}{width} < 1 || $p->{size}{width} > 12
+                        || !$is_order->($p->{size}{height}) || $p->{size}{height} < 40 || $p->{size}{height} > 2000)));
         }
         if (exists($widget->{responsive})) {
             my $r = $widget->{responsive};

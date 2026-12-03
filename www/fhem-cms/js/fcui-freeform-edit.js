@@ -289,6 +289,7 @@ export function mountFreeformEditor(root, page, view, editing, navigation, editN
     if (focus) wrapper.querySelector('[data-dir="move"]')?.focus({preventScroll: true});
   }
   view.canvas.addEventListener('cms-pin-select', () => select(), options);
+  view.canvas.addEventListener('cms-widget-tree-select', () => select(), options);
   const selectClicked = (id, event, focus = false) => {
     if (root.inert) return;
     const additive = multi && (additiveMode || event.metaKey || event.ctrlKey || event.altKey);
@@ -296,8 +297,8 @@ export function mountFreeformEditor(root, page, view, editing, navigation, editN
     select(!additive && same ? undefined : id, focus, additive);
   };
   for (const [id, wrapper] of entries) {
-    const tools = wrapper.querySelector('.cms-widget-tools');
-    const move = wrapper.querySelector('[data-dir="move"]');
+    const tools = wrapper.querySelector(':scope > .cms-widget-tools');
+    const move = wrapper.querySelector(':scope > [data-dir="move"]');
     if (!tools || !move) continue;
     move.addEventListener('click', event => {
       if (!active && (!dragged || event.detail === 0) && !pinSelectedOnDown) selectClicked(id, event);

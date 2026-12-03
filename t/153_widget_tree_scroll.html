@@ -1,0 +1,305 @@
+<!doctype html>
+<html lang="de">
+<meta charset="utf-8">
+<title>Widget-Verbund: scrollbare Inhaltsflächen</title>
+<link rel="stylesheet" href="../www/fhem-cms/css/fhem-cms.css">
+<link rel="stylesheet" href="../www/fhem-cms/css/fcui-gridstack.css">
+<pre id="result">RUNNING</pre>
+<div id="page" style="width:1000px"></div>
+<script type="module">
+import { mountSchema5Widgets } from '../www/fhem-cms/js/fcui-schema5-widgets.js';
+import { GridStack } from '../www/fhem-cms/js/fcui-runtime.js';
+import { applyWidgetTreeSize } from '../www/fhem-cms/js/widget-tree.js';
+import { mountWidgetTreePreview } from '../www/fhem-cms/js/widget-tree-preview.js';
+
+const output = document.querySelector('#result');
+const root = document.querySelector('#page');
+const canvas = {width:1000,height:600,scaling:'width',snapGrid:5,mobileBehavior:'stack'};
+const placement = order => ({parent:'container',slot:'content',order});
+const gallery = (id,order) => ({id,type:'fhem-slideshow',
+  source:{mode:'files',ids:[],order:'manual'},fit:'contain',background:'transparent',
+  autoplay:false,interval:10,transition:'none',arrows:false,dots:false,
+  rect:{x:0,y:0,w:300,h:200},placement:placement(order)});
+const config = {schemaVersion:7,settings:{layoutMode:'grid',gridColumns:12},
+  navigation:{orientation:'horizontal',grid:{col:1,row:1,w:12,h:1}},
+  pages:[{id:'start',title:'Start',layoutMode:'freeform',canvas,
+    navigationRect:{x:0,y:0,w:900,h:48},
+    widgets:[
+      {id:'container',type:'fhem-container',title:'Bilder',rect:{x:50,y:80,w:400,h:250,z:1}},
+      gallery('first',0),gallery('second',1),
+      {id:'overlap',type:'text',html:'<p>Überlappend</p>',rect:{x:300,y:80,w:250,h:250,z:2}},
+    ]}]};
+let checks = 0;
+const check = (condition,message) => { if (!condition) throw new Error(message); checks++; };
+const frame = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+let edited;
+let treeMove;
+let treeError;
+let mount;
+let nestedMount;
+let sizedMount;
+let previewMount;
+let gridMount;
+try {
+  mount = mountSchema5Widgets(GridStack,root,config,'start',document.createElement('nav'),
+    {listSlideshowAssets:async () => ({token:'a'.repeat(64),folders:[],assets:[],totalBytes:0,
+      policy:{types:{png:true},imageBytes:10,documentBytes:10,totalBytes:100}})},
+    new Map(),{onEdit:id => { edited = id; },onFreeformChange:() => {},onDelete:() => {},
+      onTreeMove:(id,target) => { treeMove = {id,target}; },
+      onTreeError:error => { treeError = error; }});
+  const container = root.querySelector('cms-widget-container');
+  await container.updateComplete;
+  await frame();
+  const parent = container.closest('.cms-freeform-widget');
+  const first = container.querySelector('[data-widget-id="first"]');
+  const second = container.querySelector('[data-widget-id="second"]');
+  check(getComputedStyle(container).overflowY === 'auto','root container allows scrolling');
+  check(container.scrollHeight > container.clientHeight,'both gallery children exceed the fixed viewport');
+  check(container.tabIndex === 0,'scrollable container is keyboard focusable');
+  check(parent.querySelector(':scope > .cms-widget-tools > .cms-widget-geometry'),
+    'freeform geometry belongs to the root, not a child');
+  check(!first.querySelector('.cms-widget-geometry'),'child does not get misleading root geometry controls');
+  parent.querySelector(':scope > .cms-widget-drag').click();
+  check(parent.classList.contains('cms-widget-selected'),'the container root can be selected');
+  first.click();
+  check(first.classList.contains('cms-widget-selected') && parent.classList.contains('cms-widget-tree-active'),
+    'selecting the child raises its root container');
+  check(!parent.classList.contains('cms-widget-selected') && !root.querySelector('.cms-freeform-handles'),
+    'child selection clears root geometry selection and handles');
+  const edit = first.querySelector('.cms-widget-config');
+  const rect = edit.getBoundingClientRect();
+  const hit = document.elementFromPoint(rect.x + rect.width / 2,rect.y + rect.height / 2);
+  check(hit === edit,
+    `child edit control is not covered by the overlapping root widget: ${hit?.outerHTML.slice(0,200)}`);
+  edit.click();
+  check(edited === 'first','first child edit action addresses the child');
+  container.scrollTop = container.scrollHeight;
+  await frame();
+  check(container.scrollTop > 0,'container scroll position changes');
+  const viewport = container.getBoundingClientRect(), secondBox = second.getBoundingClientRect();
+  check(secondBox.top < viewport.bottom && secondBox.bottom > viewport.top,
+    'second gallery is visible inside the viewport after scrolling');
+  second.click();
+  second.querySelector('.cms-widget-config').click();
+  check(edited === 'second','second child can be edited after scrolling');
+  second.click();
+  check(!second.classList.contains('cms-widget-selected') && !parent.classList.contains('cms-widget-tree-active'),
+    'reselecting the child clears selection and raised stacking');
+  for (const child of [first,second]) {
+    applyWidgetTreeSize(child,{placement:{size:{width:6,height:120}}});
+  }
+  container.scrollTop = 0;
+  await frame();
+  const a = first.getBoundingClientRect(), b = second.getBoundingClientRect();
+  check(Math.abs(a.top - b.top) < 1 && b.left > a.right,'two half-width children are side by side');
+  check(Math.abs(a.height - 120) < 1 && Math.abs(b.height - 120) < 1,
+    'explicit heights are applied to both children');
+  container.phonePortrait = true;
+  await container.updateComplete;
+  await frame();
+  const portraitA = first.getBoundingClientRect(), portraitB = second.getBoundingClientRect();
+  check(portraitB.top >= portraitA.bottom && Math.abs(portraitA.width - portraitB.width) < 1,
+    'portrait stacks children at full width');
+  check(portraitA.height > 120,'portrait restores intrinsic height instead of clipping the gallery');
+  second.hidden = true;
+  await frame();
+  check(getComputedStyle(second).display === 'none','hidden child does not occupy space');
+  const nestedRoot = document.createElement('div');
+  nestedRoot.style.width = '1000px';
+  document.body.append(nestedRoot);
+  const nestedConfig = structuredClone(config);
+  nestedConfig.pages[0].widgets = [
+    config.pages[0].widgets[0],
+    {id:'inner',type:'fhem-container',title:'Innerer Container',
+      rect:{x:0,y:0,w:300,h:200},
+      placement:{...placement(0),size:{width:12,height:100}}},
+    {...gallery('nested-gallery',0),placement:{parent:'inner',slot:'content',order:0}},
+  ];
+  nestedMount = mountSchema5Widgets(GridStack,nestedRoot,nestedConfig,'start',document.createElement('nav'),
+    {listSlideshowAssets:async () => ({token:'a'.repeat(64),folders:[],assets:[],totalBytes:0,
+      policy:{types:{png:true},imageBytes:10,documentBytes:10,totalBytes:100}})},
+    new Map(),{onEdit:() => {},onFreeformChange:() => {}});
+  const inner = nestedRoot.querySelector('[data-widget-id="inner"] > cms-widget-container');
+  await inner.updateComplete;
+  await frame();
+  check(getComputedStyle(inner).overflowY === 'auto' && inner.scrollHeight > inner.clientHeight,
+    'sized nested container scrolls its own overflow');
+  inner.scrollTop = inner.scrollHeight;
+  check(inner.scrollTop > 0,'nested container can be scrolled');
+  const sizedRoot = document.createElement('div');
+  sizedRoot.style.width = '1000px';
+  document.body.append(sizedRoot);
+  const sizedConfig = structuredClone(config);
+  sizedConfig.pages[0].widgets = [
+    config.pages[0].widgets[0],
+    {...gallery('small',0),placement:{...placement(0),size:{width:6,height:120}}},
+    {...gallery('tall',1),placement:{...placement(1),size:{width:6,height:160}}},
+  ];
+  const galleryServices = {listSlideshowAssets:async () => ({token:'a'.repeat(64),folders:[],assets:[],totalBytes:0,
+    policy:{types:{png:true},imageBytes:10,documentBytes:10,totalBytes:100}})};
+  sizedMount = mountSchema5Widgets(GridStack,sizedRoot,sizedConfig,'start',document.createElement('nav'),
+    galleryServices,new Map(),{onEdit:() => {},onFreeformChange:() => {}});
+  const sizedContainer = sizedRoot.querySelector('cms-widget-container');
+  await sizedContainer.updateComplete;
+  await frame();
+  const small = sizedContainer.querySelector('[data-widget-id="small"]').getBoundingClientRect();
+  const tall = sizedContainer.querySelector('[data-widget-id="tall"]').getBoundingClientRect();
+  check(Math.abs(small.top - tall.top) < 1 && tall.left > small.right,
+    'saved size configuration renders galleries side by side');
+  check(Math.abs(small.height - 120) < 1 && Math.abs(tall.height - 160) < 1,
+    'saved configuration renders different gallery heights');
+  const previewRoot = document.createElement('div');
+  previewRoot.style.width = `${sizedContainer.getBoundingClientRect().width}px`;
+  document.body.append(previewRoot);
+  previewMount = mountWidgetTreePreview(previewRoot,sizedConfig.pages[0].widgets,galleryServices,new Map());
+  await previewRoot.querySelector('cms-widget-container').updateComplete;
+  await frame();
+  const previewSmall = previewRoot.querySelector('[data-widget-id="small"]').getBoundingClientRect();
+  const previewTall = previewRoot.querySelector('[data-widget-id="tall"]').getBoundingClientRect();
+  check(Math.abs(previewSmall.width - small.width) < 1 && Math.abs(previewSmall.height - small.height) < 1
+    && Math.abs(previewTall.width - tall.width) < 1 && Math.abs(previewTall.height - tall.height) < 1,
+    'preview and page use the same child sizes');
+  check(Math.abs(previewSmall.top - previewTall.top) < 1 && previewTall.left > previewSmall.right,
+    'preview matches the side-by-side page layout');
+  const gridRoot = document.createElement('div');
+  gridRoot.className = 'grid-stack cms-schema5-grid';
+  gridRoot.style.width = '1000px';
+  document.body.append(gridRoot);
+  const gridConfig = structuredClone(config);
+  gridConfig.pages[0] = {id:'start',title:'Start',widgets:[
+    {id:'container',type:'fhem-container',title:'Bilder',grid:{col:1,row:2,w:4,h:2}},
+    {...gallery('grid-first',0),grid:{col:1,row:2,w:4,h:2}},
+    {...gallery('grid-second',1),grid:{col:1,row:2,w:4,h:2}},
+  ]};
+  for (const widget of gridConfig.pages[0].widgets) delete widget.rect;
+  gridMount = mountSchema5Widgets(GridStack,gridRoot,gridConfig,'start',document.createElement('nav'),
+    galleryServices,new Map(),{onEdit:() => {},onChange:() => {},
+      onTreeMove:(id,target) => { treeMove = {id,target}; },
+      onTreeError:error => { treeError = error; }});
+  const gridContainer = gridRoot.querySelector('cms-widget-container');
+  await gridContainer.updateComplete;
+  await frame();
+  check(getComputedStyle(gridContainer).overflowY === 'auto' && gridContainer.scrollHeight > gridContainer.clientHeight,
+    'grid page container scrolls overflowing galleries');
+  gridContainer.scrollTop = gridContainer.scrollHeight;
+  check(gridContainer.scrollTop > 0,'grid page container can be scrolled');
+  container.phonePortrait = false;
+  await container.updateComplete;
+  first.hidden = false;
+  second.hidden = false;
+  container.scrollTop = 0;
+  first.click();
+  const treeHandle = first.querySelector('.cms-widget-tree-drag');
+  check(Boolean(treeHandle),'child has a dedicated tree drag handle');
+  const pointer = (node, type, x, y) => node.dispatchEvent(new PointerEvent(type,
+    {bubbles:true,button:0,pointerId:7,pointerType:'mouse',clientX:x,clientY:y}));
+  const handleBox = treeHandle.getBoundingClientRect();
+  pointer(treeHandle,'pointerdown',handleBox.x + 10,handleBox.y + 10);
+  pointer(document,'pointermove',handleBox.x + 20,handleBox.y + 20);
+  await container.updateComplete;
+  await frame();
+  const drop = container.querySelector('.cms-widget-tree-drop[data-slot="content"][data-index="0"]');
+  container.scrollTop = drop.offsetTop;
+  await frame();
+  const dropBox = drop.getBoundingClientRect();
+  check(document.elementsFromPoint(dropBox.x + dropBox.width / 2,dropBox.y + dropBox.height / 2).includes(drop),
+    `drop target is visible and hit-testable: ${JSON.stringify(dropBox)} ${document.elementsFromPoint(dropBox.x + dropBox.width / 2,dropBox.y + dropBox.height / 2).map(node => node.className || node.localName).join(',')}`);
+  pointer(document,'pointerup',dropBox.x + dropBox.width / 2,dropBox.y + dropBox.height / 2);
+  check(treeMove?.id === 'first' && treeMove.target.parent === 'container'
+    && treeMove.target.slot === 'content' && treeMove.target.index === 0 && !treeError,
+  'dragging to a marked slot produces the intended placement');
+  check(!root.querySelector('.cms-widget-tree-drop'),'drop targets are cleaned up');
+  treeHandle.dispatchEvent(new MouseEvent('click',{bubbles:true,detail:0}));
+  const placementDialog = root.querySelector('.cms-widget-tree-move-dialog');
+  check(placementDialog?.open,'keyboard activation opens the placement dialog');
+  treeMove = undefined;
+  const positionInput = placementDialog.querySelector('input[type="number"]');
+  positionInput.value = '2';
+  placementDialog.querySelector('form').requestSubmit();
+  check(treeMove?.id === 'first' && treeMove.target.index === 1,
+    'placement dialog allows keyboard-accessible sibling reordering');
+  treeMove = undefined;
+  pointer(treeHandle,'pointerdown',handleBox.x + 10,handleBox.y + 10);
+  pointer(document,'pointermove',handleBox.x + 20,handleBox.y + 20);
+  await frame();
+  const canvasBox = root.querySelector('.cms-freeform-canvas').getBoundingClientRect();
+  pointer(document,'pointerup',canvasBox.left + 700,canvasBox.top + 400);
+  check(treeMove?.id === 'first' && treeMove.target.rect?.x === 700 && treeMove.target.rect?.y === 400,
+    'child can be dragged onto the freeform page using logical coordinates');
+  const rootHandle = root.querySelector('[data-widget-id="overlap"] > .cms-widget-tools > .cms-widget-tree-drag');
+  check(Boolean(rootHandle),'root widget has a separate tree drag handle');
+  const rootBox = rootHandle.getBoundingClientRect();
+  treeMove = undefined;
+  pointer(rootHandle,'pointerdown',rootBox.x + 10,rootBox.y + 10);
+  pointer(document,'pointermove',rootBox.x + 20,rootBox.y + 20);
+  await container.updateComplete;
+  container.scrollTop = 0;
+  const rootDrop = container.querySelector('.cms-widget-tree-drop[data-slot="header"]');
+  container.scrollTop = rootDrop.offsetTop;
+  await frame();
+  const rootDropBox = rootDrop.getBoundingClientRect();
+  pointer(document,'pointerup',rootDropBox.x + rootDropBox.width / 2,rootDropBox.y + rootDropBox.height / 2);
+  check(treeMove?.id === 'overlap' && treeMove.target.parent === 'container'
+    && treeMove.target.slot === 'header','root widget can be dragged into a container');
+  const gridChild = gridRoot.querySelector('[data-widget-id="grid-first"]');
+  gridChild.scrollIntoView({block:'center'});
+  await frame();
+  gridChild.click();
+  const gridHandle = gridChild.querySelector('.cms-widget-tree-drag');
+  const gridHandleBox = gridHandle.getBoundingClientRect();
+  treeMove = undefined;
+  pointer(gridHandle,'pointerdown',gridHandleBox.x + 10,gridHandleBox.y + 10);
+  pointer(document,'pointermove',gridHandleBox.x + 20,gridHandleBox.y + 20);
+  await frame();
+  const gridBox = gridRoot.getBoundingClientRect();
+  pointer(document,'pointerup',gridBox.left + gridBox.width * .75,gridBox.top + 10);
+  check(treeMove?.id === 'grid-first' && treeMove.target.grid?.col === 10
+    && treeMove.target.grid?.row === 1,'grid extraction computes the selected raster cell');
+  root.scrollIntoView({block:'start'});
+  await frame();
+  if (new URLSearchParams(location.search).has('interactive')) {
+    window.treeDragTest = {
+      async start() {
+        await container.updateComplete;
+        first.scrollIntoView({block:'nearest'});
+        await frame();
+        if (!first.classList.contains('cms-widget-selected')) first.click();
+        treeMove = undefined;
+        const box = treeHandle.getBoundingClientRect();
+        const hit = document.elementFromPoint(box.x + box.width / 2,box.y + box.height / 2);
+        if (hit !== treeHandle) throw new Error(`Drag handle covered: ${box.x},${box.y}, ${hit?.outerHTML.slice(0,200)} container=${JSON.stringify(container.getBoundingClientRect())} first=${JSON.stringify(first.getBoundingClientRect())} scroll=${container.scrollTop}/${container.scrollHeight} tools=${treeHandle.parentElement.outerHTML.slice(0,300)}`);
+        return {x:box.x + box.width / 2,y:box.y + box.height / 2};
+      },
+      target() {
+        const zone = container.querySelector('.cms-widget-tree-drop[data-slot="header"]');
+        if (!zone) throw new Error('Drag target missing');
+        container.scrollTop = 0;
+        const box = zone.getBoundingClientRect();
+        const hit = document.elementFromPoint(box.x + box.width / 2,box.y + box.height / 2);
+        if (hit !== zone) throw new Error(`Target covered: ${JSON.stringify(box)} hit=${hit?.outerHTML.slice(0,200)} scroll=${container.scrollTop}`);
+        return {x:box.x + box.width / 2,y:box.y + box.height / 2};
+      },
+      edge() {
+        container.scrollTop = 0;
+        const box = container.getBoundingClientRect();
+        return {x:box.x + box.width / 2,y:box.bottom - 8};
+      },
+      scrollTop:() => container.scrollTop,
+      result:() => treeMove,
+    };
+  }
+  output.dataset.result = 'pass';
+  output.textContent = JSON.stringify({checks});
+} catch (error) {
+  output.dataset.result = 'fail';
+  output.textContent = error.stack || String(error);
+} finally {
+  if (!new URLSearchParams(location.search).has('interactive')) {
+    previewMount?.destroy();
+    sizedMount?.destroy();
+    nestedMount?.destroy();
+    gridMount?.destroy();
+    mount?.destroy();
+  }
+}
+</script>
