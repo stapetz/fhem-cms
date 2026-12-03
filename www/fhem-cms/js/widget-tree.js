@@ -1,16 +1,12 @@
 import { conditionCost, validateVisibility } from './condition.js';
 import { markupConditionCost } from './condition-markup.js';
+import { widgetTreeContract } from './widget-tree-contract.js';
 
-const ID = /^[A-Za-z0-9_-]{1,64}$/;
-const MAX_WIDGETS = 200;
-export const MAX_WIDGET_DEPTH = 16;
+const limits = widgetTreeContract.limits;
+const ID = new RegExp(`^[A-Za-z0-9_-]{1,${limits.idLength}}(?![\\s\\S])`);
+export const MAX_WIDGET_DEPTH = limits.depth;
 
-const containerSlots = Object.freeze([
-  Object.freeze({id:'header', label:'Kopfbereich'}),
-  Object.freeze({id:'content', label:'Inhalt'}),
-  Object.freeze({id:'footer', label:'Fussbereich'}),
-]);
-const slotsByType = new Map([['fhem-container', containerSlots]]);
+const slotsByType = new Map(Object.entries(widgetTreeContract.slots));
 const noSlots = Object.freeze([]);
 
 export function widgetSlots(type) {
@@ -22,11 +18,11 @@ function object(value) {
 }
 
 function order(value) {
-  return Number.isInteger(value) && value >= 0 && value <= 1000000;
+  return Number.isInteger(value) && value >= 0 && value <= limits.order;
 }
 
 export function createWidgetTree(widgets) {
-  if (!Array.isArray(widgets) || widgets.length > MAX_WIDGETS) {
+  if (!Array.isArray(widgets) || widgets.length > limits.widgets) {
     throw new Error('Widget-Verbund benoetigt eine Liste mit hoechstens 200 Widgets');
   }
   const nodes = new Map();
@@ -40,7 +36,7 @@ export function createWidgetTree(widgets) {
     }
     const widget = structuredClone(original);
     bytes += new TextEncoder().encode(JSON.stringify(widget)).length + (index ? 1 : 0);
-    if (bytes > 1048576) throw new Error('Widget-Verbund ist zu gross (maximal 1 MiB)');
+    if (bytes > limits.bytes) throw new Error('Widget-Verbund ist zu gross (maximal 1 MiB)');
     if (Object.hasOwn(widget, 'children') || Object.hasOwn(widget, 'parent')) {
       throw new Error('Elternzuordnung nur ueber placement, keine parallelen Kinderlisten');
     }
@@ -55,7 +51,7 @@ export function createWidgetTree(widgets) {
       budget.rules += cost.rules;
       budget.regex += cost.regex;
     }
-    if (budget.rules > 200 || budget.regex > 4096) {
+    if (budget.rules > limits.rules || budget.regex > limits.regex) {
       throw new Error('Zu viele Bedingungsregeln oder zu aufwendige regulaere Ausdruecke im Widget-Verbund');
     }
     if (widget.placement !== undefined) {

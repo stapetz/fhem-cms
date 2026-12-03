@@ -1,0 +1,10 @@
+{
+  "date": "2026-12-03",
+  "version": "1.54.5-dev",
+  "title": "Gemeinsamen Strukturvertrag fuer Widget-Verbuende vorbereiten",
+  "changes": [
+    "Slotfaehigkeiten und Strukturgrenzen aus einer gemeinsamen JSON-Quelle fuer Frontend und Backend beziehen; Buildcheck prueft das erzeugte Browsermodul.",
+    "Interne Perl-Strukturvalidierung mit gemeinsamen JS-/Perl-Grenzfaellen fuer Eigentum, Inhaltsflaechen, Tiefe und Bedingungen absichern.",
+    "Bestehende Schema-5/6-Speicherung unveraendert lassen; noch kein aktiviertes Containerformat oder neuer Editor."
+  ]
+}
