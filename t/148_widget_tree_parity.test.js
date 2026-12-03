@@ -64,10 +64,10 @@ for (const count of [200,201]) add(`node budget ${count}`,
   [parent(),...Array.from({length:count-1},(_,i) => leaf(`n${i}`,{placement:placed()}))],count === 200);
 const bytes = widgets => Buffer.byteLength(JSON.stringify(widgets));
 for (const character of ['x','ü','😀']) {
-  const widgets = [parent(),leaf('large',{placement:placed(),html:''})];
+  const widgets = [parent(),leaf('large',{title:''})];
   const capacity = widgetTreeContract.limits.bytes - bytes(widgets);
   const width = Buffer.byteLength(character);
-  widgets[1].html = character.repeat(Math.floor(capacity / width)) + 'x'.repeat(capacity % width);
+  widgets[1].title = character.repeat(Math.floor(capacity / width)) + 'x'.repeat(capacity % width);
   assert.equal(bytes(widgets), 1048576);
   add(`exact byte budget ${character}`,widgets,true);
   const over = structuredClone(widgets);
@@ -113,7 +113,7 @@ my $slots = FHEMCMS_WidgetTreeSlots('fhem-container');
 $slots->[0]{id} = 'mutated';
 print $json->encode({results => \\@results,slots => FHEMCMS_WidgetTreeSlots('fhem-container'),
     unknownSlots => FHEMCMS_WidgetTreeSlots('__proto__')});
-`],{cwd,input:JSON.stringify(cases),encoding:'utf8',timeout:120000,maxBuffer:1048576});
+`],{cwd,input:JSON.stringify(cases),encoding:'utf8',timeout:30000,maxBuffer:1048576});
 assert.equal(perl.error, undefined);
 assert.equal(perl.status, 0, perl.stderr);
 assert.equal(perl.stderr, '', 'the structural validator must not emit warnings');
