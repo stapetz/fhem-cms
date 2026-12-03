@@ -56,6 +56,10 @@ const tags = new Map([
 const withoutSnapshots = new Set(['fhem-button', 'fhem-clock', 'fhem-chart', 'fhem-graph', 'fhem-link', 'fhem-slideshow', 'weather', 'system-monitor']);
 const groupedSnapshots = new Set(['fhem-html', 'text', 'fhem-table', 'fhem-solarflow', 'fhem-solar-energy']);
 
+export function supportsWidgetType(type) {
+  return tags.has(type);
+}
+
 function contentDevicesOf(widget) {
   if (widget.type === 'fhem-table') {
     return [...new Set((widget.rows || []).map((row) => row.device).filter(isValidName))];

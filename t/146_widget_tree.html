@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="de">
+<meta charset="utf-8">
+<title>Widget-Verbund: isolierter Darstellungspilot</title>
+<link rel="stylesheet" href="../www/fhem-cms/css/fhem-cms.css">
+<pre id="result">RUNNING</pre>
+<div id="pilot"></div>
+<script type="module">
+import { mountWidgetTreePreview } from '../www/fhem-cms/js/widget-tree-preview.js';
+const output = document.querySelector('#result');
+const root = document.querySelector('#pilot');
+root.style.width = '900px';
+let checks = 0;
+const check = (condition, message) => { if (!condition) throw new Error(message); checks++; };
+const waitFor = async predicate => {
+  for (let count = 0; count < 150; count++) {
+    if (predicate()) return;
+    await new Promise(resolve => setTimeout(resolve,20));
+  }
+  throw new Error('Zeitueberschreitung im Containerpilot');
+};
+const id = char => char.repeat(32);
+const image = char => ({id:id(char),name:`${char}.png`,folder:'root',image:true,bytes:1,href:`media/${id(char)}.png`});
+const catalog = {token:'f'.repeat(64),folders:[],assets:[image('a'),image('b')],totalBytes:2,
+  policy:{types:{png:true},imageBytes:10,documentBytes:10,totalBytes:100}};
+let writes = 0;
+const services = {listSlideshowAssets:async () => structuredClone(catalog),
+  setCommand:async () => { writes++; },saveWidget:async () => { writes++; }};
+const parent = (id,slot = 'content',order = 0) => ({parent:id,slot,order});
+const gallery = (name,ids,order) => ({id:name,type:'fhem-slideshow',placement:parent('inner','content',order),
+  source:{mode:'files',ids:ids.map(id),order:'manual'},
+  fit:'contain',background:'transparent',autoplay:ids.length > 1,interval:1,transition:'none',arrows:true,dots:true});
+const widgets = [
+  {id:'outer',type:'fhem-container',title:'Gemeinsamer Bereich',placement:{order:1},
+    responsive:{phonePortrait:{order:0}}},
+  {id:'middle',type:'fhem-container',title:'Inhaltsflaechen',placement:parent('outer'),
+    visibility:{mode:'collapse',condition:{join:'and',rules:[
+      {device:'DemoSensor',reading:'temperature',operator:'>',value:'0'}]}}},
+  {id:'inner',type:'fhem-container',title:'Text und Bilder',placement:parent('middle')},
+  {id:'text',type:'text',html:'<p>Text vor den Galerien</p>',placement:parent('inner','content',0)},
+  gallery('single',['a'],1),
+  {...gallery('slideshow',['a','b'],2),responsive:{phonePortrait:{order:0}}},
+  {id:'reading',type:'fhem-value',device:'DemoSensor',reading:'temperature',title:'Temperatur',unit:'°C',
+    placement:parent('outer','footer'),responsive:{phonePortrait:{hidden:true}}},
+  {id:'subtitle',type:'text',html:'<p>Kopfbereich</p>',placement:parent('outer','header')},
+  {id:'other',type:'fhem-container',title:'Weiterer Wurzelbereich',placement:{order:0},
+    responsive:{phonePortrait:{order:1}}},
+];
+const snapshots = value => new Map([['DemoSensor',[{name:'DemoSensor',readings:{temperature:String(value)}}]]]);
+let mount;
+try {
+  mount = mountWidgetTreePreview(root,widgets,services,snapshots(21));
+  const card = name => root.querySelector(`[data-widget-id="${name}"]`).firstElementChild;
+  await waitFor(() => card('slideshow').current?.source && card('single').current?.source);
+  const player = card('slideshow').playback;
+  const singlePlayer = card('single').playback;
+  check(root.querySelectorAll('cms-widget-container').length === 4,'three-level container tree and a second root mounted');
+  check(root.querySelectorAll('cms-text').length === 2,'existing text widgets are reused');
+  check(card('inner').querySelectorAll('cms-slideshow').length === 2,'both galleries belong to the innermost container');
+  check(card('outer').querySelector('cms-value') === card('reading'),'non-media widget is a normal child');
+  const reading = card('reading');
+  check(root.querySelector('.cms-widget-tree-preview').inert,'the complete pilot is inactive');
+  await waitFor(() => card('reading').shadowRoot.querySelector('[data-value]')?.textContent === '21');
+  mount.update(snapshots(24),'2026-12-03T14:00:00Z');
+  await waitFor(() => card('reading').shadowRoot.querySelector('[data-value]')?.textContent === '24');
+  check(card('reading') === reading,'live data update retains nested device widget instance');
+  check(card('reading').shadowRoot.querySelector('[data-tile]').hasAttribute('data-stale'),
+    'stale state reaches nested live widgets');
+  mount.update(snapshots(24));
+  check(!card('reading').shadowRoot.querySelector('[data-tile]').hasAttribute('data-stale'),
+    'fresh snapshots clear nested stale state');
+  check(card('slideshow').playback === player,'snapshot updates do not restart the slideshow');
+  for (const [width,theme] of [[375,'dark'],[390,'dark'],[430,'dark'],[900,'dark'],
+    [375,'light'],[900,'light']]) {
+    document.documentElement.dataset.cmsTheme = theme;
+    root.style.width = `${width}px`;
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    check(root.scrollWidth <= width + 1,`no horizontal overflow at ${width}px in ${theme}`);
+    for (const name of ['single','slideshow']) {
+      const box = card(name).getBoundingClientRect();
+      check(box.width > 100 && box.height > 70,`${name} has a nonzero media area at ${width}px`);
+      check(Math.abs(box.height - box.width * .75) < 1,`${name} preserves intrinsic aspect ratio at ${width}px`);
+    }
+    check(card('slideshow').playback === player,'theme and size changes retain the nested player');
+  }
+  const desktopOrder = [...card('inner').children].map(node => node.dataset.widgetId).join(',');
+  check(desktopOrder === 'text,single,slideshow','desktop DOM order follows the explicit sibling order');
+  const inner = card('inner');
+  Object.defineProperty(inner,'moveBefore',{value:undefined,configurable:true});
+  let unsupported = false;
+  try { mount.setPhonePortrait(true); } catch { unsupported = true; }
+  check(unsupported,'missing state-preserving move support is reported explicitly');
+  check([...inner.children].map(node => node.dataset.widgetId).join(',') === desktopOrder
+    && !reading.parentElement.hidden
+    && root.querySelector('.cms-widget-tree-preview').firstElementChild.dataset.widgetId === 'other',
+    'unsupported orientation change leaves root order, internal order and visibility untouched');
+  delete inner.moveBefore;
+  mount.setPhonePortrait(true);
+  check([...card('inner').children].map(node => node.dataset.widgetId).join(',') === 'text,slideshow,single',
+    'portrait order is explicit and ties retain source order');
+  check(card('reading').parentElement.hidden,'portrait visibility removes a non-media widget');
+  await card('outer').updateComplete;
+  check(card('outer').shadowRoot.querySelector('[part="footer"]').hidden,
+    'a content area with only hidden children consumes no empty slot space');
+  check(root.querySelector('.cms-widget-tree-preview').firstElementChild.dataset.widgetId === 'outer',
+    'root order changes independently of internal sibling order');
+  check(card('slideshow').playback === player && !player.disposed,
+    'state-preserving portrait reorder does not disconnect slideshow playback');
+  mount.setPhonePortrait(false);
+  check([...card('inner').children].map(node => node.dataset.widgetId).join(',') === desktopOrder,
+    'return restores desktop DOM order');
+  check(!card('reading').parentElement.hidden,'return restores device widget visibility');
+  await card('outer').updateComplete;
+  check(card('outer').shadowRoot.querySelector('[part="footer"]').hidden === false,
+    'restoring a visible child restores its named content area');
+  check(card('single').playback === singlePlayer && !singlePlayer.disposed,'single image remains independent');
+  mount.update(snapshots(-1));
+  check(card('middle').parentElement.hidden,'a hidden parent collapses the entire nested group');
+  check(card('slideshow').getBoundingClientRect().height === 0,'visible child cannot escape a hidden ancestor');
+  check(card('slideshow').playback === player && !player.disposed,'hiding an ancestor does not remount its children');
+  mount.update(snapshots(24));
+  await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  check(!card('middle').parentElement.hidden && card('slideshow').getBoundingClientRect().height > 0,
+    'restoring the parent restores its whole subtree');
+  const safeDeviceServices = card('reading').services;
+  let deviceBlocked = false;
+  try { await safeDeviceServices.setCommand('Demo','on'); } catch { deviceBlocked = true; }
+  check(deviceBlocked && writes === 0,'nested device widgets receive the same action-blocked services');
+  const before = card('slideshow').current.index;
+  await waitFor(() => card('slideshow').current.index !== before);
+  check(card('single').current.index === 0,'autoplay in nested slideshow does not move the single image');
+  check(writes === 0,'the pilot sends no device or storage writes');
+  let blocked = false;
+  try { await card('slideshow').services.setCommand('Demo','on'); } catch { blocked = true; }
+  check(blocked && writes === 0,'shared preview services explicitly reject actions');
+  const invalidRoot = document.createElement('div');
+  let unknownRejected = false;
+  try { mountWidgetTreePreview(invalidRoot,[{id:'bad',type:'unknown'}],services,new Map()); }
+  catch { unknownRejected = true; }
+  check(unknownRejected && invalidRoot.childNodes.length === 0,
+    'invalid widget types leave no partially mounted pilot');
+  mount.destroy();
+  check(player.disposed && singlePlayer.disposed,'destroy releases nested slideshow players');
+  check(root.childNodes.length === 0,'destroy empties only the pilot root');
+  let rejected = false;
+  try { mount.update(new Map()); } catch { rejected = true; }
+  check(rejected,'updates after teardown fail explicitly');
+  output.dataset.result = 'pass';
+  output.textContent = JSON.stringify({checks});
+} catch (error) {
+  output.dataset.result = 'fail';
+  output.textContent = error.stack || String(error);
+} finally {
+  mount?.destroy();
+}
+</script>

@@ -1,0 +1,10 @@
+{
+  "date": "2026-12-03",
+  "version": "1.54.4-dev",
+  "title": "Widget-Verbund als isolierten Darstellungspilot absichern",
+  "changes": [
+    "Native Inhaltsflaechen und validierte Eltern-/Kindzuordnung mit verschachtelten Bestandswidgets im internen Pilot pruefen.",
+    "Mobile Reihenfolge, vererbte Sichtbarkeit und zustandserhaltendes Umsortieren ohne Slideshow-Neustart testen.",
+    "Experimentelle Verbunddaten in bestehenden Schema-5/6-Seiten explizit ablehnen; noch keine Containerauswahl oder neue Persistenz freischalten."
+  ]
+}
