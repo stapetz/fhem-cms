@@ -2201,8 +2201,10 @@ export class Schema5SetupWizard {
         ({config} = this.#buildFreeform(source));
       } else {
         config = buildSchema5SetupConfig(source, this.#pages, this.#startRoom, this.#registry);
-        // Schema 6 also stores grid pages; changing layout must not downgrade its storage format.
-        if ((state.draft || state.live).schemaVersion === 6) config.schemaVersion = 6;
+        // Schema 6+ also stores grid pages; changing layout must not downgrade its storage format.
+        if (Number((state.draft || state.live).schemaVersion) >= 6) {
+          config.schemaVersion = Number((state.draft || state.live).schemaVersion);
+        }
       }
       if (this.#theme !== null) {
         if (!isSchema5InitialSetup(source)

@@ -27,7 +27,7 @@ require File::Spec->catfile(File::Basename::dirname(File::Spec->rel2abs(__FILE__
 require File::Spec->catfile(File::Basename::dirname(File::Spec->rel2abs(__FILE__)), 'lib', 'FHEMCMS', 'FUIPImport.pm');
 require File::Spec->catfile(File::Basename::dirname(File::Spec->rel2abs(__FILE__)), 'lib', 'FHEMCMS', 'WidgetTree.pm');
 
-our $FHEMCMS_VERSION = '1.54.7-dev';
+our $FHEMCMS_VERSION = '1.54.8-dev';
 our ($readingFnAttributes, $FW_ME);
 our (%attr, %data);
 our $FHEMCMS_MAX_CONFIG_BYTES = 1048576;
@@ -201,6 +201,7 @@ sub FHEMCMS_Get {
         return JSON::PP->new->utf8->canonical->encode({
             schemaVersion => $format,
             ($format >= 5 ? (freeform => JSON::PP::true) : ()),
+            widgetTree => JSON::PP::true,
             adminMenuEnabled => ($main::attr{$name}{adminMenu} // '0') eq '1'
                 ? JSON::PP::true : JSON::PP::false,
         });
@@ -943,8 +944,9 @@ sub FHEMCMS_ValidateConfig {
     my ($config, $targetSchema) = @_;
     $targetSchema //= 4;
     return 'Nicht unterstuetzter Validierungsvertrag'
-        if ($targetSchema ne '4' && $targetSchema ne '5' && $targetSchema ne '6');
+        if ($targetSchema ne '4' && $targetSchema ne '5' && $targetSchema ne '6' && $targetSchema ne '7');
     my $fcui = $targetSchema >= 5;
+    my $widgetTree = $targetSchema == 7;
     my $id = qr/\A[A-Za-z0-9_-]{1,64}\z/;
     my $fhemName = qr/\A[A-Za-z0-9_.-]{1,128}\z/;
 
@@ -1030,7 +1032,7 @@ sub FHEMCMS_ValidateConfig {
         my @settings = ('showFrames', 'layoutMode', 'gridColumns', 'titleAlign');
         push(@settings, 'sharedBackground', 'liquidIntensity', 'liquidTransparency') if ($fcui);
         push(@settings, 'pageCanvas', 'pageNavigationRect') if ($fcui);
-        push(@settings, 'sharedFreeformSize') if ($targetSchema == 6);
+        push(@settings, 'sharedFreeformSize') if ($targetSchema >= 6);
         $err = $exact->($config->{settings}, 'settings', [], \@settings);
         return $err if ($err);
         if (exists($config->{settings}{pageCanvas})) {
@@ -1127,7 +1129,7 @@ sub FHEMCMS_ValidateConfig {
     my %pageIds;
     for my $page (@{$config->{pages}}) {
         my @pageFields = $fcui ? ('background', 'kiosk', 'overrideBackground') : ();
-        push(@pageFields, 'layoutMode', 'canvas', 'navigationRect', 'renderAsPins', 'backgroundDim') if ($targetSchema == 6);
+        push(@pageFields, 'layoutMode', 'canvas', 'navigationRect', 'renderAsPins', 'backgroundDim') if ($targetSchema >= 6);
         $err = $exact->($page, 'Seite', ['id', 'title', 'widgets'], \@pageFields);
         return $err if ($err);
         return 'Ungueltige Hintergrundvererbung'
@@ -1174,6 +1176,10 @@ sub FHEMCMS_ValidateConfig {
                 || $page->{title} =~ /[\x00-\x1f\x7f]/);
         return 'widgets muss eine Liste mit hoechstens 200 Eintraegen sein'
             if (ref($page->{widgets}) ne 'ARRAY' || @{$page->{widgets}} > 200);
+        if ($widgetTree) {
+            $err = FHEMCMS_ValidateWidgetTree($page->{widgets});
+            return "Ungueltiger Widget-Verbund: $err" if (defined($err));
+        }
 
         my %widgetIds;
         my ($conditionRules, $conditionRegex) = (0, 0);
@@ -1181,6 +1187,7 @@ sub FHEMCMS_ValidateConfig {
         my $widgetExact = sub {
             my ($widget, $where, $required, $optional) = @_;
             $optional = [@{$optional}, 'showOnPin', 'visibility', 'subtitle'] if ($fcui);
+            $optional = [@{$optional}, 'placement', 'responsive'] if ($widgetTree);
             return $exact->($widget, $where, $required, $optional) if (!$freeform);
             return $exact->($widget, $where, ['rect', grep { $_ ne 'grid' } @{$required}],
                 [@{$optional}, 'grid', 'hideOnMobile', 'forceCard', 'position', 'groupId']);
@@ -1230,9 +1237,12 @@ sub FHEMCMS_ValidateConfig {
                             || $widget->{type} eq 'fhem-solar-energy' || $widget->{type} eq 'fhem-volvoconnect'
                             || $widget->{type} eq 'weather' || $widget->{type} eq 'fhem-graph'
                             || $widget->{type} eq 'system-monitor' || $widget->{type} eq 'smart-card'
-                            || $widget->{type} eq 'fhem-light' || $widget->{type} eq 'fhem-slideshow'))));
+                            || $widget->{type} eq 'fhem-light' || $widget->{type} eq 'fhem-slideshow'
+                            || ($widgetTree && $widget->{type} eq 'fhem-container')))));
 
-            if ($widget->{type} eq 'text') {
+            if ($widget->{type} eq 'fhem-container') {
+                $err = $widgetExact->($widget, 'Widget', ['id', 'type', 'grid'], ['title', 'showTitle']);
+            } elsif ($widget->{type} eq 'text') {
                 my $body = exists($widget->{html}) ? 'html' : 'markdown';
                 $err = $widgetExact->($widget, 'Widget', ['id', 'type', $body, 'grid'], ['title', 'showTitle']);
             } elsif ($widget->{type} eq 'fhem-html') {
@@ -1426,6 +1436,7 @@ sub FHEMCMS_ValidateConfig {
                 }
             } elsif ($widget->{type} ne 'fhem-clock' && $widget->{type} ne 'fhem-slideshow' && $widget->{type} ne 'fhem-table' && $widget->{type} ne 'fhem-solar-energy'
                 && $widget->{type} ne 'fhem-graph'
+                && $widget->{type} ne 'fhem-container'
                 && !($widget->{type} eq 'fhem-solarflow' && !exists($widget->{device}))) {
                 return 'Ungueltiger Wert fuer device' if (!$isName->($widget->{device}));
             }
@@ -1874,6 +1885,8 @@ sub FHEMCMS_ValidateConfig {
                     my $key = $row->{device} . "\0" . $row->{reading};
                     return 'Doppelte Device/Reading-Kombination in rows' if ($seenReading{$key}++);
                 }
+            } elsif ($widget->{type} eq 'fhem-container') {
+                # Containers have no device-reading configuration.
             } else {
                 return 'Ungueltiger Widget-Titel'
                     if (exists($widget->{title})
@@ -1946,6 +1959,7 @@ sub FHEMCMS_ValidateConfig {
             $err = $checkGrid->($widget->{grid});
             return $err if ($err);
             if ($fcui && !$freeform) {
+                next if ($widgetTree && exists($widget->{placement}) && exists($widget->{placement}{parent}));
                 my $grid = $widget->{grid};
                 for my $other (@targetGrids) {
                     return "Ueberschneidung im Schema-$targetSchema-Raster"
@@ -1958,7 +1972,7 @@ sub FHEMCMS_ValidateConfig {
             }
         }
     }
-    if ($targetSchema == 6 && exists($config->{settings}) && $config->{settings}{sharedFreeformSize}) {
+    if ($targetSchema >= 6 && exists($config->{settings}) && $config->{settings}{sharedFreeformSize}) {
         my $start = $config->{pages}[0];
         return 'Gemeinsame Freeform-Groesse erfordert eine Freeform-Startseite'
             if (($start->{layoutMode} // '') ne 'freeform');
@@ -3369,7 +3383,7 @@ sub FHEMCMS_ReadLayoutFormat {
     my $raw = eval { JSON::PP->new->utf8->decode($bytes) };
     return (undef, 'Live-Konfiguration ist kein gueltiges JSON') if ($@ || ref($raw) ne 'HASH');
     my $version = $raw->{schemaVersion};
-    if (defined($version) && !ref($version) && $version =~ /\A0{0,5}[56]\z/) {
+    if (defined($version) && !ref($version) && $version =~ /\A0{0,5}[567]\z/) {
         my $error = FHEMCMS_ValidateConfig($raw, 0 + $version);
         return (undef, "Live-Konfiguration ist ungueltig: $error") if (defined($error));
         return (0 + $version, undef);
@@ -3529,7 +3543,8 @@ sub FHEMCMS_ReadVersion5State {
         my $config = eval { $json->decode($bytes) };
         return (undef, "$file: ungueltiges JSON") if ($@ || !defined($config));
         my $schema = $allowFreeform && ref($config) eq 'HASH' && defined($config->{schemaVersion})
-            && !ref($config->{schemaVersion}) && $config->{schemaVersion} eq '6' ? 6 : 5;
+            && !ref($config->{schemaVersion}) && $config->{schemaVersion} =~ /\A[67]\z/
+            ? 0 + $config->{schemaVersion} : 5;
         my $error = FHEMCMS_ValidateConfig($config, $schema);
         return (undef, "$file: $error") if (defined($error));
         push(@entries, {bytes => $bytes, config => $config});
@@ -3674,7 +3689,8 @@ sub FHEMCMS_WizardReadSnapshot {
         my $config = eval { JSON::PP->new->utf8->decode($bytes) };
         return (undef, 'Wizard-Entwurfssicherung ist ungueltig') if ($@ || !defined($config));
         my $schema = ref($config) eq 'HASH' && defined($config->{schemaVersion})
-            && !ref($config->{schemaVersion}) && $config->{schemaVersion} eq '6' ? 6 : 5;
+            && !ref($config->{schemaVersion}) && $config->{schemaVersion} =~ /\A[67]\z/
+            ? 0 + $config->{schemaVersion} : 5;
         my $validation = FHEMCMS_ValidateConfig($config, $schema);
         return (undef, "Wizard-Entwurfssicherung ist ungueltig: $validation") if (defined($validation));
         return ({config => $config, bytes => $bytes}, undef);
@@ -3951,7 +3967,8 @@ sub FHEMCMS_WriteVersion5Draft {
     return 'Ungueltige Zustandskennung'
         if (!defined($expectedToken) || ref($expectedToken) || $expectedToken !~ /\A[0-9a-f]{64}\z/);
     my $schema = $allowFreeform && ref($config) eq 'HASH' && defined($config->{schemaVersion})
-        && !ref($config->{schemaVersion}) && $config->{schemaVersion} eq '6' ? 6 : 5;
+        && !ref($config->{schemaVersion}) && $config->{schemaVersion} =~ /\A[67]\z/
+        ? 0 + $config->{schemaVersion} : 5;
     my $error = FHEMCMS_ValidateConfig($config, $schema);
     return "Entwurf ist ungueltig: $error" if (defined($error));
     $config = FHEMCMS_NormalizeWidgetIds($config);
@@ -3963,10 +3980,12 @@ sub FHEMCMS_WriteVersion5Draft {
     if ($allowFreeform) {
         my $current = ($state->{draft} // $state->{live})->{schemaVersion};
         return 'Ein Schema-6-Entwurf darf nicht auf Schema 5 zurueckgesetzt werden'
-            if (($current == 6 || $state->{live}{schemaVersion} == 6) && $schema == 5);
-        if ($current == 5 && $schema == 6) {
+            if (($current >= 6 || $state->{live}{schemaVersion} >= 6) && $schema < 6);
+        return 'Ein Schema-7-Entwurf darf nicht auf ein älteres Schema zurückgesetzt werden'
+            if (($current >= 7 || $state->{live}{schemaVersion} >= 7) && $schema < 7);
+        if ($current == 5 && $schema >= 6) {
             return 'Schema 6 erfordert beim ersten Speichern mindestens eine Freeform-Seite'
-                if (!grep { ($_->{layoutMode} // 'grid') eq 'freeform' } @{$config->{pages}});
+                if ($schema == 6 && !grep { ($_->{layoutMode} // 'grid') eq 'freeform' } @{$config->{pages}});
             my $snapshotError = FHEMCMS_SaveFreeformRollback($dataDir, $expectedToken);
             return $snapshotError if (defined($snapshotError));
         }
@@ -4022,7 +4041,9 @@ sub FHEMCMS_PublishVersion5Draft {
     return (undef, 'Zustand ist veraltet; bitte erneut laden') if ($state->{token} ne $expectedToken);
     return (undef, 'Es gibt keinen Entwurf zum Veroeffentlichen') if (!defined($state->{draft}));
     return (undef, 'Schema-6-Live kann nicht mit einem Schema-5-Entwurf ersetzt werden')
-        if ($state->{live}{schemaVersion} == 6 && $state->{draft}{schemaVersion} != 6);
+        if ($state->{live}{schemaVersion} >= 6 && $state->{draft}{schemaVersion} < 6);
+    return (undef, 'Schema-7-Live kann nicht mit einem älteren Entwurf ersetzt werden')
+        if ($state->{live}{schemaVersion} >= 7 && $state->{draft}{schemaVersion} < 7);
     my $livePath = File::Spec->catfile($dataDir, 'config.json');
     my $draftPath = File::Spec->catfile($dataDir, 'draft.json');
     my ($live, $liveError) = FHEMCMS_ReadFile($livePath);
@@ -4382,7 +4403,7 @@ sub FHEMCMS_PreviewMigrationRestore {
         return (undef, undef, "$label ist kein gueltiges JSON") if ($@ || ref($config) ne 'HASH');
         my $error;
         if (defined($config->{schemaVersion}) && !ref($config->{schemaVersion})
-            && $config->{schemaVersion} =~ /\A0{0,5}[56]\z/) {
+            && $config->{schemaVersion} =~ /\A0{0,5}[567]\z/) {
             $error = FHEMCMS_ValidateConfig($config, 0 + $config->{schemaVersion});
         } else {
             (undef, $error) = FHEMCMS_ParseConfig($bytes);

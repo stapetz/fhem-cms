@@ -8,6 +8,48 @@ Die Bestandsaufnahme und Gruppierung der Widget-Konfigurationsdialoge steht in
 
 ## Führendes Zielbild und bisheriger Stand
 
+### Widget-Verbund: Schema-7-Editorpilot (lokal, 1.54.8-dev, Refs #191)
+
+Der reguläre Widgetdialog kann auf FHEM-Versionen mit `widgetTree`-Capability
+Container anlegen und bestehende/neue Widgets einer benannten Inhaltsfläche
+zuordnen. Schema 5/6 bleiben flach; beim ersten Container oder einer
+Hierarchie-/Hochformatregel wird der Entwurf ausdrücklich auf Schema 7
+angehoben. Bestehende Seitengeometrien werden dabei nicht automatisch
+umgebaut. Der Backendpfad verwendet weiterhin `version6state`/`version6draft`,
+validiert Schema 7 aber mit dem gemeinsamen Widgetbaumvertrag und verhindert
+ein Zurücksetzen von Entwurf oder Livebestand auf ein älteres Schema.
+
+Der produktive Seitenrenderer mountet nur Wurzelwidgets in GridStack bzw.
+Freeform und setzt Kind-Widgets rekursiv in Container-Slots ein. Widgetdialoge
+speichern Elternfläche, Geschwisterreihenfolge und optionale Phone-
+Hochformatreihenfolge/-sichtbarkeit im selben Entwurf wie die normalen
+Widgetparameter. Bedingungs- und Phone-Sichtbarkeit sowie Live-Snapshots
+werden auch auf Kinder angewendet. Das Löschen eines Widgets entfernt seinen
+Teilbaum. Containerkopie, seitenübergreifendes Verschieben eines Teilbaums,
+Undo/Redo und Teilbaum-Vorlagen sind weiterhin nicht im Editor verfügbar;
+bei Containern sind die entsprechenden Kopier-/Verschiebeaktionen deshalb
+ausgeblendet. Slotgeometrie ist noch nicht separat konfigurierbar; Kind-
+Widgets behalten die bisher erforderlichen Raster-/Freeformgeometriefelder,
+die für die äußere Kollision nur bei Wurzelwidgets zählen.
+
+Der echte Editorbrowserlauf legt zwei Container an, ordnet einen dem anderen
+zu, speichert Phone-Regeln und prüft anschließend den produktiven Renderer
+auf Desktop und im Smartphone-Hochformat. Er verwendet für FHEM- und
+CMS-Dienste ausschließlich In-Memory-Testdoubles:
+
+```sh
+node --test --test-name-pattern='Regular widget editor creates|Widget tree preview' t/35_schema5_scaling.test.js
+node --test t/22_schema5_widget_panel.test.js t/146_widget_tree.test.js
+prove t/92_schema6_persistence.t t/147_widget_tree_boundary.t
+perl -c FHEM/01_FHEMCMS.pm
+npm run build:check
+git diff --check
+```
+
+Diese Browser- und Backendregressionen bestehen lokal. Eine Prüfung gegen
+eine laufende FHEM-Instanz steht zur Entwicklerabnahme noch aus; die Story
+#191 bleibt bis dahin offen und benötigt den Marker `needs-test`.
+
 ### Interaktive Widget-Verbund-Testwerkstatt (lokaler Prototyp, Refs #191)
 
 Die browserbasierte Werkstatt unter

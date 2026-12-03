@@ -55,6 +55,7 @@ export class FhemClient {
     this.socket = null;
     this.reconnectTimer = null;
     this.subscription = null;
+    this.widgetTreeSupported = false;
   }
 
   async token() {
@@ -299,12 +300,15 @@ export class FhemClient {
     const text = await this.command(`get ${this.cmsDevice} layoutformat`);
     const result = await this.parseJsonResult(text, 'Das Layoutformat konnte nicht gelesen werden');
     if (!result || typeof result !== 'object' || Array.isArray(result)
-      || ![4, 5, 6].includes(result.schemaVersion)
-      || (result.schemaVersion === 6 && result.freeform !== true)) {
+      || ![4, 5, 6, 7].includes(result.schemaVersion)
+      || (result.schemaVersion >= 6 && result.freeform !== true)
+      || (result.schemaVersion === 7 && result.widgetTree !== true)
+      || (result.widgetTree !== undefined && typeof result.widgetTree !== 'boolean')) {
       throw new Error('Unerwartete Antwort für das Layoutformat');
     }
     this.adminMenuEnabled = result.adminMenuEnabled === true;
-    this.freeformSupported = result.freeform === true || result.schemaVersion === 6;
+    this.freeformSupported = result.freeform === true || result.schemaVersion >= 6;
+    this.widgetTreeSupported = result.widgetTree === true;
     return result.schemaVersion;
   }
 
@@ -348,8 +352,10 @@ export class FhemClient {
     const text = await this.command(`get ${this.cmsDevice} ${this.freeformSupported ? 'version6state' : 'version5state'}`);
     const state = await this.parseJsonResult(text, 'Der versionierte Zustand konnte nicht gelesen werden');
     const isVersion5 = (config) => config && typeof config === 'object' && !Array.isArray(config)
-      && /^0{0,5}[56]$/.test(String(config.schemaVersion))
-      && (Number(config.schemaVersion) === 5 || this.freeformSupported);
+      && /^0{0,5}[567]$/.test(String(config.schemaVersion))
+      && (Number(config.schemaVersion) === 5
+        || Number(config.schemaVersion) <= 6 && this.freeformSupported
+        || Number(config.schemaVersion) === 7 && this.widgetTreeSupported);
     if (!state || typeof state !== 'object' || Array.isArray(state)
       || !isVersion5(state.live) || (state.draft !== null && !isVersion5(state.draft))
       || typeof state.token !== 'string' || !STATE_TOKEN.test(state.token)
@@ -448,7 +454,8 @@ export class FhemClient {
     const result = await this.parseJsonResult(text, 'Die Wiederherstellungsvorschau konnte nicht gelesen werden');
     const isSupported = (config) => config && typeof config === 'object' && !Array.isArray(config)
       && /^[0-9]{1,6}$/.test(String(config.schemaVersion))
-      && Number(config.schemaVersion) >= 1 && Number(config.schemaVersion) <= (this.freeformSupported ? 6 : 5);
+      && Number(config.schemaVersion) >= 1
+      && Number(config.schemaVersion) <= (this.widgetTreeSupported ? 7 : this.freeformSupported ? 6 : 5);
     if (!result || typeof result !== 'object' || Array.isArray(result)
       || !isSupported(result.live) || !isSupported(result.backup)
       || typeof result.token !== 'string' || !STATE_TOKEN.test(result.token)) {

@@ -5,6 +5,7 @@ import { freeformStartRect, isFreeform, resizeFreeformPage, syncSharedFreeformSi
 import { navigationStyle } from './fcui-schema5-appearance.js';
 import { conditionCost, validateVisibility } from './condition.js';
 import { markupConditionCost } from './condition-markup.js';
+import { createWidgetTree } from './widget-tree.js';
 
 const NAVIGATION = '__nav';
 const ID = /^[A-Za-z0-9_-]{1,64}$/;
@@ -38,7 +39,7 @@ function overlaps(a, b) {
 }
 
 function validateLayout(config, includeNavigation = true) {
-  if (!config || integer(config.schemaVersion, 5, 6) === null
+  if (!config || integer(config.schemaVersion, 5, 7) === null
     || config.settings?.layoutMode !== 'grid'
     || !SCHEMA5_GRID_COLUMNS.includes(integer(config.settings?.gridColumns, 12, 192))
     || !Array.isArray(config.pages) || config.pages.length < 1 || config.pages.length > 50) {
@@ -60,7 +61,7 @@ function validateLayout(config, includeNavigation = true) {
   const sharedSize = config.settings.sharedFreeformSize;
   const start = config.pages[0];
   if (Object.hasOwn(config.settings, 'sharedFreeformSize')
-    && (Number(config.schemaVersion) !== 6 || typeof sharedSize !== 'boolean'
+    && (Number(config.schemaVersion) < 6 || typeof sharedSize !== 'boolean'
       || (sharedSize && !isFreeform(start)))) throw new Error('Ungültige gemeinsame Freeform-Größe');
   const pages = new Set();
   for (const page of config.pages) {
@@ -76,7 +77,7 @@ function validateLayout(config, includeNavigation = true) {
     if (Object.hasOwn(page, 'kiosk') && typeof page.kiosk !== 'boolean') {
       throw new Error('Ungültiger Kioskmodus der Seite');
     }
-    if (page.layoutMode !== undefined && (Number(config.schemaVersion) !== 6
+    if (page.layoutMode !== undefined && (Number(config.schemaVersion) < 6
       || !['grid', 'freeform'].includes(page.layoutMode))) throw new Error('Ungültiger Seiten-Layoutmodus');
     const freeform = isFreeform(page);
     if (freeform) {
@@ -92,6 +93,7 @@ function validateLayout(config, includeNavigation = true) {
       throw new Error('Canvas und Navigationsgeometrie sind nur auf Freeform-Seiten erlaubt');
     }
     const ids = new Set();
+    const tree = Number(config.schemaVersion) === 7 ? createWidgetTree(page.widgets) : null;
     const budget = {rules:0, regex:0};
     const grids = includeNavigation ? [nav] : [];
     for (const widget of page.widgets) {
@@ -100,9 +102,10 @@ function validateLayout(config, includeNavigation = true) {
         throw new Error(`Ungültige oder doppelte Widget-ID auf Seite ${page.id}`);
       }
       ids.add(widget.id);
-      if (widget.type === 'fhem-container'
-        || ['placement','responsive'].some(key => Object.hasOwn(widget, key))) {
-        throw new Error('Widget-Verbunddaten werden in Schema 5/6 noch nicht unterstuetzt');
+      if ((widget.type === 'fhem-container'
+          || ['placement','responsive'].some(key => Object.hasOwn(widget, key)))
+        && Number(config.schemaVersion) !== 7) {
+        throw new Error('Widget-Verbunddaten werden erst in Schema 7 unterstützt');
       }
       if (Object.hasOwn(widget, 'visibility')) {
         validateVisibility(widget.visibility);
@@ -135,6 +138,7 @@ function validateLayout(config, includeNavigation = true) {
       }
       if (widget.rect !== undefined || widget.hideOnMobile !== undefined || Object.hasOwn(widget, 'groupId')) throw new Error('Freeform-Daten auf einer Rasterseite');
       const current = geometry(widget.grid, columns);
+      if (tree?.nodes.get(widget.id).widget.placement?.parent !== undefined) continue;
       if (grids.some((other) => overlaps(current, other))) {
         throw new Error(`Rasterüberschneidung auf Seite ${page.id}`);
       }
@@ -158,7 +162,9 @@ export function schema5GridItems(config, pageId) {
   const page = config.pages.find((entry) => entry.id === pageId);
   if (!page) throw new Error('Unbekannte Seite');
   return [{ id: NAVIGATION, grid: geometry(config.navigation.grid, columns) },
-    ...(isFreeform(page) ? [] : page.widgets.map((widget) => ({ id: widget.id, grid: geometry(widget.grid, columns) })))]
+    ...(isFreeform(page) ? [] : page.widgets
+      .filter(widget => widget.placement?.parent === undefined)
+      .map((widget) => ({ id: widget.id, grid: geometry(widget.grid, columns) })))]
     .map(({ id, grid }) => ({ id, x: grid.col - 1, y: grid.row - 1, w: grid.w, h: grid.h }));
 }
 
@@ -202,7 +208,7 @@ export function changePageLayout(config, pageId, mode, canvas, measurements) {
       } else {
         resizeFreeformPage(page, canvas.width, canvas.height);
       }
-      config.schemaVersion = 6;
+      if (Number(config.schemaVersion) < 6) config.schemaVersion = 6;
       page.layoutMode = mode;
       page.canvas = canvas;
     } else if (isFreeform(page)) {

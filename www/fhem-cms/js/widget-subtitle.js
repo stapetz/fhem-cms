@@ -1,4 +1,4 @@
-const nativeSubtitle = new Set(['smart-card', 'fhem-switch']);
+const nativeSubtitle = new Set(['smart-card', 'fhem-switch', 'fhem-container']);
 
 export function usesNativeSubtitle(type) {
   return nativeSubtitle.has(type);

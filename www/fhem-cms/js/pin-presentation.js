@@ -26,6 +26,7 @@ export const PIN_TYPES = Object.freeze({
   'fhem-html': {},
   text: {forceCard: true},
   'fhem-link': {forceCard: true},
+  'fhem-container': {forceCard: true},
 });
 
 export function pinKeepsCard(widget) {

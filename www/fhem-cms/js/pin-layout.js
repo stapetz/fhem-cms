@@ -9,8 +9,8 @@ export function centerNewPin(widget, canvas) {
 export function validatePinPage(page, schemaVersion) {
   for (const key of ['renderAsPins', 'backgroundDim']) {
     if (!Object.hasOwn(page, key)) continue;
-    if (Number(schemaVersion) !== 6 || page.layoutMode !== 'freeform') {
-      throw new Error(`${key} ist nur auf Schema-6-Freeform-Seiten erlaubt`);
+    if (Number(schemaVersion) < 6 || page.layoutMode !== 'freeform') {
+      throw new Error(`${key} ist nur auf Schema-6+-Freeform-Seiten erlaubt`);
     }
     const value = page[key];
     if (key === 'renderAsPins' ? typeof value !== 'boolean'

@@ -1,1 +1,1 @@
-export const FRONTEND_VERSION = '1.54.7-dev';
+export const FRONTEND_VERSION = '1.54.8-dev';

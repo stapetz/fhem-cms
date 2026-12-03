@@ -72,28 +72,36 @@ Spezialwidgets bewahren ihre inhaltsspezifische Darstellung.
 
 ### Widget-Verbund: allgemeiner Inhaltsflaechenvertrag (Refs #191)
 
-**Status: Darstellungsbasis als isolierter, inaktiver Browserpilot vorhanden;
-noch kein unterstuetztes Speicherformat oder bedienbares Feature.**
+**Status: lokaler Schema-7-Editorpilot fuer Container und Kind-Widgets.**
 Der unabhaengige Slideshow-Hoehenfix fuehrt keine Containerdaten ein.
 `widget-tree.js`, `cms-widget-container.js` und `widget-tree-preview.js`
-pruefen den unten beschriebenen Hierarchie-/Darstellungsvertrag mit echten
-Bestandswidgets. Slottypen und Ressourcenlimits stammen gemeinsam aus
+bilden die Hierarchie-/Darstellungsbasis. Der regulaere Widgetdialog kann
+Container anlegen, Widgets einer benannten Inhaltsflaeche zuordnen und
+Geschwisterreihenfolge sowie Phone-Hochformatregeln speichern. Der produktive
+Renderer mountet nur Wurzelwidgets in GridStack/Freeform und setzt Kindwidgets
+rekursiv in Container-Slots ein. Das flache `page.widgets`-Register bleibt die
+Quelle der Wahrheit. Schema 5/6 bleiben flach; Struktur- und Responsive-Daten
+heben den Entwurf ausdruecklich auf Schema 7 an.
+
+Slottypen und Ressourcenlimits stammen gemeinsam aus
 `FHEM/lib/FHEMCMS/widget-tree-contract.json`; `widgetSlots` nutzt das beim
 Build erzeugte und tief eingefrorene Browsermodul. Das Backend nutzt dieselbe
-Quelle fuer die isolierte `FHEMCMS_ValidateWidgetTree`-Strukturpruefung,
-nicht eine zweite unabhaengige Typenliste. Nach Vertragsaenderungen immer
-`npm run build` ausfuehren; Buildcheck prueft die generierte Ausgabe.
-Diese Pruefung ersetzt weder typspezifische Blattvalidierung noch
-die Groessenpruefung der tatsaechlichen Transportbytes. Insbesondere sind
-native JSON-Serialisierungen von Gleitkommazahlen nicht laufzeitidentisch.
-Vor Aktivierung muss der Pilot auch Backend, Entwurf/Live und Vorlagen abdecken.
+Quelle fuer `FHEMCMS_ValidateWidgetTree`, nicht eine zweite unabhaengige
+Typenliste. Schema 7 wird ueber die vorhandenen `version6state`- und
+`version6draft`-Transportpfade gelesen und geschrieben; der Backendpfad
+validiert den Baum und verhindert, dass Schema-7-Entwurf oder Livebestand
+auf ein aelteres Schema zurueckgesetzt werden. Die Strukturpruefung ersetzt
+weder typspezifische Blattvalidierung noch die Groessenpruefung der echten
+Transportbytes. Nach Vertragsaenderungen immer `npm run build` ausfuehren;
+Buildcheck prueft die generierte Ausgabe.
 
-Der aktuelle Darstellungspilot nutzt zustandserhaltendes `Element.moveBefore`.
-Fehlt die benoetigte Browserfaehigkeit, wird eine Reihenfolgeaenderung vorab
-sichtbar als Fehler abgelehnt; bestehende DOM-/Sichtbarkeitsreihenfolge bleibt
-erhalten. Container und Slideshow unterstuetzen `connectedMoveCallback`.
-Vor Produktivaktivierung sind eine portable Browserloesung und die
-Lifecyclepruefung weiterer Widgettypen notwendig.
+Der Editor speichert Elternflaeche und Geschwisterreihenfolge; Phone-
+Hochformatreihenfolge und -sichtbarkeit sind optional. Live-Snapshots und
+Sichtbarkeit werden auch fuer Kinder angewendet. Das Loeschen entfernt den
+gesamten Unterbaum. Containerkopie, seitenuebergreifendes Verschieben,
+allgemeines Undo/Redo und Teilbaumvorlagen sind noch nicht integriert; die
+entsprechenden Containeraktionen bleiben ausgeblendet. Die Abnahme weiterer
+Widget-Lifecyclepfade ist noch offen.
 
 #### Geltungsbereich und Erweiterungspunkt
 
@@ -129,7 +137,7 @@ die der Elternzuordnung widersprechen koennen. Die Hierarchie wird aus
 diesem Register abgeleitet; Konfiguration und Devicebindungen existieren
 weiterhin genau einmal pro Widget.
 
-Die spaetere Validierung prueft vor jeder Darstellung/Speicherung:
+Die gemeinsame Baumvalidierung prueft vor jeder Darstellung/Speicherung:
 
 - Eltern existieren auf derselben Seite und bieten den angegebenen Slot an.
 - IDs bleiben seitenweit eindeutig, auch zwischen verschiedenen Slots.
@@ -142,8 +150,11 @@ Die spaetere Validierung prueft vor jeder Darstellung/Speicherung:
   ist in JS und Perl identisch und wird bei 16/17 getestet.
   Rekursive Verschachtelung ist nicht auf eine feste Produktebene beschraenkt,
   aber kein Versprechen unbegrenzter CPU-/Speicherressourcen.
-- Interne Geometrie gehoert zum jeweiligen Slot, nie zum Seitenraster.
-  Eltern-/Slotwechsel validieren die neue Geometrie atomar.
+- Ziel: interne Geometrie gehoert zum jeweiligen Slot, nie zum Seitenraster;
+  Eltern-/Slotwechsel validieren neue Geometrie atomar. Im aktuellen Pilot
+  behalten Kindwidgets die erforderlichen Raster-/Freeformgeometriefelder;
+  fuer aeussere Rasterkollisionen zaehlen nur Wurzelwidgets. Separate
+  Slotgeometrie ist noch nicht implementiert.
 
 Nur Wurzelwidgets gehen an das aeussere GridStack-/Freeformlayout.
 Kinder bleiben Teil ihres Containers. Reihenfolge wird pro Geschwistermenge
@@ -211,30 +222,27 @@ Geometrie benoetigen weiterhin vollstaendige Zielkontextvalidierung.
 Die bisherigen Vorlagenschnittstellen lehnen solche Register weiterhin ab.
 
 Ein Containerdokument wird nicht heimlich als Schema 5/6 gespeichert.
-Der Pilot muss eine neue Formatversion mit ausdruecklicher,
-verlustfreier Entwurfsuebernahme einfuehren; alte Leser muessen unbekannte
-Versionen sichtbar ablehnen statt Kinder als freie Seitenwidgets anzuzeigen.
-Die Versionsnummer ist erst mit vollstaendiger Read-/Write-Unterstuetzung
-in allen Transport-, Backup- und Vorlagenpfaden zu aktivieren.
-Bestehende Seiten werden nicht automatisch konvertiert; Entwurf und
-Livebestand bleiben bis zur bestaetigten Veroeffentlichung getrennt.
+Der reguläre Editor und die Entwurf-/Livepfade unterstuetzen Schema 7 bereits;
+bestehende Seiten werden nicht automatisch konvertiert. Backup- und
+Vorlagenpfade sowie Teilbaumkopie/-transfer sind noch nicht integriert und
+muessen Schema 7 sichtbar und verlustfrei behandeln, bevor sie solche
+Dokumente akzeptieren. Entwurf und Livebestand bleiben getrennt.
 
-Vor einem bedienbaren Pilot muessen mindestens diese bestehenden Flaechen
-denselben Hierarchieindex verwenden:
+Die noch offenen Integrationsflaechen sind:
 
 | Flaeche | Erforderliche Integration |
 |---|---|
-| `fcui-schema5-layout.js`, `01_FHEMCMS.pm` | Gleiche Struktur-/Typ-/Budgetvalidierung und Formatversion |
-| `widget-factory.js`, `fcui-schema5-widgets.js` | Gemeinsame Slotfaehigkeiten, einmaliger Mount, Updates fuer alle Knoten |
-| Freeform-/GridStackansicht | Nur Wurzeln aussen, Kinder in internen Layouts, korrekte Autohoehen |
-| `fcui-schema5-draft.js`, Widgetsession | Atomare Teilbaumoperationen, IDs, Besitz und gespeicherte Geometrie erhalten |
-| Widget-/Seiten-/Settingsvorschauen | Gleiche Hierarchie und Groessenaufloesung, bestehende Aktionssperren |
-| Blueprints, Assets, Links/Popups | Teilbaumreferenzen, Mediennutzung und Linkziele vollstaendig pruefen |
-| Editor, Gruppen, vorhandenes Undo/Redo | Eltern-/Kindauswahl, Slotwechsel, Ruecknahme und Loeschumfang eindeutig |
+| Backup und Wiederherstellung | Schema 7 erkennen und ohne Datenverlust erhalten |
+| Blueprints/Vorlagen | Teilbaumreferenzen, Mediennutzung und Linkziele validieren |
+| Editoraktionen | Teilbaumkopie/-transfer und Undo/Redo sicher integrieren |
+| Slotlayout | Separate interne Geometrie und atomare Slotwechsel definieren |
+| Widget-Lifecycle | Weitere Widgettypen bei Update, Sichtbarkeit und Layoutwechsel testen |
 
-Der erste vertikale Pilot prueft Text, Einzelbild und laufende Slideshow
-auf mindestens drei Ebenen, anschliessend einen nicht medienbezogenen
-Devicewidgettyp. Erst dann fachlich geeignete weitere Elternwidgets anbinden.
+Der Browserregressionslauf prueft das Anlegen verschachtelter Container,
+Widgetdialog-Speicherung, Phone-Hochformat und produktive Darstellung auf
+Desktop und Mobil. Eine Abnahme gegen eine laufende FHEM-Instanz ist noch
+nicht erfolgt. Erst nach dieser Abnahme und Abschluss der offenen Pfade
+weitere fachlich geeignete Elternwidgets anbinden.
 Auto-Grid (#292), eigenes Phone-Pixellayout (#219) und FTUI-Import (#276)
 bleiben getrennte Vorhaben, die denselben Vertrag spaeter nutzen koennen.
 

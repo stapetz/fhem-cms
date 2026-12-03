@@ -1,0 +1,10 @@
+{
+  "date": "2026-12-03",
+  "version": "1.54.8-dev",
+  "title": "Schema-7-Widget-Verbund im regulaeren Editor integrieren",
+  "changes": [
+    "Container und Kindwidgets im regulaeren Widgetdialog konfigurieren und verschachtelt darstellen.",
+    "Phone-Hochformatregeln, Schema-7-Persistenz sowie Editor- und Rendererregressionen ergaenzen.",
+    "Containerkopie, Teilbaumtransfer, Undo/Redo und separate Slotgeometrie bleiben offen."
+  ]
+}

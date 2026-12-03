@@ -225,4 +225,23 @@ like(FHEMCMS_WriteVersion5Draft($dataDir, $longDraft, $longState->{token}, 1), q
 my ($afterLongError) = FHEMCMS_ReadVersion5State($dataDir, 1);
 is($afterLongError->{token}, $longState->{token}, 'rejected oversized HTML does not modify the draft');
 
+my $treeDraft = $json->decode($json->encode($longState->{draft}));
+$treeDraft->{schemaVersion} = 7;
+push(@{$treeDraft->{pages}[0]{widgets}}, {
+    id => 'tree-container', type => 'fhem-container', title => 'Messwerte',
+    grid => {col => 1, row => 50, w => 6, h => 5},
+}, {
+    id => 'tree-value', type => 'fhem-value', device => 'Demo', reading => 'temperature',
+    grid => {col => 1, row => 2, w => 3, h => 2},
+    placement => {parent => 'tree-container', slot => 'content'},
+    responsive => {phonePortrait => {hidden => JSON::PP::true}},
+});
+is(FHEMCMS_WriteVersion5Draft($dataDir, $treeDraft, $longState->{token}, 1), undef,
+    'schema 7 widget tree can be introduced directly from a grid-only schema 5 draft');
+my ($treeState, $treeError) = FHEMCMS_ReadVersion5State($dataDir, 1);
+is($treeError, undef, 'schema 7 widget-tree draft reloads');
+is($treeState->{draft}{schemaVersion}, 7, 'schema 7 is persisted in the draft');
+is_deeply($treeState->{draft}{pages}[0]{widgets}[-1]{placement},
+    {parent => 'tree-container', slot => 'content'}, 'nested widget placement survives persistence');
+
 done_testing();

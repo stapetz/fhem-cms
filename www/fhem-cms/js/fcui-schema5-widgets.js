@@ -11,6 +11,7 @@ import { mountPinEditor } from './pin-editor.js';
 import { evaluateCondition } from './condition.js';
 import { lookupValue } from './freehtml.js';
 import { isEventInPopup } from './modal-dialog.js';
+import { createWidgetTree } from './widget-tree.js';
 
 export function mountSchema5Widgets(GridStack, root, config, pageId, navigation, services, snapshots, editing) {
   if (!navigation || !services || typeof services !== 'object' || !(snapshots instanceof Map)) {
@@ -30,7 +31,9 @@ export function mountSchema5Widgets(GridStack, root, config, pageId, navigation,
     page.navigationRect = cmsPageNavigationRect(config);
   }
   const widgets = new Map(page.widgets.map((widget) => [widget.id, widget]));
+  const tree = Number(config.schemaVersion) === 7 ? createWidgetTree(page.widgets) : null;
   const elements = new Map();
+  const treeWrappers = new Map();
   let currentSnapshots = snapshots;
   let currentStale = null;
   const createCard = id => {
@@ -95,13 +98,72 @@ export function mountSchema5Widgets(GridStack, root, config, pageId, navigation,
       });
     }
     elements.set(id, element);
+    const node = tree?.nodes.get(id);
+    if (node?.slots.size) {
+      for (const slot of node.slots.keys()) {
+        for (const child of tree.children(id,slot)) {
+          const wrapper = root.ownerDocument.createElement('div');
+          wrapper.className = 'cms-widget-tree-child';
+          wrapper.dataset.widgetId = child.widget.id;
+          wrapper.slot = slot;
+          treeWrappers.set(child.widget.id,wrapper);
+          wrapper.style.position = 'relative';
+          wrapper.append(createWidget(child.widget.id));
+          if (editing) {
+            wrapper.tabIndex = 0;
+            wrapper.setAttribute('role', 'group');
+            wrapper.setAttribute('aria-label', `${child.widget.title || child.widget.id} bearbeiten`);
+            wrapper.addEventListener('click', event => {
+              event.stopPropagation();
+              if (event.target.closest?.('.cms-widget-tools')) return;
+              selectGridWidget(null);
+              wrapper.classList.toggle('cms-widget-selected');
+            });
+            wrapper.addEventListener('keydown', event => {
+              if (event.target !== wrapper || !['Enter', ' '].includes(event.key)) return;
+              event.preventDefault();
+              selectGridWidget(null);
+              wrapper.classList.toggle('cms-widget-selected');
+            });
+            const controls = root.ownerDocument.createElement('div');
+            controls.className = 'cms-widget-tools';
+            const edit = root.ownerDocument.createElement('button');
+            edit.type = 'button';
+            edit.className = 'cms-widget-config';
+            edit.textContent = '✎';
+            edit.title = 'Widget einstellen';
+            edit.setAttribute('aria-label', edit.title);
+            edit.addEventListener('click', () => editing.onEdit(child.widget.id));
+            controls.append(edit);
+            if (typeof editing.onDelete === 'function') {
+              const remove = root.ownerDocument.createElement('button');
+              remove.type = 'button';
+              remove.className = 'cms-widget-delete';
+              remove.textContent = '×';
+              remove.title = tree.nodes.get(child.widget.id)?.slots.size
+                ? 'Widget und Unterwidgets löschen' : 'Widget löschen';
+              remove.setAttribute('aria-label', remove.title);
+              remove.addEventListener('click', () => editing.onDelete(child.widget.id));
+              controls.append(remove);
+            }
+            wrapper.append(controls);
+          }
+          element.append(wrapper);
+        }
+      }
+    }
     return element;
   };
   const previewDevice = params.get('mode') === 'preview' && params.get('cms-device');
   const mobilePreview = previewDevice === 'mobile' || previewDevice === 'tablet';
+  const phonePortraitPreview = previewDevice === 'mobile';
   const gridRoot = !pixel && commonCanvas ? root.ownerDocument.createElement('div') : root;
   if (gridRoot !== root) gridRoot.className = 'grid-stack cms-schema5-grid cms-shared-canvas-grid';
-  const framePage = pixel ? page : commonCanvas && {
+  const framePage = pixel ? {
+    ...page,
+    widgets:tree ? page.widgets.filter(widget => tree.nodes.get(widget.id).widget.placement?.parent === undefined)
+      : page.widgets,
+  } : commonCanvas && {
     canvas: commonCanvas, widgets: [],
     navigationRect: cmsPageNavigationRect(config),
   };
@@ -146,6 +208,9 @@ export function mountSchema5Widgets(GridStack, root, config, pageId, navigation,
   }
   let destroyed = false;
   const selectGridWidget = selected => {
+    for (const wrapper of root.querySelectorAll('.cms-widget-tree-child.cms-widget-selected')) {
+      wrapper.classList.remove('cms-widget-selected');
+    }
     for (const wrapper of gridRoot.children) {
       if (wrapper !== selected && wrapper.classList.contains('cms-widget-selected')
         && wrapper.contains(root.ownerDocument.activeElement)) root.ownerDocument.activeElement.blur();
@@ -211,7 +276,7 @@ export function mountSchema5Widgets(GridStack, root, config, pageId, navigation,
       edit.setAttribute('aria-label', edit.title);
       edit.addEventListener('click', () => editing.onEdit(id));
       controls.append(edit);
-      if (widget && typeof editing.onDuplicate === 'function') {
+      if (widget && !tree?.nodes.get(id)?.slots.size && typeof editing.onDuplicate === 'function') {
         const duplicate = document.createElement('button');
         duplicate.type = 'button';
         duplicate.className = 'cms-widget-duplicate';
@@ -222,7 +287,8 @@ export function mountSchema5Widgets(GridStack, root, config, pageId, navigation,
         duplicate.addEventListener('click', () => editing.onDuplicate(id));
         controls.append(duplicate);
       }
-      if (widget && typeof editing.onMove === 'function') {
+      if (widget && widget.type !== 'fhem-container' && !widget.placement && !widget.responsive
+        && !tree?.nodes.get(id)?.slots.size && typeof editing.onMove === 'function') {
         const move = document.createElement('button');
         move.type = 'button';
         move.className = 'cms-widget-move';
@@ -273,21 +339,51 @@ export function mountSchema5Widgets(GridStack, root, config, pageId, navigation,
     ? mountFreeformEditor(root, framePage, frame, editing, navigation, true) : null;
   const stopPinEditor = freeform && editing?.onFreeformChange && !editing.onFreeformChanges
     ? mountPinEditor(root, page, freeform, editing) : null;
+  const responsiveAbort = new AbortController();
   const updateVisibility = () => {
+    const phonePortrait = phonePortraitPreview || root.ownerDocument.defaultView.matchMedia?.(
+      '(max-width: 600px) and (orientation: portrait)').matches === true;
     for (const [id, widget] of widgets) {
-      if (!widget.visibility) continue;
-      const wrapper = pixel ? freeform.wrappers.get(id)
-        : elements.get(id)?.closest('.grid-stack-item');
+      const wrapper = treeWrappers.get(id) || (pixel ? freeform.wrappers.get(id)
+        : elements.get(id)?.closest('.grid-stack-item'));
       if (!wrapper) continue;
       const result = widget.visibility
         ? evaluateCondition(widget.visibility.condition, (device, reading) => lookupValue(currentSnapshots, device, reading))
         : true;
+      const responsiveHidden = phonePortrait && widget.responsive?.phonePortrait?.hidden === true;
+      const collapseHidden = result !== true && widget.visibility?.mode === 'collapse'
+        && (pixel || phonePortrait);
+      const conditionHidden = result !== true && widget.visibility?.mode !== 'keep-space'
+        && (widget.visibility?.mode !== 'collapse' || collapseHidden);
+      if (treeWrappers.has(id)) {
+        wrapper.hidden = responsiveHidden || conditionHidden;
+        wrapper.style.visibility = result !== true && !conditionHidden ? 'hidden' : '';
+        wrapper.setAttribute('aria-hidden', String(wrapper.hidden || result !== true));
+      } else {
+        wrapper.hidden = responsiveHidden;
+      }
       wrapper.toggleAttribute('data-condition-inactive', result !== true);
       wrapper.toggleAttribute('data-condition-collapse', result !== true && widget.visibility?.mode === 'collapse');
       wrapper.toggleAttribute('data-condition-editor', Boolean(editing) && result !== true);
       if (!editing && result !== true) popup.closeWidget(id);
     }
+    if (tree) {
+      for (const node of tree.nodes.values()) {
+        if (!node.slots.size) continue;
+        const container = elements.get(node.widget.id);
+        container.phonePortrait = phonePortrait;
+        for (const slot of node.slots.keys()) {
+          for (const [order, child] of tree.children(node.widget.id,slot,phonePortrait).entries()) {
+            treeWrappers.get(child.widget.id).style.order = String(order);
+          }
+        }
+        container.requestUpdate();
+      }
+    }
   };
+  const browser = root.ownerDocument.defaultView;
+  browser.addEventListener('resize', updateVisibility, {signal:responsiveAbort.signal});
+  browser.addEventListener('orientationchange', updateVisibility, {signal:responsiveAbort.signal});
   updateVisibility();
   return {
     measureGrid() {
@@ -337,6 +433,7 @@ export function mountSchema5Widgets(GridStack, root, config, pageId, navigation,
       destroyed = true;
       popup.close();
       gridKeys.abort();
+      responsiveAbort.abort();
       grid?.destroy(false);
       if (grid) root.style.removeProperty?.('height');
       stopEditor?.();

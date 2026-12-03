@@ -68,6 +68,8 @@ export const WIDGET_PREVIEWS = {
     {systemDevice:'Vorschau'}],
   text: ['Zeigt einen formatierten Textbaustein.',
     {html:'<h2>Willkommen</h2><p>Ein eigener Textbaustein.</p>'}],
+  'fhem-container': ['Ordnet andere Widgets in benannten Inhaltsflächen an.',
+    {showTitle:true}],
   'fhem-link': ['Öffnet eine andere CMS-Seite über eine gestaltbare Kachel.',
     {links:[{id:'one',kind:'internal',page:'start',text:'Details',textPosition:'above',
       showText:true,target:'self',grid:{col:1,row:1,w:6,h:3}}]}],
