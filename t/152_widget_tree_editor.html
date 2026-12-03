@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="de">
+<meta charset="utf-8">
+<title>Widget-Verbund im CMS-Editor</title>
+<link rel="stylesheet" href="../www/fhem-cms/css/fhem-cms.css">
+<link rel="stylesheet" href="../www/fhem-cms/css/fcui-gridstack.css">
+<pre id="result">RUNNING</pre>
+<div id="first-panel"></div>
+<div id="second-panel"></div>
+<div id="rendered-page"></div>
+<script type="module">
+import { Schema5DraftController } from '../www/fhem-cms/js/fcui-schema5-draft.js';
+import { Schema5WidgetPanel } from '../www/fhem-cms/js/fcui-schema5-widget-panel.js';
+import { mountSchema5Widgets } from '../www/fhem-cms/js/fcui-schema5-widgets.js';
+import { GridStack } from '../www/fhem-cms/js/fcui-runtime.js';
+
+const output = document.querySelector('#result');
+const initial = {
+  schemaVersion:5,
+  settings:{layoutMode:'grid',gridColumns:12},
+  navigation:{orientation:'horizontal',grid:{col:1,row:1,w:12,h:1}},
+  pages:[{id:'start',title:'Start',widgets:[]}],
+};
+let stored = {live:initial,draft:null,token:'a'.repeat(64)};
+let version = 1;
+const controller = new Schema5DraftController({
+  widgetTreeSupported:true,
+  read:async () => structuredClone(stored),
+  save:async (draft,token) => {
+    if (token !== stored.token) throw new Error('Zustand veraltet');
+    stored = {live:stored.live,draft:structuredClone(draft),token:String(++version).repeat(64)};
+  },
+  publish:async () => {},
+  discard:async () => {},
+});
+const services = {widgetTreeSupported:true,freeformSupported:true};
+const waitFor = async predicate => {
+  for (let count = 0; count < 150; count++) {
+    if (predicate()) return;
+    await new Promise(resolve => setTimeout(resolve,20));
+  }
+  throw new Error('Zeitüberschreitung im Widget-Editor');
+};
+let checks = 0;
+const check = (condition,message) => {
+  if (!condition) throw new Error(message);
+  checks++;
+};
+const addContainer = async (panelRoot, title, parent = '') => {
+  const panel = new Schema5WidgetPanel({root:panelRoot,controller,services,pageId:'start',
+    token:controller.snapshot().token,onClose() {}});
+  const choice = [...panelRoot.querySelectorAll('.cms-widget-choice')]
+    .find(button => button.textContent === 'Widget-Container');
+  if (!choice) throw new Error('Widget-Container wird nicht angeboten');
+  choice.click();
+  const host = panelRoot.querySelector('.cms-widget-dialog-host');
+  await waitFor(() => host.firstElementChild?.shadowRoot?.querySelector('[data-dialog]')?.open);
+  const item = host.firstElementChild;
+  const dialog = item.shadowRoot.querySelector('[data-dialog]');
+  const titleInput = dialog.querySelector('input[maxlength="64"]');
+  titleInput.value = title;
+  titleInput.dispatchEvent(new Event('input',{bubbles:true,composed:true}));
+  const placement = dialog.querySelector('[data-widget-parent]');
+  if (parent) {
+    placement.value = parent;
+    placement.dispatchEvent(new Event('change',{bubbles:true,composed:true}));
+  }
+  const hidden = dialog.querySelector('[data-phone-portrait-hidden]');
+  hidden.checked = true;
+  const phoneOrder = [...dialog.querySelectorAll('input[type="number"]')].at(-1);
+  phoneOrder.value = '1';
+  dialog.querySelector('form').requestSubmit();
+  await waitFor(() => !dialog.open && stored.draft?.pages[0].widgets.length > 0);
+  panel.close();
+  return stored.draft.pages[0].widgets.at(-1);
+};
+
+try {
+  await controller.reload();
+  const root = await addContainer(document.querySelector('#first-panel'),'Messwerte');
+  check(stored.draft.schemaVersion === 7,'Containeranlage hebt den Entwurf auf Schema 7');
+  check(root.type === 'fhem-container' && root.title === 'Messwerte',
+    'neuer Container wird mit seinen Dialogwerten gespeichert');
+  const child = await addContainer(document.querySelector('#second-panel'),'Temperaturen',
+    `${root.id}|content`);
+  check(child.placement?.parent === root.id && child.placement?.slot === 'content',
+    'regulärer Widgetdialog speichert die ausgewählte Elternfläche');
+  check(child.placement.order === 0,'Geschwisterreihenfolge wird gespeichert');
+  check(child.responsive?.phonePortrait?.hidden === true
+    && child.responsive.phonePortrait.order === 1,
+  'Smartphone-Hochformatregeln werden im selben Entwurf gespeichert');
+  const renderRoot = document.querySelector('#rendered-page');
+  const mount = mountSchema5Widgets(GridStack,renderRoot,stored.draft,'start',
+    document.createElement('nav'),{setCommand:async () => {},iconUrl:() => ''},new Map());
+  const components = [...renderRoot.querySelectorAll('cms-widget-container')];
+  const nested = components.find(element => element.config.id === child.id);
+  const phonePortrait = new URLSearchParams(location.search).get('cms-device') === 'mobile';
+  await nested.updateComplete;
+  check(components.length === 2 && nested.parentElement.classList.contains('cms-widget-tree-child'),
+    'gespeicherte Container werden vom produktiven Seitenrenderer rekursiv aufgebaut');
+  check(nested.parentElement.hidden === phonePortrait,
+    'Kind-Sichtbarkeit stimmt im Desktop- und Smartphone-Hochformat');
+  const outer = components.find(element => element.config.id === root.id);
+  await outer.updateComplete;
+  check(outer.shadowRoot.querySelector('[part="content"]').hidden === phonePortrait,
+    'Inhaltsflächen reagieren auf die responsive Kind-Sichtbarkeit');
+  mount.destroy();
+  check(renderRoot.querySelectorAll('.cms-widget-tree-child').length === 0,
+    'Rendererabbau entfernt den Widgetbaum vollständig');
+  output.dataset.result = 'pass';
+  output.textContent = JSON.stringify({checks});
+} catch (error) {
+  output.dataset.result = 'fail';
+  output.textContent = error.stack || String(error);
+}
+</script>

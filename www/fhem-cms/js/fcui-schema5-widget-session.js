@@ -109,6 +109,13 @@ export class Schema5WidgetSession {
 
   #withPlacement(widget) {
     const candidate = structuredClone(widget);
+    for (const key of ['placement', 'responsive']) {
+      if (candidate[key] === null) {
+        delete candidate[key];
+      } else if (candidate[key] === undefined && this.#widget[key] !== undefined) {
+        candidate[key] = structuredClone(this.#widget[key]);
+      }
+    }
     if (this.#widget.rect) {
       candidate.rect = structuredClone(this.#widget.rect);
       if (this.#widget.position !== undefined) candidate.position = structuredClone(this.#widget.position);

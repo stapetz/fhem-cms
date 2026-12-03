@@ -15,6 +15,7 @@ import { createWidgetPreview } from './widget-preview.js';
 import { showCmsModal } from './modal-dialog.js';
 import { openConditionWizard } from './condition-wizard.js';
 import { mountWidgetDialogPreview } from './widget-dialog-preview.js';
+import { createWidgetTree, widgetSlots } from './widget-tree.js';
 
 const WIDGET_TYPES = [
   ['thermostat', 'Thermostat', 't', 4, 2, { device: '', readings: { actual: '', target: '' } }],
@@ -43,6 +44,7 @@ const WIDGET_TYPES = [
   ['fhem-chart', 'Diagramm', 'g', 6, 10, { device: '', reading: '' }],
   ['fhem-graph', 'Graph', 'graph', 6, 10, {series: [], chartType:'line', aggregation:'last', range:'24h', granularity:'auto'}],
   ['fhem-calllist', 'Anrufliste', 'a', 6, 6, { device: '', limit: 5, columns: ['state', 'party', 'timestamp', 'duration'] }],
+  ['fhem-container', 'Widget-Container', 'container', 6, 6, { title: '', showTitle: true }],
   ['fhem-solarflow', 'SolarFlow', 'f', 5, 14, { readings: {} }],
   ['fhem-solar-energy', 'Solar und Energiefluss', 'e', 12, 12, { readings: {}, sections: [] }],
   ['fhem-volvoconnect', 'VolvoConnect', 'o', 4, 4, { device: '', showGallery: true }],
@@ -176,6 +178,7 @@ export class Schema5WidgetPanel {
     const query = this.#search.value.trim().toLowerCase();
     let matches = 0;
     for (const [type, name] of [...WIDGET_TYPES].sort((a, b) => a[1].localeCompare(b[1], 'de'))) {
+      if (type === 'fhem-container' && this.#services.widgetTreeSupported !== true) continue;
       if (this.#deviceFirst && (!this.#selectedDevice || (!this.#showAllWidgets && !this.#suggestions.has(type)))) continue;
       if (query && !name.toLowerCase().includes(query)) continue;
       matches += 1;
@@ -317,7 +320,7 @@ export class Schema5WidgetPanel {
       grid: { col: 1, row: 1, w: 4, h: 3 } }];
     if (isFreeform(page)) {
       widget.rect = freeformStartRect({}, page.widgets.length, page.canvas, Number(config.settings.gridColumns));
-      if (page.renderAsPins === true) {
+      if (page.renderAsPins === true && widget.type !== 'fhem-container') {
         centerNewPin(widget, page.canvas);
       } else {
         widget.rect = centeredFreeformRect(widget.rect, page.canvas);
@@ -328,6 +331,7 @@ export class Schema5WidgetPanel {
         config.navigation.grid, page.widgets, config.settings.pageCanvas);
     }
     const candidate = structuredClone(config);
+    if (storedType === 'fhem-container') candidate.schemaVersion = 7;
     candidate.pages.find((entry) => entry.id === this.#page).widgets.push(widget);
     schema5GridItems(candidate, this.#page);
     return widget;
@@ -364,9 +368,14 @@ export class Schema5WidgetPanel {
         }
       }
       services.pages = (this.#state.draft || this.#state.live).pages.map(({ id, title }) => ({ id, title }));
+      const page = (this.#state.draft || this.#state.live).pages.find(entry => entry.id === this.#page);
       let forceCard;
       let pinReadings;
       let subtitleInput;
+      let placementSelect;
+      let placementOrder;
+      let phonePortraitHidden;
+      let phonePortraitOrder;
       let disposePreview;
       let visibility = widget.visibility ? structuredClone(widget.visibility) : null;
       let conditionPending = false;
@@ -385,6 +394,27 @@ export class Schema5WidgetPanel {
           }
           if (visibility) args[0].visibility = structuredClone(visibility);
           else delete args[0].visibility;
+          if (placementSelect) {
+            if (placementSelect.value) {
+              const [parent, slot] = placementSelect.value.split('|');
+              args[0].placement = {parent, slot, order:Number(placementOrder.value)};
+            } else if (widget.placement?.parent) {
+              args[0].placement = null;
+            }
+            const responsive = args[0].responsive && typeof args[0].responsive === 'object'
+              ? structuredClone(args[0].responsive) : {};
+            const phone = responsive.phonePortrait && typeof responsive.phonePortrait === 'object'
+              ? responsive.phonePortrait : {};
+            if (phonePortraitHidden.checked) phone.hidden = true;
+            else delete phone.hidden;
+            if (phonePortraitOrder.value !== '' && (placementSelect.value || !widget.placement?.parent)) {
+              phone.order = Number(phonePortraitOrder.value);
+            }
+            else delete phone.order;
+            if (Object.keys(phone).length) responsive.phonePortrait = phone;
+            else delete responsive.phonePortrait;
+            args[0].responsive = Object.keys(responsive).length ? responsive : null;
+          }
         }
         if (pinReadings && ['previewWidget', 'saveWidget'].includes(name)) args[0] = pinReadings.apply(args[0]);
         if (forceCard && ['previewWidget', 'saveWidget'].includes(name)
@@ -500,9 +530,84 @@ export class Schema5WidgetPanel {
       updateCondition();
       conditionRow.append(conditionButton, removeCondition);
       const widgetForm = dialog.querySelector('form');
+      if (this.#services.widgetTreeSupported === true) {
+        const tree = createWidgetTree(page.widgets);
+        placementSelect = element('select');
+        placementSelect.setAttribute('data-widget-parent', '');
+        Object.assign(placementSelect.style, {
+          width:'100%', minWidth:'0', minHeight:'48px', padding:'.5rem',
+          border:'1px solid var(--cms-border, #43564a)', borderRadius:'.5rem',
+          color:'var(--cms-text, inherit)', background:'var(--cms-bg, #17211d)', font:'inherit',
+        });
+        const rootOption = element('option', 'Seitenfläche (Hauptebene)');
+        rootOption.value = '';
+        placementSelect.append(rootOption);
+        for (const parent of page.widgets.filter(entry => entry.type === 'fhem-container')) {
+          let ancestor = tree.nodes.get(parent.id);
+          let containsWidget = false;
+          while (ancestor) {
+            if (ancestor.widget.id === widget.id) {
+              containsWidget = true;
+              break;
+            }
+            ancestor = tree.nodes.get(ancestor.widget.placement?.parent);
+          }
+          if (containsWidget) continue;
+          for (const slot of widgetSlots(parent.type)) {
+            const option = element('option', `${parent.title || parent.id} — ${slot.label}`);
+            option.value = `${parent.id}|${slot.id}`;
+            placementSelect.append(option);
+          }
+        }
+        if (widget.placement?.parent && widget.placement?.slot) {
+          placementSelect.value = `${widget.placement.parent}|${widget.placement.slot}`;
+        }
+        placementOrder = element('input');
+        placementOrder.type = 'number';
+        placementOrder.min = '0';
+        placementOrder.max = '1000000';
+        placementOrder.step = '1';
+        placementOrder.value = String(Math.max(0, widget.placement?.order ?? (widget.placement?.parent
+          ? tree.children(widget.placement.parent, widget.placement.slot)
+            .findIndex(child => child.widget.id === widget.id)
+          : 0)));
+        placementOrder.disabled = !placementSelect.value;
+        placementSelect.addEventListener('change', () => {
+          placementOrder.disabled = !placementSelect.value;
+          phonePortraitOrder.disabled = !placementSelect.value;
+          if (!placementSelect.value) return;
+          const [parent, slot] = placementSelect.value.split('|');
+          placementOrder.value = String(tree.children(parent, slot).length);
+          placementOrder.disabled = false;
+        });
+        const placementLabel = element('label', 'Inhaltsfläche');
+        placementLabel.append(placementSelect);
+        const orderLabel = element('label', 'Reihenfolge in der Inhaltsfläche');
+        orderLabel.append(placementOrder);
+        phonePortraitHidden = element('input');
+        phonePortraitHidden.type = 'checkbox';
+        phonePortraitHidden.checked = widget.responsive?.phonePortrait?.hidden === true;
+        phonePortraitHidden.setAttribute('data-phone-portrait-hidden', '');
+        Object.assign(phonePortraitHidden.style, {width:'22px', height:'22px', flex:'none', margin:'0'});
+        phonePortraitOrder = element('input');
+        phonePortraitOrder.type = 'number';
+        phonePortraitOrder.min = '0';
+        phonePortraitOrder.max = '1000000';
+        phonePortraitOrder.step = '1';
+        phonePortraitOrder.value = widget.responsive?.phonePortrait?.order ?? '';
+        phonePortraitOrder.disabled = !placementSelect.value;
+        const phoneOrderLabel = element('label', 'Reihenfolge im Smartphone-Hochformat (optional)');
+        phoneOrderLabel.append(phonePortraitOrder);
+        const responsiveLabel = element('label', 'Im Hochformat auf dem Smartphone ausblenden');
+        Object.assign(responsiveLabel.style, {display:'flex', alignItems:'center', gap:'.5rem'});
+        responsiveLabel.prepend(phonePortraitHidden);
+        widgetForm.insertBefore(placementLabel, widgetForm.querySelector(':scope > .actions'));
+        widgetForm.insertBefore(orderLabel, widgetForm.querySelector(':scope > .actions'));
+        widgetForm.insertBefore(responsiveLabel, widgetForm.querySelector(':scope > .actions'));
+        widgetForm.insertBefore(phoneOrderLabel, widgetForm.querySelector(':scope > .actions'));
+      }
       widgetForm.insertBefore(conditionRow, widgetForm.querySelector(':scope > .actions'));
-      const page = (this.#state.draft || this.#state.live).pages.find(entry => entry.id === this.#page);
-      if (page.renderAsPins === true) {
+      if (page.renderAsPins === true && widget.type !== 'fhem-container') {
         pinReadings = mountPinReadingOptions(dialog, widget, services);
         const label = element('label', 'Nicht als Pin darstellen (normale Kachel behalten) ');
         forceCard = element('input');

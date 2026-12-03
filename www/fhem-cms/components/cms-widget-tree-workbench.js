@@ -2,6 +2,7 @@ import { LitElement, css, html } from '../js/fcui-runtime.js';
 import { duplicateWidgetSubtree, moveWidgetSubtree, removeWidgetSubtree } from '../js/widget-tree-operations.js';
 import { createWidgetTree, widgetSlots } from '../js/widget-tree.js';
 import { mountWidgetTreePreview } from '../js/widget-tree-preview.js';
+import { isValidName } from '../js/fhem-client.js';
 
 const imageId = 'a'.repeat(32);
 const secondImageId = 'b'.repeat(32);
@@ -27,14 +28,22 @@ const demoWidgets = () => [
     responsive:{phonePortrait:{order:0}}},
   {id:'note',type:'text',title:'Eigenständiger Hinweis',html:'<p>Ein zweiter Wurzelbereich.</p>',placement:{order:1}},
 ];
-const snapshots = value => new Map([['DemoSensor',[
-  {name:'DemoSensor',readings:{temperature:String(value)}}]]]);
+const snapshots = widgets => {
+  const devices = new Map();
+  for (const widget of widgets) {
+    if (widget.type !== 'fhem-value' || !isValidName(widget.device) || !isValidName(widget.reading)) continue;
+    if (!devices.has(widget.device)) devices.set(widget.device,{});
+    devices.get(widget.device)[widget.reading] = '21.4';
+  }
+  return new Map([...devices].map(([name,readings]) => [name,[{name,readings}]]));
+};
 
 export class FHEMCMSWidgetTreeWorkbench extends LitElement {
   static properties = {
     widgets:{state:true}, selectedId:{state:true}, phonePortrait:{state:true},
     newType:{state:true}, newTitle:{state:true}, targetId:{state:true},
     targetSlot:{state:true}, targetOrder:{state:true}, hiddenOnPhone:{state:true},
+    valueDevice:{state:true}, valueReading:{state:true}, valueUnit:{state:true},
     status:{state:true}, statusError:{state:true}, configText:{state:true},
   };
 
@@ -133,7 +142,7 @@ export class FHEMCMSWidgetTreeWorkbench extends LitElement {
       setCommand:async () => { throw new Error('Die Testvorschau sendet keine FHEM-Befehle.'); },
       saveWidget:async () => { throw new Error('Die Testvorschau speichert keine CMS-Daten.'); },
     };
-    this.#mount = mountWidgetTreePreview(root,this.widgets,services,snapshots(21.4));
+    this.#mount = mountWidgetTreePreview(root,this.widgets,services,snapshots(this.widgets));
     this.#mount.setPhonePortrait(this.phonePortrait);
   }
 
@@ -143,6 +152,9 @@ export class FHEMCMSWidgetTreeWorkbench extends LitElement {
       this.selectedId = this.widgets[0]?.id || '';
       return;
     }
+    this.valueDevice = selected.device || '';
+    this.valueReading = selected.reading || '';
+    this.valueUnit = selected.unit || '';
     this.hiddenOnPhone = selected.responsive?.phonePortrait?.hidden === true;
     const tree = createWidgetTree(this.widgets);
     const roots = tree.roots(false).map(node => node.widget.id);
@@ -210,6 +222,37 @@ export class FHEMCMSWidgetTreeWorkbench extends LitElement {
       else delete responsive.phonePortrait;
       if (Object.keys(responsive).length) widget.responsive = responsive;
       else delete widget.responsive;
+      return widgets;
+    });
+  }
+
+  #applyValueBinding() {
+    const device = this.valueDevice.trim();
+    const reading = this.valueReading.trim();
+    const unit = this.valueUnit.trim();
+    if (!isValidName(device)) {
+      this.status = 'Bitte ein gültiges FHEM-Device angeben.';
+      this.statusError = true;
+      return;
+    }
+    if (!isValidName(reading)) {
+      this.status = 'Bitte ein gültiges FHEM-Reading angeben.';
+      this.statusError = true;
+      return;
+    }
+    if (unit.length > 16 || /[\u0000-\u001f\u007f]/.test(unit)) {
+      this.status = 'Die Einheit ist ungültig (max. 16 Zeichen, keine Steuerzeichen).';
+      this.statusError = true;
+      return;
+    }
+    this.#run('Messwertbindung geändert',() => {
+      const widgets = structuredClone(this.widgets);
+      const widget = widgets.find(entry => entry.id === this.selectedId);
+      if (!widget || widget.type !== 'fhem-value') throw new Error('Bitte ein Messwert-Widget auswählen.');
+      widget.device = device;
+      widget.reading = reading;
+      if (unit) widget.unit = unit;
+      else delete widget.unit;
       return widgets;
     });
   }
@@ -359,6 +402,31 @@ export class FHEMCMSWidgetTreeWorkbench extends LitElement {
                   Im Phone-Hochformat ausblenden
                 </label>
               </div>
+              ${selected?.type === 'fhem-value' ? html`
+                <div class="field-grid">
+                  <label>FHEM-Device
+                    <input aria-label="Messwert-Device" maxlength="128" autocomplete="off"
+                      .value=${this.valueDevice}
+                      @input=${event => { this.valueDevice = event.currentTarget.value; }}>
+                  </label>
+                  <label>Reading
+                    <input aria-label="Messwert-Reading" maxlength="128" autocomplete="off"
+                      .value=${this.valueReading}
+                      @input=${event => { this.valueReading = event.currentTarget.value; }}>
+                  </label>
+                  <label>Einheit (optional)
+                    <input aria-label="Messwert-Einheit" maxlength="16" autocomplete="off"
+                      .value=${this.valueUnit}
+                      @input=${event => { this.valueUnit = event.currentTarget.value; }}>
+                  </label>
+                </div>
+                <p class="hint">Die Vorschau simuliert für gültige Bindungen den Beispielwert 21,4. Es werden keine FHEM-Geräte abgefragt.</p>
+                <div class="actions">
+                  <button type="button" class="wide" @click=${() => this.#applyValueBinding()}>
+                    Wertebindung übernehmen
+                  </button>
+                </div>
+              ` : ''}
               <div class="actions">
                 <button type="button" ?disabled=${!selected} @click=${() => this.#applyPlacement()}>Verschieben</button>
                 <button type="button" ?disabled=${!selected} @click=${() => this.#duplicate()}>Teilbaum kopieren</button>

@@ -20,6 +20,7 @@ import '../components/cms-system-monitor.js';
 import { devicesOfSolarFlow } from '../components/cms-solarflow.js';
 import '../components/cms-solar-energy.js';
 import '../components/cms-volvoconnect.js';
+import '../components/cms-widget-container.js';
 import { solarEnergyDevices } from './solar-energy.js';
 import { extractDevices } from './freehtml.js';
 import { isValidName } from './fhem-client.js';
@@ -52,8 +53,9 @@ const tags = new Map([
   ['fhem-html', 'cms-html'],
   ['text', 'cms-text'],
   ['fhem-link', 'cms-link'],
+  ['fhem-container', 'cms-widget-container'],
 ]);
-const withoutSnapshots = new Set(['fhem-button', 'fhem-clock', 'fhem-chart', 'fhem-graph', 'fhem-link', 'fhem-slideshow', 'weather', 'system-monitor']);
+const withoutSnapshots = new Set(['fhem-button', 'fhem-clock', 'fhem-chart', 'fhem-graph', 'fhem-link', 'fhem-slideshow', 'fhem-container', 'weather', 'system-monitor']);
 const groupedSnapshots = new Set(['fhem-html', 'text', 'fhem-table', 'fhem-solarflow', 'fhem-solar-energy']);
 
 export function supportsWidgetType(type) {

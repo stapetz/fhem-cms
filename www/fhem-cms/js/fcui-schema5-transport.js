@@ -37,6 +37,7 @@ export function createSchema5Transport(client) {
     if (result !== '') throw new Error(result);
   }
   return {
+    widgetTreeSupported: client.widgetTreeSupported === true,
     read: () => client.getVersion5State(),
     save: (config, token) => change('save', token, config),
     wizardSave: (config, token) => change('wizard-save', token, config),

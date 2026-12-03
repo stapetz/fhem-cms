@@ -113,6 +113,10 @@ export class Schema5DraftController {
   async #read() {
     const state = await this.#transport.read();
     validateState(state);
+    if (this.#transport.widgetTreeSupported !== true
+      && [state.live, state.draft].some(config => config?.schemaVersion === 7)) {
+      throw new Error('FHEM unterstützt keine Widget-Verbund-Konfigurationen');
+    }
     return structuredClone(state);
   }
 
@@ -126,6 +130,9 @@ export class Schema5DraftController {
 
   saveDraft(config, expectedToken) {
     validateConfig(config);
+    if (config.schemaVersion === 7 && this.#transport.widgetTreeSupported !== true) {
+      throw new Error('FHEM unterstützt keine Widget-Verbund-Konfigurationen');
+    }
     const candidate = normalizeWidgetIds(config);
     return this.#change('save', candidate, expectedToken);
   }
@@ -191,6 +198,12 @@ export class Schema5DraftController {
     const before = [{ id: '__nav', type: 'navigation', title: 'Navigation', grid: candidate.navigation.grid },
       ...page.widgets.map(({ id, type, title, grid }) => ({ id, type, title: title || '', grid }))];
     let copy = structuredClone(widget);
+    if (copy.type === 'fhem-container' || copy.placement !== undefined || copy.responsive !== undefined) {
+      if (this.#transport.widgetTreeSupported !== true) {
+        throw new Error('FHEM unterstützt keine Widget-Verbund-Konfigurationen');
+      }
+      candidate.schemaVersion = 7;
+    }
     if (action === 'create' && widgetIds(candidate).has(copy.id)) {
       copy.id = uniqueWidgetId(copy.id, widgetIds(candidate));
     }

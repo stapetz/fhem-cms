@@ -32,6 +32,7 @@ export function createSchema5Editor({ GridStack, root, draftClient, liveClient, 
   const widgetServices = {
     ...(services === undefined ? createSchema5WidgetServices(draftClient) : services),
     freeformSupported: draftClient.freeformSupported === true,
+    widgetTreeSupported: draftClient.widgetTreeSupported === true,
     createSettingsPreview: ({ pageId, onStatus }) => new Schema5SettingsPreview({ browser, pageId, onStatus }),
   };
   return new Schema5Editor({ GridStack, root, controller, client: liveClient, services: widgetServices, browser,

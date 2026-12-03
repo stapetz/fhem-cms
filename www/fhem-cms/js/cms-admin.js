@@ -28,8 +28,9 @@ export async function createCmsConfigurationSession(device, base) {
   if (!isValidName(device)) throw new Error('Ungültiger CMS-Device-Name');
   const client = new FhemClient(device, base);
   const schemaVersion = await client.getLayoutFormat();
-  if (![5, 6].includes(schemaVersion)) {
-    throw new Error(`CMS ${device} verwendet Schema ${schemaVersion}; JSON-Import und -Export benötigen Schema 5 oder 6`);
+  if (![5, 6, 7].includes(schemaVersion)
+    || schemaVersion === 7 && !client.widgetTreeSupported) {
+    throw new Error(`CMS ${device} verwendet Schema ${schemaVersion}; JSON-Import und -Export benötigen Schema 5 bis 7`);
   }
   const controller = new Schema5DraftController(createSchema5Transport(client));
   const state = await controller.reload();

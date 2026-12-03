@@ -447,6 +447,8 @@ for (const [name, fixtures] of [
     [['151_widget_tree_workbench.html?mode=test', 18]]],
   ['Widget tree preview composes nested native widgets without device actions',
     [['146_widget_tree.html', 94]]],
+  ['Regular widget editor creates and persists widget-tree configuration',
+    [['152_widget_tree_editor.html', 9], ['152_widget_tree_editor.html?mode=preview&cms-device=mobile', 9]]],
   ['Slideshow widget renders, configures and handles navigation',
     [['142_slideshow_widget.html', 159], ['142_slideshow_widget.html?width=390', 159],
       ['142_slideshow_widget.html?reduced=1', 153]]],
