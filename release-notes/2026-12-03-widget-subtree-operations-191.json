@@ -1,0 +1,10 @@
+{
+  "date": "2026-12-03",
+  "version": "1.54.6-dev",
+  "title": "Atomare Operationen fuer Widget-Teilbaeume vorbereiten",
+  "changes": [
+    "Interne Teilbaumoperationen fuer Kopieren, strukturelles Verschieben und Loeschen mit vollstaendiger Kandidatenvalidierung ergaenzen.",
+    "Widget-IDs und Elternverweise beim Kopieren gemeinsam erneuern; Gruppen, Devicebindungen und mobile Regeln ohne Verknuepfung zur Originalkopie erhalten.",
+    "Bestehende flache Widgetloeschung an denselben Teilbaumhelfer anbinden und IDvergabe fuer Bestandskopien wiederverwenden; noch kein neues Containerformat aktivieren."
+  ]
+}

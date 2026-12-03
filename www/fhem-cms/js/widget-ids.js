@@ -12,6 +12,15 @@ export function uniqueWidgetId(id, used) {
   return candidate;
 }
 
+export function uniqueWidgetCopyId(sourceId, used) {
+  const baseId = `${sourceId.slice(0, 56)}-copy`;
+  let id = baseId;
+  for (let suffix = 2; used.has(id); suffix += 1) {
+    id = `${baseId.slice(0, 63 - String(suffix).length)}-${suffix}`;
+  }
+  return id;
+}
+
 export function normalizeWidgetIds(config) {
   const result = structuredClone(config);
   const reserved = widgetIds(result);

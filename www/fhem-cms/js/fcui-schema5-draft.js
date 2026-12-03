@@ -1,6 +1,7 @@
 import { applySchema5GridItems, reflowSchema5Widget, schema5GridItems } from './fcui-schema5-layout.js';
 import { fitLinkWidget } from './link-widget.js';
-import { normalizeWidgetIds, uniqueWidgetId, widgetIds } from './widget-ids.js';
+import { normalizeWidgetIds, uniqueWidgetId, uniqueWidgetCopyId, widgetIds } from './widget-ids.js';
+import { removeWidgetSubtree } from './widget-tree-operations.js';
 import { fitFreeformRect, freeformStartRect, isFreeform, syncSharedFreeformSize, freeformSelection, translateFreeformWidgets } from './fcui-freeform-layout.js';
 import { centerNewPin } from './pin-layout.js';
 
@@ -67,15 +68,6 @@ function freeGridPosition(widget, occupied, columns) {
     }
   }
   throw new Error('Auf der Seite ist kein freier Platz für die Widget-Kopie');
-}
-
-function uniqueCopyId(sourceId, ids) {
-  const baseId = `${sourceId.slice(0, 56)}-copy`;
-  let id = baseId;
-  for (let suffix = 2; ids.has(id); suffix += 1) {
-    id = `${baseId.slice(0, 63 - String(suffix).length)}-${suffix}`;
-  }
-  return id;
 }
 
 export class Schema5DraftController {
@@ -264,11 +256,7 @@ export class Schema5DraftController {
     const candidate = state.draft || state.live;
     const page = candidate.pages.find((entry) => entry.id === pageId);
     if (!page) throw new Error('Unbekannte Seite');
-    const index = page.widgets.findIndex((entry) => entry.id === widgetId);
-    if (index < 0) throw new Error('Unbekanntes Widget');
-    const [deleted] = page.widgets.splice(index, 1);
-    const remainingGroup = deleted.groupId && page.widgets.filter(widget => widget.groupId === deleted.groupId);
-    if (remainingGroup?.length === 1) delete remainingGroup[0].groupId;
+    page.widgets = removeWidgetSubtree(page.widgets, widgetId);
     return this.saveDraft(candidate, expectedToken);
   }
 
@@ -295,7 +283,7 @@ export class Schema5DraftController {
       || typeof widget.id !== 'string' || (!widget.grid && !widget.rect)) throw new Error('Ungültige Widget-Vorlage');
     const ids = widgetIds(candidate);
     let copy = structuredClone(widget);
-    copy.id = uniqueCopyId(copy.id, ids);
+    copy.id = uniqueWidgetCopyId(copy.id, ids);
     delete copy.groupId;
     const columns = Number(candidate.settings.gridColumns);
     if (copy.type === 'fhem-link' && !isFreeform(page)) {

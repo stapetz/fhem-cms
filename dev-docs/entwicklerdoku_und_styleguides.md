@@ -185,6 +185,21 @@ keine pauschale 64px-Restflaeche und kein Ersetzen der Playerinstanz.
 
 #### Persistenz- und Integrationsgrenze
 
+Die internen Funktionen in `widget-tree-operations.js` bearbeiten vollstaendige
+Seitenregister atomar: Entfernen aller Nachfahren, struktureller Eltern-/Slotwechsel
+oder Kopie mit neuer IDabbildung fuer alle Nachfahren. Vor Rueckgabe wird der
+gesamte Kandidat erneut validiert; Eingaben bleiben unveraendert.
+Kopien verwenden die bestehende `uniqueWidgetCopyId`-Namensbildung.
+Device-/Medienreferenzen und mobile Regeln bleiben bestehen; interne
+Gruppen werden von Originalgruppen getrennt. Bestehende flache
+Entwurfsloeschungen nutzen bereits denselben Loeschhelfer.
+Kopier-/Verschiebehelfer entscheiden keine neue Geometrie, verschieben nicht
+zwischen Seiten und schreiben nicht selbst. Vor einer oeffentlichen
+Editoranbindung muss der Controller diese Schritte im neuen Format
+gemeinsam mit Tokenpruefung und Gesamtvalidierung ausfuehren.
+Ein allgemeiner Widgetverlauf fuer Undo/Redo ist noch zu integrieren;
+die vorhandene Wizard-Ruecknahme ist kein solcher Verlauf.
+
 Ein Containerdokument wird nicht heimlich als Schema 5/6 gespeichert.
 Der Pilot muss eine neue Formatversion mit ausdruecklicher,
 verlustfreier Entwurfsuebernahme einfuehren; alte Leser muessen unbekannte

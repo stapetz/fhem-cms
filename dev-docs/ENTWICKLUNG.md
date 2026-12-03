@@ -8,6 +8,71 @@ Die Bestandsaufnahme und Gruppierung der Widget-Konfigurationsdialoge steht in
 
 ## Führendes Zielbild und bisheriger Stand
 
+### Widget-Verbund: atomare Teilbaumoperationen (lokal, 1.54.6-dev, Refs #191)
+
+`widget-tree-operations.js` liefert die naechste gemeinsame Bearbeitungsbasis:
+
+- `removeWidgetSubtree(widgets,id)` entfernt den ganzen Teilbaum ueber alle
+  Slots, unabhaengig von der Reihenfolge im flachen Register. Betroffene
+  Einzelrestgruppen werden wie bei der bisherigen Loeschung aufgeloest.
+- `moveWidgetSubtree(widgets,id,placement)` aendert ausschliesslich die
+  explizite Eltern-/Slot-/Reihenfolgezuteilung des Teilbaumkopfs.
+  Nachfahren behalten IDs, Inhalte, Bindungen und mobile Overrides.
+  `{}` bedeutet Wurzel ohne explizite Reihenfolge, nicht geratenes Ziel.
+  Selbst-/Nachfahrenzuordnung, unbekannte Eltern oder Slots und
+  Tiefenueberschreitung werden vor Rueckgabe abgelehnt.
+- `duplicateWidgetSubtree(widgets,id,placement,reservedIds)` gibt
+  `{widgets,rootId,idMap}` zurueck. Alle Nachfahren erhalten frische IDs;
+  explizite interne Elternverweise werden ueber die IDabbildung angepasst.
+  Andere Seiten koennen ihre belegten IDs ueber das optionale Set reservieren.
+  Dieses Set bleibt unveraendert. Kein Ersetzen gleichlautender Texte,
+  Devicenamen, Medienreferenzen oder Bedingungswerte.
+- Kopierte interne Mehrfachgruppen bekommen gemeinsame neue Gruppen-IDs.
+  Teilkopien mit nur einem Gruppenmitglied verlieren die Gruppenzuordnung,
+  statt sich unbeabsichtigt mit den Originalen zu verbinden.
+- Eingaben werden geklont; das vollstaendige Ergebnisregister muss erneut
+  den gemeinsamen Struktur-/Knoten-/Byte-/Bedingungsgrenzen entsprechen.
+  Fehler liefern keinen teilweise geaenderten Kandidaten. Vorherige
+  Snapshots und kopierte Kindkonfigurationen teilen keine mutierbaren Werte.
+
+Die vorhandene IDbildung fuer Widgetkopien ist unveraendert nach
+`uniqueWidgetCopyId` ausgelagert und wird in beiden Pfaden wiederverwendet.
+Die produktive flache `deleteWidget`-Entwurfsaktion nutzt bereits denselben
+Loeschhelfer; Tokenpruefung, ein atomarer Entwurfsschreibvorgang,
+Gruppenbereinigung und unveraenderter Livebestand bleiben erhalten.
+Schema 5/6 lehnen Containerdaten weiterhin ab.
+
+**Integrationsgrenze:** Kopieren/Verschieben verschachtelter Daten ist noch
+nicht im regulaeren Editor verfuegbar. Die Helfer bearbeiten genau ein
+Seitenregister und keine Seitenwechsel oder Raster-/Freeformgeometrie.
+Neue Wurzel-/Slotgeometrie muss der spaetere Controller explizit bestimmen
+und zusammen mit dem Gesamtformat validieren. Die Vorschau prueft die
+Ergebnisdarstellung nach bewusstem Abbau/Neuaufbau; dies ist keine
+Live-Reparenting-/Lifecyclegarantie fuer einen laufenden Editor.
+Ein allgemeines Widget-Undo/Redo existiert im aktuellen Editor noch nicht:
+Vorhanden ist nur die getrennte Wizard-Ruecknahme. Keine zweite,
+isolierte Verlaufshaltung oder implizite Speicherung einfuehren.
+
+```sh
+node --test t/149_widget_tree_operations.test.js t/17_schema5_draft.test.js t/122_freeform_groups.test.js t/93_freeform.test.js
+node --test t/74_widget_ids.test.js t/146_widget_tree.test.js t/148_widget_tree_parity.test.js
+node --test --test-name-pattern='Widget tree preview|page and widget duplication|direct widget deletion|Freeform groups support' t/35_schema5_scaling.test.js
+npm run build:check
+perl -c FHEM/01_FHEMCMS.pm
+python3 scripts/generate_changed.py --validate
+git diff --check
+```
+
+Ausgefuehrt: 39 Teilbaum-/Entwurfs-/Freeform-/Gruppentests sowie 103
+ID-/Struktur-/Paritaetstests bestanden (142 Node-Tests). Die bestehenden
+Entwurfstests nutzen dabei auch reale isolierte Perltransaktionen.
+Die Browserlaeufe bestanden mit 81 Pilot-, 21 Kopier-, 17 Loesch- und
+77/77 Desktop-/Phone-Gruppenpruefungen (zusammen 273).
+Der Pilot zeigt kopierte und verschobene Galerieteilbaeume mit echten
+Playern, neu zugeordneten Eltern, mobilen Regeln und sauberem Dispose.
+Buildcheck, Perl-Syntax, Releasevalidierung und Diffcheck bestanden.
+Kein Push/Deployment; Gesamtstory weiterhin In Progress.
+
 ### Widget-Verbund: gemeinsamer Strukturvertrag (lokal, 1.54.5-dev, Refs #191)
 
 Slotfaehigkeiten und Strukturgrenzen stehen jetzt einmalig in
