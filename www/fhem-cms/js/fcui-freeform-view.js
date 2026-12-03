@@ -210,7 +210,7 @@ export function mountFreeform(root, page, navigation, render, {background, editi
       }
       placePins();
     }
-    for (const wrapper of canvas.querySelectorAll('.cms-widget-selected')) {
+    for (const wrapper of canvas.querySelectorAll(':scope > .cms-widget-selected')) {
       fitWidgetTools(wrapper);
     }
   }
@@ -276,7 +276,7 @@ export function setFreeformBox(node, {x, y, w, h, z = 1}) {
 }
 
 export function fitWidgetTools(wrapper) {
-  const tools = wrapper.querySelector('.cms-widget-tools');
+  const tools = wrapper.querySelector(':scope > .cms-widget-tools');
   if (!tools) return;
   const browser = wrapper.ownerDocument.defaultView;
   const style = browser.getComputedStyle(wrapper);

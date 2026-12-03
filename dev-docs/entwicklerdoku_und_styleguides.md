@@ -103,6 +103,29 @@ allgemeines Undo/Redo und Teilbaumvorlagen sind noch nicht integriert; die
 entsprechenden Containeraktionen bleiben ausgeblendet. Die Abnahme weiterer
 Widget-Lifecyclepfade ist noch offen.
 
+Ab dem lokalen Stand 1.54.9-dev kann ein Kind optional
+`placement.size = {width, height}` erhalten: `width` ist eine ganze Zahl
+von 1 bis 12 im Slotraster, `height` eine ganze Zahl von 40 bis 2000
+CSS-Pixeln. Ohne Groesse bleibt die volle Breite und automatische Hoehe
+erhalten. Im Smartphone-Hochformat gelten volle Breite und automatische
+Hoehe. Beim Loesen aus einem Container entfaellt die Slotgroesse. Vorschau
+und produktiver Renderer nutzen denselben Groessenhelfer; JavaScript und
+Perl validieren die Grenzen. Freie Positionierung, direkte Groessenhandles
+fuer Kinder sind damit noch nicht implementiert.
+
+Der Editor bietet einen separaten Ziehgriff fuer die strukturelle
+Verschiebung innerhalb einer Seite: benannte Slot-Ziele und Einfuegepositionen,
+Rueckkehr auf freie Freeform-/Rasterflaechen und ein gleichwertiger Dialog
+fuer Tastatur und Touch. `placeWidgetTree` erstellt einen unabhaengigen
+Kandidaten, normalisiert die Reihenfolge der Zielgeschwister, prueft den
+gesamten Baum und die Seitengeometrie und verhindert Seitenkollisionen beim
+Herausloesen. Der Controller speichert den Kandidaten mit dem aktuellen Token
+als Entwurf. Der verschobene Unterbaum und die Kindgroesse bleiben beim
+Slotwechsel erhalten; die Slotgroesse entfaellt beim Herausloesen.
+Grundrissseiten und gruppierte Widgets sind ausgeschlossen und werden nicht
+stillschweigend umgebaut. Die Position im Slot folgt weiter dem Flexlayout
+aus Reihenfolge und Spaltenbreite, nicht absoluter Pixelgeometrie.
+
 #### Geltungsbereich und Erweiterungspunkt
 
 Die Basis gilt fuer **alle bestehenden und zukuenftigen Widgets, bei denen

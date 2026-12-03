@@ -374,6 +374,9 @@ export class Schema5WidgetPanel {
       let subtitleInput;
       let placementSelect;
       let placementOrder;
+      let sizeEnabled;
+      let sizeWidth;
+      let sizeHeight;
       let phonePortraitHidden;
       let phonePortraitOrder;
       let disposePreview;
@@ -398,6 +401,9 @@ export class Schema5WidgetPanel {
             if (placementSelect.value) {
               const [parent, slot] = placementSelect.value.split('|');
               args[0].placement = {parent, slot, order:Number(placementOrder.value)};
+              if (sizeEnabled.checked) {
+                args[0].placement.size = {width:Number(sizeWidth.value), height:Number(sizeHeight.value)};
+              }
             } else if (widget.placement?.parent) {
               args[0].placement = null;
             }
@@ -584,6 +590,34 @@ export class Schema5WidgetPanel {
         placementLabel.append(placementSelect);
         const orderLabel = element('label', 'Reihenfolge in der Inhaltsfläche');
         orderLabel.append(placementOrder);
+        sizeEnabled = element('input');
+        sizeEnabled.type = 'checkbox';
+        sizeEnabled.checked = Boolean(widget.placement?.size);
+        const sizeLabel = element('label', 'Größe im Container festlegen');
+        sizeLabel.prepend(sizeEnabled);
+        sizeWidth = element('input');
+        sizeWidth.type = 'number';
+        sizeWidth.min = '1';
+        sizeWidth.max = '12';
+        sizeWidth.step = '1';
+        sizeWidth.value = String(widget.placement?.size?.width ?? 12);
+        const widthLabel = element('label', 'Breite (Spalten von 12)');
+        widthLabel.append(sizeWidth);
+        sizeHeight = element('input');
+        sizeHeight.type = 'number';
+        sizeHeight.min = '40';
+        sizeHeight.max = '2000';
+        sizeHeight.step = '1';
+        sizeHeight.value = String(widget.placement?.size?.height ?? 240);
+        const heightLabel = element('label', 'Höhe im Container (px)');
+        heightLabel.append(sizeHeight);
+        const updateSize = () => {
+          sizeEnabled.disabled = !placementSelect.value;
+          sizeWidth.disabled = sizeHeight.disabled = !placementSelect.value || !sizeEnabled.checked;
+        };
+        sizeEnabled.addEventListener('change', updateSize);
+        placementSelect.addEventListener('change', updateSize);
+        updateSize();
         phonePortraitHidden = element('input');
         phonePortraitHidden.type = 'checkbox';
         phonePortraitHidden.checked = widget.responsive?.phonePortrait?.hidden === true;
@@ -603,6 +637,9 @@ export class Schema5WidgetPanel {
         responsiveLabel.prepend(phonePortraitHidden);
         widgetForm.insertBefore(placementLabel, widgetForm.querySelector(':scope > .actions'));
         widgetForm.insertBefore(orderLabel, widgetForm.querySelector(':scope > .actions'));
+        widgetForm.insertBefore(sizeLabel, widgetForm.querySelector(':scope > .actions'));
+        widgetForm.insertBefore(widthLabel, widgetForm.querySelector(':scope > .actions'));
+        widgetForm.insertBefore(heightLabel, widgetForm.querySelector(':scope > .actions'));
         widgetForm.insertBefore(responsiveLabel, widgetForm.querySelector(':scope > .actions'));
         widgetForm.insertBefore(phoneOrderLabel, widgetForm.querySelector(':scope > .actions'));
       }

@@ -64,6 +64,13 @@ const addContainer = async (panelRoot, title, parent = '') => {
   if (parent) {
     placement.value = parent;
     placement.dispatchEvent(new Event('change',{bubbles:true,composed:true}));
+    const labels = [...dialog.querySelectorAll('label')];
+    const enableSize = labels.find(label => label.textContent.includes('Größe im Container festlegen'))
+      .querySelector('input');
+    enableSize.checked = true;
+    enableSize.dispatchEvent(new Event('change'));
+    labels.find(label => label.textContent.includes('Breite (Spalten von 12)')).querySelector('input').value = '6';
+    labels.find(label => label.textContent.includes('Höhe im Container (px)')).querySelector('input').value = '160';
   }
   const hidden = dialog.querySelector('[data-phone-portrait-hidden]');
   hidden.checked = true;
@@ -86,6 +93,8 @@ try {
   check(child.placement?.parent === root.id && child.placement?.slot === 'content',
     'regulärer Widgetdialog speichert die ausgewählte Elternfläche');
   check(child.placement.order === 0,'Geschwisterreihenfolge wird gespeichert');
+  check(child.placement.size?.width === 6 && child.placement.size.height === 160,
+    'Kindgroesse wird als Teil der Slotzuordnung gespeichert');
   check(child.responsive?.phonePortrait?.hidden === true
     && child.responsive.phonePortrait.order === 1,
   'Smartphone-Hochformatregeln werden im selben Entwurf gespeichert');
@@ -98,6 +107,9 @@ try {
   await nested.updateComplete;
   check(components.length === 2 && nested.parentElement.classList.contains('cms-widget-tree-child'),
     'gespeicherte Container werden vom produktiven Seitenrenderer rekursiv aufgebaut');
+  check(nested.parentElement.style.height === '160px'
+    && nested.parentElement.style.getPropertyValue('--cms-child-basis').includes('50%'),
+    'Kindgroesse wird im produktiven Renderer angewendet');
   check(nested.parentElement.hidden === phonePortrait,
     'Kind-Sichtbarkeit stimmt im Desktop- und Smartphone-Hochformat');
   const outer = components.find(element => element.config.id === root.id);

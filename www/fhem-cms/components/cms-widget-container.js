@@ -17,8 +17,15 @@ export class FHEMCMSWidgetContainer extends LitElement {
       color:var(--cms-text,inherit); background:var(--cms-surface,#202e27); }
     h3 { margin:0; overflow-wrap:anywhere; font:inherit; font-weight:600; }
     .area { display:grid; gap:12px; min-width:0; }
-    .area slot { display:grid; gap:12px; min-width:0; }
-    .area ::slotted(.cms-widget-tree-child) { display:grid; min-width:0; max-width:100%; }
+    .area slot { display:flex; flex-wrap:wrap; gap:12px; min-width:0; }
+    .area ::slotted(.cms-widget-tree-child), .area ::slotted(.cms-widget-tree-item) { display:grid; min-width:0; max-width:100%;
+      flex:0 0 var(--cms-child-basis, 100%); }
+    .area ::slotted(.cms-widget-tree-child[hidden]), .area ::slotted(.cms-widget-tree-item[hidden]) { display:none; }
+    .area ::slotted(.cms-widget-tree-drop) { flex:0 0 100%; }
+    .area[data-phone-portrait] ::slotted(.cms-widget-tree-child),
+    .area[data-phone-portrait] ::slotted(.cms-widget-tree-item) {
+      flex-basis:100%; height:auto !important; --cms-widget-height:auto !important;
+    }
     .area[hidden] { display:none; }
     ::slotted(*) { min-width:0; max-width:100%; }
     @container (width < 400px) { .tile { padding:8px; gap:8px; } .area { gap:8px; } }

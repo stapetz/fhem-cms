@@ -1,5 +1,5 @@
 import '../components/cms-widget-container.js';
-import { createWidgetTree } from './widget-tree.js';
+import { applyWidgetTreeSize, createWidgetTree } from './widget-tree.js';
 import { createWidgetElement, dataFor, isLiveWidget, supportsWidgetType } from './widget-factory.js';
 import { readOnlyWidgetServices } from './widget-dialog-preview.js';
 import { evaluateCondition } from './condition.js';
@@ -28,6 +28,8 @@ export function mountWidgetTreePreview(root, widgets, services, snapshots) {
     .cms-widget-tree-preview, .cms-widget-tree-item { display:grid; gap:12px; min-width:0; }
     .cms-widget-tree-item { --cms-widget-height:auto; --cms-widget-overflow:visible;
       --cms-widget-containment:inline-size; --cms-widget-body-min-height:0px; }
+    .cms-widget-tree-item[data-widget-sized] { --cms-widget-height:100%; }
+    .cms-widget-tree-item[data-widget-sized] > * { height:100%; min-height:0; }
     .cms-widget-tree-item[hidden] { display:none; }
     .cms-widget-tree-item[data-condition-space] { visibility:hidden; }
     .cms-widget-tree-item > * { min-width:0; max-width:100%; }
@@ -41,7 +43,10 @@ export function mountWidgetTreePreview(root, widgets, services, snapshots) {
     const wrapper = doc.createElement('div');
     wrapper.className = 'cms-widget-tree-item';
     wrapper.dataset.widgetId = widget.id;
-    if (slot) wrapper.slot = slot;
+    if (slot) {
+      wrapper.slot = slot;
+      applyWidgetTreeSize(wrapper, widget);
+    }
     const element = widget.type === 'fhem-container'
       ? doc.createElement('cms-widget-container')
       : createWidgetElement(widget, safeServices, currentSnapshots, true);
@@ -66,6 +71,7 @@ export function mountWidgetTreePreview(root, widgets, services, snapshots) {
       wrapper.setAttribute('aria-hidden', String(wrapper.hidden || condition !== true));
     }
     for (const node of tree.nodes.values()) if (node.slots.size) {
+      elements.get(node.widget.id).phonePortrait = portrait;
       elements.get(node.widget.id).requestUpdate();
     }
   };

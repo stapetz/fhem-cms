@@ -448,7 +448,11 @@ for (const [name, fixtures] of [
   ['Widget tree preview composes nested native widgets without device actions',
     [['146_widget_tree.html', 94]]],
   ['Regular widget editor creates and persists widget-tree configuration',
-    [['152_widget_tree_editor.html', 9], ['152_widget_tree_editor.html?mode=preview&cms-device=mobile', 9]]],
+    [['152_widget_tree_editor.html', 11], ['152_widget_tree_editor.html?mode=preview&cms-device=mobile', 11]]],
+  ['Nested galleries remain scrollable and editable in an overlapping freeform container',
+    [['153_widget_tree_scroll.html', 37], ['153_widget_tree_scroll.html?interactive=1', 37]]],
+  ['Widget tree movement persists through the regular editor and rejects collisions',
+    [['155_widget_tree_move_editor.html', 8]]],
   ['Slideshow widget renders, configures and handles navigation',
     [['142_slideshow_widget.html', 159], ['142_slideshow_widget.html?width=390', 159],
       ['142_slideshow_widget.html?reduced=1', 153]]],
@@ -621,7 +625,8 @@ for (const [name, fixtures] of [
         '49_link_widget.html', '51_asset_manager.html', '61_asset_image.html', '62_page_modal.html',
         '63_responsive_edges.html', '65_widget_dialogs.html', '88_volvoconnect.html',
         '89_volvoconnect_order.html', '95_weather.html', '96_popup_scroll.html', '111_close_buttons.html', '119_eventmonitor.html',
-        '122_freeform_groups.html','123_floorplan_groups.html','145_slideshow_indicator_touch.html'].includes(fixture.split('?')[0]);
+        '122_freeform_groups.html','123_floorplan_groups.html','145_slideshow_indicator_touch.html'].includes(fixture.split('?')[0])
+        || fixture === '153_widget_tree_scroll.html?interactive=1';
       const interact = !interactive ? undefined : async command => {
         const evaluate = async expression => {
           const reply = await command('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true, timeout: 20000 });
@@ -636,6 +641,46 @@ for (const [name, fixtures] of [
         const failure = await evaluate(`document.querySelector('#result').dataset.result === 'fail'
           ? document.querySelector('#result').textContent : null`);
         assert.equal(failure, null, failure);
+        if (fixture === '153_widget_tree_scroll.html?interactive=1') {
+          for (const kind of ['mouse','touch']) {
+            const start = await evaluate('window.treeDragTest.start()');
+            if (kind === 'mouse') {
+              await command('Input.dispatchMouseEvent',{type:'mouseMoved',...start});
+              await command('Input.dispatchMouseEvent',{type:'mousePressed',...start,button:'left',clickCount:1});
+              await command('Input.dispatchMouseEvent',{type:'mouseMoved',x:start.x+15,y:start.y+15,button:'left'});
+            } else {
+              await command('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:1});
+              await command('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{...start,id:1}]});
+              await command('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:start.x+15,y:start.y+15,id:1}]});
+            }
+            await new Promise(resolve => setTimeout(resolve,100));
+            const edge = await evaluate('window.treeDragTest.edge()');
+            if (kind === 'mouse') {
+              await command('Input.dispatchMouseEvent',{type:'mouseMoved',...edge,button:'left'});
+            } else {
+              await command('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{...edge,id:1}]});
+            }
+            await new Promise(resolve => setTimeout(resolve,250));
+            assert.ok(await evaluate('window.treeDragTest.scrollTop()') > 0, `${kind} drag scrolls at the container edge`);
+            let target = await evaluate('window.treeDragTest.target()');
+            if (kind === 'mouse') {
+              await command('Input.dispatchMouseEvent',{type:'mouseMoved',...target,button:'left'});
+              await new Promise(resolve => setTimeout(resolve,150));
+              target = await evaluate('window.treeDragTest.target()');
+              await command('Input.dispatchMouseEvent',{type:'mouseMoved',...target,button:'left'});
+              await command('Input.dispatchMouseEvent',{type:'mouseReleased',...target,button:'left',clickCount:1});
+            } else {
+              await command('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{...target,id:1}]});
+              await new Promise(resolve => setTimeout(resolve,150));
+              target = await evaluate('window.treeDragTest.target()');
+              await command('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{...target,id:1}]});
+              await command('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+            }
+            assert.deepEqual(await evaluate('window.treeDragTest.result()'),
+              {id:'first',target:{parent:'container',slot:'header',index:0}},`${kind} drag reaches the slot`);
+          }
+          return;
+        }
         if (fixture === '145_slideshow_indicator_touch.html') {
           const point = await evaluate('window.slideshowIndicator.point()');
           for (let swipe = 0; swipe < 2; swipe++) {

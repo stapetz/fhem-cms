@@ -8,6 +8,52 @@ Die Bestandsaufnahme und Gruppierung der Widget-Konfigurationsdialoge steht in
 
 ## Führendes Zielbild und bisheriger Stand
 
+### Widget-Verbund: Scrollen, Kindgroessen und Verschieben (lokal, 1.54.9-dev, Refs #191)
+
+Der Fehler wurde im vorhandenen Freeform-Container mit zwei Galerien
+nachvollzogen: Der Inhalt ist hoeher als der Container und wurde abgeschnitten.
+Container auf Raster- und Freeformseiten sind jetzt scrollbar und per Tastatur
+fokussierbar. Ein ausgewaehltes Kind hebt seinen aeusseren Container ueber
+ueberlappende Widgets; seine eigenen Aktionen erhalten keine irrefuehrende
+Geometrieaktion des Wurzelwidgets. Die Kind-Auswahl entfernt zuvor aktive
+Freeform-Groessenhandles. Groessenbegrenzte verschachtelte Container scrollen
+ebenfalls; ausgeblendete Kinder belegen keinen Platz. Im Widgetdialog laesst sich optional eine
+Slotgroesse aus 1 bis 12 Spalten und einer Hoehe von 40 bis 2000 CSS-Pixeln
+festlegen. Kinder mit passenden Breiten koennen im selben Slot nebeneinander
+stehen; bisherige Widgets ohne Groessenangabe bleiben volle Breite. Im
+Smartphone-Hochformat werden sie unveraendert in Leserichtung untereinander
+mit automatischer Hoehe dargestellt. Die Groesse ist an die Slotzuordnung
+gebunden und wird bei der Rueckkehr auf die Seitenflaeche entfernt. Frontend
+und Perl validieren dieselben Grenzen; der Entwurf speichert sie zusammen
+mit der Elternzuordnung.
+
+Der zusaetzliche Ziehgriff `↕` verschiebt Widgets per Maus oder Touch in eine
+markierte Inhaltsflaeche, zwischen Flaechen und zurueck auf die Seite.
+Zwischen markierten Einfuegepositionen wird die Geschwisterreihenfolge atomar
+gesetzt. Tippen oder Tastaturaktivierung des Ziehgriffs oeffnet alternativ
+einen Dialog fuer Ziel und Reihenfolge beziehungsweise Seitenkoordinaten.
+Verschachtelte Unterbaeume bleiben erhalten; Zyklen, unbekannte Ziele und
+Kollisionen beim Ablegen auf der Seite werden vor dem Speichern gemeldet.
+Widgetgruppen muessen vorher aufgeloest werden. Grundrissseiten bieten die
+Aktion noch nicht an. Beim Ziehen an den Rand einer scrollbaren Inhaltsflaeche
+scrollt diese automatisch.
+
+Die Position innerhalb einer Inhaltsflaeche wird durch Reihenfolge und Breite
+im umbrochenen Slotlayout bestimmt. Eine frei ueberlappende pixelgenaue
+Positionierung und direkte Groessenhandles fuer Kinder sind noch nicht
+implementiert; die Groesse wird im Widgetdialog eingegeben. Der Regressionstest
+umfasst zwei Galerien, Ueberlauf, Scrollposition, Auswahl, ueberlappende
+Widgets, Bearbeitung, Vorschau, Desktop/Hochformat sowie echte Maus- und
+Touchgesten. Ein weiterer Test prueft Speicherung und Kollisionsfehler im
+regulaeren Editor:
+
+```sh
+node --test --test-name-pattern='Nested galleries remain scrollable' t/35_schema5_scaling.test.js
+node --test --test-name-pattern='Widget tree movement persists' t/35_schema5_scaling.test.js
+node --test t/148_widget_tree_parity.test.js t/154_widget_tree_placement.test.js
+prove t/92_schema6_persistence.t
+```
+
 ### Widget-Verbund: Schema-7-Editorpilot (lokal, 1.54.8-dev, Refs #191)
 
 Der reguläre Widgetdialog kann auf FHEM-Versionen mit `widgetTree`-Capability
@@ -28,7 +74,7 @@ werden auch auf Kinder angewendet. Das Löschen eines Widgets entfernt seinen
 Teilbaum. Containerkopie, seitenübergreifendes Verschieben eines Teilbaums,
 Undo/Redo und Teilbaum-Vorlagen sind weiterhin nicht im Editor verfügbar;
 bei Containern sind die entsprechenden Kopier-/Verschiebeaktionen deshalb
-ausgeblendet. Slotgeometrie ist noch nicht separat konfigurierbar; Kind-
+ausgeblendet. In diesem Pilotstand ist Slotgeometrie noch nicht separat konfigurierbar; Kind-
 Widgets behalten die bisher erforderlichen Raster-/Freeformgeometriefelder,
 die für die äußere Kollision nur bei Wurzelwidgets zählen.
 

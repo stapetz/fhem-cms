@@ -18,6 +18,14 @@ add('nested text and galleries', [parent(),parent('inner',{placement:placed()}),
   leaf('text',{placement:placed('inner')}),
   leaf('gallery',{type:'fhem-slideshow',placement:placed('inner','footer')})], true);
 add('parent after child', [leaf('child',{placement:placed()}),parent()], true);
+add('child size lower bounds', [parent(),leaf('a',{placement:{...placed(),size:{width:1,height:40}}})],true);
+add('child size upper bounds', [parent(),leaf('a',{placement:{...placed(),size:{width:12,height:2000}}})],true);
+for (const size of [null,{}, {width:0,height:40}, {width:13,height:40},
+  {width:1,height:39}, {width:1,height:2001}, {width:'6',height:100},
+  {width:6,height:100,other:1}]) {
+  add(`invalid child size ${JSON.stringify(size)}`,[parent(),leaf('a',{placement:{...placed(),size}})],false);
+}
+add('size requires parent', [leaf('a',{placement:{size:{width:6,height:100}}})],false);
 add('all slots', [parent(),...widgetSlots('fhem-container').map(({id}) =>
   leaf(id,{placement:placed('root',id)}))], true);
 add('unknown leaf capability is not leaf validation', [leaf('custom',{type:'future-widget'})], true);

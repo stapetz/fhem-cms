@@ -20,6 +20,7 @@ import { mountWizardDevicePreview } from './widget-dialog-preview.js';
 import { readGridPreference, writeGridPreference } from './grid-preference.js';
 import { validateVolvoGroups } from './volvoconnect.js';
 import { FtuiImportPanel } from './ftui-import-panel.js';
+import { placeWidgetTree } from './widget-tree-placement.js';
 
 export function createSchema5Editor({ GridStack, root, draftClient, liveClient, services, browser = window }) {
   if (!draftClient || !liveClient || draftClient === liveClient) {
@@ -420,6 +421,14 @@ export class Schema5Editor {
           return this.#layoutSavePromise;
         },
         onEdit: (pageId, id) => id === '__nav' ? this.#openNavigation() : this.#openWidgets(id),
+        onTreeMove: (pageId, id, target) => {
+          this.#layoutSavePromise = this.#saveTreeMove(pageId, id, target);
+          return this.#layoutSavePromise;
+        },
+        onTreeError: error => {
+          this.#status.setAttribute('data-error', 'true');
+          this.#status.textContent = `Widget nicht verschoben: ${error.message}`;
+        },
         onPopupSettings: async (pageId, id, settings) => {
           if (!this.#active || this.#suspended || generation !== this.#generation || this.#view !== view
             || this.#view?.current !== pageId) throw new Error('Editorzustand ist veraltet; bitte erneut laden.');
@@ -557,6 +566,39 @@ export class Schema5Editor {
         if (hide !== undefined) widget.hideOnMobile = hide;
       }
       this.#freeformSelection = {pageId, id};
+      const result = await this.#controller.saveDraft(candidate, state.token);
+      await this.#display(result, generation);
+    } catch (error) {
+      if (generation === this.#generation) this.#error(error);
+    } finally {
+      this.#layoutSaving = false;
+    }
+  }
+
+  async #saveTreeMove(pageId, id, target) {
+    if (!this.#active || this.#suspended || !this.#view || this.#layoutSaving) return;
+    let state;
+    try {
+      state = this.#controller.snapshot();
+    } catch (error) {
+      this.#error(error);
+      return;
+    }
+    let candidate;
+    try {
+      candidate = placeWidgetTree(state.draft || state.live, pageId, id, target);
+    } catch (error) {
+      this.#status.setAttribute('data-error', 'true');
+      this.#status.textContent = `Widget nicht verschoben: ${error.message}`;
+      return;
+    }
+    this.#layoutSaving = true;
+    const generation = ++this.#generation;
+    this.#view.lock();
+    this.#setActions(false, false);
+    this.#status.removeAttribute('data-error');
+    this.#status.textContent = 'Widgetposition wird als Entwurf gespeichert …';
+    try {
       const result = await this.#controller.saveDraft(candidate, state.token);
       await this.#display(result, generation);
     } catch (error) {

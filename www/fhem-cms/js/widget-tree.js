@@ -13,6 +13,14 @@ export function widgetSlots(type) {
   return slotsByType.get(type) || noSlots;
 }
 
+export function applyWidgetTreeSize(wrapper, widget) {
+  const size = widget.placement?.size;
+  if (!size) return;
+  wrapper.dataset.widgetSized = '';
+  wrapper.style.setProperty('--cms-child-basis', `calc(${size.width / 12 * 100}% - ${12 - size.width}px)`);
+  wrapper.style.height = `${size.height}px`;
+}
+
 function object(value) {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
@@ -56,11 +64,15 @@ export function createWidgetTree(widgets) {
     }
     if (widget.placement !== undefined) {
       const placement = widget.placement;
-      if (!object(placement) || Object.keys(placement).some(key => !['parent','slot','order'].includes(key))
+      if (!object(placement) || Object.keys(placement).some(key => !['parent','slot','order','size'].includes(key))
         || (placement.order !== undefined && !order(placement.order))
         || (Object.hasOwn(placement, 'parent') !== Object.hasOwn(placement, 'slot'))
         || (Object.hasOwn(placement, 'parent') && (typeof placement.parent !== 'string'
-          || !ID.test(placement.parent) || typeof placement.slot !== 'string' || !ID.test(placement.slot)))) {
+          || !ID.test(placement.parent) || typeof placement.slot !== 'string' || !ID.test(placement.slot)))
+        || (Object.hasOwn(placement, 'size') && (!Object.hasOwn(placement, 'parent')
+          || !object(placement.size) || Object.keys(placement.size).length !== 2
+          || !Number.isInteger(placement.size.width) || placement.size.width < 1 || placement.size.width > 12
+          || !Number.isInteger(placement.size.height) || placement.size.height < 40 || placement.size.height > 2000))) {
         throw new Error('Ungueltige Inhaltsflaechen-Zuordnung');
       }
     }

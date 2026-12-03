@@ -163,6 +163,10 @@ export class Schema5View {
             ? (ids, grouped) => this.editing.onGroupChange(pageId, ids, grouped) : undefined,
           onFreeformChange: (id, rect, hide, position) => this.editing.onFreeformChange(pageId, id, rect, hide, position),
           onEdit: (id) => this.editing.onEdit(pageId, id),
+          onTreeMove: typeof this.editing.onTreeMove === 'function'
+            ? (id, target) => this.editing.onTreeMove(pageId, id, target) : undefined,
+          onTreeError: typeof this.editing.onTreeError === 'function'
+            ? error => this.editing.onTreeError(error) : undefined,
           onPopupSettings: typeof this.editing.onPopupSettings === 'function'
             ? (id, settings) => this.editing.onPopupSettings(pageId, id, settings) : undefined,
           onMove: typeof this.editing.onMove === 'function'
