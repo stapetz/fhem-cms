@@ -72,11 +72,22 @@ Spezialwidgets bewahren ihre inhaltsspezifische Darstellung.
 
 ### Widget-Verbund: allgemeiner Inhaltsflaechenvertrag (Refs #191)
 
-**Status: Architekturentwurf fuer den naechsten Implementierungsschritt,
+**Status: Darstellungsbasis als isolierter, inaktiver Browserpilot vorhanden;
 noch kein unterstuetztes Speicherformat oder bedienbares Feature.**
 Der unabhaengige Slideshow-Hoehenfix fuehrt keine Containerdaten ein.
-Vor Aktivierung muss der folgende Vertrag als vertikaler Pilot durch
-Frontend, Backend, Entwurf/Live und Vorlagen getestet werden.
+`widget-tree.js`, `cms-widget-container.js` und `widget-tree-preview.js`
+pruefen den unten beschriebenen Hierarchie-/Darstellungsvertrag mit echten
+Bestandswidgets. Die Slottypen werden zentral in `widgetSlots` definiert;
+Backendfaehigkeiten werden erst mit gemeinsamer Speicherformatintegration
+eingefuehrt, nicht als zweite unabhaengige Typenliste.
+Vor Aktivierung muss der Pilot auch Backend, Entwurf/Live und Vorlagen abdecken.
+
+Der aktuelle Darstellungspilot nutzt zustandserhaltendes `Element.moveBefore`.
+Fehlt die benoetigte Browserfaehigkeit, wird eine Reihenfolgeaenderung vorab
+sichtbar als Fehler abgelehnt; bestehende DOM-/Sichtbarkeitsreihenfolge bleibt
+erhalten. Container und Slideshow unterstuetzen `connectedMoveCallback`.
+Vor Produktivaktivierung sind eine portable Browserloesung und die
+Lifecyclepruefung weiterer Widgettypen notwendig.
 
 #### Geltungsbereich und Erweiterungspunkt
 

@@ -8,6 +8,69 @@ Die Bestandsaufnahme und Gruppierung der Widget-Konfigurationsdialoge steht in
 
 ## Führendes Zielbild und bisheriger Stand
 
+### Widget-Verbund: isolierter Darstellungspilot (lokal, 1.54.4-dev, Refs #191)
+
+Nach dem Hoehenfix ist die gemeinsame Darstellungsbasis implementiert,
+aber **noch kein bedienbarer/persistierbarer Container in CMS-Seiten**.
+Die Story bleibt In Progress; kein Push/Deployment.
+
+- `widget-tree.js`: zentrale Typfaehigkeit fuer benannte Inhaltsflaechen
+  (zunaechst `fhem-container` mit header/content/footer), flaches Register
+  mit `placement:{parent,slot,order}` und optional
+  `responsive:{phonePortrait:{hidden,order}}`. Alle bestehenden
+  Widgettypen bleiben ueber die gemeinsame Factory als Kinder verwendbar;
+  weitere geeignete Elternwidgets koennen denselben Slotvertrag nutzen.
+- Validierung prueft alle IDs/Eltern/Slots, Zyklen, Tiefe 16/17,
+  200 Knoten, 1 MiB und gemeinsame Bedingungsbudgets. Keine zusaetzlichen
+  `children`-Listen oder stilles Abschneiden. Der Index besitzt eine Kopie
+  der Eingabedaten; Aenderungen am Aufruferobjekt umgehen die Pruefung nicht.
+- `cms-widget-container.js` ist eine native Lit-Komponente mit Shadow-DOM
+  und benannten Slots. Verborgene Kinder lassen leere Inhaltsflaechen
+  verschwinden; `part` und bestehende Theme-/Autohoehen-Tokens bleiben nutzbar.
+- `widget-tree-preview.js` setzt die echten Bestandswidgets zusammen.
+  Sie ist bewusst nur in der isolierten Testfixture verdrahtet, nicht im
+  Seitenrenderer oder Einfuegemenue. Gesamte Vorschau inert; Schreibdienste
+  laufen durch `readOnlyWidgetServices`, nicht durch neue Sonderstubs.
+  Snapshots und Stalezustand erreichen auch tief verschachtelte Widgets.
+- Desktop- und Phone-Hochformatreihenfolge gelten getrennt pro
+  Geschwistermenge, einschliesslich Wurzeln. Sichtbarkeit kollabiert ganze
+  Teilbaeume. Darstellungsaenderungen ersetzen keine Komponenteninstanzen.
+- Fuer Umsortierung nutzt der Pilot `Element.moveBefore` mit
+  `connectedMoveCallback` bei Container/Slideshow. Ein Browser ohne
+  benoetigte Move-Unterstuetzung wird **vor jeder DOM-/Sichtbarkeitsaenderung**
+  explizit abgewiesen. Kein unbemerkter Disconnect-/Reconnect-Fallback.
+  Portable Loesung und Lifecycle-Abnahme weiterer Eltern-/Kindtypen bleiben
+  vor Produktivaktivierung notwendig; keine Safari-Unterstuetzung behaupten.
+- Frontend und Perl akzeptieren Pilotfelder nicht in Schema 5/6.
+  Eine bestehende Seite darf diese Daten nicht still zu Geschwistern abflachen.
+  Die Backend-Whitelist war bereits strikt; sie wird durch einen eigenen
+  Grenztest abgesichert. Noch keine neue Schema-/Speicherversion aktivieren.
+
+Der Pilot prueft drei Container-Ebenen plus zweite Wurzel, Textbausteine,
+Einzelbild/laufende Slideshow und einen Messwert mit Snapshotwechsel,
+375/390/430/900px, Light-/Dark-Theme, getrennte Wurzel-/Innenreihenfolge, Sichtbarkeitsvererbung,
+Aktionssperren, fehlende Move-Unterstuetzung ohne Teilaenderung und Dispose.
+JSON-Roundtrip im Node-Test prueft nur das Eigentumsmodell, **keine
+produktive FHEM-Persistenz**.
+
+```sh
+node --test t/146_widget_tree.test.js
+prove t/147_widget_tree_boundary.t
+node --test --test-name-pattern='Widget tree preview|Slideshow widget renders' t/35_schema5_scaling.test.js
+```
+
+Erwartet: 7 Node-Tests, 10 Perl-Grenztests, 69 Pilot-Browserpruefungen
+zuzueglich 471 bestehende Slideshow-Pruefungen.
+Ausgefuehrt: alle 461 Node-Tests ausserhalb des Browserrunners und alle
+2130 Perltests bestanden. Die gezielten Browserlaeufe bestanden mit
+69 Pilot- sowie 2363 bestehenden Galerie-/Seiten-/Dialog-/Widgetauswahl-
+Pruefungen (zusammen 2432). Build/Buildcheck, Releasevalidierung,
+Perl-Syntax und Diffcheck bestanden. Dies ersetzt weder einen vollstaendigen
+Browser-Gesamtlauf noch die noch offene Safari-/Endgeraeteabnahme.
+Naechster Integrationsschritt bleibt eine ausdrueckliche neue Formatversion
+mit JS-/Perl-Paritaet und vollstaendigem Entwurfs-/Live-/Vorlagenvertrag,
+bevor Auswahl/Editor/Seitenrenderer den Container anbieten duerfen.
+
 ### Widget-Verbund: erstes Arbeitspaket (lokal, 1.54.3-dev, Refs #191)
 
 Die Story ist auf ausdruecklichen Auftrag In Progress; keine Push- oder

@@ -148,6 +148,9 @@ export class FHEMCMSSlideshow extends LitElement {
     if (this.hasUpdated) void this.refresh();
   }
 
+  // moveBefore keeps the connected player and its pending image loads alive.
+  connectedMoveCallback() {}
+
   disconnectedCallback() {
     super.disconnectedCallback();
     this.generation++;

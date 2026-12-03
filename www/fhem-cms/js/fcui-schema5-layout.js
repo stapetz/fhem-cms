@@ -100,6 +100,10 @@ function validateLayout(config, includeNavigation = true) {
         throw new Error(`Ungültige oder doppelte Widget-ID auf Seite ${page.id}`);
       }
       ids.add(widget.id);
+      if (widget.type === 'fhem-container'
+        || ['placement','responsive'].some(key => Object.hasOwn(widget, key))) {
+        throw new Error('Widget-Verbunddaten werden in Schema 5/6 noch nicht unterstuetzt');
+      }
       if (Object.hasOwn(widget, 'visibility')) {
         validateVisibility(widget.visibility);
         const cost = conditionCost(widget.visibility.condition);
