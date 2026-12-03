@@ -69,10 +69,15 @@ for (const character of ['x','ü','😀']) {
   const width = Buffer.byteLength(character);
   widgets[1].title = character.repeat(Math.floor(capacity / width)) + 'x'.repeat(capacity % width);
   assert.equal(bytes(widgets), 1048576);
-  add(`exact byte budget ${character}`,widgets,true);
+  assert.doesNotThrow(() => createWidgetTree(widgets));
   const over = structuredClone(widgets);
-  over[1].html += 'x';
-  add(`byte budget overflow ${character}`,over,false);
+  over[1].title += 'x';
+  assert.equal(bytes(over), 1048577);
+  assert.throws(() => createWidgetTree(over), /Widget-Verbund ist zu gross/);
+  if (character === '😀') {
+    add(`exact byte budget ${character}`,widgets,true);
+    add(`byte budget overflow ${character}`,over,false);
+  }
 }
 const condition = (count, operator = '==', value = 'on') => ({join:'and',
   rules:Array.from({length:count},() => ({device:'Demo',reading:'state',operator,value}))});
