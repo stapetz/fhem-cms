@@ -171,6 +171,9 @@ try {
   check(remove.top >= card.top && remove.top - card.top < 10 && card.right - remove.right < 10,
     'remove button is in the top-right corner');
   const lineControls = fields.querySelector('.line-controls');
+  const colorInput = fields.querySelector('[data-color]');
+  check(colorInput.type === 'color' && colorInput.getBoundingClientRect().width >= 48
+    && colorInput.getBoundingClientRect().height >= 48, 'graph uses accessible native color input');
   check([...lineControls.querySelectorAll('input')].map(input => input.dataset.lineWidth !== undefined ? 'width'
     : input.dataset.color !== undefined ? 'color' : 'fill').join(',') === 'width,color,fill',
     'line width, color and fill are ordered together');
