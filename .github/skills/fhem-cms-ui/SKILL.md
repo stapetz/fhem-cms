@@ -68,6 +68,15 @@ those contracts or retroactively redesigning existing widgets.
 
 ## Smart-home interaction patterns
 
+- Use consistent dialog appearance, flow, and behavior throughout the CMS.
+  Device and reading fields open their search directly, without separate
+  selection buttons. Where the destination supports it, use the combined
+  device/reading selection pattern from the condition editor, including unit
+  and filter only when meaningful. For several readings of an already chosen
+  device, restrict reading search to that device. Preserve existing choices,
+  capability restrictions, keyboard access, and cancellation behavior.
+  Display reading-only search directly beneath its field so its fixed label or
+  user-defined row name remains visible.
 - Prefer progressive disclosure: glanceable status summaries where useful,
   compact tiles for common tasks, and a detail dialog or overlay for controls
   that would overload a tile.

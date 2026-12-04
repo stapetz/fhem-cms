@@ -38,6 +38,7 @@ Vor Abschluss jeder Frontend-, UI-, CSS-, Lit- oder Widget-Aufgabe prüfen:
 3. **Apple-Home-Ästhetik (`fhem-cms-ui`):** Ruhige Flächen, dezentes Glassmorphism, Squircle-Radien, `tabular-nums` und Farbe ausschließlich als semantisches Signal für bestätigte aktive Zustände.
 4. **Responsive GridStack-Widgets:** CSS Container Queries (`container-type: inline-size`, `@container`) nutzen, sofern Layout und unterstützte Browser dies zulassen.
 5. **Smart-Home-UX & FHEM-Semantik:** Split-Tap, Slider und Detail-Sheets passend einsetzen. FHEM-Readings validieren; bekannte States menschenlesbar darstellen, unbekannte/veraltete Zustände niemals als bestätigt ausgeben.
+6. **Einheitliche Auswahl und Dialoge:** Gleichartige Dialoge haben dieselbe Darstellung, Führung und Bedienung. Device- und Readingfelder öffnen ihren Suchdialog direkt ohne zusätzlichen Auswahlbutton. Wo fachlich möglich, dient der kombinierte Device-/Readingdialog der Bedingungsauswahl als gemeinsames Muster; Einheiten und Filter nur anbieten, wenn das Zielfeld sie unterstützt. Bei mehreren Readings zu einem bereits gewählten Device bleibt die Suche auf dieses Device beschränkt. Vorhandene Auswahl, fachliche Einschränkungen, Tastaturbedienung und Abbrechen erhalten.
 
 ---
 

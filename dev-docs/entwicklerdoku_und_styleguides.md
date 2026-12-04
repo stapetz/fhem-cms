@@ -1402,6 +1402,37 @@ prüfen. Bestehende Referenztests:
 [`44_placeholder_units.html`](../t/44_placeholder_units.html) und
 [`46_unit_inputs.html`](../t/46_unit_inputs.html).
 
+### Reading-Auswahl mit Suche (verbindlich)
+
+Alle bestehenden und zukünftigen Widgetdialoge mit auswählbaren Readings
+bieten unmittelbar beim Anklicken oder per Tastatur am jeweiligen Feld den gemeinsamen Suchdialog aus
+[`reading-picker.js`](../www/fhem-cms/js/reading-picker.js). Die Suche
+vergleicht Teilstrings ohne Beachtung der Groß-/Kleinschreibung; mehrere
+Suchwörter müssen alle vorkommen. Vorhandene Auswahlbeschränkungen, etwa
+geloggte Readings, bleiben erhalten. Optionale leere Werte und gespeicherte,
+derzeit nicht verfügbare Readings dürfen nicht verloren gehen.
+
+Die Reading-Suche erscheint unmittelbar unter dem betreffenden Feld statt
+als modales Popup, sodass dessen feste Bezeichnung beziehungsweise der
+benutzerdefinierte Zeilenname sichtbar bleibt. Escape schließt ausschließlich
+die Suche. Dynamisch hinzugefügte Felder und nach Gerätewechsel erneuerte Optionen
+müssen dieselbe Suche anbieten. Auswahl löst die bestehenden Feldereignisse
+für Entwurf und Vorschau aus; Abbrechen ändert nichts. Gesperrte Felder
+öffnen keinen Suchdialog. Suchfeld, Ergebnisse und Abbruch sind per
+Tastatur erreichbar; die Trefferliste darf lange Namen und Listen nicht
+abschneiden. Bestehende Suchdialoge für Platzhalter und Bedingungen bleiben
+erhalten. Neue Widgettypen sind in der gemeinsamen Dialogintegration zu
+registrieren und mit Browserregressionen für dynamische Felder zu prüfen.
+
+Device- und Reading-Auswahldialoge sollen im gesamten CMS gleich aussehen
+und gleich bedienbar sein. Wo fachlich möglich, ist die kombinierte Auswahl
+des Bedingungsdialogs das Vorbild: Device und Reading gemeinsam suchen,
+Einheit und Filter nur bei dafür geeigneten Zielfeldern anbieten. Bei mehreren
+Readings desselben Devices bleibt deren Suche auf dieses Device beschränkt.
+Zusätzliche Auswahlbuttons neben den Device- und Readingfeldern entfallen.
+Bestehende Capability- und Logfilter sowie Abbruch und Tastaturbedienung
+dürfen dabei nicht verloren gehen.
+
 ### 5.4 Verbindliche semantische Farbverwendung
 
 Die Farbverwendung folgt dem [fhem-cms-ui-Skill](../.github/skills/fhem-cms-ui/SKILL.md):
