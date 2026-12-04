@@ -161,6 +161,30 @@ try {
     'source container stays and the moved child is removed');
   check(state.live.pages[0].widgets.some(widget => widget.id === 'child'),
     'moving a child does not change live');
+  await waitFor(() => root.querySelector('[data-widget-id="child-copy"] .cms-widget-geometry'));
+  const remainingChild = root.querySelector('[data-widget-id="child-copy"]');
+  remainingChild.click();
+  remainingChild.querySelector(':scope > .cms-widget-tools > .cms-widget-geometry').click();
+  const sizeDialog = root.querySelector('.cms-widget-tree-move-dialog');
+  check(sizeDialog?.open,'child geometry control opens the size dialog');
+  sizeDialog.querySelector('button[type=button]').click();
+  check(writes === 6 && !sizeDialog.open,'cancelling size dialog does not save');
+  await waitFor(() => !sizeDialog.isConnected);
+  remainingChild.querySelector(':scope > .cms-widget-tools > .cms-widget-geometry').click();
+  const activeSizeDialog = root.querySelector('.cms-widget-tree-move-dialog');
+  const sizeFields = activeSizeDialog.querySelectorAll('input[type=number]');
+  sizeFields[0].value = '0';
+  sizeFields[1].value = '210';
+  activeSizeDialog.querySelector('form').requestSubmit();
+  check(writes === 6 && activeSizeDialog.open,'invalid size is rejected without a write');
+  sizeFields[0].value = '7';
+  activeSizeDialog.querySelector('form').requestSubmit();
+  await waitFor(() => writes === 7 && state.draft.pages[0].widgets.find(widget => widget.id === 'child-copy')
+    ?.placement.size.height === 210);
+  check(state.draft.pages[0].widgets.find(widget => widget.id === 'child-copy').placement.size.width === 7,
+    'size dialog persists width and height in the draft');
+  check(state.live.pages[0].widgets[1].placement.size.height === 120,
+    'size dialog leaves live unchanged');
   output.dataset.result = 'pass';
   output.textContent = JSON.stringify({checks});
 } catch (error) {

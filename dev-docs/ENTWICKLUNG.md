@@ -8,6 +8,41 @@ Die Bestandsaufnahme und Gruppierung der Widget-Konfigurationsdialoge steht in
 
 ## Führendes Zielbild und bisheriger Stand
 
+### Widget-Verbund: sichtbare Inhalte und Größendialog (lokal, 1.56.1-dev, Refs #191)
+
+Diagramm-, Graph- und Textwidgets ohne gespeicherte Slotgröße erhalten eine
+Standardhöhe von 160 CSS-Pixeln, damit ihre größenabhängigen Inhalte sichtbar
+und bearbeitbar sind. Vorschau und Seite nutzen dieselbe Regel; explizite
+Desktopgrößen bleiben erhalten. Im Smartphone-Hochformat gilt für diese
+Widgets eine Mindesthöhe von 160 Pixeln. Andere Widgettypen behalten ihre
+bisherige automatische Höhe.
+
+Ausgewählte Containerkinder bieten wie äußere Widgets den Knopf **↔**:
+Er öffnet einen Dialog für Slotbreite und Höhe. Position und Ebene werden
+nicht vorgetäuscht, da das Slotlayout weiterhin nach Reihenfolge arbeitet.
+Nur gültige Werte werden mit dem aktuellen Entwurf gespeichert. Der Ziehgriff
+**↘** bleibt verfügbar.
+Bei schmalen Kindern ist die Aktionsleiste horizontal scrollbar; ihre
+Schaltflächen bleiben auch per Tastatur fokussierbar, ohne die vorgesehenen
+Touchflächen zu verkleinern.
+
+Regression: `node --test --test-name-pattern='Nested galleries remain scrollable|Widget tree movement persists' t/35_schema5_scaling.test.js`.
+Erwartet: sichtbare und editierbare Diagramm- und Textwidgets, identische
+Vorschauhöhe, gültige und ungültige Dialogeingaben sowie unveränderte Live-Daten.
+
+### Widget-Verbund: gültige Ziehziele (lokal, 1.56.1-dev, Refs #191)
+
+Beim Ziehen eines Containers werden weder seine eigenen Inhaltsflächen noch
+die seiner Untercontainer als Ablageziele angezeigt. Ein direktes Ablegen
+auf ein eigenes Unterwidget wird ebenfalls mit einer Fehlermeldung
+abgelehnt; es erfolgt keine Speicherung. Der Tastaturdialog und die
+Pointer-Geste nutzen dieselbe Teilbaumprüfung. Bestehende zulässige Ziele
+und das Abbrechen der Geste bleiben unverändert.
+
+Regression: `node --test --test-name-pattern='Nested galleries remain scrollable' t/35_schema5_scaling.test.js`.
+Erwartet: gültige äußere Ziele sichtbar, eigene und verschachtelte Ziele
+ausgeblendet, Fehlermeldung ohne Verschiebung beim Ablegen auf Nachkommen.
+
 ### Widget-Verbund: seitenuebergreifender Transfer (lokal, 1.56.0-dev, Refs #191)
 
 Der reguläre Editor verschiebt Container und einzelne verschachtelte Widgets

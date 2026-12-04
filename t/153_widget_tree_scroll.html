@@ -91,7 +91,8 @@ try {
   check(container.tabIndex === 0,'scrollable container is keyboard focusable');
   check(parent.querySelector(':scope > .cms-widget-tools > .cms-widget-geometry'),
     'freeform geometry belongs to the root, not a child');
-  check(!first.querySelector('.cms-widget-geometry'),'child does not get misleading root geometry controls');
+  check(first.querySelector('.cms-widget-geometry')?.title === 'Größe im Container einstellen',
+    'child has a size control that does not claim free page positioning');
   parent.querySelector(':scope > .cms-widget-drag').click();
   check(parent.classList.contains('cms-widget-selected'),'the container root can be selected');
   first.click();
@@ -151,7 +152,9 @@ try {
   nestedMount = mountSchema5Widgets(GridStack,nestedRoot,nestedConfig,'start',document.createElement('nav'),
     {listSlideshowAssets:async () => ({token:'a'.repeat(64),folders:[],assets:[],totalBytes:0,
       policy:{types:{png:true},imageBytes:10,documentBytes:10,totalBytes:100}})},
-    new Map(),{onEdit:() => {},onFreeformChange:() => {}});
+    new Map(),{onEdit:() => {},onFreeformChange:() => {},
+      onTreeMove:(id,target) => { treeMove = {id,target}; },
+      onTreeError:error => { treeError = error; }});
   const inner = nestedRoot.querySelector('[data-widget-id="inner"] > cms-widget-container');
   await inner.updateComplete;
   await frame();
@@ -159,6 +162,40 @@ try {
     'sized nested container scrolls its own overflow');
   inner.scrollTop = inner.scrollHeight;
   check(inner.scrollTop > 0,'nested container can be scrolled');
+  inner.scrollTop = 0;
+  const nestedWrapper = nestedRoot.querySelector('[data-widget-id="inner"]');
+  const nestedHandle = nestedWrapper.querySelector(':scope > .cms-widget-tools > .cms-widget-tree-drag');
+  const nestedBox = nestedHandle.getBoundingClientRect();
+  const nestedPointer = (node, type, x, y) => node.dispatchEvent(new PointerEvent(type,
+    {bubbles:true,button:0,pointerId:8,pointerType:'mouse',clientX:x,clientY:y}));
+  nestedPointer(nestedHandle,'pointerdown',nestedBox.x + 5,nestedBox.y + 5);
+  nestedPointer(document,'pointermove',nestedBox.x + 20,nestedBox.y + 20);
+  check(nestedRoot.querySelector('.cms-widget-tree-drop[data-parent="container"]'),
+    'dragging nested container offers its outer container as destination');
+  check(!nestedRoot.querySelector('.cms-widget-tree-drop[data-parent="inner"]'),
+    'dragging nested container does not offer its own slots as destinations');
+  nestedPointer(document,'pointercancel',nestedBox.x + 20,nestedBox.y + 20);
+  check(!nestedRoot.querySelector('.cms-widget-tree-drop'),'cancel removes nested drag destinations');
+  const outerHandle = nestedRoot.querySelector('[data-widget-id="container"] > .cms-widget-tools > .cms-widget-tree-drag');
+  const outerBox = outerHandle.getBoundingClientRect();
+  nestedPointer(outerHandle,'pointerdown',outerBox.x + 5,outerBox.y + 5);
+  nestedPointer(document,'pointermove',outerBox.x + 20,outerBox.y + 20);
+  check(!nestedRoot.querySelector('.cms-widget-tree-drop[data-parent="container"]'),
+    'dragging root container does not offer its own slots');
+  check(!nestedRoot.querySelector('.cms-widget-tree-drop[data-parent="inner"]'),
+    'dragging root container does not offer descendant slots');
+  const nestedGallery = nestedRoot.querySelector('[data-widget-id="nested-gallery"]');
+  const nestedGalleryBox = nestedGallery.getBoundingClientRect();
+  const galleryPoint = {x:nestedGalleryBox.left + nestedGalleryBox.width / 2,
+    y:nestedGalleryBox.top + Math.min(nestedGalleryBox.height / 2, 20)};
+  check(document.elementFromPoint(galleryPoint.x,galleryPoint.y)?.closest('.cms-widget-tree-child') === nestedGallery,
+    'descendant widget is hit-testable during root drag');
+  treeMove = undefined;
+  treeError = undefined;
+  nestedPointer(document,'pointerup',galleryPoint.x,galleryPoint.y);
+  check(!treeMove && treeError?.message.includes('eigenen Teilbaum'),
+    'dropping a container on its own descendant reports an error without a move');
+  treeError = undefined;
   const sizedRoot = document.createElement('div');
   sizedRoot.style.width = '1000px';
   document.body.append(sizedRoot);
@@ -167,11 +204,18 @@ try {
     config.pages[0].widgets[0],
     {...gallery('small',0),placement:{...placement(0),size:{width:6,height:120}}},
     {...gallery('tall',1),placement:{...placement(1),size:{width:6,height:160}}},
+    {id:'chart',type:'fhem-chart',device:'Demo',reading:'power',
+      rect:{x:0,y:0,w:300,h:200},placement:placement(2)},
+    {id:'text',type:'text',html:'<p>Text im Container</p>',
+      rect:{x:0,y:0,w:300,h:200},placement:placement(3)},
   ];
   const galleryServices = {listSlideshowAssets:async () => ({token:'a'.repeat(64),folders:[],assets:[],totalBytes:0,
     policy:{types:{png:true},imageBytes:10,documentBytes:10,totalBytes:100}})};
   sizedMount = mountSchema5Widgets(GridStack,sizedRoot,sizedConfig,'start',document.createElement('nav'),
-    galleryServices,new Map(),{onEdit:() => {},onFreeformChange:() => {}});
+    galleryServices,new Map(),{onEdit:id => { edited = id; },onFreeformChange:() => {},
+      onTreeMove:(id,target) => { treeMove = {id,target}; },
+      onTreeResize:(id,size) => { treeResize = {id,size}; },
+      onTreeError:error => { treeError = error; }});
   const sizedContainer = sizedRoot.querySelector('cms-widget-container');
   await sizedContainer.updateComplete;
   await frame();
@@ -181,11 +225,53 @@ try {
     'saved size configuration renders galleries side by side');
   check(Math.abs(small.height - 120) < 1 && Math.abs(tall.height - 160) < 1,
     'saved configuration renders different gallery heights');
+  const chart = sizedContainer.querySelector('[data-widget-id="chart"]');
+  const text = sizedContainer.querySelector('[data-widget-id="text"]');
+  check(chart.offsetHeight >= 160 && chart.querySelector('cms-chart').offsetHeight >= 160,
+    'unsized chart receives usable height');
+  check(text.offsetHeight >= 160 && text.querySelector('cms-text').offsetHeight >= 160,
+    'unsized text receives usable height');
+  check(text.querySelector('cms-text').shadowRoot.querySelector('[data-body]').textContent.includes('Text im Container'),
+    'unsized text content remains visible in its widget');
+  check(chart.querySelector('cms-chart').shadowRoot.querySelector('.plot').getBoundingClientRect().height > 30,
+    'unsized chart has a visible plotting area');
+  for (const [widget, id] of [[chart,'chart'],[text,'text']]) {
+    widget.scrollIntoView({block:'nearest'});
+    await frame();
+    widget.click();
+    const editButton = widget.querySelector(':scope > .cms-widget-tools > .cms-widget-config');
+    const bounds = editButton.getBoundingClientRect();
+    check(document.elementFromPoint(bounds.x + bounds.width / 2,bounds.y + bounds.height / 2) === editButton,
+      `${id} edit action is visible and hit-testable`);
+    editButton.click();
+    check(edited === id, `${id} edit action addresses the selected child`);
+  }
+  applyWidgetTreeSize(text,{type:'text',placement:{size:{width:1,height:160}}});
+  text.scrollIntoView({block:'nearest'});
+  await frame();
+  if (!text.classList.contains('cms-widget-selected')) text.click();
+  const narrowTools = text.querySelector(':scope > .cms-widget-tools');
+  const geometryButton = narrowTools.querySelector('.cms-widget-geometry');
+  check(narrowTools.scrollWidth > narrowTools.clientWidth
+    && getComputedStyle(narrowTools).overflowX === 'auto', 'narrow child toolbar scrolls without clipping actions');
+  geometryButton.focus();
+  await frame();
+  const geometryBox = geometryButton.getBoundingClientRect();
+  const toolBox = narrowTools.getBoundingClientRect();
+  check(geometryBox.left >= toolBox.left && geometryBox.right <= toolBox.right,
+    'keyboard focus scrolls geometry action into view');
+  check(document.elementFromPoint(geometryBox.x + geometryBox.width / 2, geometryBox.y + geometryBox.height / 2) === geometryButton,
+    'narrow child geometry action is hit-testable');
+  window.scrollTo(0,0);
+  await frame();
   const previewRoot = document.createElement('div');
   previewRoot.style.width = `${sizedContainer.getBoundingClientRect().width}px`;
   document.body.append(previewRoot);
   previewMount = mountWidgetTreePreview(previewRoot,sizedConfig.pages[0].widgets,galleryServices,new Map());
-  await previewRoot.querySelector('cms-widget-container').updateComplete;
+  const previewContainer = previewRoot.querySelector('cms-widget-container');
+  previewContainer.style.height = `${sizedContainer.offsetHeight}px`;
+  previewContainer.style.overflow = 'auto';
+  await previewContainer.updateComplete;
   await frame();
   const previewSmall = previewRoot.querySelector('[data-widget-id="small"]').getBoundingClientRect();
   const previewTall = previewRoot.querySelector('[data-widget-id="tall"]').getBoundingClientRect();
@@ -194,6 +280,14 @@ try {
     'preview and page use the same child sizes');
   check(Math.abs(previewSmall.top - previewTall.top) < 1 && previewTall.left > previewSmall.right,
     'preview matches the side-by-side page layout');
+  check(previewRoot.querySelector('[data-widget-id="chart"]').offsetHeight === chart.offsetHeight
+    && previewRoot.querySelector('[data-widget-id="text"]').offsetHeight === text.offsetHeight,
+    `unsized chart and text have matching page and preview heights: ${chart.offsetHeight}/${previewRoot.querySelector('[data-widget-id="chart"]').offsetHeight}, ${text.offsetHeight}/${previewRoot.querySelector('[data-widget-id="text"]').offsetHeight}`);
+  applyWidgetTreeSize(chart,{type:'fhem-chart',placement:{size:{width:6,height:120}}});
+  sizedContainer.phonePortrait = true;
+  await sizedContainer.updateComplete;
+  await frame();
+  check(chart.offsetHeight >= 160,'sized chart retains a usable height in phone portrait');
   const gridRoot = document.createElement('div');
   gridRoot.className = 'grid-stack cms-schema5-grid';
   gridRoot.style.width = '1000px';
@@ -246,6 +340,18 @@ try {
   edited = undefined;
   resizeHandle.dispatchEvent(new MouseEvent('click',{bubbles:true,detail:0}));
   check(edited === 'first','keyboard resize handle opens the accessible configuration');
+  const sizeControl = first.querySelector('.cms-widget-geometry');
+  sizeControl.click();
+  const sizeDialog = root.querySelector('.cms-widget-tree-move-dialog');
+  check(sizeDialog?.open && sizeDialog.getAttribute('aria-label') === 'Widgetgröße im Container',
+    'child size button opens a labelled size dialog');
+  const sizeInputs = sizeDialog.querySelectorAll('input[type="number"]');
+  sizeInputs[0].value = '8';
+  sizeInputs[1].value = '220';
+  sizeDialog.querySelector('form').requestSubmit();
+  check(treeResize?.id === 'first' && treeResize.size.width === 8 && treeResize.size.height === 220,
+    'size dialog sends validated slot dimensions for the selected child');
+  treeResize = undefined;
   container.phonePortrait = true;
   await container.updateComplete;
   pointer(resizeHandle,'pointerdown',resizeBox.x + 10,resizeBox.y + 10);

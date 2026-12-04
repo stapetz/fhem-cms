@@ -131,6 +131,12 @@ Tastaturalternative oeffnet den bestehenden Widgetdialog. Im Phone-Hochformat
 bleibt die automatische Groesse aktiv; dort ist der Griff nicht nutzbar.
 Freie Positionierung ist weiterhin nicht implementiert.
 
+Ab 1.56.1-dev bieten Containerkinder zusätzlich **↔** für einen direkten
+Breiten-/Höhendialog. Er speichert dieselbe validierte Slotgröße wie der
+Ziehgriff und weist auf das automatische Phone-Layout hin. Diagramme, Graphen
+und Textbausteine erhalten ohne Slotgröße eine Standardhöhe von 160 CSS-Pixeln;
+im Phone-Hochformat eine Mindesthöhe. Dieselbe Regel gilt für die Vorschau.
+
 Der Editor bietet einen separaten Ziehgriff fuer die strukturelle
 Verschiebung innerhalb einer Seite: benannte Slot-Ziele und Einfuegepositionen,
 Rueckkehr auf freie Freeform-/Rasterflaechen und ein gleichwertiger Dialog
