@@ -593,6 +593,7 @@ for (const [name, fixtures] of [
   ['All widget dialogs use consistent desktop and responsive widths with full-width table units',
     [['75_dialog_layout.html?width=1440', 51], ['75_dialog_layout.html?width=390', 51],
       ['75_dialog_layout.html?width=852', 51]]],
+  ['Chart controls remain compact with accessible targets', [['160_chart_controls.html', 3]]],
   ['Free HTML permits passive layouts and SVG with validated live image sources',
     [['78_freehtml.html', 180]]],
   ['Local vehicle map preserves zoom and follows live coordinates',
