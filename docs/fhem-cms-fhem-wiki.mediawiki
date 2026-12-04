@@ -33,13 +33,13 @@
 
 '''fhem-cms''' macht aus FHEM-Geräten eine persönlich gestaltete Oberfläche: Temperaturen und Energieflüsse im Blick behalten, Licht und Heizung bedienen, einen Grundriss mit Live-Pins versehen oder Texte, Bilder und Dokumente zusammenstellen. Seiten und Widgets lassen sich im Browser anordnen; für eine eigene Oberfläche sind keine HTML-Kenntnisse erforderlich. Wer mehr gestalten möchte, kann Bedingungen, Live-Platzhalter und freies HTML nutzen.
 
-Die Oberfläche eignet sich für Desktop, Tablet und Smartphone. Mehrere Seiten, Themes und eine gemeinsame Navigation schaffen Ordnung; ein getrennter Entwurf erlaubt Änderungen, ohne die veröffentlichte Ansicht sofort zu verändern. Dieser Artikel beschreibt den Funktionsstand '''1.18.0'''. Vertiefende Anleitungen stehen im [https://github.com/stapetz/fhem-cms/wiki/Home GitHub-Handbuch].
+Die Oberfläche eignet sich für Desktop, Tablet und Smartphone. Mehrere Seiten, Themes und eine gemeinsame Navigation schaffen Ordnung; ein getrennter Entwurf erlaubt Änderungen, ohne die veröffentlichte Ansicht sofort zu verändern. Vertiefende Anleitungen stehen im [https://github.com/stapetz/fhem-cms/wiki/Home GitHub-Handbuch].
 
 == Neu in 1.18.0: Einrichtung und Bildgalerie ==
 
 Der '''Einrichtungsassistent''' bietet Magic und eine geführte Raum-/Geräteauswahl. Widgetvorschläge lassen sich pro Gerät überschreiben; echte aktionsfreie Vorschauen zeigen die Darstellung. Freeform-Zielgerät, Theme und spätere Layoutdichte greifen ineinander. Solange die Erstinstallation nur als Entwurf besteht, kann sie mit bestätigter vollständiger Ersetzung neu erstellt werden. Nach Veröffentlichung verschwindet der Assistent aus dem Einfügen-Menü.
 
-'''Bild anzeigen / Slideshow''' stellt ein einzelnes Bild oder eine Folge aus lokalen Assets dar. Feste Bildauswahl und dynamische Ordner, Überblendungen, Wischen, Pfeile und Punkte sind möglich. Mehrere Widgets spielen unabhängig; die Auswahl zeigt Vorschaubilder, Dateinamen, Ordner und Wiedergabenummern. Transparenz wird direkt im Farbwähler gewählt. Die Abspieldauer erscheint nur bei aktivem Autoplay neben dessen Checkbox.
+'''Bild anzeigen / Slideshow''' stellt ein einzelnes Bild oder eine Folge aus lokalen Assets dar. Feste Bildauswahl und dynamische Ordner, Überblendungen, Wischen, Pfeile und Punkte sind möglich. Mehrere Widgets spielen unabhängig; die Auswahl zeigt Vorschaubilder, Dateinamen, Ordner und Wiedergabenummern. Die Hintergrundfarbe wird direkt im nativen Farbwähler gewählt; Transparenz ist separat einstellbar. Die Abspieldauer erscheint nur bei aktivem Autoplay neben dessen Checkbox.
 
 Assetrichtlinien liegen je CMS in der '''globalen CMS-Administration → Assetmanager verwalten'''. Dateiaktionen bleiben sofort wirksam; Seitenentwürfe enthalten keine Sicherung der Assetdateien. Die Navigation lässt sich direkt am Element auswählen und vergrößern. Energiequellen besitzen explizite Einheiten, Flussrichtungen und lesbare Details.
 
