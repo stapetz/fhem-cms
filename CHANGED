@@ -32,6 +32,17 @@
 - Das Ablegen eines Containers auf eigene Unterwidgets sichtbar ohne
   Speicherung ablehnen.
 
+2026-12-04 - 1.57.1-dev: Container und ihre Widgets einfacher bearbeiten
+- Ein kleiner randloser Eckstift waehlt Container aus; die Einstellungen
+  oeffnet der Stift in der Aktionsleiste.
+- Containerkinder lassen sich mit einem Handgriff in ihrer Inhaltsflaeche frei
+  verschieben.
+- Bearbeitungsstift und Ziehpunkte ausgewaehlter verschachtelter Container
+  ueberdecken sich nicht.
+- Bei schmalen Containern bleibt die Bearbeitung ueber die Aktionsleiste
+  erreichbar.
+- Bearbeitungsgriffe verdecken beim Verschieben keine Einfuegeziele.
+
 2026-12-03 - 1.54.7-dev: Widget-Verbund-Testwerkstatt vertiefen
 - Beispielhierarchie um drei echte verschachtelte Container-Ebenen sowie Text,
   Messwert und Bildergalerie erweitern.
