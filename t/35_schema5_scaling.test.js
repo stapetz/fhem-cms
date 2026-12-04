@@ -573,6 +573,8 @@ for (const [name, fixtures] of [
     [['114_widget_previews.html', 100]]],
   ['widget selection sorts and previews every widget without live services at 390 px',
     [['114_widget_previews.html?width=390', 100]]],
+  ['Gauge displays readings and previews safe configuration',
+    [['159_gauge.html', 84], ['159_gauge.html?width=390', 84]]],
   ['graph supports multiple log series and previews every chart type',
     [['115_graph.html', 10], ['115_graph.html?width=390', 10]]],
   ['condition wizard validates rules and previews current readings',
@@ -2008,6 +2010,7 @@ for (const [name, fixtures] of [
             await command('Emulation.setTouchEmulationEnabled', {enabled:true});
           }
           : fixture.startsWith('114_widget_previews.html') || fixture.startsWith('134_dialog_previews.html')
+            || fixture.startsWith('159_gauge.html')
             || fixture.startsWith('135_light_widget.html')
           ? command => command('Emulation.setDeviceMetricsOverride', {
             width:Number(new URLSearchParams(fixture.split('?')[1]).get('width') || 1440),
