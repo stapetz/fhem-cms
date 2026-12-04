@@ -61,6 +61,26 @@ Erwartet: Farbauswahl und Transparenz bleiben im Entwurf und nach dem Speichern
 erhalten, Textmarkierungen überstehen die Farbauswahl. Safari und reale
 Touchgeräte sind noch nicht geprüft.
 
+### Anzeigeinstrument (lokal, 1.57.4-dev, Refs #28)
+
+`fhem-gauge` zeigt ein numerisches Reading als Balken oder Halbkreis mit zwei
+konfigurierbaren Verlaufsfarben und endlichem, aufsteigendem Bereich. Der
+tatsächliche Wert bleibt erhalten, nur die Füllung wird auf 0–100 % begrenzt.
+Fehlende oder nichtnumerische Werte sowie Offline-/Stale-Daten werden kenntlich
+gemacht. Die Anzeige und ihre Vorschauen senden keine Gerätebefehle; der
+schreibende Rundregler ist Folgeumfang. Pin-Ansichten verwenden dieselbe
+numerische Prüfung. Die stabile SemVer-Erhöhung wird beim freigegebenen Release
+gemäß den Release-Regeln bestimmt.
+
+Regression: `prove -v t/159_gauge_validation.t` und
+`node --test --test-name-pattern='Gauge displays readings|All widget configuration dialogs show previews' t/35_schema5_scaling.test.js`.
+Erwartet: valide Schema-5/6/7-Konfigurationen werden akzeptiert, ungültige
+Bereiche/Farben abgelehnt; Anzeige, Livewerte, Vorschau, Speicherung und
+Offline-Hinweise funktionieren ohne Gerätebefehle. Reale Touchgeräte und
+Safari wurden nicht geprüft.
+Das neutrale Beispielbild stammt aus einer lokalen Browser-Fixture; im
+Floorplan bleibt das Gauge eine vollständige Karte.
+
 ### Diagramm-Bedienung und Container-Ausweichen (lokal, 1.57.3-dev, Refs #191)
 
 Das im linken Container verwendete Widget ist `cms-chart`, nicht `cms-graph`.
