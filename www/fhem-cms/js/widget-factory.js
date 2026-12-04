@@ -27,6 +27,7 @@ import { isValidName } from './fhem-client.js';
 import { conditionDevices } from './condition.js';
 import { markupConditionDevices } from './condition-markup.js';
 import { mountWidgetSubtitle } from './widget-subtitle.js';
+import { bindReadingSearch } from './reading-picker.js';
 export { groupSnapshots } from './condition-snapshots.js';
 
 const tags = new Map([
@@ -57,6 +58,52 @@ const tags = new Map([
 ]);
 const withoutSnapshots = new Set(['fhem-button', 'fhem-clock', 'fhem-chart', 'fhem-graph', 'fhem-link', 'fhem-slideshow', 'fhem-container', 'weather', 'system-monitor']);
 const groupedSnapshots = new Set(['fhem-html', 'text', 'fhem-table', 'fhem-solarflow', 'fhem-solar-energy']);
+const readingSelectors = {
+  thermostat:'select[name^="reading-"]',
+  'fhem-value':'select[name="reading"]',
+  'smart-card':'select[name="reading"],select[name="humidityReading"]',
+  'fhem-switch':'select[name="reading"]',
+  'fhem-light':'select[name="reading"],select[name$="Reading"]',
+  'fhem-icon':'select[name="reading"]',
+  'fhem-table':'select[data-reading]',
+  'fhem-slider':'select[name="reading"]',
+  'fhem-select':'select[name="reading"]',
+  'fhem-chart':'select[name="reading"]',
+  'fhem-graph':'select[data-reading]',
+  'fhem-solarflow':'select[name^="reading-"]',
+  'fhem-solar-energy':'select[data-reading]',
+  'system-monitor':'select[data-field="reading"],select[data-field="totalReading"],select[data-series-field="reading"]',
+  weather:'select[name="temperatureReading"]',
+};
+const devicePickerTypes = new Set([
+  'thermostat', 'fhem-value', 'smart-card', 'fhem-switch', 'fhem-button', 'fhem-light',
+  'fhem-icon', 'fhem-table', 'fhem-slider', 'fhem-select', 'fhem-chart',
+  'fhem-graph', 'fhem-solarflow', 'fhem-solar-energy', 'system-monitor', 'weather',
+  'fhem-calllist', 'fhem-volvoconnect',
+]);
+const deviceFields = 'input[readonly][name="device"],input[readonly][name="deviceSingle"],'
+  + 'input[readonly][name^="device-"],input[readonly][name="systemDevice"],'
+  + 'input[readonly][name="temperatureDevice"],input[readonly][data-device],input[readonly][data-device-picker]';
+
+function bindDeviceFields(dialog) {
+  for (const field of dialog.querySelectorAll(deviceFields)) {
+    const container = field.parentElement;
+    const adjacent = container.querySelector(':scope > button')
+      || container.parentElement?.querySelector(':scope > button');
+    if (!adjacent || !/auswählen|wählen|device|gerät/i.test(adjacent.textContent)) continue;
+    adjacent.dataset.cmsDevicePickHidden = '';
+    if (getComputedStyle(container).display === 'grid') container.style.gridTemplateColumns = 'minmax(0, 1fr)';
+    field.setAttribute('aria-haspopup', 'dialog');
+    if (field.dataset.cmsDeviceField !== undefined) continue;
+    field.dataset.cmsDeviceField = '';
+    field.addEventListener('keydown', event => {
+      if (!event.defaultPrevented && (event.key === 'Enter' || event.key === ' ')) {
+        event.preventDefault();
+        if (!field.matches(':disabled')) field.click();
+      }
+    });
+  }
+}
 
 export function supportsWidgetType(type) {
   return tags.has(type);
@@ -98,6 +145,28 @@ export function createWidgetElement(widget, services, snapshots, viewOnly) {
     element.services = services;
     element.config = widget;
     mountWidgetSubtitle(element, widget);
+    if ((readingSelectors[widget.type] || devicePickerTypes.has(widget.type)) && typeof element.openConfig === 'function') {
+      const openConfig = element.openConfig.bind(element);
+      element.openConfig = async (...args) => {
+        await openConfig(...args);
+        const dialog = element.shadowRoot?.querySelector('[data-dialog]');
+        if (!dialog?.open) return;
+        const scan = () => {
+          if (readingSelectors[widget.type]) dialog.querySelectorAll(readingSelectors[widget.type]).forEach(bindReadingSearch);
+          if (devicePickerTypes.has(widget.type)) bindDeviceFields(dialog);
+        };
+        if (!element.shadowRoot.querySelector('style[data-device-field-style]')) {
+          const style = document.createElement('style');
+          style.dataset.deviceFieldStyle = '';
+          style.textContent = '[data-cms-device-pick-hidden] { display:none !important; }';
+          element.shadowRoot.append(style);
+        }
+        scan();
+        const observer = new MutationObserver(scan);
+        observer.observe(dialog, {childList:true, subtree:true, attributes:true, attributeFilter:['disabled']});
+        dialog.addEventListener('close', () => observer.disconnect(), {once:true});
+      };
+    }
     if (!withoutSnapshots.has(widget.type)) element.data = dataFor(widget, snapshots);
   } else {
     element.className = 'cms-unsupported';
