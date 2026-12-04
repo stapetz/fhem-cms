@@ -81,6 +81,9 @@ try {
   check(icon.shadowRoot.querySelector('[data-state]').textContent === 'Zustand unbekannt',
     'missing status does not appear safe or empty');
   await icon.openConfig();
+  const nativeColor = icon.shadowRoot.querySelector('.mapping input[type="color"]');
+  check(nativeColor.getBoundingClientRect().width >= 48 && nativeColor.getBoundingClientRect().height >= 48,
+    'status color uses an accessible native color input');
   check(icon.shadowRoot.querySelector('.mapping input[type="color"]').value === '#4caf50',
     'opening the editor preserves an existing explicit user color');
   check(icon.shadowRoot.querySelector('.mapping select[aria-label]').value === 'safe',
