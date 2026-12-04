@@ -368,6 +368,17 @@ automatisch aus den Einzelwerten übernommen werden; diese Automatik wird
 separat ein-/ausgeschaltet. SolarFlow behält die begrenzte W/kW-Auswahl, weil
 sie die Umrechnung seiner Leistungsreadings steuert.
 
+Ein Klick auf das Reading-Feld in Widgetdialogen öffnet eine durchsuchbare
+Liste. Die Suche findet auch Teile eines Namens und
+unterscheidet nicht zwischen Groß- und Kleinschreibung. Mehrere Wörter
+müssen im Readingnamen vorkommen. Abbrechen lässt die bisherige Auswahl
+unverändert; angeboten werden nur die für das jeweilige Feld verfügbaren
+Readings.
+
+Die Device-Felder öffnen die Geräteauswahl direkt. Bei **Wert** und
+**Anzeigeinstrument** können Device, Reading und Einheit gemeinsam gewählt
+werden.
+
 Im Platzhalterdialog des Texteditors können Sie unter **Einheit hinter dem
 Wert** etwa °C, W, kWh oder % anklicken oder eine eigene Einheit eingeben. Die Einheit wird hinter dem eingefügten
 Reading angezeigt und beim erneuten Bearbeiten übernommen. Details stehen
