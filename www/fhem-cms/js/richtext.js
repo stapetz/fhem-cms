@@ -289,6 +289,7 @@ export function editorCss() {
     .rt { display: grid; gap: 0.4rem; }
     .rt-bar { display: flex; flex-wrap: wrap; gap: 0.25rem; }
     .rt-bar button { padding: 0.25rem 0.5rem; min-width: 2rem; }
+    .rt-bar button[data-color-command] { min-width: 48px; min-height: 48px; }
     .rt-bar button[aria-pressed="true"] { background: var(--cms-surface-active); border-color: var(--cms-accent); }
     .rt-sep { width: 1px; background: var(--cms-border); margin: 0 0.15rem; }
     .rt-panel { border: 1px solid var(--cms-border); border-radius: 0.5rem; padding: 0.5rem; display: grid; gap: 0.5rem; background: var(--cms-bg); }
@@ -296,7 +297,8 @@ export function editorCss() {
     .rt-row { display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: center; }
     .rt-row input[type="text"], .rt-row input[type="url"] { flex: 1 1 12rem; width: auto; }
     .rt-row input[type="number"] { width: 5rem; }
-    .rt-row input[type="color"] { width: 3rem; height: 2rem; padding: 0; }
+    .rt-row input[type="color"] { box-sizing: border-box; width: 48px; min-width: 48px; height: 48px;
+      padding: 0; cursor: pointer; }
     .rt-media { display: flex; flex-wrap: wrap; gap: 0.4rem; max-height: 8rem; overflow: auto; }
     .rt-media button { padding: 0.15rem; }
     .rt-media img { display: block; width: 4rem; height: 3rem; object-fit: cover; }
@@ -332,7 +334,8 @@ const BUTTONS = [
   { label: '• Liste', title: 'Aufzählung', cmd: 'insertUnorderedList' },
   { label: '1. Liste', title: 'Nummerierte Liste', cmd: 'insertOrderedList' },
   null,
-  { label: 'Farbe', title: 'Textfarbe und Hervorhebung', panel: 'color' },
+  { label: 'Farbe', title: 'Textfarbe', color: 'foreColor' },
+  { label: 'Hervorheben', title: 'Hervorhebung', color: 'hiliteColor' },
   null,
   { label: '⇤', title: 'Linksbündig', cmd: 'justifyLeft' },
   { label: '↔', title: 'Zentriert', cmd: 'justifyCenter' },
@@ -651,6 +654,19 @@ export function createEditor({ root, services, html, onError }) {
     }
   };
 
+  const colorInputs = new Map();
+  for (const [command, label, initial] of [
+    ['foreColor', 'Textfarbe', '#ff6b6b'], ['hiliteColor', 'Hervorhebung', '#ffe066'],
+  ]) {
+    const input = field('color', '', label);
+    input.value = initial;
+    input.style.cssText = 'position:absolute;width:1px;height:1px;opacity:0;pointer-events:none';
+    input.tabIndex = -1;
+    input.addEventListener('change', () => exec(command, input.value));
+    colorInputs.set(command, input);
+    bar.append(input);
+  }
+
   for (const spec of BUTTONS) {
     if (!spec) {
       const sep = document.createElement('span');
@@ -658,7 +674,7 @@ export function createEditor({ root, services, html, onError }) {
       bar.append(sep);
       continue;
     }
-    bar.append(button(spec.label, spec.title, () => {
+    const toolbarButton = button(spec.label, spec.title, () => {
       if (spec.condition) {
         if (conditionPending) return;
         remember();
@@ -759,6 +775,9 @@ export function createEditor({ root, services, html, onError }) {
             insertNode(makeChip(result));
           }
         });
+      } else if (spec.color) {
+        remember();
+        colorInputs.get(spec.color).click();
       } else if (spec.panel) {
         showPanel(spec.panel);
       } else if (spec.block) {
@@ -766,7 +785,9 @@ export function createEditor({ root, services, html, onError }) {
       } else {
         exec(spec.cmd);
       }
-    }, spec));
+    }, spec);
+    if (spec.color) toolbarButton.dataset.colorCommand = spec.color;
+    bar.append(toolbarButton);
   }
 
   // Link
@@ -806,28 +827,6 @@ export function createEditor({ root, services, html, onError }) {
   }));
   linkPanel.append(linkRow);
   panels.link = linkPanel;
-
-  // Farben
-  const colorPanel = document.createElement('div');
-  colorPanel.className = 'rt-panel';
-  colorPanel.hidden = true;
-  const colorRow = (label, command, initial, resetTitle) => {
-    const row = document.createElement('div');
-    row.className = 'rt-row';
-    const input = field('color', '', label);
-    input.value = initial;
-    const name = document.createElement('span');
-    name.textContent = label;
-    row.append(name, input,
-      button('Anwenden', `${label} auf die Auswahl anwenden`, () => exec(command, input.value)),
-      button('Entfernen', resetTitle, () => exec(command,
-        command === 'foreColor' ? getComputedStyle(root.host).getPropertyValue('--cms-text').trim() : 'transparent')));
-    return row;
-  };
-  colorPanel.append(
-    colorRow('Textfarbe', 'foreColor', '#ff6b6b', 'Textfarbe zurücksetzen'),
-    colorRow('Hervorhebung', 'hiliteColor', '#ffe066', 'Hervorhebung entfernen'));
-  panels.color = colorPanel;
 
   // Tabelle
   const tablePanel = document.createElement('div');
@@ -1119,7 +1118,7 @@ export function createEditor({ root, services, html, onError }) {
   });
   area.addEventListener('drop', (event) => event.preventDefault());
 
-  wrapper.append(bar, linkPanel, colorPanel, tablePanel, imagePanel, area, handle);
+  wrapper.append(bar, linkPanel, tablePanel, imagePanel, area, handle);
 
   return {
     element: wrapper,

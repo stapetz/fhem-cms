@@ -8,7 +8,7 @@ import { createEditor, editorCss, contentCss } from '../www/fhem-cms/js/richtext
 const output = document.querySelector('#result');
 const root = document.querySelector('#host').attachShadow({ mode: 'open' });
 const style = document.createElement('style');
-style.textContent = editorCss + contentCss;
+style.textContent = editorCss() + contentCss('.editor-area');
 root.append(style);
 const dialog = document.createElement('dialog');
 root.append(dialog);
@@ -67,14 +67,18 @@ try {
     for (const [name, expected] of [['Textfarbe', 'color:#123456'], ['Hervorhebung', 'background-color:#123456']]) {
       reset();
       await select();
-      await click('Textfarbe und Hervorhebung');
       const input = root.querySelector(`input[aria-label="${name}"]`);
+      let pickerOpened = 0;
+      input.addEventListener('click', () => { pickerOpened++; });
+      await click(name);
+      check(pickerOpened === 1, `${name}: toolbar opens native picker directly`);
+      check(input.type === 'color' && button(name).getBoundingClientRect().width >= 48
+        && button(name).getBoundingClientRect().height >= 48, `${name}: native color picker has an accessible trigger`);
       input.focus();
       input.value = '#123456';
       input.dispatchEvent(new Event('input', { bubbles: true }));
       input.dispatchEvent(new Event('change', { bubbles: true }));
       await settle();
-      await click(`${name} auf die Auswahl anwenden`);
       const html = editor.getHtml();
       check(html === `<p>Alpha <span style="${expected}">Bravo</span> Charlie</p>`,
         `${name}: selection survives color input focus: ${html}`);
