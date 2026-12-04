@@ -1,0 +1,10 @@
+{
+  "date": "2026-12-04",
+  "version": "1.57.4-dev",
+  "title": "Einheitliche Farbauswahl",
+  "changes": [
+    "Farben werden direkt mit dem nativen Farbwaehler gewaehlt; transparente Slideshow-Hintergruende bleiben verfuegbar.",
+    "Im Texteditor oeffnen Farbe und Hervorheben den Farbwaehler direkt fuer die markierte Textstelle; Escape beendet die Farbauswahl, ohne den Widgetdialog zu schliessen.",
+    "Farbfelder im Graph und Status-Symbol sind fuer Touch besser erreichbar."
+  ]
+}

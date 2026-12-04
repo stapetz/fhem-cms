@@ -70,19 +70,6 @@ export class FHEMCMSSlideshow extends LitElement {
     form { display:grid; gap:12px; }
     label { display:grid; gap:4px; }
     label.check { display:flex; align-items:center; gap:8px; }
-    .color-picker { position:relative; width:64px; }
-    .color-picker summary { display:block; width:64px; height:48px; padding:8px;
-      border:1px solid var(--cms-border,#43564a); border-radius:12px; cursor:pointer; list-style:none; }
-    .color-picker summary::-webkit-details-marker { display:none; }
-    .color-swatch { display:block; width:100%; height:100%; border-radius:4px; }
-    .transparent-swatch { background:linear-gradient(135deg,transparent 46%,var(--cms-danger,#ff453a) 47% 53%,transparent 54%),
-      conic-gradient(#888 25%,#ddd 0 50%,#888 0 75%,#ddd 0) 0 0 / 12px 12px; }
-    .color-options { position:absolute; z-index:2; top:100%; left:0; display:flex; align-items:center;
-      gap:8px; padding:8px; border:1px solid var(--cms-border,#43564a); border-radius:12px;
-      background:var(--cms-dialog-surface,var(--cms-surface,#202e27)); }
-    .color-options button { width:48px; border-radius:8px; }
-    .color-options label { white-space:nowrap; }
-    .color-options input { min-width:64px; }
     .options-row { display:flex; align-items:center; gap:8px; min-width:0; }
     label.check { min-height:48px; cursor:pointer; }
     .options-row label { white-space:nowrap; gap:4px; }
@@ -282,30 +269,13 @@ export class FHEMCMSSlideshow extends LitElement {
             <option value="cover" ?selected=${config.fit === 'cover'}>Füllend</option>
             <option value="contain" ?selected=${config.fit === 'contain'}>Vollständig</option>
           </select></label>
-          <div>
-            <span>Hintergrundfarbe</span>
-            <details class="color-picker">
-              <summary aria-label=${`Hintergrundfarbe: ${this.backgroundTransparent ? 'Transparent' : this.draftColor}`}>
-                <span class=${`color-swatch${this.backgroundTransparent ? ' transparent-swatch' : ''}`}
-                  style=${this.backgroundTransparent ? '' : `background:${this.draftColor}`}></span>
-              </summary>
-              <div class="color-options">
-                <button type="button" aria-label="Transparent" title="Transparent"
-                  aria-pressed=${String(this.backgroundTransparent)} @click=${event => {
-                    this.backgroundTransparent = true;
-                    const picker = event.currentTarget.closest('details');
-                    picker.open = false;
-                    picker.querySelector('summary').focus();
-                  }}><span class="color-swatch transparent-swatch" style="height:28px"></span></button>
-                <label>Farbe wählen<input name="background" type="color" .value=${this.draftColor}
-                  @click=${() => { this.backgroundTransparent = false; }}
-                  @input=${event => {
-                    this.draftColor = event.currentTarget.value;
-                    this.backgroundTransparent = false;
-                  }}></label>
-              </div>
-            </details>
-          </div>
+          <label>Hintergrundfarbe<input name="background" type="color" .value=${this.draftColor}
+            @input=${event => {
+              this.draftColor = event.currentTarget.value;
+              this.backgroundTransparent = false;
+            }}></label>
+          <label class="check"><input name="transparent" type="checkbox" .checked=${this.backgroundTransparent}
+            @change=${event => { this.backgroundTransparent = event.currentTarget.checked; }}> Transparent</label>
           <div class="options-row autoplay-row">
             <label class="check"><input name="autoplay" type="checkbox" .checked=${this.draftAutoplay}
               @change=${event => { this.draftAutoplay = event.currentTarget.checked; }}> Automatisch abspielen</label>
@@ -341,7 +311,6 @@ export class FHEMCMSSlideshow extends LitElement {
     this.draftSource = structuredClone(this.config.source);
     await this.updateComplete;
     const dialog = this.renderRoot.querySelector('[data-dialog]');
-    dialog.querySelector('.color-picker').open = false;
     dialog.querySelector('[name="interval"]').value = String(this.config.interval || 10);
     showCmsModal(dialog);
     if (this.draftSource?.mode === 'folder') {

@@ -271,11 +271,13 @@ try {
   check(item.collectWidget().source.ids.join(',') === [id('b'),id('a')].join(','), 'selection is retained in dialog');
   check(item.collectWidget().title === 'Meine Fotos', 'picker rerender retains unsaved form input');
   const form = item.shadowRoot.querySelector('form');
-  check(form.elements.background.type === 'color' && !form.elements.transparent
-    && !form.elements.background.disabled, 'color picker includes transparency without a separate checkbox');
-  const transparent = form.querySelector('button[aria-label="Transparent"]');
-  check(transparent.closest('.color-picker') && transparent.getAttribute('aria-pressed') === 'true',
-    'transparent swatch belongs to the color picker and shows the selected state');
+  check(form.elements.background.type === 'color' && !form.elements.background.disabled
+    && !form.querySelector('.color-picker'), 'native color picker is directly available');
+  const transparent = form.elements.transparent;
+  check(transparent.type === 'checkbox' && transparent.checked,
+    'transparent background has an explicit selected state');
+  form.elements.background.dispatchEvent(new MouseEvent('click',{bubbles:true}));
+  check(item.collectWidget().background === 'transparent', 'opening or cancelling color picker keeps transparency');
   form.elements.background.value = '#abcdef';
   form.elements.background.dispatchEvent(new Event('input',{bubbles:true}));
   await item.updateComplete;
@@ -283,7 +285,7 @@ try {
   transparent.click();
   await item.updateComplete;
   check(item.collectWidget().background === 'transparent', 'transparent choice serializes the existing transparent value');
-  form.elements.background.dispatchEvent(new MouseEvent('click',{bubbles:true}));
+  transparent.click();
   await item.updateComplete;
   check(item.collectWidget().background === '#abcdef', 'returning to the color retains the selected opaque value');
   const interval = form.elements.interval;
@@ -350,8 +352,8 @@ try {
   await item.updateComplete;
   const sourceSummary = () => item.shadowRoot.querySelector('[data-source-summary]').textContent;
   check(form.elements.interval.hidden && form.elements.interval.value === String(widget.interval)
-    && !form.querySelector('.color-picker').open,
-  'reopening restores configured duration and closes the color palette');
+    && form.elements.transparent.checked === (widget.background === 'transparent'),
+  'reopening restores configured duration and transparency');
   check(sourceSummary() === 'Ordner: Stammordner', 'root folder uses its Assetmanager name instead of root ID');
   const originalPicker = services.pickAsset;
   catalog = {...catalog, folders:[{id:id('d'),name:'Urlaub <b>Nordsee</b>',parent:'root'}]};
