@@ -66,12 +66,15 @@ export function mountSchema5Widgets(GridStack, root, config, pageId, navigation,
     button.type = 'button';
     button.className = 'cms-container-edit';
     button.textContent = '✎';
-    button.title = `Container „${widget.title || widget.id}“ einstellen`;
+    button.title = `Container „${widget.title || widget.id}“ auswählen`;
     button.setAttribute('aria-label', button.title);
     button.addEventListener('pointerdown', event => event.stopPropagation());
     button.addEventListener('click', event => {
       event.stopPropagation();
-      editing.onEdit(widget.id);
+      if (root.inert || wrapper.classList.contains('cms-widget-selected')) return;
+      if (wrapper.classList.contains('cms-widget-tree-child')) wrapper.click();
+      else if (wrapper.classList.contains('grid-stack-item')) selectGridWidget(wrapper);
+      else wrapper.querySelector(':scope > .cms-widget-drag')?.click();
     });
     wrapper.append(button);
   };

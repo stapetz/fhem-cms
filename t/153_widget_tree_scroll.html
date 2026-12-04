@@ -116,8 +116,14 @@ try {
   const containerEdit = parent.querySelector(':scope > .cms-container-edit');
   check(Boolean(containerEdit) && containerEdit.getAttribute('aria-label').includes('Container'),
     'container has a dedicated labelled edit button');
+  check(getComputedStyle(containerEdit).borderTopWidth === '0px'
+    && parseFloat(getComputedStyle(containerEdit).fontSize) < 20,
+    'container pencil is small and borderless while retaining its target');
   containerEdit.click();
-  check(edited === 'container', 'container edit button addresses the container');
+  check(parent.classList.contains('cms-widget-selected') && edited === undefined,
+    'container pencil selects the container without opening settings');
+  parent.querySelector(':scope > .cms-widget-tools > .cms-widget-config').click();
+  check(edited === 'container', 'selected container toolbar opens its settings');
   const first = container.querySelector('[data-widget-id="first"]');
   const second = container.querySelector('[data-widget-id="second"]');
   check(getComputedStyle(container).overflowY === 'auto','root container allows scrolling');
@@ -127,7 +133,6 @@ try {
     'freeform geometry belongs to the root, not a child');
   check(first.querySelector('.cms-widget-geometry')?.title === 'Größe im Container einstellen',
     'child has a size control that does not claim free page positioning');
-  parent.querySelector(':scope > .cms-widget-drag').click();
   check(parent.classList.contains('cms-widget-selected'),'the container root can be selected');
   const pencilBox = containerEdit.getBoundingClientRect();
   check(document.elementFromPoint(pencilBox.x + pencilBox.width / 2, pencilBox.y + pencilBox.height / 2) === containerEdit,
@@ -144,10 +149,12 @@ try {
     `child edit control is not covered by the overlapping root widget: ${hit?.outerHTML.slice(0,200)}`);
   edit.click();
   check(edited === 'first','first child edit action addresses the child');
-  parent.querySelector(':scope > .cms-widget-drag').click();
-  check(!first.classList.contains('cms-widget-selected')
+  edited = undefined;
+  containerEdit.click();
+  check(parent.classList.contains('cms-widget-selected') && edited === undefined
+    && !first.classList.contains('cms-widget-selected')
     && !first.querySelector(':scope > .cms-widget-tools').matches(':popover-open'),
-    'selecting the root dismisses the child toolbar');
+    'container pencil switches selection from child to root without opening settings');
   first.click();
   document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));
   check(!first.classList.contains('cms-widget-selected')
@@ -205,6 +212,7 @@ try {
       policy:{types:{png:true},imageBytes:10,documentBytes:10,totalBytes:100}})},
     new Map(),{onEdit:id => { edited = id; },onFreeformChange:() => {},
       onTreeMove:(id,target) => { treeMove = {id,target}; },
+      onTreeResize:(id,size) => { treeResize = {id,size}; },
       onTreeError:error => { treeError = error; }});
   const inner = nestedRoot.querySelector('[data-widget-id="inner"] > cms-widget-container');
   await inner.updateComplete;
@@ -219,8 +227,42 @@ try {
   check(Boolean(nestedEdit), 'nested container has a dedicated edit button');
   edited = undefined;
   nestedEdit.click();
-  check(edited === 'inner' && !nestedWrapper.classList.contains('cms-widget-selected'),
-    'nested container edit does not select or edit a child');
+  check(edited === undefined && nestedWrapper.classList.contains('cms-widget-selected'),
+    'nested container pencil selects the container without opening settings');
+  nestedWrapper.querySelector(':scope > .cms-widget-tools > .cms-widget-config').click();
+  check(edited === 'inner', 'nested container toolbar opens its settings');
+  const nestedCorner = nestedWrapper.querySelector(':scope > .cms-widget-tree-handles > [data-dir="ne"]');
+  for (const [label,button] of [['edit',nestedEdit],['northeast resize',nestedCorner]]) {
+    const box = button.getBoundingClientRect();
+    const hit = document.elementFromPoint(box.x + box.width / 2,box.y + box.height / 2);
+    check(hit === button, `selected nested container ${label} remains reachable: ${hit?.outerHTML.slice(0,200)} ${JSON.stringify(box)}`);
+  }
+  check([...nestedWrapper.querySelectorAll(':scope > .cms-widget-tree-handles > button')].every(button => {
+    const box = button.getBoundingClientRect();
+    return document.elementFromPoint(box.x + box.width / 2,box.y + box.height / 2) === button;
+  }), 'all eight nested-container handles remain independently reachable');
+  applyWidgetTreeSize(nestedWrapper,{placement:{size:{width:5,height:100}}});
+  window.dispatchEvent(new Event('resize'));
+  await frame();
+  const narrowEdit = nestedWrapper.querySelector(':scope > .cms-widget-tools .cms-widget-config');
+  const narrowEditBox = narrowEdit.getBoundingClientRect();
+  check(nestedEdit.hidden && document.elementFromPoint(narrowEditBox.x + narrowEditBox.width / 2,
+    narrowEditBox.y + narrowEditBox.height / 2) === narrowEdit,
+    'narrow selected container exposes its edit action in the toolbar without covering handles');
+  edited = undefined;
+  narrowEdit.click();
+  check(edited === 'inner', 'narrow selected container toolbar edits the container');
+  const narrowCorner = nestedCorner.getBoundingClientRect();
+  check(document.elementFromPoint(narrowCorner.x + narrowCorner.width / 2,narrowCorner.y + narrowCorner.height / 2) === nestedCorner,
+    'northeast handle remains reachable in a narrow selected container');
+  nestedWrapper.click();
+  check(!nestedEdit.hidden, 'deselecting a narrow container restores its corner edit button');
+  nestedWrapper.click();
+  check(nestedEdit.hidden, 'selecting the narrow container again preserves access to its handles');
+  applyWidgetTreeSize(nestedWrapper,{placement:{size:{width:12,height:100}}});
+  window.dispatchEvent(new Event('resize'));
+  await frame();
+  check(!nestedEdit.hidden, 'dedicated edit button returns when the container is wide enough');
   const nestedHandle = nestedWrapper.querySelector(':scope > .cms-widget-tools > .cms-widget-tree-drag');
   const nestedBox = nestedHandle.getBoundingClientRect();
   const nestedPointer = (node, type, x, y) => node.dispatchEvent(new PointerEvent(type,
@@ -385,12 +427,19 @@ try {
   ]};
   for (const widget of gridConfig.pages[0].widgets) delete widget.rect;
   gridMount = mountSchema5Widgets(GridStack,gridRoot,gridConfig,'start',document.createElement('nav'),
-    galleryServices,new Map(),{onEdit:() => {},onChange:() => {},
+    galleryServices,new Map(),{onEdit:id => { edited = id; },onChange:() => {},
       onTreeMove:(id,target) => { treeMove = {id,target}; },
       onTreeError:error => { treeError = error; }});
   const gridContainer = gridRoot.querySelector('cms-widget-container');
   await gridContainer.updateComplete;
   await frame();
+  const gridParent = gridContainer.closest('.grid-stack-item');
+  edited = undefined;
+  gridParent.querySelector(':scope > .cms-container-edit').click();
+  check(gridParent.classList.contains('cms-widget-selected') && edited === undefined,
+    'grid container pencil selects without opening settings');
+  gridParent.querySelector(':scope > .cms-widget-tools > .cms-widget-config').click();
+  check(edited === 'container', 'grid container toolbar opens settings');
   check(getComputedStyle(gridContainer).overflowY === 'auto' && gridContainer.scrollHeight > gridContainer.clientHeight,
     'grid page container scrolls overflowing galleries');
   gridContainer.scrollTop = gridContainer.scrollHeight;
@@ -406,7 +455,7 @@ try {
   const pointer = (node, type, x, y) => node.dispatchEvent(new PointerEvent(type,
     {bubbles:true,button:0,pointerId:7,pointerType:'mouse',clientX:x,clientY:y}));
   const positionHandle = first.querySelector('.cms-widget-tree-position');
-  check(Boolean(positionHandle), 'child has a free positioning action');
+  check(positionHandle?.textContent === '✋', 'child has a hand for free positioning');
   const positionBox = positionHandle.getBoundingClientRect();
   pointer(positionHandle,'pointerdown',positionBox.x + 10,positionBox.y + 10);
   pointer(document,'pointermove',positionBox.x + 50,positionBox.y + 80);

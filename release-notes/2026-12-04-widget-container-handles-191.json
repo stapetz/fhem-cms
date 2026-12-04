@@ -1,0 +1,12 @@
+{
+  "date": "2026-12-04",
+  "version": "1.57.1-dev",
+  "title": "Container und ihre Widgets einfacher bearbeiten",
+  "changes": [
+    "Ein kleiner randloser Eckstift waehlt Container aus; die Einstellungen oeffnet der Stift in der Aktionsleiste.",
+    "Containerkinder lassen sich mit einem Handgriff in ihrer Inhaltsflaeche frei verschieben.",
+    "Bearbeitungsstift und Ziehpunkte ausgewaehlter verschachtelter Container ueberdecken sich nicht.",
+    "Bei schmalen Containern bleibt die Bearbeitung ueber die Aktionsleiste erreichbar.",
+    "Bearbeitungsgriffe verdecken beim Verschieben keine Einfuegeziele."
+  ]
+}

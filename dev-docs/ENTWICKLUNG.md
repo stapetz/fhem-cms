@@ -8,6 +8,26 @@ Die Bestandsaufnahme und Gruppierung der Widget-Konfigurationsdialoge steht in
 
 ## Führendes Zielbild und bisheriger Stand
 
+### Containerstift, Handgriff und Ziehpunkte (lokal, 1.57.1-dev, Refs #191)
+
+Der kleine randlose Eckstift wählt den Container aus; erst der Stift in der
+Aktionsleiste öffnet seine Einstellungen. Die freie Positionierung von
+Containerkindern erfolgt über die Hand in ihrer Aktionsleiste. Maus- und
+Touchgesten speichern Position und Größe zusammen im Entwurf; per Tastatur
+öffnet die Hand den Positionsdialog.
+Bei ausgewählten verschachtelten Containern liegt der Eckstift neben
+dem Ziehpunkt rechts oben statt auf ihm. Ist die sichtbare Containerbreite
+unter 248 CSS-Pixeln, übernimmt der Stift in der Aktionsleiste die Bearbeitung,
+damit der Eckstift keine Ziehpunkte verdeckt. Während struktureller
+Ziehgesten werden Größenrahmen und Containerstifte vorübergehend ausgeblendet,
+damit sie gültige Ziele nicht überdecken.
+
+Regression: `node --test --test-name-pattern='Nested galleries remain scrollable|Widget tree movement persists' t/35_schema5_scaling.test.js`.
+Erwartet: Auswahl ohne Einstellungsdialog, Einstellungen über die Aktionsleiste,
+Position und Größe im Entwurf gespeichert, Stift und alle Ziehpunkte erreichbar,
+schmale Container über die Aktionsleiste editierbar und Dropziele erreichbar.
+Echte Touchgeräte und Safari sind noch offen.
+
 ### Container-Bearbeitung vereinheitlichen (lokal, 1.57.0-dev, Refs #191)
 
 Container besitzen im Editor oben rechts einen eigenen Einstellungsstift.
@@ -46,7 +66,7 @@ Dialogfelder, separater Menüweg, Abbruch ohne Speicherung.
 
 ### Widget-Verbund: freie Position im Container (lokal, 1.57.0-dev, Refs #191)
 
-Kinder können zusätzlich zum bisherigen Flusslayout mit **✥** per Maus oder
+Kinder können zusätzlich zum bisherigen Flusslayout mit **✋** per Maus oder
 Touch innerhalb ihres Slots pixelgenau positioniert werden. Der Knopf öffnet
 per Tastatur oder Antippen einen Dialog mit X/Y und Rückkehr zur automatischen
 Anordnung. Der sichtbare Slot begrenzt die horizontale Eingabe; bei später

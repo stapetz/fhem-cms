@@ -637,15 +637,18 @@ body:has(.cms-schema5-grid) {
   width: calc(48px / var(--cms-freeform-scale, 1));
   height: calc(48px / var(--cms-freeform-scale, 1));
   padding: 0;
-  border: 1px solid var(--cms-border);
-  border-radius: .6rem;
+  border: 0;
+  border-radius: 0;
   color: var(--cms-text);
-  background: var(--cms-surface-raised);
+  background: transparent;
   font: inherit;
-  font-size: calc(22px / var(--cms-freeform-scale, 1));
+  font-size: calc(14px / var(--cms-freeform-scale, 1));
   cursor: pointer;
 }
 .cms-container-edit:focus-visible { outline: 2px solid var(--cms-accent); outline-offset: 2px; }
+.cms-widget-tree-child.cms-widget-selected > .cms-container-edit {
+  right: calc(52px / var(--cms-freeform-scale, 1));
+}
 
 .cms-widget-tools .cms-widget-tree-drag,
 .cms-widget-tools .cms-widget-tree-position { cursor:grab; touch-action:none; }
@@ -678,6 +681,7 @@ body:has(.cms-schema5-grid) {
   color:var(--cms-text); background:var(--cms-surface-raised);
 }
 .cms-widget-tree-dragging { cursor:grabbing; }
+.cms-widget-tree-dragging :is(.cms-widget-tree-handles, .cms-container-edit) { visibility:hidden; }
 .cms-widget-tree-move-dialog {
   width:min(440px, calc(100vw - 32px)); max-height:90dvh; overflow:auto;
   padding:20px; border:1px solid var(--cms-border); border-radius:20px;

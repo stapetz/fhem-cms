@@ -21,6 +21,8 @@ export function mountWidgetTreeDrag({root, page, tree, elements, wrappers, frame
     const tools = selectedWrapper.querySelector(':scope > .cms-widget-tools');
     const browser = doc.defaultView;
     const widget = selectedWrapper.getBoundingClientRect();
+    const containerEdit = selectedWrapper.querySelector(':scope > .cms-container-edit');
+    if (containerEdit) containerEdit.hidden = widget.width < 248;
     const clip = selectedWrapper.closest('.cms-freeform-viewport, .cms-shared-grid-pane')?.getBoundingClientRect();
     const bounds = {
       left:Math.max(8, clip?.left ?? 8), top:Math.max(8, clip?.top ?? 8),
@@ -50,6 +52,8 @@ export function mountWidgetTreeDrag({root, page, tree, elements, wrappers, frame
     if (selectedWrapper) {
       const tools = selectedWrapper.querySelector(':scope > .cms-widget-tools');
       if (tools.matches(':popover-open')) tools.hidePopover();
+      const containerEdit = selectedWrapper.querySelector(':scope > .cms-container-edit');
+      if (containerEdit) containerEdit.hidden = false;
     }
     selectedWrapper = wrapper;
     if (!wrapper) return;
@@ -609,8 +613,8 @@ export function mountWidgetTreeDrag({root, page, tree, elements, wrappers, frame
       const position = doc.createElement('button');
       position.type = 'button';
       position.className = 'cms-widget-tree-position';
-      position.textContent = '✥';
-      position.title = 'Widget frei im Container positionieren';
+      position.textContent = '✋';
+      position.title = 'Widget im Container frei verschieben';
       position.setAttribute('aria-label', position.title);
       position.addEventListener('pointerdown', event => positionDown(event, wrapper, id), options);
       position.addEventListener('click', event => {
