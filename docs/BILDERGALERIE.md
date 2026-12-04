@@ -2,10 +2,10 @@
 
 Ein Lieblingsbild dauerhaft anzeigen oder mehrere Bilder automatisch wechseln
 lassen: Beides übernimmt dasselbe Widget unter
-**Bearbeiten → Widget hinzufügen → Bild anzeigen / Slideshow**.
+**Einfügen → Widget hinzufügen → Bild anzeigen / Slideshow**.
 
-Diese Anleitung beschreibt Version **1.18.0**. Die Aufnahmen zeigen echte
-CMS-Komponenten mit selbst erstellten, neutralen Beispielbildern.
+Die Aufnahmen zeigen echte CMS-Komponenten mit selbst erstellten, neutralen
+Beispielbildern.
 
 ## Kurzer Rundgang
 
@@ -25,15 +25,15 @@ keinen Wechseltimer.
 
 ## Bilder und Wiedergabe einstellen
 
-Ab Entwicklungsstand **1.54.3-dev** bleibt die Bildflaeche auch im
-automatisch hohen mobilen Freeform-Stapel sichtbar: Sie verwendet dort
-ein stabiles **4:3-Seitenverhaeltnis**. In Kacheln mit festgelegter Hoehe
-fuellt die Galerie weiterhin die konfigurierte Flaeche. **Fuellend /
-Vollstaendig** bestimmt unveraendert den Bildzuschnitt.
+Im automatisch hohen mobilen Freeform-Stapel bleibt die Bildfläche sichtbar:
+Sie verwendet dort ein stabiles **4:3-Seitenverhältnis**. In Kacheln mit
+festgelegter Höhe füllt die Galerie weiterhin die konfigurierte Fläche.
+**Füllend / Vollständig** bestimmt den Bildzuschnitt.
 
-Uebereinander gelegte Widgets sind weiterhin eigenstaendige Elemente.
-Eine Galerie wird durch Ueberlagerung nicht Teil eines Textwidgets; eine
-allgemeine verschachtelbare Containerfunktion ist noch in Entwicklung.
+Übereinander gelegte Widgets sind eigenständige Elemente. Eine Galerie wird
+durch Überlagerung nicht Teil eines Textwidgets. Um Widgets zusammen
+anzuordnen, können sie stattdessen in einen
+[Container](ANWENDER.md#widgets-in-containern-anordnen) eingefügt werden.
 
 - **Bilder auswählen:** feste Auswahl, auch aus verschiedenen Assetordnern.
 - **Ordner auswählen:** alle direkten Bilder dieses Ordners; keine Unterordner.

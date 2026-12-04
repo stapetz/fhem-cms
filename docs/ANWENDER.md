@@ -380,8 +380,8 @@ Geräte lassen sich später im Editor hinzufügen.
 
 - **Datei:** Entwurf veröffentlichen/verwerfen sowie Sicherungen und Wiederherstellung.
 - **Bearbeiten:** Seiteneinstellungen (Theme, Navigationsstil, Widget-Rahmen, Titelausrichtung und Rastergröße)
-  sowie die globale FHEM-CMS Administration, wenn freigegeben.
-- **Einfügen:** Widget hinzufügen (mit Suche) oder Gerät hinzufügen. Vorhandene Widgets lassen sich direkt am Widget duplizieren.
+  sowie die globale FHEM-CMS Administration, wenn freigegeben, und der Assetmanager.
+- **Einfügen:** Container hinzufügen, Widget hinzufügen (mit Suche) oder Gerät hinzufügen. Vorhandene Widgets lassen sich direkt am Widget duplizieren.
 
 ### Kioskseiten (seit 1.13.0)
 
@@ -563,18 +563,40 @@ erst das Veröffentlichen aktiviert sie live. Bestehende Seiten behalten ohne
 
 ### Widgets in Containern anordnen
 
-Füge über **Bearbeiten → Container hinzufügen** einen Container hinzu.
+![Ausgewähltes Widget in einer Container-Testanordnung](images/container/direkt-bearbeiten.png)
+
+Füge über **Einfügen → Container hinzufügen** einen Container hinzu.
 Im Bearbeitungsmodus wählt der kleine Stift oben rechts den Container aus und
 blendet seine Aktionsleiste ein, auch wenn Widgets seine Fläche belegen.
 Ein erneuter Klick auf den sichtbaren Eckstift hebt die Auswahl wieder auf.
 Der Stift **✎** in dieser Leiste öffnet die Containereinstellungen.
 Bei sehr schmalen ausgewählten Containern verschwindet der Eckstift, damit
 die Ziehpunkte erreichbar bleiben; die Aktionsleiste bleibt verfügbar.
+Ist ein Container ausgewählt, legen die drei Aktionen unter **Einfügen**
+neue Container, Widgets und Geräte-Widgets in seinem Inhaltsbereich an;
+ansonsten auf der Seite. Sind bereits Inhalte vorhanden, erscheint das neue
+Widget darunter. Hierfür müssen die vorhandenen Inhalte sichtbar und die
+Desktopansicht aktiv sein.
 Wähle ein Widget und ziehe seinen zusätzlichen Griff **↕** auf eine der
 eingeblendeten Einfügestellen im Kopf-, Inhalts- oder Fußbereich des
 Containers. Derselbe Griff verschiebt ein Kind innerhalb des Containers, in
 einen anderen Container oder zurück auf eine freie Stelle der Seite. Bei
 langen Inhalten am Rand des Containers verweilen, damit dieser scrollt.
+Dies funktioniert auch an der Bildschirmkante, wenn der Containerrand
+außerhalb des sichtbaren Bereichs liegt. Beim Herausziehen rücken sichtbare
+Kinder unterhalb in den betroffenen Spalten nach oben; verborgene, bereits
+frei positionierte Kinder ebenfalls. Sind verborgene Kinder noch automatisch
+angeordnet, müssen sie vor dem Herausziehen sichtbar gemacht werden.
+Alternativ lässt sich ein ausgewähltes Widget auf seiner Grifffläche direkt
+über den Containerrand ziehen: auf die Seitenfläche, in einen anderen oder
+in einen leeren Container. Ebenso lässt sich ein Seitenwidget in einen
+Container ziehen. Das Ziel wird während des Ziehens markiert; vorhandene
+Kinder weichen bei Bedarf aus. Auf Rasterseiten wird der Griff bei
+Touchbedienung zunächst kurz gehalten.
+Beim Herausziehen auf eine Rasterseite bestimmen die sichtbaren Abmessungen
+des Kindes seine neue Rastergröße. Die ursprüngliche Rastergröße von vor dem
+Einfügen in den Container wird dafür nicht übernommen. Belegte Rasterflächen
+bleiben gesperrt.
 Für die Reihenfolge kann ein Kind auch direkt auf ein anderes Kind gezogen
 werden: Links bzw. rechts von dessen Mitte wird es davor bzw. dahinter
 eingefügt; bei voller Breite gilt stattdessen oben bzw. unten.
@@ -588,9 +610,17 @@ Positionsänderung bleiben. Für eine einfache Bildergruppe genügt ein Bereich.
 Alternativ den Griff **↕** antippen oder mit der Tastatur aktivieren: Im
 Dialog lassen sich Ziel und Reihenfolge wählen; für die Seitenfläche werden
 Koordinaten eingegeben. Der ganze Unterbaum eines Containers bleibt erhalten.
-Beim Herauslösen werden belegte oder ungültige Seitenpositionen abgelehnt.
-Eine Widgetgruppe muss vorher aufgelöst werden; auf Grundrissseiten ist diese
-Verschiebung noch nicht verfügbar.
+Auf freien Seiten sind Überlappungen wie beim normalen Verschieben möglich;
+belegte Rasterpositionen und ungültige Koordinaten werden abgelehnt.
+Die Gruppenzuordnung bleibt erhalten. Eine Mehrfachauswahl auf der Seitenfläche
+kann nicht als einzelnes Widget in einen Container gezogen werden; dazu zuerst
+die Auswahl oder Gruppe aufheben. Auf Grundrissseiten ist diese Verschiebung
+noch nicht verfügbar.
+
+Kinder derselben Inhaltsfläche lassen sich mit Strg-/Cmd-/Alt-Klick gemeinsam
+auswählen und verschieben. Dafür gibt es auch den Schalter **Mehrfachauswahl**.
+Eine solche Auswahl kann nicht teilweise über die
+Containergrenze verschoben werden; dazu zuerst die Auswahl aufheben.
 
 Um die Größe direkt zu ändern, das Kind im Container auswählen und einen
 der Ziehpunkte am blauen Rahmen mit Maus oder Finger ziehen. Die Breite rastet
@@ -598,8 +628,6 @@ in zwölf Spalten ein, die Höhe wird in Pixeln eingestellt. Beim Ziehen am
 oberen oder linken Rand bleibt die gegenüberliegende Kante stehen; dafür wird
 das Kind gegebenenfalls frei positioniert. Mit Escape lässt sich ein
 Ziehvorgang abbrechen. Über Tastatur öffnen die Ziehpunkte die Einstellungen.
-Alternativ **✎** öffnen: Unter **Größe im Container festlegen** bestimmen
-**Breite (Spalten von 12)** und **Höhe im Container (px)** die Abmessungen.
 Mit **↔** öffnen Sie direkt einen Größen-Dialog für das ausgewählte Kind.
 Die Aktionsleiste bleibt auch bei schmalen Kindern vollständig sichtbar und
 kann über den Containerrand hinausragen. Bei schmalem Bildschirm werden ihre
@@ -631,8 +659,8 @@ begrenzt; gespeicherte Koordinaten bleiben erhalten. Freies Positionieren
 ist im Smartphone-Hochformat nicht per Ziehen verfügbar. Ein Kind, das die
 volle Breite seiner Inhaltsfläche belegt, kann erst nach einer Verkleinerung
 horizontal verschoben werden.
-Wird die Inhaltsfläche gewechselt oder die Kindgröße im Widgetdialog
-deaktiviert, entfällt die freie Position.
+Beim Wechsel der Inhaltsfläche über **↕** entfällt die bisherige freie
+Position. Direktes Ziehen legt eine neue Position in der Zielfläche fest.
 Beim Ziehen eines Containers werden seine eigenen Inhaltsflächen und die
 seiner Untercontainer nicht als Ziele angeboten: Ein Container kann nicht
 in sich selbst verschoben werden.
@@ -665,7 +693,7 @@ den Entwurf.
 
 ### Graph: mehrere historische Datenreihen
 
-Unter **Bearbeiten → Widget hinzufügen → Graph** können bis zu 20 Device- und
+Unter **Einfügen → Widget hinzufügen → Graph** können bis zu 20 Device- und
 Reading-Kombinationen ausgewählt werden. Die Geräteauswahl zeigt nur Devices,
 für die in der gewählten Quelle geloggte Readings nachgewiesen wurden.
 Ausstehende Logprüfungen und Fehler werden unter der Liste angezeigt.
@@ -812,7 +840,7 @@ passenden Readings und gegebenenfalls Befehlen. Diese Angaben bleiben änderbar.
 Erst **Speichern** übernimmt das Widget in den Entwurf, nicht in die Live-Seite.
 **Abbrechen** im Widgetdialog kehrt zur Vorschlagsliste zurück; die Geräteauswahl
 oder den gesamten Vorgang abzubrechen speichert und schaltet nichts.
-**Bearbeiten → Widget hinzufügen** bleibt als geräteunabhängiger Weg erhalten.
+**Einfügen → Widget hinzufügen** bleibt als geräteunabhängiger Weg erhalten.
 
 ### Einheitliche Widget-Konfigurationsdialoge (ab 1.11.0)
 
@@ -859,7 +887,7 @@ im Mehr-Device-Modus. Eigene Bezeichner bleiben unverändert.
 
 ### Wert auswählen (ab 1.11.0)
 
-**Bearbeiten → Widget hinzufügen → Wert auswählen** zeigt diskrete FHEM-Set-Listen
+**Einfügen → Widget hinzufügen → Wert auswählen** zeigt diskrete FHEM-Set-Listen
 wie `mode:auto,eco,boost` als Dropdown oder kompakte Buttons. Auch **Gerät hinzufügen**
 bietet diesen Typ bei passenden Set-Angeboten an. Gerät, Befehl und optionales
 Statusreading werden im gewohnten Dialog gewählt. Eigene Anzeigenamen können
@@ -1505,7 +1533,7 @@ betroffenen Links geändert oder entfernt werden.
 
 Die [Galerieanleitung mit Screenshots und GIF](BILDERGALERIE.md) zeigt den Ablauf.
 
-Über **Bearbeiten → Widget hinzufügen → Bild anzeigen / Slideshow** lässt sich eine Bildfolge
+Über **Einfügen → Widget hinzufügen → Bild anzeigen / Slideshow** lässt sich eine Bildfolge
 aus lokalen Assets anlegen. Wählen Sie einzelne Bilder in ihrer gewünschten
 Reihenfolge oder einen Ordner im Assetmanager. Der Ordner enthält nur seine
 direkten Bilder; Änderungen werden beim nächsten Durchlauf beziehungsweise
@@ -1536,7 +1564,7 @@ Veröffentlichen live.
 
 ### Assetmanager: Bilder und Dokumente
 
-Über **Datei → Assetmanager** verwalten Sie die Assets des aktuellen CMS-Devices.
+Über **Bearbeiten → Assetmanager** verwalten Sie die Assets des aktuellen CMS-Devices.
 Denselben Dialog öffnen **Bild hinzufügen …** im Texteditor und LinkWidget sowie
 **Dokument auswählen …** bei Dokumentlinks. Die Bildauswahl zeigt nur Bilder,
 die Dokumentauswahl nur Dokumente. Bereits früher im Textwidget hochgeladene
