@@ -22,6 +22,7 @@ export const PIN_TYPES = Object.freeze({
   weather: {},
   'system-monitor': {forceCard: true},
   'fhem-slider': {},
+  'fhem-gauge': {forceCard: true},
   'fhem-select': {},
   'fhem-html': {},
   text: {forceCard: true},

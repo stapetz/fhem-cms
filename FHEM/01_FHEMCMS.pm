@@ -27,7 +27,7 @@ require File::Spec->catfile(File::Basename::dirname(File::Spec->rel2abs(__FILE__
 require File::Spec->catfile(File::Basename::dirname(File::Spec->rel2abs(__FILE__)), 'lib', 'FHEMCMS', 'FUIPImport.pm');
 require File::Spec->catfile(File::Basename::dirname(File::Spec->rel2abs(__FILE__)), 'lib', 'FHEMCMS', 'WidgetTree.pm');
 
-our $FHEMCMS_VERSION = '1.57.3-dev';
+our $FHEMCMS_VERSION = '1.57.4-dev';
 our ($readingFnAttributes, $FW_ME);
 our (%attr, %data);
 our $FHEMCMS_MAX_CONFIG_BYTES = 1048576;
@@ -1236,7 +1236,7 @@ sub FHEMCMS_ValidateConfig {
                         && !($fcui && ($widget->{type} eq 'fhem-link' || $widget->{type} eq 'fhem-calllist'
                             || $widget->{type} eq 'fhem-solar-energy' || $widget->{type} eq 'fhem-volvoconnect'
                             || $widget->{type} eq 'weather' || $widget->{type} eq 'fhem-graph'
-                            || $widget->{type} eq 'system-monitor' || $widget->{type} eq 'smart-card'
+                            || $widget->{type} eq 'system-monitor' || $widget->{type} eq 'smart-card' || $widget->{type} eq 'fhem-gauge'
                             || $widget->{type} eq 'fhem-light' || $widget->{type} eq 'fhem-slideshow'
                             || ($widgetTree && $widget->{type} eq 'fhem-container')))));
 
@@ -1251,6 +1251,9 @@ sub FHEMCMS_ValidateConfig {
                 $err = $widgetExact->($widget, 'Widget', ['id', 'type', 'links', 'grid'], ['title', 'showTitle']);
             } elsif ($widget->{type} eq 'fhem-value') {
                 $err = $widgetExact->($widget, 'Widget', ['id', 'type', 'device', 'reading', 'grid'], ['title', 'showTitle', 'unit', 'icon']);
+            } elsif ($widget->{type} eq 'fhem-gauge') {
+                $err = $widgetExact->($widget, 'Widget',
+                    [qw(id type device reading style min max colorStart colorEnd grid)], ['title', 'showTitle', 'unit']);
             } elsif ($widget->{type} eq 'smart-card') {
                 $err = $widgetExact->($widget, 'Widget', ['id', 'type', 'variant', 'device', 'reading', 'grid'], ['title', 'subtitle', 'showTitle', 'showStatusText', 'unit', 'icon', 'openValue', 'closedValue', 'humidityReading']);
             } elsif ($widget->{type} eq 'fhem-switch') {
@@ -1475,6 +1478,25 @@ sub FHEMCMS_ValidateConfig {
                             && (ref($widget->{$field}) || !defined($widget->{$field})
                                 || $widget->{$field} !~ $FHEMCMS_ICON_NAME));
                 }
+            } elsif ($widget->{type} eq 'fhem-gauge') {
+                return 'Ungueltiger Wert fuer reading' if (!$isName->($widget->{reading}));
+                return 'Ungueltige Gauge-Darstellung'
+                    if (!defined($widget->{style}) || ref($widget->{style}) || $widget->{style} !~ /\A(?:bar|semicircle)\z/);
+                for my $field (qw(min max)) {
+                    return 'Ungueltiger Gauge-Bereich'
+                        if (!defined($widget->{$field}) || ref($widget->{$field})
+                            || $scalarJson->encode($widget->{$field}) !~ /\A-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?\z/
+                            || abs($widget->{$field}) > 1000000000);
+                }
+                return 'Ungueltiger Gauge-Bereich' if ($widget->{min} >= $widget->{max});
+                for my $field (qw(colorStart colorEnd)) {
+                    return 'Ungueltige Gauge-Farbe'
+                        if (!defined($widget->{$field}) || ref($widget->{$field}) || $widget->{$field} !~ /\A#[0-9a-fA-F]{6}\z/);
+                }
+                return 'Ungueltige Einheit'
+                    if (exists($widget->{unit}) && (ref($widget->{unit}) || !defined($widget->{unit})
+                        || length($widget->{unit}) < 1 || length($widget->{unit}) > 16
+                        || $widget->{unit} =~ /[\x00-\x1f\x7f]/));
             } elsif ($widget->{type} eq 'fhem-value' || $widget->{type} eq 'smart-card') {
                 return 'Ungueltige Smart-Card-Variante'
                     if ($widget->{type} eq 'smart-card' && (!defined($widget->{variant}) || ref($widget->{variant})
@@ -1908,7 +1930,7 @@ sub FHEMCMS_ValidateConfig {
                 return 'Ungueltiger Wert fuer showOnPin' if (ref($choices) ne 'HASH');
                 my %keys;
                 my $type = $widget->{type};
-                if ($type =~ /\A(?:fhem-value|smart-card|fhem-switch|fhem-light|fhem-icon|fhem-slider|fhem-select)\z/) {
+                if ($type =~ /\A(?:fhem-value|smart-card|fhem-switch|fhem-light|fhem-icon|fhem-slider|fhem-gauge|fhem-select)\z/) {
                     $keys{reading} = 1;
                     $keys{humidityReading} = 1 if ($type eq 'smart-card'
                         && $widget->{variant} eq 'climate' && exists($widget->{humidityReading}));

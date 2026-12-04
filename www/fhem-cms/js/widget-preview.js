@@ -41,6 +41,8 @@ export const WIDGET_PREVIEWS = {
       {device:'Vorschau',reading:'humidity',label:'Luftfeuchte',unit:'%'}]}],
   'fhem-slider': ['Stellt einen numerischen Gerätewert über einen Schieberegler ein.',
     {device:'Vorschau',command:'pct',reading:'pct'}],
+  'fhem-gauge': ['Zeigt einen numerischen Readingwert als Balken oder Halbkreis.',
+    {device:'Vorschau',reading:'pct',style:'semicircle',min:0,max:100,colorStart:'#0a84ff',colorEnd:'#30d158',unit:'%'}],
   'fhem-light': ['Schaltet ein Licht und zeigt nur die zugeordneten Helligkeits-, Farb- und Preset-Steuerungen.',
     {device:'Vorschau',reading:'state',on:'on',off:'off',onValue:'on',offValue:'off',
       controls:{brightness:{reading:'brightness',command:'brightness'},

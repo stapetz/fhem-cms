@@ -8,6 +8,7 @@ import '../components/cms-clock.js';
 import '../components/cms-icon.js';
 import '../components/cms-table.js';
 import '../components/cms-slider.js';
+import '../components/cms-gauge.js';
 import '../components/cms-light-control.js';
 import '../components/cms-slideshow.js';
 import '../components/cms-select.js';
@@ -48,6 +49,7 @@ const tags = new Map([
   ['weather', 'cms-weather'],
   ['system-monitor', 'cms-system-monitor'],
   ['fhem-slider', 'cms-slider'],
+  ['fhem-gauge', 'cms-gauge'],
   ['fhem-light', 'cms-light-control'],
   ['fhem-slideshow', 'cms-slideshow'],
   ['fhem-select', 'cms-select'],
@@ -67,6 +69,7 @@ const readingSelectors = {
   'fhem-icon':'select[name="reading"]',
   'fhem-table':'select[data-reading]',
   'fhem-slider':'select[name="reading"]',
+  'fhem-gauge':'select[name="reading"]',
   'fhem-select':'select[name="reading"]',
   'fhem-chart':'select[name="reading"]',
   'fhem-graph':'select[data-reading]',
@@ -77,7 +80,7 @@ const readingSelectors = {
 };
 const devicePickerTypes = new Set([
   'thermostat', 'fhem-value', 'smart-card', 'fhem-switch', 'fhem-button', 'fhem-light',
-  'fhem-icon', 'fhem-table', 'fhem-slider', 'fhem-select', 'fhem-chart',
+  'fhem-icon', 'fhem-table', 'fhem-slider', 'fhem-gauge', 'fhem-select', 'fhem-chart',
   'fhem-graph', 'fhem-solarflow', 'fhem-solar-energy', 'system-monitor', 'weather',
   'fhem-calllist', 'fhem-volvoconnect',
 ]);
@@ -134,7 +137,7 @@ export function dataFor(widget, snapshots) {
 }
 
 export function isLiveWidget(widget) {
-  return ['thermostat', 'fhem-value', 'smart-card', 'fhem-switch', 'fhem-light', 'fhem-html', 'fhem-icon', 'fhem-table', 'fhem-slider', 'fhem-select', 'fhem-solarflow', 'fhem-solar-energy', 'fhem-calllist', 'fhem-volvoconnect'].includes(widget.type)
+  return ['thermostat', 'fhem-value', 'smart-card', 'fhem-switch', 'fhem-light', 'fhem-html', 'fhem-icon', 'fhem-table', 'fhem-slider', 'fhem-gauge', 'fhem-select', 'fhem-solarflow', 'fhem-solar-energy', 'fhem-calllist', 'fhem-volvoconnect'].includes(widget.type)
     || (widget.type === 'text' && devicesOf(widget).length > 0);
 }
 

@@ -38,6 +38,8 @@ const WIDGET_TYPES = [
   ['fhem-icon', 'Status-Symbol', 'i', 2, 4, { device: '', reading: '', states: [] }],
   ['fhem-table', 'Tabelle', 'r', 6, 8, { rows: [] }],
   ['fhem-slider', 'Schieberegler', 'l', 4, 6, { device: '', command: '', reading: '' }],
+  ['fhem-gauge', 'Anzeigeinstrument', 'gauge', 4, 4,
+    {device:'', reading:'', style:'bar', min:0, max:100, colorStart:'#0a84ff', colorEnd:'#30d158'}],
   ['fhem-light', 'Lichtsteuerung', 'lamp', 5, 6,
     { device: '', reading: '', on: '', off: '', onValue: 'on', offValue: 'off', controls: {} }],
   ['fhem-select', 'Wert auswählen', 'q', 4, 4, { device: '', command: '', reading: '', mode: 'dropdown' }],
