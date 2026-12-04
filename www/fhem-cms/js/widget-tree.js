@@ -15,11 +15,23 @@ export function widgetSlots(type) {
 
 export function applyWidgetTreeSize(wrapper, widget) {
   const size = widget.placement?.size;
-  if (['fhem-chart', 'fhem-graph', 'text'].includes(widget.type)) wrapper.dataset.widgetDefaultHeight = '';
+  const position = widget.placement?.position;
+  if (['fhem-chart', 'fhem-graph', 'text'].includes(widget.type)) {
+    wrapper.dataset.widgetDefaultHeight = '';
+    const minimum = widget.type === 'text' ? 240 : 320;
+    const originalHeight = Number.isFinite(widget.rect?.h) ? widget.rect.h : 0;
+    wrapper.style.setProperty('--cms-child-default-height', `${Math.min(2000, Math.max(minimum, originalHeight))}px`);
+  }
   if (!size) return;
   wrapper.dataset.widgetSized = '';
   wrapper.style.setProperty('--cms-child-basis', `calc(${size.width / 12 * 100}% - ${12 - size.width}px)`);
   wrapper.style.height = `${size.height}px`;
+  if (position) {
+    wrapper.dataset.widgetPositioned = '';
+    wrapper.dataset.widgetBottom = String(position.y + size.height);
+    wrapper.style.setProperty('--cms-child-x', `${position.x}px`);
+    wrapper.style.setProperty('--cms-child-y', `${position.y}px`);
+  }
 }
 
 function object(value) {
@@ -65,7 +77,7 @@ export function createWidgetTree(widgets) {
     }
     if (widget.placement !== undefined) {
       const placement = widget.placement;
-      if (!object(placement) || Object.keys(placement).some(key => !['parent','slot','order','size'].includes(key))
+      if (!object(placement) || Object.keys(placement).some(key => !['parent','slot','order','size','position'].includes(key))
         || (placement.order !== undefined && !order(placement.order))
         || (Object.hasOwn(placement, 'parent') !== Object.hasOwn(placement, 'slot'))
         || (Object.hasOwn(placement, 'parent') && (typeof placement.parent !== 'string'
@@ -73,7 +85,12 @@ export function createWidgetTree(widgets) {
         || (Object.hasOwn(placement, 'size') && (!Object.hasOwn(placement, 'parent')
           || !object(placement.size) || Object.keys(placement.size).length !== 2
           || !Number.isInteger(placement.size.width) || placement.size.width < 1 || placement.size.width > 12
-          || !Number.isInteger(placement.size.height) || placement.size.height < 40 || placement.size.height > 2000))) {
+          || !Number.isInteger(placement.size.height) || placement.size.height < 40 || placement.size.height > 2000))
+        || (Object.hasOwn(placement, 'position') && (!Object.hasOwn(placement, 'parent')
+          || !Object.hasOwn(placement, 'size') || !object(placement.position)
+          || Object.keys(placement.position).length !== 2
+          || !Number.isInteger(placement.position.x) || placement.position.x < 0 || placement.position.x > 2000
+          || !Number.isInteger(placement.position.y) || placement.position.y < 0 || placement.position.y > 2000))) {
         throw new Error('Ungueltige Inhaltsflaechen-Zuordnung');
       }
     }

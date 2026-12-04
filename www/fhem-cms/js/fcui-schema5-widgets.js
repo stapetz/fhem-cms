@@ -60,6 +60,21 @@ export function mountSchema5Widgets(GridStack, root, config, pageId, navigation,
   const popup = createPinWidgetPopup(root, createCard);
   const params = new URLSearchParams(root.ownerDocument?.defaultView?.location?.search ?? globalThis.window?.location?.search);
   const preview = params.get('cms-page-settings-preview') === '1';
+  const addContainerEditButton = (wrapper, widget) => {
+    if (!editing || widget?.type !== 'fhem-container') return;
+    const button = root.ownerDocument.createElement('button');
+    button.type = 'button';
+    button.className = 'cms-container-edit';
+    button.textContent = '✎';
+    button.title = `Container „${widget.title || widget.id}“ einstellen`;
+    button.setAttribute('aria-label', button.title);
+    button.addEventListener('pointerdown', event => event.stopPropagation());
+    button.addEventListener('click', event => {
+      event.stopPropagation();
+      editing.onEdit(widget.id);
+    });
+    wrapper.append(button);
+  };
   const createWidget = (id, pin = false) => {
     const widget = widgets.get(id);
     const element = pin ? root.ownerDocument.createElement('cms-pin-badge') : createCard(id);
@@ -109,7 +124,6 @@ export function mountSchema5Widgets(GridStack, root, config, pageId, navigation,
           wrapper.dataset.widgetId = child.widget.id;
           wrapper.slot = slot;
           treeWrappers.set(child.widget.id,wrapper);
-          wrapper.style.position = 'relative';
           applyWidgetTreeSize(wrapper, child.widget);
           wrapper.append(createWidget(child.widget.id));
           if (editing) {
@@ -123,6 +137,7 @@ export function mountSchema5Widgets(GridStack, root, config, pageId, navigation,
               selectGridWidget(null);
               wrapper.dispatchEvent(new CustomEvent('cms-widget-tree-select', {bubbles:true}));
               wrapper.classList.toggle('cms-widget-selected', !selected);
+              treeDrag?.select(!selected ? wrapper : null);
               wrapper.closest?.('.cms-freeform-widget,.grid-stack-item')
                 ?.classList.toggle('cms-widget-tree-active', !selected);
             });
@@ -133,6 +148,7 @@ export function mountSchema5Widgets(GridStack, root, config, pageId, navigation,
               selectGridWidget(null);
               wrapper.dispatchEvent(new CustomEvent('cms-widget-tree-select', {bubbles:true}));
               wrapper.classList.toggle('cms-widget-selected', !selected);
+              treeDrag?.select(!selected ? wrapper : null);
               wrapper.closest?.('.cms-freeform-widget,.grid-stack-item')
                 ?.classList.toggle('cms-widget-tree-active', !selected);
             });
@@ -179,6 +195,7 @@ export function mountSchema5Widgets(GridStack, root, config, pageId, navigation,
               controls.append(remove);
             }
             wrapper.append(controls);
+            addContainerEditButton(wrapper, child.widget);
           }
           element.append(wrapper);
         }
@@ -240,6 +257,7 @@ export function mountSchema5Widgets(GridStack, root, config, pageId, navigation,
   }
   let destroyed = false;
   const selectGridWidget = selected => {
+    treeDrag?.select(null);
     for (const wrapper of root.querySelectorAll('.cms-widget-tree-active')) {
       wrapper.classList.remove('cms-widget-tree-active');
     }
@@ -270,7 +288,9 @@ export function mountSchema5Widgets(GridStack, root, config, pageId, navigation,
   };
   if (treeDrag) {
     for (const [id, wrapper] of treeWrappers) {
-      addTreeDrag(wrapper.querySelector(':scope > .cms-widget-tools'), id);
+      const tools = wrapper.querySelector(':scope > .cms-widget-tools');
+      tools.setAttribute('popover', 'manual');
+      addTreeDrag(tools, id);
       if (typeof editing.onTreeResize === 'function') treeDrag.addResize(wrapper, id);
     }
   }
@@ -279,10 +299,14 @@ export function mountSchema5Widgets(GridStack, root, config, pageId, navigation,
       fitWidgetTools(wrapper);
     }
   }, {capture: true, passive: true, signal: gridKeys.signal});
-  if (grid && editing) root.ownerDocument.addEventListener('keydown', event => {
+  if (editing) root.ownerDocument.addEventListener('keydown', event => {
     if (event.key === 'Escape' && !event.defaultPrevented && !root.inert
       && !isEventInPopup(event)) selectGridWidget(null);
   }, {signal: gridKeys.signal});
+  if (frame && editing && treeDrag) root.addEventListener('click', event => {
+    if (event.target.closest?.('.cms-widget-tree-child,.cms-widget-tools,.cms-container-edit,.cms-freeform-handles,.cms-freeform-properties')) return;
+    selectGridWidget(null);
+  }, {capture:true, signal:gridKeys.signal});
   if (grid && editing && !frame) root.ownerDocument.defaultView.addEventListener('resize', () => {
     const selected = gridRoot.querySelector(':scope > .grid-stack-item.cms-widget-selected');
     if (selected) fitWidgetTools(selected);
@@ -295,6 +319,7 @@ export function mountSchema5Widgets(GridStack, root, config, pageId, navigation,
     if (frame) entries.unshift(['__nav', frame.navBox]);
     for (const [id, wrapper] of entries) {
       const widget = widgets.get(id);
+      addContainerEditButton(wrapper, widget);
       const gridItem = Boolean(grid && wrapper !== frame?.navBox);
       if (gridItem) {
         wrapper.addEventListener('click', event => {
@@ -439,6 +464,7 @@ export function mountSchema5Widgets(GridStack, root, config, pageId, navigation,
         container.requestUpdate();
       }
     }
+    treeDrag?.refresh();
   };
   const browser = root.ownerDocument?.defaultView;
   browser?.addEventListener?.('resize', updateVisibility, {signal:responsiveAbort.signal});

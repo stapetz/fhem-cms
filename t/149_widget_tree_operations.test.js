@@ -261,8 +261,10 @@ test('editor draft duplicates nested subtrees and root containers with valid ind
     navigation:{orientation:'horizontal',grid:grid(1,1,12,1)},pages:[
       {id:'one',title:'One',widgets:[
         {id:'outer',type:'fhem-container',grid:grid(1,2,4,3)},
-        {id:'inner',type:'fhem-container',grid:grid(1,2),placement:placement('outer')},
-        {id:'a',type:'text',html:'A',grid:grid(1,2),placement:placement('inner')},
+        {id:'inner',type:'fhem-container',grid:grid(1,2),
+          placement:{...placement('outer'),size:{width:6,height:120},position:{x:20,y:30}}},
+        {id:'a',type:'text',html:'A',grid:grid(1,2),
+          placement:{...placement('inner'),size:{width:6,height:120},position:{x:5,y:10}}},
         {id:'b',type:'text',html:'B',grid:grid(1,2),placement:placement('outer','content',1)},
       ]},
       {id:'two',title:'Two',widgets:[{id:'inner-copy',type:'text',html:'reserved',grid:grid(1,2)}]},
@@ -283,6 +285,8 @@ test('editor draft duplicates nested subtrees and root containers with valid ind
   assert.deepEqual(createWidgetTree(widgets).children('outer','content').map(node => node.widget.id),
     ['inner','inner-copy-2','b']);
   assert.equal(byId(widgets,'a-copy').placement.parent,'inner-copy-2');
+  assert.deepEqual(byId(widgets,'inner-copy-2').placement.position,{x:35,y:45});
+  assert.deepEqual(byId(widgets,'a-copy').placement.position,{x:5,y:10});
   assert.deepEqual(copied.live,live);
   assert.throws(() => controller.duplicateWidget('one','outer','a'.repeat(64)),/veraltet/);
   const rootCopy = await controller.duplicateWidget('one','outer',copied.token);

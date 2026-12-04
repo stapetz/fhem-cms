@@ -50,6 +50,26 @@ try {
     client:{jsonlist:async () => [],subscribe() {},unsubscribe() {}}});
   await editor.start();
   await waitFor(() => root.querySelector('[data-widget-id="child"] .cms-widget-tree-drag'));
+  const editMenu = [...root.querySelectorAll('.cms-menu')].find(menu => menu.querySelector('summary')?.textContent === 'Bearbeiten');
+  const editButtons = [...editMenu.querySelectorAll('button')];
+  check(editButtons[0].textContent === 'Container hinzufügen' && editButtons[1].textContent === 'Widget hinzufügen',
+    'container insertion is the first edit action above widget insertion');
+  editButtons[0].click();
+  await waitFor(() => root.querySelector('.cms-widget-dialog-host cms-widget-container')?.shadowRoot.querySelector('[data-dialog]')?.open);
+  const createDialog = root.querySelector('.cms-widget-dialog-host cms-widget-container').shadowRoot.querySelector('[data-dialog]');
+  check(![...createDialog.querySelectorAll('label')].filter(label => /Höhe im Container|Breite \(Spalten|Reihenfolge in der Inhaltsfläche/.test(label.textContent))
+    .some(label => getComputedStyle(label).display !== 'none'), 'page-level container hides irrelevant child geometry');
+  createDialog.querySelector('.actions button[type=button]').click();
+  await waitFor(() => !root.querySelector('.cms-widget-dialog-host'));
+  check(writes === 0, 'cancelling new container does not save');
+  await waitFor(() => !editButtons[1].disabled);
+  editButtons[1].click();
+  await waitFor(() => root.querySelector('.cms-widget-choice'));
+  check(![...root.querySelectorAll('.cms-widget-choice')].some(button => button.textContent === 'Widget-Container'),
+    'normal widget insertion does not list the special container');
+  root.querySelector('.cms-panel-close').click();
+  await waitFor(() => !root.querySelector('.cms-widget-choice'));
+  await waitFor(() => root.querySelector('[data-widget-id="child"] .cms-widget-tree-drag'));
   const child = root.querySelector('[data-widget-id="child"]');
   child.click();
   child.querySelector('.cms-widget-tree-drag').dispatchEvent(new MouseEvent('click',{bubbles:true,detail:0}));
@@ -68,7 +88,7 @@ try {
   check(controller.snapshot().token === '1'.repeat(64),'editor confirmed the new draft token');
   const updatedChild = root.querySelector('[data-widget-id="child"]');
   updatedChild.click();
-  const resize = updatedChild.querySelector('.cms-widget-tree-resize');
+  const resize = updatedChild.querySelector('.cms-widget-tree-resize[data-dir="se"]');
   check(Boolean(resize),'selected child offers a resize handle');
   const box = resize.getBoundingClientRect();
   const pointer = (node, type, x, y) => node.dispatchEvent(new PointerEvent(type,
@@ -185,6 +205,51 @@ try {
     'size dialog persists width and height in the draft');
   check(state.live.pages[0].widgets[1].placement.size.height === 120,
     'size dialog leaves live unchanged');
+  await waitFor(() => !activeSizeDialog.isConnected && !remainingChild.isConnected
+    && root.querySelector('[data-widget-id="child-copy"] .cms-widget-tree-position'));
+  const positionChild = root.querySelector('[data-widget-id="child-copy"]');
+  positionChild.click();
+  positionChild.querySelector('.cms-widget-tree-position')
+    .dispatchEvent(new MouseEvent('click',{bubbles:true,detail:0}));
+  const positionDialog = root.querySelector('.cms-widget-tree-move-dialog');
+  const coordinates = positionDialog.querySelectorAll('input[type=number]');
+  coordinates[0].value = '25';
+  coordinates[1].value = '140';
+  positionDialog.querySelector('form').requestSubmit();
+  await waitFor(() => writes === 8 && state.draft.pages[0].widgets.find(widget => widget.id === 'child-copy')
+    ?.placement.position?.y === 140);
+  check(state.draft.pages[0].widgets.find(widget => widget.id === 'child-copy').placement.position.x === 25,
+    'free position is persisted with the draft');
+  check(!state.live.pages[0].widgets[1].placement.position, 'free position does not change live');
+  await waitFor(() => !positionChild.isConnected
+    && root.querySelector('[data-widget-id="child-copy"][data-widget-positioned]'));
+  const persistedChild = root.querySelector('[data-widget-id="child-copy"]');
+  check(persistedChild.style.getPropertyValue('--cms-child-x') === '25px',
+    'stored coordinates are restored by the real renderer');
+  persistedChild.click();
+  const nw = persistedChild.querySelector('.cms-widget-tree-resize[data-dir="nw"]');
+  const nwBox = nw.getBoundingClientRect();
+  const oldPlacement = structuredClone(state.draft.pages[0].widgets.find(widget => widget.id === 'child-copy').placement);
+  pointer(nw,'pointerdown',nwBox.x + 10,nwBox.y + 10);
+  pointer(document,'pointermove',nwBox.x + 45,nwBox.y + 40);
+  pointer(document,'pointerup',nwBox.x + 45,nwBox.y + 40);
+  await waitFor(() => writes === 9 && !persistedChild.isConnected);
+  const resizedPlacement = state.draft.pages[0].widgets.find(widget => widget.id === 'child-copy').placement;
+  check(resizedPlacement.position.x > oldPlacement.position.x
+    && resizedPlacement.position.y > oldPlacement.position.y
+    && resizedPlacement.size.width < oldPlacement.size.width
+    && resizedPlacement.size.height < oldPlacement.size.height,
+    'northwest resize saves position and size together in the draft');
+  check(resizedPlacement.position.y + resizedPlacement.size.height
+    === oldPlacement.position.y + oldPlacement.size.height, 'northwest resize keeps the lower edge anchored');
+  const resizedPositionChild = root.querySelector('[data-widget-id="child-copy"]');
+  resizedPositionChild.click();
+  resizedPositionChild.querySelector('.cms-widget-tree-position')
+    .dispatchEvent(new MouseEvent('click',{bubbles:true,detail:0}));
+  root.querySelector('.cms-widget-tree-move-dialog button[type=button]').click();
+  await waitFor(() => writes === 10 && !state.draft.pages[0].widgets.find(widget => widget.id === 'child-copy')
+    ?.placement.position);
+  check(true, 'automatic arrangement can be restored');
   output.dataset.result = 'pass';
   output.textContent = JSON.stringify({checks});
 } catch (error) {

@@ -129,13 +129,29 @@ Kindern einen Maus-/Touch-Groessengriff; Breite rastet auf die Slotspalten,
 Hoehe auf Pixel. Escape und Pointer-Abbruch verwerfen die Vorschau. Die
 Tastaturalternative oeffnet den bestehenden Widgetdialog. Im Phone-Hochformat
 bleibt die automatische Groesse aktiv; dort ist der Griff nicht nutzbar.
-Freie Positionierung ist weiterhin nicht implementiert.
+Ab 1.57.0-dev kann ein Kind außerdem `placement.position = {x,y}` erhalten.
+Beide Werte sind ganzzahlige Slotkoordinaten von 0 bis 2000 CSS-Pixeln und
+setzen eine validierte `placement.size` voraus. Ohne Position gilt das
+bisherige Flexlayout. Positionierte Kinder werden im Slot absolut dargestellt;
+der Slot bleibt mindestens bis zur Unterkante gefüllt. Überlagerungen sind
+möglich. Vorschau und Renderer verwenden denselben Größen-/Positionshelfer.
+In Phone-Portrait bleiben DOM-Reihenfolge und automatisches Flusslayout aktiv.
+Neue Koordinaten werden im Editor auf die tatsächliche Slotbreite begrenzt;
+bei einer später schmaleren Darstellung werden sie visuell begrenzt, nicht
+stillschweigend überschrieben. **✥** bietet direkte Maus-/Touchgesten sowie
+einen Dialog mit Rückkehr zum Flusslayout; Escape und Pointer-Abbruch verwerfen
+die Vorschau. Slotwechsel entfernen die Position, Größenänderungen und
+Widgetbearbeitung im gleichen Slot erhalten sie.
 
 Ab 1.56.1-dev bieten Containerkinder zusätzlich **↔** für einen direkten
 Breiten-/Höhendialog. Er speichert dieselbe validierte Slotgröße wie der
 Ziehgriff und weist auf das automatische Phone-Layout hin. Diagramme, Graphen
 und Textbausteine erhalten ohne Slotgröße eine Standardhöhe von 160 CSS-Pixeln;
-im Phone-Hochformat eine Mindesthöhe. Dieselbe Regel gilt für die Vorschau.
+im Phone-Hochformat eine Mindesthöhe. Seit 1.57.0-dev gelten 320 Pixel für
+Diagramme und Graphen und 240 Pixel für Text. Eine größere ursprüngliche
+Freeform-Höhe wird bis zu 2000 Pixeln beibehalten. Dieselbe Regel gilt für die
+Vorschau. Der Containerhintergrund füllt die feste äußere Höhe; überlange
+Inhalte bleiben scrollbar.
 
 Der Editor bietet einen separaten Ziehgriff fuer die strukturelle
 Verschiebung innerhalb einer Seite: benannte Slot-Ziele und Einfuegepositionen,
@@ -147,8 +163,8 @@ Herausloesen. Der Controller speichert den Kandidaten mit dem aktuellen Token
 als Entwurf. Der verschobene Unterbaum und die Kindgroesse bleiben beim
 Slotwechsel erhalten; die Slotgroesse entfaellt beim Herausloesen.
 Grundrissseiten und gruppierte Widgets sind ausgeschlossen und werden nicht
-stillschweigend umgebaut. Die Position im Slot folgt weiter dem Flexlayout
-aus Reihenfolge und Spaltenbreite, nicht absoluter Pixelgeometrie. Ab
+stillschweigend umgebaut. Ohne explizite freie Position folgt das Slotlayout
+der Reihenfolge und Spaltenbreite. Ab
 1.55.0-dev kann auch auf ein Geschwisterwidget abgelegt werden, um davor oder
 dahinter einzufuegen. Kopf, Inhalt und Fuss sind gleich gestaltete Gruppen
 in dieser Reihenfolge; leere Gruppen nehmen keinen Platz ein, und keine
@@ -205,7 +221,7 @@ Die gemeinsame Baumvalidierung prueft vor jeder Darstellung/Speicherung:
   Eltern-/Slotwechsel validieren neue Geometrie atomar. Im aktuellen Pilot
   behalten Kindwidgets die erforderlichen Raster-/Freeformgeometriefelder;
   fuer aeussere Rasterkollisionen zaehlen nur Wurzelwidgets. Separate
-  Slotgeometrie ist noch nicht implementiert.
+  Slotgeometrie wird bei frei positionierten Kindern separat gespeichert.
 
 Nur Wurzelwidgets gehen an das aeussere GridStack-/Freeformlayout.
 Kinder bleiben Teil ihres Containers. Reihenfolge wird pro Geschwistermenge

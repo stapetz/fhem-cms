@@ -8,6 +8,63 @@ Die Bestandsaufnahme und Gruppierung der Widget-Konfigurationsdialoge steht in
 
 ## Führendes Zielbild und bisheriger Stand
 
+### Container-Bearbeitung vereinheitlichen (lokal, 1.57.0-dev, Refs #191)
+
+Container besitzen im Editor oben rechts einen eigenen Einstellungsstift.
+Die Aktionsleiste eines ausgewählten Kindes liegt außerhalb der scrollenden
+Containerbeschneidung und verwendet dieselbe Positionierungsregel wie äußere
+Widgets; bei schmalen Ansichten werden Aktionen statt Scrollen umgebrochen.
+Auswahlwechsel, Scrollen, Escape und Ziehgesten synchronisieren die Leiste.
+Der blaue Größenrahmen mit acht Ziehpunkten ersetzt den einzelnen Pfeil.
+Nördliche und westliche Ziehpunkte speichern bei Bedarf Größe und freie
+Position atomar, damit die gegenüberliegende Kante stehen bleibt.
+Abbruch und Smartphone-Hochformat behalten ihre bisherigen Regeln.
+
+Regression: `node --test --test-name-pattern='Nested galleries remain scrollable|Widget tree movement persists' t/35_schema5_scaling.test.js`.
+Erwartet: alle Aktionen sichtbar und anklickbar, Leistenüberstand über den
+Containerrand, acht Anker, atomare Speicherung sowie Maus- und simulierte
+Touchgesten. Echte Touchgeräte und Safari sind noch offen.
+
+### Containerfläche und Einfügen (lokal, 1.57.0-dev, Refs #191)
+
+Der Containerhintergrund und die letzte belegte Inhaltsfläche nutzen die
+gesamte verfügbare Containerhöhe. Diagramme/Graphen ohne explizite Kindgröße
+starten mit mindestens 320 CSS-Pixeln, Textbausteine mit mindestens 240;
+eine größere ursprüngliche Freeform-Höhe wird bis 2000 Pixel übernommen. Gespeicherte Kindgrößen
+bleiben unverändert. Lange Inhalte bleiben scrollbar. Der Dialog blendet
+Kindgröße und Reihenfolge aus, solange das Widget auf der Seitenfläche liegt;
+bei Zuordnung zu einem Container bleiben sie verfügbar. Die bisherige
+Reihenfolge bleibt für automatisches Layout und Smartphone-Leserichtung nötig.
+
+**Bearbeiten → Container hinzufügen** öffnet den Containerdialog unmittelbar;
+**Widget hinzufügen** folgt direkt darunter und enthält keine Container.
+Die neue Aktion ist nur bei verfügbarer Widget-Verbund-Capability aktiv.
+Regressionen: `node --test t/19_schema5_editor.test.js t/22_schema5_widget_panel.test.js`
+und `node --test --test-name-pattern='Regular widget editor creates and persists|Nested galleries remain scrollable|Widget tree movement persists' t/35_schema5_scaling.test.js`.
+Erwartet: voller Containerhintergrund, größere Kind-Standardhöhen, kontextabhängige
+Dialogfelder, separater Menüweg, Abbruch ohne Speicherung.
+
+### Widget-Verbund: freie Position im Container (lokal, 1.57.0-dev, Refs #191)
+
+Kinder können zusätzlich zum bisherigen Flusslayout mit **✥** per Maus oder
+Touch innerhalb ihres Slots pixelgenau positioniert werden. Der Knopf öffnet
+per Tastatur oder Antippen einen Dialog mit X/Y und Rückkehr zur automatischen
+Anordnung. Der sichtbare Slot begrenzt die horizontale Eingabe; bei später
+schmalerer Darstellung werden Kinder am Rand begrenzt, ohne gespeicherte
+Koordinaten zu ändern. Während des Ziehens scrollt der Container am Rand.
+Escape und Pointer-Abbruch verwerfen die Vorschau. Die Position und die
+erforderliche Größe werden atomar im Entwurf gespeichert. Freie Kinder können
+andere überlagern; ein Ebenenregler ist nicht Bestandteil dieser Änderung.
+Im Smartphone-Hochformat bleibt die automatische Leserichtung wirksam.
+Slotwechsel entfernen die slotbezogene Position; Größenänderungen und
+Bearbeitung im selben Slot erhalten sie. Kopien freier Kinder werden versetzt.
+
+Regression: `node --test t/154_widget_tree_placement.test.js` und
+`node --test --test-name-pattern='Nested galleries remain scrollable|Widget tree movement persists' t/35_schema5_scaling.test.js`;
+`prove t/147_widget_tree_boundary.t`. Erwartet: atomare Speicherung,
+Grenzprüfung in JS/Perl, Darstellung und Vorschau, Abbruch, Maus-/Touchgesten
+und automatisches Phone-Layout. Echte Touchgeräte und Safari sind noch offen.
+
 ### Widget-Verbund: sichtbare Inhalte und Größendialog (lokal, 1.56.1-dev, Refs #191)
 
 Diagramm-, Graph- und Textwidgets ohne gespeicherte Slotgröße erhalten eine

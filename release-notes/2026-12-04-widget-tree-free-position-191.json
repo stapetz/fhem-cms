@@ -1,0 +1,14 @@
+{
+  "date": "2026-12-04",
+  "version": "1.57.0-dev",
+  "title": "Freie Widget-Positionierung im Container",
+  "changes": [
+    "Containerkinder per Maus oder Touch frei innerhalb ihrer Inhaltsflaeche positionieren.",
+    "Position per Tastatur und Dialog einstellen oder zur automatischen Anordnung zurueckkehren.",
+    "Freie Positionen im Entwurf speichern und auf Smartphones automatisch im Lesefluss darstellen.",
+    "Containerflaeche vollstaendig nutzen und Diagramme sowie Texte ohne eingestellte Kindgroesse groesser darstellen.",
+    "Container separat ueber Bearbeiten hinzufuegen und nicht anwendbare Kindgroessen im Dialog ausblenden.",
+    "Container ueber einen eigenen Stift bearbeiten und Kinder mit acht Ziehpunkten skalieren.",
+    "Aktionsleisten von Containerkindern vollstaendig und ohne seitliches Scrollen anzeigen."
+  ]
+}

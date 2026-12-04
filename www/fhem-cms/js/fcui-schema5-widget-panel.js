@@ -83,6 +83,7 @@ export class Schema5WidgetPanel {
   #requiresReload = false;
   #createElement;
   #deviceFirst;
+  #addContainer;
   #deviceChoice;
   #suggestions = new Map();
   #selectedDevice = null;
@@ -91,7 +92,7 @@ export class Schema5WidgetPanel {
   #pickerAbort = new AbortController();
 
   constructor({ root, controller, services, pageId, token, onClose, widgetId,
-    deviceFirst = false, createElement = createWidgetElement }) {
+    deviceFirst = false, addContainer = false, createElement = createWidgetElement }) {
     if (!root || root.children.length || !controller || typeof controller.snapshot !== 'function'
       || !services || typeof onClose !== 'function' || typeof createElement !== 'function') {
       throw new Error('Dienste und leerer Container für Widget-Verwaltung erforderlich');
@@ -108,6 +109,8 @@ export class Schema5WidgetPanel {
     this.#onClose = onClose;
     this.#createElement = createElement;
     this.#deviceFirst = deviceFirst && !widgetId;
+    this.#addContainer = addContainer && !widgetId;
+    if (this.#addContainer && services.widgetTreeSupported !== true) throw new Error('Widget-Verbund wird nicht unterstützt');
     this.#mode = widgetId ? 'edit' : 'add';
     this.#status = element('p');
     this.#status.setAttribute('role', 'status');
@@ -134,7 +137,7 @@ export class Schema5WidgetPanel {
     const footer = element('div');
     footer.className = 'cms-panel-footer';
     footer.append(this.#close);
-    const heading = this.#deviceFirst ? 'Gerät zur Seite hinzufügen'
+    const heading = this.#addContainer ? 'Container hinzufügen' : this.#deviceFirst ? 'Gerät zur Seite hinzufügen'
       : this.#mode === 'edit' ? 'Widget bearbeiten' : 'Widget hinzufügen';
     const hint = this.#mode === 'edit'
       ? 'Änderungen werden als Entwurf gespeichert.'
@@ -156,7 +159,7 @@ export class Schema5WidgetPanel {
       this.#showAllChoice.textContent = this.#showAllWidgets ? 'Nur passende Widget-Typen anzeigen' : 'Alle Widget-Typen anzeigen';
       this.#render();
     });
-    if (this.#mode === 'edit') {
+    if (this.#mode === 'edit' || this.#addContainer) {
       this.#searchLabel.hidden = true;
       this.#list.hidden = true;
     }
@@ -170,6 +173,7 @@ export class Schema5WidgetPanel {
       if (!widget) throw new Error('Unbekanntes Widget');
       this.#open(widget);
     }
+    if (this.#addContainer) this.#open(this.#newWidget('fhem-container'), 'create');
   }
 
   #render() {
@@ -178,7 +182,7 @@ export class Schema5WidgetPanel {
     const query = this.#search.value.trim().toLowerCase();
     let matches = 0;
     for (const [type, name] of [...WIDGET_TYPES].sort((a, b) => a[1].localeCompare(b[1], 'de'))) {
-      if (type === 'fhem-container' && this.#services.widgetTreeSupported !== true) continue;
+      if (type === 'fhem-container') continue;
       if (this.#deviceFirst && (!this.#selectedDevice || (!this.#showAllWidgets && !this.#suggestions.has(type)))) continue;
       if (query && !name.toLowerCase().includes(query)) continue;
       matches += 1;
@@ -403,6 +407,9 @@ export class Schema5WidgetPanel {
               args[0].placement = {parent, slot, order:Number(placementOrder.value)};
               if (sizeEnabled.checked) {
                 args[0].placement.size = {width:Number(sizeWidth.value), height:Number(sizeHeight.value)};
+                if (widget.placement?.position && widget.placement.parent === parent && widget.placement.slot === slot) {
+                  args[0].placement.position = structuredClone(widget.placement.position);
+                }
               }
             } else if (widget.placement?.parent) {
               args[0].placement = null;
@@ -593,7 +600,9 @@ export class Schema5WidgetPanel {
         sizeEnabled = element('input');
         sizeEnabled.type = 'checkbox';
         sizeEnabled.checked = Boolean(widget.placement?.size);
-        const sizeLabel = element('label', 'Größe im Container festlegen');
+        const sizeLabel = element('label', widget.placement?.position
+          ? 'Größe im Container festlegen (beim Deaktivieren entfällt die freie Position)'
+          : 'Größe im Container festlegen');
         sizeLabel.prepend(sizeEnabled);
         sizeWidth = element('input');
         sizeWidth.type = 'number';
@@ -612,6 +621,10 @@ export class Schema5WidgetPanel {
         const heightLabel = element('label', 'Höhe im Container (px)');
         heightLabel.append(sizeHeight);
         const updateSize = () => {
+          for (const label of [orderLabel, sizeLabel, widthLabel, heightLabel]) {
+            label.hidden = !placementSelect.value;
+            label.style.display = label.hidden ? 'none' : '';
+          }
           sizeEnabled.disabled = !placementSelect.value;
           sizeWidth.disabled = sizeHeight.disabled = !placementSelect.value || !sizeEnabled.checked;
         };
@@ -632,6 +645,12 @@ export class Schema5WidgetPanel {
         phonePortraitOrder.disabled = !placementSelect.value;
         const phoneOrderLabel = element('label', 'Reihenfolge im Smartphone-Hochformat (optional)');
         phoneOrderLabel.append(phonePortraitOrder);
+        const updatePhoneOrder = () => {
+          phoneOrderLabel.hidden = !placementSelect.value;
+          phoneOrderLabel.style.display = phoneOrderLabel.hidden ? 'none' : '';
+        };
+        placementSelect.addEventListener('change', updatePhoneOrder);
+        updatePhoneOrder();
         const responsiveLabel = element('label', 'Im Hochformat auf dem Smartphone ausblenden');
         Object.assign(responsiveLabel.style, {display:'flex', alignItems:'center', gap:'.5rem'});
         responsiveLabel.prepend(phonePortraitHidden);
@@ -693,7 +712,7 @@ export class Schema5WidgetPanel {
       this.#status.textContent = `Änderung nicht bestätigt: ${outcome.error.message || String(outcome.error)}. Bitte Zustand erneut laden.`;
       return;
     }
-    if (outcome.state || this.#mode === 'edit') {
+    if (outcome.state || this.#mode === 'edit' || this.#addContainer) {
       // Gespeichert oder Direktbearbeitung beendet: Dialog schließen, Editor zeigt den Stand.
       const result = { requiresReload: false };
       this.close();

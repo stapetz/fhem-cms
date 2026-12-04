@@ -275,6 +275,30 @@ export function setFreeformBox(node, {x, y, w, h, z = 1}) {
   Object.assign(node.style, {left: `${x}px`, top: `${y}px`, width: `${w}px`, height: `${h}px`, zIndex: z});
 }
 
+export function widgetToolsPosition(widget, rect, bounds, clearance) {
+  const above = widget.top - clearance - rect.height;
+  const below = widget.bottom + clearance;
+  const aboveSpace = widget.top - bounds.top;
+  const belowSpace = bounds.bottom - widget.bottom;
+  let y;
+  let placement;
+  if (above >= bounds.top) {
+    y = above;
+    placement = 'above';
+  } else if (below + rect.height <= bounds.bottom) {
+    y = below;
+    placement = 'below';
+  } else if (aboveSpace >= belowSpace) {
+    y = Math.max(bounds.top, Math.min(above, bounds.bottom - rect.height));
+    placement = 'above';
+  } else {
+    y = Math.max(bounds.top, Math.min(below, bounds.bottom - rect.height));
+    placement = 'below';
+  }
+  const centered = widget.left + (widget.width - rect.width) / 2;
+  return {x:Math.max(bounds.left, Math.min(centered, bounds.right - rect.width)), y, placement};
+}
+
 export function fitWidgetTools(wrapper) {
   const tools = wrapper.querySelector(':scope > .cms-widget-tools');
   if (!tools) return;
@@ -305,27 +329,7 @@ export function fitWidgetTools(wrapper) {
   }
   const widget = wrapper.getBoundingClientRect();
   const clearance = (Number.parseFloat(style.getPropertyValue('--cms-freeform-handle-target')) || 18) + 4;
-  const above = widget.top - clearance - rect.height;
-  const below = widget.bottom + clearance;
-  const aboveSpace = widget.top - bounds.top;
-  const belowSpace = bounds.bottom - widget.bottom;
-  let y;
-  let placement;
-  if (above >= bounds.top) {
-    y = above;
-    placement = 'above';
-  } else if (below + rect.height <= bounds.bottom) {
-    y = below;
-    placement = 'below';
-  } else if (aboveSpace >= belowSpace) {
-    y = Math.max(bounds.top, Math.min(above, bounds.bottom - rect.height));
-    placement = 'above';
-  } else {
-    y = Math.max(bounds.top, Math.min(below, bounds.bottom - rect.height));
-    placement = 'below';
-  }
-  const centered = widget.left + (widget.width - rect.width) / 2;
-  const x = Math.max(bounds.left, Math.min(centered, bounds.right - rect.width));
+  const {x, y, placement} = widgetToolsPosition(widget, rect, bounds, clearance);
   tools.dataset.placement = placement;
   tools.style.translate = `${(x - rect.left) / scale}px ${(y - rect.top) / scale}px`;
 }

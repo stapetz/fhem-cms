@@ -2,7 +2,7 @@
 
 Ein Lieblingsbild dauerhaft anzeigen oder mehrere Bilder automatisch wechseln
 lassen: Beides übernimmt dasselbe Widget unter
-**Einfügen → Widget hinzufügen → Bild anzeigen / Slideshow**.
+**Bearbeiten → Widget hinzufügen → Bild anzeigen / Slideshow**.
 
 Diese Anleitung beschreibt Version **1.18.0**. Die Aufnahmen zeigen echte
 CMS-Komponenten mit selbst erstellten, neutralen Beispielbildern.

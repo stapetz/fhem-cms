@@ -448,11 +448,11 @@ for (const [name, fixtures] of [
   ['Widget tree preview composes nested native widgets without device actions',
     [['146_widget_tree.html', 94]]],
   ['Regular widget editor creates and persists widget-tree configuration',
-    [['152_widget_tree_editor.html', 11], ['152_widget_tree_editor.html?mode=preview&cms-device=mobile', 11]]],
+    [['152_widget_tree_editor.html', 15], ['152_widget_tree_editor.html?mode=preview&cms-device=mobile', 15]]],
   ['Nested galleries remain scrollable and editable in an overlapping freeform container',
-    [['153_widget_tree_scroll.html', 71], ['153_widget_tree_scroll.html?interactive=1', 71]]],
+    [['153_widget_tree_scroll.html', 111], ['153_widget_tree_scroll.html?interactive=1', 111]]],
   ['Widget tree movement persists through the regular editor and rejects collisions',
-    [['155_widget_tree_move_editor.html', 32]]],
+    [['155_widget_tree_move_editor.html', 42]]],
   ['Nested freeform container moves across pages in the regular editor',
     [['156_widget_tree_move_freeform.html', 8]]],
   ['Slideshow widget renders, configures and handles navigation',
@@ -645,6 +645,38 @@ for (const [name, fixtures] of [
         assert.equal(failure, null, failure);
         if (fixture === '153_widget_tree_scroll.html?interactive=1') {
           for (const kind of ['mouse','touch']) {
+            const start = await evaluate('window.treeDragTest.positionStart()');
+            const end = {x:start.x+30,y:start.y+40};
+            if (kind === 'mouse') {
+              await command('Input.dispatchMouseEvent',{type:'mouseMoved',...start});
+              await command('Input.dispatchMouseEvent',{type:'mousePressed',...start,button:'left',clickCount:1});
+              await command('Input.dispatchMouseEvent',{type:'mouseMoved',...end,button:'left',buttons:1});
+              await command('Input.dispatchMouseEvent',{type:'mouseReleased',...end,button:'left',clickCount:1});
+            } else {
+              await command('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:1});
+              await command('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{...start,id:1}]});
+              await command('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{...end,id:1}]});
+              await command('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+            }
+            const result = await evaluate('window.treeDragTest.result()');
+            assert.equal(result?.id,'first',`${kind} positioning addresses the child`);
+            assert.ok(result.target.position.x > 0 && result.target.position.y > 0,
+              `${kind} positioning changes both coordinates: ${JSON.stringify(result)}`);
+          }
+          {
+            const start = await evaluate('window.treeDragTest.positionStart()');
+            await command('Input.dispatchMouseEvent',{type:'mouseMoved',...start});
+            await command('Input.dispatchMouseEvent',{type:'mousePressed',...start,button:'left',clickCount:1});
+            await command('Input.dispatchMouseEvent',{type:'mouseMoved',x:start.x+10,y:start.y+10,button:'left',buttons:1});
+            const edge = await evaluate('window.treeDragTest.edge()');
+            await command('Input.dispatchMouseEvent',{type:'mouseMoved',...edge,button:'left',buttons:1});
+            await new Promise(resolve => setTimeout(resolve,250));
+            assert.ok(await evaluate('window.treeDragTest.scrollTop()') > 0, 'free positioning scrolls at the container edge');
+            await command('Input.dispatchMouseEvent',{type:'mouseReleased',...edge,button:'left',clickCount:1});
+            assert.ok((await evaluate('window.treeDragTest.result()')).target.position.y > 0,
+              'free positioning retains the scrolled slot coordinate');
+          }
+          for (const kind of ['mouse','touch']) {
             const start = await evaluate('window.treeDragTest.resizeStart()');
             const end = {x:start.x-40,y:start.y+20};
             if (kind === 'mouse') {
@@ -662,6 +694,26 @@ for (const [name, fixtures] of [
             assert.equal(result?.id,'first',`${kind} resize addresses the child`);
             assert.ok(result.size.width < 6 && result.size.height > 120,
               `${kind} resize changes width and height: ${JSON.stringify(result)}`);
+          }
+          for (const kind of ['mouse','touch']) {
+            const start = await evaluate('window.treeDragTest.resizeStart("nw")');
+            const end = {x:start.x+40,y:start.y+20};
+            if (kind === 'mouse') {
+              await command('Input.dispatchMouseEvent',{type:'mouseMoved',...start});
+              await command('Input.dispatchMouseEvent',{type:'mousePressed',...start,button:'left',clickCount:1});
+              await command('Input.dispatchMouseEvent',{type:'mouseMoved',...end,button:'left',buttons:1});
+              await command('Input.dispatchMouseEvent',{type:'mouseReleased',...end,button:'left',clickCount:1});
+            } else {
+              await command('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:1});
+              await command('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{...start,id:1}]});
+              await command('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{...end,id:1}]});
+              await command('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+            }
+            const result = await evaluate('window.treeDragTest.result()');
+            assert.equal(result?.id,'first',`${kind} northwest resize addresses the child`);
+            assert.ok(result.target.position.x > 0 && result.target.position.y > 0
+              && result.target.size.width < 6 && result.target.size.height < 120,
+            `${kind} northwest resize saves position and size: ${JSON.stringify(result)}`);
           }
           for (const kind of ['mouse','touch']) {
             const start = await evaluate('window.treeDragTest.start()');
@@ -721,6 +773,13 @@ for (const [name, fixtures] of [
             assert.deepEqual(await evaluate('window.treeDragTest.result()'),
               {id:'first',target:{parent:'container',slot:'content',index:1}},`${kind} drop reorders on sibling`);
           }
+          await command('Emulation.setDeviceMetricsOverride', {
+            width:390, height:300, deviceScaleFactor:1, mobile:false,
+          });
+          const narrow = await evaluate('window.treeDragTest.narrowToolbar()');
+          assert.equal(narrow.overflow, 'visible', 'narrow viewport toolbar does not scroll');
+          assert.ok(narrow.buttons.every(box => box.left >= 0 && box.right <= 390 && box.top >= 0
+            && box.bottom <= 300 && box.hit), `all actions fit a narrow viewport: ${JSON.stringify(narrow)}`);
           return;
         }
         if (fixture === '145_slideshow_indicator_touch.html') {

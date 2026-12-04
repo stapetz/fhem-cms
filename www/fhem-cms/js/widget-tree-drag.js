@@ -1,4 +1,5 @@
 import { isFreeform } from './fcui-freeform-layout.js';
+import { widgetToolsPosition } from './fcui-freeform-view.js';
 import { showCmsModal } from './modal-dialog.js';
 import { applyWidgetTreeSize, widgetSlots } from './widget-tree.js';
 
@@ -8,10 +9,56 @@ export function mountWidgetTreeDrag({root, page, tree, elements, wrappers, frame
   const options = {signal:events.signal};
   let active;
   let resize;
+  let positioning;
   let zones = [];
   let orders = [];
   let scrollFrame;
   let suppressClick = false;
+  let selectedWrapper;
+
+  function fitTools() {
+    if (!selectedWrapper) return;
+    const tools = selectedWrapper.querySelector(':scope > .cms-widget-tools');
+    const browser = doc.defaultView;
+    const widget = selectedWrapper.getBoundingClientRect();
+    const clip = selectedWrapper.closest('.cms-freeform-viewport, .cms-shared-grid-pane')?.getBoundingClientRect();
+    const bounds = {
+      left:Math.max(8, clip?.left ?? 8), top:Math.max(8, clip?.top ?? 8),
+      right:Math.min(browser.innerWidth - 8, clip?.right ?? browser.innerWidth - 8),
+      bottom:Math.min(browser.innerHeight - 8, clip?.bottom ?? browser.innerHeight - 8),
+    };
+    let visible = widget.right > bounds.left && widget.left < bounds.right
+      && widget.bottom > bounds.top && widget.top < bounds.bottom;
+    for (let ancestor = selectedWrapper.parentElement; visible && ancestor && ancestor !== root; ancestor = ancestor.parentElement) {
+      if (ancestor.localName !== 'cms-widget-container') continue;
+      const box = ancestor.getBoundingClientRect();
+      visible = widget.right > box.left && widget.left < box.right && widget.bottom > box.top && widget.top < box.bottom;
+    }
+    tools.style.visibility = visible && !active?.dragging && !positioning?.next && !resize?.size ? '' : 'hidden';
+    if (!visible) return;
+    tools.style.maxWidth = `${Math.max(56, bounds.right - bounds.left)}px`;
+    const box = tools.getBoundingClientRect();
+    const style = browser.getComputedStyle(selectedWrapper);
+    const clearance = (Number.parseFloat(style.getPropertyValue('--cms-freeform-handle-target')) || 18) + 4;
+    const {x, y, placement} = widgetToolsPosition(widget, box, bounds, clearance);
+    tools.dataset.placement = placement;
+    tools.style.left = `${x}px`;
+    tools.style.top = `${y}px`;
+  }
+
+  function select(wrapper) {
+    if (selectedWrapper) {
+      const tools = selectedWrapper.querySelector(':scope > .cms-widget-tools');
+      if (tools.matches(':popover-open')) tools.hidePopover();
+    }
+    selectedWrapper = wrapper;
+    if (!wrapper) return;
+    wrapper.querySelector(':scope > .cms-widget-tools').showPopover();
+    fitTools();
+  }
+
+  doc.defaultView.addEventListener('scroll', fitTools, {capture:true, passive:true, signal:events.signal});
+  doc.defaultView.addEventListener('resize', fitTools, options);
 
   function insideSubtree(id, node) {
     while (node) {
@@ -31,11 +78,12 @@ export function mountWidgetTreeDrag({root, page, tree, elements, wrappers, frame
     if (scrollFrame !== undefined) doc.defaultView.cancelAnimationFrame(scrollFrame);
     scrollFrame = undefined;
     active = undefined;
+    fitTools();
   }
 
   function autoScroll() {
-    if (!active?.dragging) return;
-    const {x, y} = active;
+    if (!active?.dragging && !positioning?.next) return;
+    const {x, y} = active?.dragging ? active : {x:positioning.cursorX, y:positioning.cursorY};
     const containers = doc.elementsFromPoint(x, y)
       .filter(node => node.localName === 'cms-widget-container' && node.scrollHeight > node.clientHeight);
     for (const container of containers) {
@@ -44,6 +92,7 @@ export function mountWidgetTreeDrag({root, page, tree, elements, wrappers, frame
       if (step && ((step < 0 && container.scrollTop > 0)
         || (step > 0 && container.scrollTop + container.clientHeight < container.scrollHeight))) {
         container.scrollTop += step;
+        if (positioning?.next) updatePosition(positioning.cursorX, positioning.cursorY);
         break;
       }
     }
@@ -120,7 +169,7 @@ export function mountWidgetTreeDrag({root, page, tree, elements, wrappers, frame
   }
 
   function down(event, id) {
-    if (event.button !== 0 || active || resize || root.inert) return;
+    if (event.button !== 0 || active || resize || positioning || root.inert) return;
     event.preventDefault();
     event.stopPropagation();
     active = {id, pointerId:event.pointerId, startX:event.clientX, startY:event.clientY,
@@ -129,33 +178,33 @@ export function mountWidgetTreeDrag({root, page, tree, elements, wrappers, frame
 
   function clearResize() {
     if (!resize) return;
-    const {wrapper, basis, height, sized} = resize;
-    if (basis) wrapper.style.setProperty('--cms-child-basis', basis);
-    else wrapper.style.removeProperty('--cms-child-basis');
-    wrapper.style.height = height;
-    if (!sized) delete wrapper.dataset.widgetSized;
+    const {wrapper, style, sized, positioned, bottom} = resize;
+    wrapper.style.cssText = style;
+    wrapper.toggleAttribute('data-widget-sized', sized);
+    wrapper.toggleAttribute('data-widget-positioned', positioned);
+    if (bottom === undefined) delete wrapper.dataset.widgetBottom;
+    else wrapper.dataset.widgetBottom = bottom;
+    wrapper.parentElement.requestUpdate();
     resize = undefined;
+    fitTools();
   }
 
-  function resizeDown(event, wrapper, id) {
-    if (event.button !== 0 || active || resize || root.inert) return;
+  function resizeDown(event, wrapper, id, dir) {
+    if (event.button !== 0 || active || resize || positioning || root.inert) return;
     event.preventDefault();
     event.stopPropagation();
     if (wrapper.parentElement.phonePortrait) {
       editing.onTreeError(new Error('Im Smartphone-Hochformat werden Kinder automatisch angeordnet; Größe bitte in der Desktopansicht ändern.'));
       return;
     }
-    const slot = wrapper.assignedSlot;
-    const slotWidth = slot?.offsetWidth;
-    const scale = slotWidth ? slot.getBoundingClientRect().width / slotWidth : 0;
-    if (!slotWidth || !scale) {
-      editing.onTreeError(new Error('Größe der Inhaltsfläche konnte nicht ermittelt werden.'));
-      return;
-    }
+    let geometry;
+    try { geometry = positionGeometry(wrapper, id); }
+    catch (error) { editing.onTreeError(error); return; }
     resize = {id, wrapper, pointerId:event.pointerId, x:event.clientX, y:event.clientY,
-      width:wrapper.offsetWidth, initialHeight:wrapper.offsetHeight, slotWidth, scale,
-      basis:wrapper.style.getPropertyValue('--cms-child-basis'), height:wrapper.style.height,
-      sized:wrapper.hasAttribute('data-widget-sized'), size:null};
+      dir, geometry, width:wrapper.offsetWidth, initialHeight:wrapper.offsetHeight,
+      wasPositioned:Boolean(tree.nodes.get(id).widget.placement.position),
+      style:wrapper.style.cssText, sized:wrapper.hasAttribute('data-widget-sized'),
+      positioned:wrapper.hasAttribute('data-widget-positioned'), bottom:wrapper.dataset.widgetBottom, size:null};
   }
 
   function openSize(id, wrapper) {
@@ -181,9 +230,12 @@ export function mountWidgetTreeDrag({root, page, tree, elements, wrappers, frame
       return {label, input};
     });
     const hint = doc.createElement('p');
-    hint.textContent = 'Die Position ergibt sich aus der Reihenfolge innerhalb der Inhaltsfläche.'
-      + (wrapper.parentElement.phonePortrait
-        ? ' Im Smartphone-Hochformat gilt die automatische Größe; die Einstellung wirkt in breiteren Ansichten.' : '');
+    hint.textContent = tree.nodes.get(id).widget.placement?.position
+      ? 'Die freie Position bleibt beim Ändern der Größe erhalten.'
+      : 'Die Position ergibt sich aus der Reihenfolge innerhalb der Inhaltsfläche.';
+    if (wrapper.parentElement.phonePortrait) {
+      hint.textContent += ' Im Smartphone-Hochformat gilt die automatische Größe; die Einstellung wirkt in breiteren Ansichten.';
+    }
     const actions = doc.createElement('div');
     actions.className = 'actions';
     const cancel = doc.createElement('button');
@@ -206,6 +258,133 @@ export function mountWidgetTreeDrag({root, page, tree, elements, wrappers, frame
     dialog.append(form);
     root.append(dialog);
     showCmsModal(dialog);
+  }
+
+  function positionGeometry(wrapper, id) {
+    const slot = wrapper.assignedSlot;
+    const slotWidth = slot?.offsetWidth;
+    const scale = slotWidth ? slot.getBoundingClientRect().width / slotWidth : 0;
+    if (!slotWidth || !scale) throw new Error('Größe der Inhaltsfläche konnte nicht ermittelt werden.');
+    const box = wrapper.getBoundingClientRect();
+    const slotBox = slot.getBoundingClientRect();
+    const placement = tree.nodes.get(id).widget.placement;
+    return {
+      scale, slotWidth, maxX:Math.max(0, Math.min(2000, Math.floor(slotWidth - wrapper.offsetWidth))),
+      position:placement.position ?? {
+        x:Math.max(0, Math.min(2000, Math.round((box.left - slotBox.left) / scale))),
+        y:Math.max(0, Math.min(2000, Math.round((box.top - slotBox.top) / scale))),
+      },
+      size:placement.size ?? {
+        width:Math.max(1, Math.min(12, Math.round((wrapper.offsetWidth + 12) * 12 / (slotWidth + 12)))),
+        height:Math.max(40, Math.min(2000, Math.round(wrapper.offsetHeight))),
+      },
+    };
+  }
+
+  function openPosition(id, wrapper) {
+    let geometry;
+    try { geometry = positionGeometry(wrapper, id); }
+    catch (error) { editing.onTreeError(error); return; }
+    const dialog = doc.createElement('dialog');
+    dialog.className = 'cms-widget-tree-move-dialog';
+    dialog.setAttribute('aria-label', 'Freie Position im Container');
+    const form = doc.createElement('form');
+    const heading = doc.createElement('h2');
+    heading.textContent = 'Freie Position im Container';
+    const inputs = ['x', 'y'].map(axis => {
+      const label = doc.createElement('label');
+      label.textContent = `${axis.toUpperCase()}-Position (px)`;
+      const input = doc.createElement('input');
+      input.type = 'number';
+      input.min = '0';
+      input.max = String(axis === 'x' ? geometry.maxX : 2000);
+      input.step = '1';
+      input.required = true;
+      input.value = String(geometry.position[axis]);
+      label.append(input);
+      return {label, input};
+    });
+    const hint = doc.createElement('p');
+    hint.textContent = 'Die Position gilt innerhalb dieser Inhaltsfläche. Widgets können sich überdecken; im Smartphone-Hochformat gilt die automatische Reihenfolge.';
+    const actions = doc.createElement('div');
+    actions.className = 'actions';
+    const reset = doc.createElement('button');
+    reset.type = 'button';
+    reset.textContent = 'Automatisch anordnen';
+    reset.disabled = !tree.nodes.get(id).widget.placement.position;
+    reset.addEventListener('click', () => {
+      dialog.close();
+      editing.onTreeMove(id, {position:null});
+    });
+    const cancel = doc.createElement('button');
+    cancel.type = 'button';
+    cancel.textContent = 'Abbrechen';
+    cancel.addEventListener('click', () => dialog.close());
+    const submit = doc.createElement('button');
+    submit.type = 'submit';
+    submit.textContent = 'Übernehmen';
+    actions.append(reset, cancel, submit);
+    form.append(heading, ...inputs.map(field => field.label), hint, actions);
+    form.addEventListener('submit', event => {
+      event.preventDefault();
+      if (!form.reportValidity()) return;
+      const [x, y] = inputs.map(field => field.input.valueAsNumber);
+      dialog.close();
+      editing.onTreeMove(id, {position:{x,y}, size:geometry.size});
+    });
+    dialog.addEventListener('close', () => dialog.remove(), {once:true});
+    dialog.append(form);
+    root.append(dialog);
+    showCmsModal(dialog);
+  }
+
+  function clearPosition() {
+    if (!positioning) return;
+    const {wrapper, style, sized, positioned, bottom} = positioning;
+    wrapper.style.cssText = style;
+    wrapper.toggleAttribute('data-widget-sized', sized);
+    wrapper.toggleAttribute('data-widget-positioned', positioned);
+    if (bottom === undefined) delete wrapper.dataset.widgetBottom;
+    else wrapper.dataset.widgetBottom = bottom;
+    wrapper.parentElement.requestUpdate();
+    if (scrollFrame !== undefined) doc.defaultView.cancelAnimationFrame(scrollFrame);
+    scrollFrame = undefined;
+    positioning = undefined;
+    fitTools();
+  }
+
+  function updatePosition(x, y) {
+    const {geometry, wrapper, slotTop, slotLeft} = positioning;
+    const slot = wrapper.assignedSlot.getBoundingClientRect();
+    const dx = (x - positioning.x - (slot.left - slotLeft)) / geometry.scale;
+    const dy = (y - positioning.y - (slot.top - slotTop)) / geometry.scale;
+    if (!positioning.next && Math.hypot(dx, dy) < 4) return;
+    const nextX = Math.max(0, Math.min(geometry.maxX, Math.round(geometry.position.x + dx)));
+    const nextY = Math.max(0, Math.min(2000, Math.round(geometry.position.y + dy)));
+    positioning.next = {x:nextX,y:nextY};
+    fitTools();
+    positioning.cursorX = x;
+    positioning.cursorY = y;
+    applyWidgetTreeSize(wrapper, {placement:{size:geometry.size, position:positioning.next}});
+    wrapper.parentElement.requestUpdate();
+  }
+
+  function positionDown(event, wrapper, id) {
+    if (event.button !== 0 || active || resize || positioning || root.inert) return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (wrapper.parentElement.phonePortrait) {
+      editing.onTreeError(new Error('Im Smartphone-Hochformat werden Kinder automatisch angeordnet; Position bitte in der Desktopansicht ändern.'));
+      return;
+    }
+    let geometry;
+    try { geometry = positionGeometry(wrapper, id); }
+    catch (error) { editing.onTreeError(error); return; }
+    const slotBox = wrapper.assignedSlot.getBoundingClientRect();
+    positioning = {id, wrapper, geometry, pointerId:event.pointerId, x:event.clientX, y:event.clientY,
+      slotTop:slotBox.top, slotLeft:slotBox.left,
+      style:wrapper.style.cssText, sized:wrapper.hasAttribute('data-widget-sized'),
+      positioned:wrapper.hasAttribute('data-widget-positioned'), bottom:wrapper.dataset.widgetBottom, next:null};
   }
 
   function openPlacement(id) {
@@ -307,20 +486,48 @@ export function mountWidgetTreeDrag({root, page, tree, elements, wrappers, frame
   }
 
   doc.addEventListener('pointermove', event => {
+    if (positioning?.pointerId === event.pointerId) {
+      updatePosition(event.clientX, event.clientY);
+      if (positioning.next && scrollFrame === undefined) {
+        scrollFrame = doc.defaultView.requestAnimationFrame(autoScroll);
+      }
+      if (!positioning.next) return;
+      event.preventDefault();
+      return;
+    }
     if (resize?.pointerId === event.pointerId) {
       if (!resize.size && Math.hypot(event.clientX - resize.x, event.clientY - resize.y) < 4) return;
-      const width = Math.max(1, Math.min(12, Math.round(
-        (resize.width + (event.clientX - resize.x) / resize.scale + 12) * 12 / (resize.slotWidth + 12))));
-      const height = Math.max(40, Math.min(2000,
-        Math.round(resize.initialHeight + (event.clientY - resize.y) / resize.scale)));
+      const {geometry, dir} = resize;
+      const dx = (event.clientX - resize.x) / geometry.scale;
+      const dy = (event.clientY - resize.y) / geometry.scale;
+      const horizontal = dir.includes('e') || dir.includes('w');
+      const vertical = dir.includes('n') || dir.includes('s');
+      const free = resize.wasPositioned || dir.includes('w') || dir.includes('n');
+      const availableWidth = free ? (dir.includes('w') ? geometry.position.x + resize.width
+        : geometry.slotWidth - geometry.position.x) : geometry.slotWidth;
+      const maxWidth = Math.max(1, Math.min(12, Math.floor((availableWidth + 12) * 12 / (geometry.slotWidth + 12))));
+      const width = horizontal ? Math.max(1, Math.min(maxWidth, Math.round(
+        (resize.width + (dir.includes('w') ? -dx : dx) + 12) * 12 / (geometry.slotWidth + 12))))
+        : geometry.size.width;
+      const maxHeight = dir.includes('n') ? Math.min(2000, geometry.position.y + resize.initialHeight) : 2000;
+      const height = vertical ? Math.max(40, Math.min(maxHeight,
+        Math.round(resize.initialHeight + (dir.includes('n') ? -dy : dy)))) : geometry.size.height;
       resize.size = {width, height};
-      applyWidgetTreeSize(resize.wrapper, {placement:{size:resize.size}});
+      const newWidth = (geometry.slotWidth + 12) * width / 12 - 12;
+      resize.position = free ? {
+        x:Math.max(0, Math.min(2000, Math.round(geometry.position.x + (dir.includes('w') ? resize.width - newWidth : 0)))),
+        y:Math.max(0, Math.min(2000, Math.round(geometry.position.y + (dir.includes('n') ? resize.initialHeight - height : 0)))),
+      } : null;
+      applyWidgetTreeSize(resize.wrapper, {placement:{size:resize.size, position:resize.position}});
+      resize.wrapper.parentElement.requestUpdate();
+      fitTools();
       event.preventDefault();
       return;
     }
     if (!active || active.pointerId !== event.pointerId) return;
     if (!active.dragging && Math.hypot(event.clientX - active.startX, event.clientY - active.startY) >= 6) {
       active.dragging = true;
+      fitTools();
       showTargets(active.id);
       scrollFrame = doc.defaultView.requestAnimationFrame(autoScroll);
     }
@@ -329,10 +536,18 @@ export function mountWidgetTreeDrag({root, page, tree, elements, wrappers, frame
     if (active.dragging) event.preventDefault();
   }, options);
   doc.addEventListener('pointerup', event => {
+    if (positioning?.pointerId === event.pointerId) {
+      const {id, wrapper, geometry, next} = positioning;
+      clearPosition();
+      if (next) editing.onTreeMove(id, {position:next, size:geometry.size});
+      else openPosition(id, wrapper);
+      return;
+    }
     if (resize?.pointerId === event.pointerId) {
-      const {id, size} = resize;
+      const {id, size, position} = resize;
       clearResize();
-      if (size) editing.onTreeResize(id, size);
+      if (size && position) editing.onTreeMove(id, {position, size});
+      else if (size) editing.onTreeResize(id, size);
       return;
     }
     if (!active || active.pointerId !== event.pointerId) return;
@@ -357,10 +572,15 @@ export function mountWidgetTreeDrag({root, page, tree, elements, wrappers, frame
     editing.onTreeMove(id, target);
   }, options);
   doc.addEventListener('pointercancel', event => {
+    if (positioning?.pointerId === event.pointerId) clearPosition();
     if (active?.pointerId === event.pointerId) clear();
     if (resize?.pointerId === event.pointerId) clearResize();
   }, options);
   doc.addEventListener('keydown', event => {
+    if (positioning && event.key === 'Escape') {
+      event.preventDefault();
+      clearPosition();
+    }
     if (resize && event.key === 'Escape') {
       event.preventDefault();
       clearResize();
@@ -386,6 +606,18 @@ export function mountWidgetTreeDrag({root, page, tree, elements, wrappers, frame
     },
     addResize(wrapper, id) {
       const controls = wrapper.querySelector(':scope > .cms-widget-tools');
+      const position = doc.createElement('button');
+      position.type = 'button';
+      position.className = 'cms-widget-tree-position';
+      position.textContent = '✥';
+      position.title = 'Widget frei im Container positionieren';
+      position.setAttribute('aria-label', position.title);
+      position.addEventListener('pointerdown', event => positionDown(event, wrapper, id), options);
+      position.addEventListener('click', event => {
+        event.stopPropagation();
+        if (event.detail === 0) openPosition(id, wrapper);
+      }, options);
+      controls.append(position);
       const geometry = doc.createElement('button');
       geometry.type = 'button';
       geometry.className = 'cms-widget-geometry';
@@ -397,19 +629,26 @@ export function mountWidgetTreeDrag({root, page, tree, elements, wrappers, frame
         openSize(id, wrapper);
       }, options);
       controls.append(geometry);
-      const button = doc.createElement('button');
-      button.type = 'button';
-      button.className = 'cms-widget-tree-resize';
-      button.textContent = '↘';
-      button.title = 'Widgetgröße ziehen; per Tastatur Einstellungen öffnen';
-      button.setAttribute('aria-label', button.title);
-      button.addEventListener('pointerdown', event => resizeDown(event, wrapper, id), options);
-      button.addEventListener('click', event => {
-        event.stopPropagation();
-        if (event.detail === 0) editing.onEdit(id);
-      }, options);
-      wrapper.append(button);
+      const handles = doc.createElement('div');
+      handles.className = 'cms-widget-tree-handles';
+      for (const dir of ['n','ne','e','se','s','sw','w','nw']) {
+        const button = doc.createElement('button');
+        button.type = 'button';
+        button.className = 'cms-widget-tree-resize';
+        button.dataset.dir = dir;
+        button.title = `Widgetgröße ${dir} ziehen; per Tastatur Einstellungen öffnen`;
+        button.setAttribute('aria-label', button.title);
+        button.addEventListener('pointerdown', event => resizeDown(event, wrapper, id, dir), options);
+        button.addEventListener('click', event => {
+          event.stopPropagation();
+          if (event.detail === 0) editing.onEdit(id);
+        }, options);
+        handles.append(button);
+      }
+      wrapper.append(handles);
     },
-    destroy() { clearResize(); clear(); events.abort(); },
+    select,
+    refresh:fitTools,
+    destroy() { select(null); clearPosition(); clearResize(); clear(); events.abort(); },
   };
 }
