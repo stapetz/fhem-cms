@@ -157,6 +157,7 @@ export class Schema5View {
           onChange: (items) => this.editing.onChange(pageId, items),
           selectedWidget: this.editing.selectedWidget,
           selectedWidgets: this.editing.selectedWidgets,
+          selectedTreeWidgets: this.editing.selectedTreePage === pageId ? this.editing.selectedTreeWidgets : undefined,
           onFreeformChanges: typeof this.editing.onFreeformChanges === 'function'
             ? (changes, ids) => this.editing.onFreeformChanges(pageId, changes, ids) : undefined,
           onGroupChange: typeof this.editing.onGroupChange === 'function'
@@ -164,7 +165,7 @@ export class Schema5View {
           onFreeformChange: (id, rect, hide, position) => this.editing.onFreeformChange(pageId, id, rect, hide, position),
           onEdit: (id) => this.editing.onEdit(pageId, id),
           onTreeMove: typeof this.editing.onTreeMove === 'function'
-            ? (id, target) => this.editing.onTreeMove(pageId, id, target) : undefined,
+            ? (id, target, selected) => this.editing.onTreeMove(pageId, id, target, selected) : undefined,
           onTreeResize: typeof this.editing.onTreeResize === 'function'
             ? (id, size) => this.editing.onTreeResize(pageId, id, size) : undefined,
           onTreeError: typeof this.editing.onTreeError === 'function'
@@ -178,6 +179,10 @@ export class Schema5View {
           onDelete: typeof this.editing.onDelete === 'function'
             ? (id) => this.editing.onDelete(pageId, id) : undefined,
         });
+      if (this.editing?.selectedTreePage === pageId) {
+        this.editing.selectedTreePage = undefined;
+        this.editing.selectedTreeWidgets = undefined;
+      }
       this.stopNavigation = cmsPageCanvas(this.config) || (!this.editing && page.kiosk === true) ? null : observeSchema5Navigation(navigation,
         () => Boolean(this.editing) || getComputedStyle(this.root).display !== 'flex');
       const view = this.view;

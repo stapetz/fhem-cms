@@ -297,19 +297,17 @@ test('editor connects view and grid draft, and suspends in-flight writes on page
       'administration entry is absent without explicit CMS opt-in');
     assert.deepEqual([fileMenu, editMenu, insertMenu, viewMenu].map((menu) => menu.children[0].textContent),
       ['Datei', 'Bearbeiten', 'Einfügen', 'Ansicht']);
-    assert.deepEqual(editMenu.children[1].children.slice(0, 2).map(item => item.textContent),
-      ['Container hinzufügen', 'Widget hinzufügen']);
-    assert.equal(editMenu.children[1].children[2].textContent, `Seiteneinstellungen „${live.pages[0].title}“`);
+    assert.equal(editMenu.children[1].children[0].textContent, `Seiteneinstellungen „${live.pages[0].title}“`);
     browser.location.hash = '#/b';
     browser.dispatch('hashchange');
     await new Promise(resolve => setTimeout(resolve, 0));
-    assert.equal(editMenu.children[1].children[2].textContent, 'Seiteneinstellungen „Thermometer“');
+    assert.equal(editMenu.children[1].children[0].textContent, 'Seiteneinstellungen „Thermometer“');
     browser.location.hash = '#/a';
     browser.dispatch('hashchange');
     await new Promise(resolve => setTimeout(resolve, 0));
-    assert.equal(editMenu.children[1].children[2].textContent, 'Seiteneinstellungen „A“');
+    assert.equal(editMenu.children[1].children[0].textContent, 'Seiteneinstellungen „A“');
     assert.deepEqual(insertMenu.children[1].children.map((item) => item.textContent),
-      ['Gerät hinzufügen', 'Einrichtungsassistent']);
+      ['Container hinzufügen', 'Widget hinzufügen', 'Gerät hinzufügen', 'Einrichtungsassistent']);
     assert.deepEqual(viewMenu.children[1].children.map((item) => item.textContent),
       ['Vorschau', 'Raster anzeigen', 'Widgets automatisch anordnen']);
     const gridToggle = viewMenu.children[1].children[1];
@@ -318,8 +316,10 @@ test('editor connects view and grid draft, and suspends in-flight writes on page
     assert.equal(preferences.get('fhem-cms:show-grid::'), '0');
     gridToggle.fire('click');
     assert.equal(preferences.get('fhem-cms:show-grid::'), '1');
-    const assetButton = fileMenu.children[1].children.find(item => item.textContent === 'Assetmanager');
-    assert.ok(assetButton, 'File menu exposes shared Assetmanager');
+    const assetButton = editMenu.children[1].children.at(-1);
+    assert.equal(assetButton.textContent, 'Assetmanager');
+    assert.ok(!fileMenu.children[1].children.some(item => item.textContent === 'Assetmanager'));
+    assert.ok(assetButton, 'Edit menu exposes shared Assetmanager');
     const setupButton = fileMenu.children[1].children.find(item => item.textContent === 'Einrichtungsassistent');
     assert.equal(setupButton, undefined, 'File menu does not offer a second setup');
     await assetButton.fire('click');
@@ -646,6 +646,11 @@ print JSON::PP->new->utf8->canonical->encode({result => $result, error => $error
     await editor.start();
     assert.ok(root.children[0].children[0].children[1].children[1].children.some(item =>
       item.textContent === 'Globale FHEM-CMS Administration'), 'explicit CMS opt-in shows administration entry');
+    assert.equal(root.children[0].children[0].children[1].children[1].children.at(-1).textContent,
+      'Assetmanager', 'Assetmanager remains last when administration is enabled');
+    const insertActions = root.children[0].children[0].children[2].children[1].children;
+    assert.equal(insertActions[0].textContent, 'Container hinzufügen');
+    assert.equal(insertActions[0].hidden, true, 'container action is hidden without widget-tree capability');
     const [, status, content] = root.children;
     const toolbar = { children: toolbarControls(root.children[0]) };
     const [edit, mode, publish, discard, reload] = toolbar.children;

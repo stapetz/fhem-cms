@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { placeWidgetTree, resizeWidgetTree } from '../www/fhem-cms/js/widget-tree-placement.js';
 import { createWidgetTree } from '../www/fhem-cms/js/widget-tree.js';
-import { displaceWidgetSiblings } from '../www/fhem-cms/js/widget-tree-drag.js';
+import { compactWidgetSiblings, displaceWidgetSiblings } from '../www/fhem-cms/js/widget-tree-drag.js';
 
 const rect = (x, y, w = 100, h = 100) => ({x,y,w,h});
 const grid = (col, row, w = 2, h = 2) => ({col,row,w,h});
@@ -42,6 +42,29 @@ test('container siblings make room above or below the dragged widget', () => {
   assert.equal(upward[0].y, 466);
   assert.throws(() => displaceWidgetSiblings({x:0,y:1000,width:100,height:2000},
     [{id:'too-big',x:0,y:0,width:100,height:2000}],12), /Nicht genug Platz/);
+});
+
+test('removing a child compacts only affected columns and saves source positions atomically', () => {
+  const removed = {x:0,y:0,width:100,height:100};
+  const siblings = [
+    {id:'a',x:0,y:112,width:100,height:100,size:{width:6,height:100}},
+    {id:'b',x:110,y:112,width:100,height:100,size:{width:6,height:100}},
+  ];
+  const result = compactWidgetSiblings(removed,siblings,12);
+  assert.equal(result.find(item => item.id === 'a').y,0);
+  assert.equal(result.find(item => item.id === 'b').y,112);
+  const original = config();
+  const before = structuredClone(original);
+  const changed = placeWidgetTree(original,'p','a',{
+    rect:rect(700,500), sourceSiblings:[{id:'b',position:{x:0,y:0},size:{width:6,height:100}}],
+  });
+  assert.deepEqual(placement(changed,'b').position,{x:0,y:0});
+  assert.equal(placement(changed,'a').parent,undefined);
+  assert.deepEqual(original,before);
+  assert.throws(() => placeWidgetTree(original,'p','a',{
+    rect:rect(700,500), sourceSiblings:[{id:'leaf',position:{x:0,y:0},size:{width:6,height:100}}],
+  }), /benachbartes/);
+  assert.deepEqual(original,before);
 });
 
 test('free slot positions are validated, preserved and reset atomically', () => {
@@ -98,6 +121,23 @@ test('displaced siblings are saved atomically and must belong to the same slot',
   assert.deepEqual(original,before);
 });
 
+test('direct transfer persists destination geometry and sibling displacement atomically', () => {
+  const original = config();
+  const before = structuredClone(original);
+  const target = {parent:'container',slot:'content',index:3,position:{x:10,y:100},
+    size:{width:4,height:100},
+    siblings:[{id:'a',position:{x:10,y:212},size:{width:6,height:120}}]};
+  const moved = placeWidgetTree(original,'p','root',target);
+  assert.deepEqual(placement(moved,'root').position,target.position);
+  assert.deepEqual(placement(moved,'a').position,target.siblings[0].position);
+  for (const id of ['leaf','root','unknown']) {
+    assert.throws(() => placeWidgetTree(original,'p','root',{...target,siblings:[{...target.siblings[0],id}]}),
+      /benachbartes Widget/);
+  }
+  assert.throws(() => placeWidgetTree(original,'p','root',{...target,position:{x:0,y:2001}}), /Zuordnung/);
+  assert.deepEqual(original,before,'failed and successful attempts do not mutate the source');
+});
+
 test('moving and reordering keeps data and descendants without mutating the source', () => {
   const original = config();
   const before = structuredClone(original);
@@ -115,22 +155,28 @@ test('moving and reordering keeps data and descendants without mutating the sour
   assert.deepEqual(original,before);
 });
 
-test('grouped widgets and floorplan pages cannot be moved silently', () => {
+test('group membership survives widget placement, and floorplan pages cannot be moved', () => {
   const grouped = config();
   grouped.pages[0].widgets.find(widget => widget.id === 'root').groupId = 'group';
-  assert.throws(() => placeWidgetTree(grouped,'p','root',{parent:'container',slot:'content',index:0}), /Gruppe/);
+  grouped.pages[0].widgets.find(widget => widget.id === 'a').groupId = 'group';
+  const repositioned = placeWidgetTree(grouped,'p','a',{position:{x:10,y:100},size:{width:6,height:120}});
+  assert.equal(placement(repositioned,'a').position.y, 100);
+  assert.equal(repositioned.pages[0].widgets.find(widget => widget.id === 'a').groupId, 'group');
+  const moved = placeWidgetTree(grouped,'p','root',{parent:'container',slot:'content',index:0});
+  assert.equal(moved.pages[0].widgets.find(widget => widget.id === 'root').groupId, 'group');
   const pins = config();
   pins.pages[0].renderAsPins = true;
   assert.throws(() => placeWidgetTree(pins,'p','a',{rect:rect(700,500)}), /Grundriss/);
 });
 
-test('invalid moves are atomic and extraction requires a valid unoccupied root position', () => {
+test('invalid moves are atomic and freeform extraction accepts overlapping root positions', () => {
   const original = config();
   const before = structuredClone(original);
   assert.throws(() => placeWidgetTree(original,'p','container',{parent:'inner',slot:'content',index:0}), /Teilbaum/);
   assert.throws(() => placeWidgetTree(original,'p','a',{parent:'inner',slot:'unknown',index:0}), /Inhaltsflaeche/);
   assert.throws(() => placeWidgetTree(original,'p','a',{parent:'container',slot:'content',index:5}), /Einfügeposition/);
-  assert.throws(() => placeWidgetTree(original,'p','a',{rect:rect(500,100)}), /überlappt/);
+  const overlapping = placeWidgetTree(original,'p','a',{rect:rect(500,100)});
+  assert.deepEqual(overlapping.pages[0].widgets.find(widget => widget.id === 'a').rect,rect(500,100));
   assert.throws(() => placeWidgetTree(original,'p','a',{rect:rect(950,700)}), /Geometrie/);
   const detached = placeWidgetTree(original,'p','a',{rect:rect(700,500)});
   assert.equal(placement(detached,'a').parent,undefined);

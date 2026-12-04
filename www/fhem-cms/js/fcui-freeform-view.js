@@ -328,6 +328,9 @@ export function fitWidgetTools(wrapper) {
     rect = tools.getBoundingClientRect();
   }
   const widget = wrapper.getBoundingClientRect();
+  if (wrapper.querySelector(':scope > .cms-container-edit')) {
+    wrapper.classList.toggle('cms-container-edit-narrow', widget.width < 248);
+  }
   const clearance = (Number.parseFloat(style.getPropertyValue('--cms-freeform-handle-target')) || 18) + 4;
   const {x, y, placement} = widgetToolsPosition(widget, rect, bounds, clearance);
   tools.dataset.placement = placement;

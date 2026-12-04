@@ -85,6 +85,7 @@ export class Schema5Editor {
   #layoutSaving = false;
   #layoutSavePromise = Promise.resolve();
   #freeformSelection;
+  #treeSelection;
   #unsubscribeInvalidation = null;
 
   constructor({ GridStack, root, controller, client, services, browser = window,
@@ -184,10 +185,10 @@ export class Schema5Editor {
     this.#previewToggle.title = 'In der Seitenvorschau wirken Geräteaktionen wie in der Live-Ansicht.';
     this.#previewToggle.className = 'cms-button cms-grid-toggle';
     this.#previewToggle.setAttribute('aria-pressed', 'false');
-    const fileActions = [this.#publish, this.#discard, this.#undoWizard, this.#backup, this.#assets];
+    const fileActions = [this.#publish, this.#discard, this.#undoWizard, this.#backup];
     this.#menu('Datei', fileActions);
-    this.#menu('Bearbeiten', [this.#addContainer, this.#widgets, this.#page, ...createCmsAdminMenuLinks({ adminMenuEnabled })]);
-    this.#menu('Einfügen', [this.#addDevice, this.#setup]);
+    this.#menu('Bearbeiten', [this.#page, ...createCmsAdminMenuLinks({ adminMenuEnabled }), this.#assets]);
+    this.#menu('Einfügen', [this.#addContainer, this.#widgets, this.#addDevice, this.#setup]);
     const viewActions = [this.#previewToggle, this.#gridToggle, this.#arrange];
     const eventMonitorLink = createEventMonitorLink(client);
     if (eventMonitorLink) viewActions.push(eventMonitorLink);
@@ -411,6 +412,8 @@ export class Schema5Editor {
           ? this.#freeformSelection.id : undefined,
         selectedWidgets: this.#freeformSelection?.pageId === (this.#browser.location.hash.slice(2) || config.pages[0].id)
           ? this.#freeformSelection.ids : undefined,
+        selectedTreePage: this.#treeSelection?.pageId,
+        selectedTreeWidgets: this.#treeSelection?.ids,
         onFreeformChanges: (pageId, changes, ids) => {
           this.#layoutSavePromise = this.#saveFreeformSelection(pageId, changes, ids);
           return this.#layoutSavePromise;
@@ -428,8 +431,8 @@ export class Schema5Editor {
           return this.#layoutSavePromise;
         },
         onEdit: (pageId, id) => id === '__nav' ? this.#openNavigation() : this.#openWidgets(id),
-        onTreeMove: (pageId, id, target) => {
-          this.#layoutSavePromise = this.#saveTreeMove(pageId, id, target);
+        onTreeMove: (pageId, id, target, selected) => {
+          this.#layoutSavePromise = this.#saveTreeMove(pageId, id, target, selected);
           return this.#layoutSavePromise;
         },
         onTreeResize: (pageId, id, size) => {
@@ -484,6 +487,7 @@ export class Schema5Editor {
         onDuplicate: (pageId, id) => this.#duplicateWidget(pageId, id),
         onDelete: (pageId, id) => this.#deleteWidget(pageId, id),
       } });
+    this.#treeSelection = undefined;
     this.#view = view;
     await view.start();
     this.#applyGridGuides();
@@ -586,7 +590,7 @@ export class Schema5Editor {
     }
   }
 
-  async #saveTreeMove(pageId, id, target) {
+  async #saveTreeMove(pageId, id, target, selected) {
     if (!this.#active || this.#suspended || !this.#view || this.#layoutSaving) return;
     let state;
     try {
@@ -611,6 +615,7 @@ export class Schema5Editor {
     this.#status.textContent = 'Widgetposition wird als Entwurf gespeichert …';
     try {
       const result = await this.#controller.saveDraft(candidate, state.token);
+      this.#treeSelection = selected?.length > 1 ? {pageId, ids:selected} : undefined;
       await this.#display(result, generation);
     } catch (error) {
       if (generation === this.#generation) this.#error(error);
@@ -941,12 +946,37 @@ export class Schema5Editor {
     try {
       const pageId = this.#view.current;
       const state = this.#controller.snapshot();
+      const page = (state.draft || state.live).pages.find(entry => entry.id === pageId);
+      const selectedContainer = widgetId || page.renderAsPins === true ? undefined
+        : [...this.#content.querySelectorAll('.cms-widget-selected')]
+          .map(wrapper => wrapper.dataset.widgetId || wrapper.getAttribute('gs-id'))
+          .find(id => page.widgets.some(widget => widget.id === id && widget.type === 'fhem-container'));
+      let targetPosition;
+      if (selectedContainer) {
+        const container = [...this.#content.querySelectorAll('cms-widget-container')]
+          .find(element => element.config?.id === selectedContainer);
+        const children = [...(container?.children || [])].filter(child => child.slot === 'content');
+        if (children.length) {
+          if (container.phonePortrait || children.some(child => child.hidden || !child.assignedSlot)) {
+            throw new Error('Einfügen in diesen Container ist nur bei sichtbaren Inhalten in der Desktopansicht möglich.');
+          }
+          const slot = children[0].assignedSlot;
+          const bounds = slot.getBoundingClientRect();
+          const scale = bounds.width / slot.offsetWidth;
+          if (!(scale > 0)) throw new Error('Die Containerposition konnte nicht ermittelt werden.');
+          const gap = Number.parseFloat(getComputedStyle(slot).rowGap) || 0;
+          targetPosition = {x:0, y:Math.ceil(Math.max(...children.map(child =>
+            (child.getBoundingClientRect().bottom - bounds.top) / scale)) + gap)};
+          if (targetPosition.y > 2000) throw new Error('Der Container bietet keinen weiteren Platz zum Einfügen.');
+        }
+      }
       this.#generation += 1;
       this.#setActions(false, false);
       this.#view.lock();
       const container = this.#panelContainer('widgets');
       this.#panel = new Schema5WidgetPanel({
         root: container, controller: this.#controller, services: this.#services, pageId, token: state.token, widgetId, deviceFirst, addContainer,
+        targetContainer:selectedContainer, targetPosition,
         onClose: ({ requiresReload }) => {
           this.#panel = null;
           Promise.resolve().then(() => requiresReload

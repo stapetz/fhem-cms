@@ -138,23 +138,25 @@ export function mountSchema5Widgets(GridStack, root, config, pageId, navigation,
               event.stopPropagation();
               if (event.target.closest?.('.cms-widget-tools,.cms-widget-tree-resize')) return;
               const selected = wrapper.classList.contains('cms-widget-selected');
-              selectGridWidget(null);
-              wrapper.dispatchEvent(new CustomEvent('cms-widget-tree-select', {bubbles:true}));
+              const additive = event.ctrlKey || event.metaKey || event.altKey || event.shiftKey
+                || root.hasAttribute('data-tree-multi-select');
+              const selectedChildren = [...root.querySelectorAll('.cms-widget-tree-child.cms-widget-selected')];
+              if (!additive || !selectedChildren.length
+                || selectedChildren.some(other => other.parentElement !== wrapper.parentElement || other.slot !== wrapper.slot)) {
+                selectGridWidget(null);
+                wrapper.dispatchEvent(new CustomEvent('cms-widget-tree-select', {bubbles:true}));
+              }
               wrapper.classList.toggle('cms-widget-selected', !selected);
               treeDrag?.select(!selected ? wrapper : null);
               wrapper.closest?.('.cms-freeform-widget,.grid-stack-item')
                 ?.classList.toggle('cms-widget-tree-active', !selected);
+              root.dispatchEvent(new CustomEvent('cms-tree-selection-change'));
             });
             wrapper.addEventListener('keydown', event => {
               if (event.target !== wrapper || !['Enter', ' '].includes(event.key)) return;
               event.preventDefault();
-              const selected = wrapper.classList.contains('cms-widget-selected');
-              selectGridWidget(null);
-              wrapper.dispatchEvent(new CustomEvent('cms-widget-tree-select', {bubbles:true}));
-              wrapper.classList.toggle('cms-widget-selected', !selected);
-              treeDrag?.select(!selected ? wrapper : null);
-              wrapper.closest?.('.cms-freeform-widget,.grid-stack-item')
-                ?.classList.toggle('cms-widget-tree-active', !selected);
+              wrapper.dispatchEvent(new MouseEvent('click', {bubbles:true, ctrlKey:event.ctrlKey,
+                metaKey:event.metaKey, altKey:event.altKey, shiftKey:event.shiftKey}));
             });
             const controls = root.ownerDocument.createElement('div');
             controls.className = 'cms-widget-tools';
@@ -276,9 +278,39 @@ export function mountSchema5Widgets(GridStack, root, config, pageId, navigation,
     if (selected) fitWidgetTools(selected);
   };
   const gridKeys = new AbortController();
+  root.addEventListener('cms-tree-clear-selection', () => selectGridWidget(null), {signal:gridKeys.signal});
+  let gridDrag, gridDragStart;
   const treeDrag = tree && [...tree.nodes.values()].some(node => node.slots.size) && editing && page.renderAsPins !== true
     && typeof editing.onTreeMove === 'function' && typeof editing.onTreeError === 'function'
     ? mountWidgetTreeDrag({root, page, tree, elements, wrappers:treeWrappers, frame, gridRoot, grid, editing}) : null;
+  let treeSelectionTools;
+  if (treeDrag && !frame) {
+    treeSelectionTools = root.ownerDocument.createElement('div');
+    treeSelectionTools.className = 'cms-toolbar cms-tree-selection-tools';
+    const count = root.ownerDocument.createElement('output');
+    count.setAttribute('aria-live', 'polite');
+    const button = root.ownerDocument.createElement('button');
+    button.type = 'button';
+    button.className = 'cms-button';
+    const refresh = () => {
+      const selected = root.querySelectorAll('.cms-widget-tree-child.cms-widget-selected').length;
+      const active = root.hasAttribute('data-tree-multi-select') || selected > 1;
+      count.textContent = `${selected} Widgets ausgewählt`;
+      button.textContent = active ? 'Auswahl aufheben' : 'Mehrfachauswahl';
+      button.setAttribute('aria-pressed', String(active));
+    };
+    button.addEventListener('click', () => {
+      if (root.hasAttribute('data-tree-multi-select')) {
+        root.removeAttribute('data-tree-multi-select');
+        selectGridWidget(null);
+      } else root.setAttribute('data-tree-multi-select', '');
+      refresh();
+    }, {signal:gridKeys.signal});
+    root.addEventListener('cms-tree-selection-change', refresh, {signal:gridKeys.signal});
+    treeSelectionTools.append(count, button);
+    (editing.groupToolbarHost || root).append(treeSelectionTools);
+    refresh();
+  }
   const addTreeDrag = (controls, id) => {
     if (!treeDrag) return;
     const handle = root.ownerDocument.createElement('button');
@@ -305,7 +337,12 @@ export function mountSchema5Widgets(GridStack, root, config, pageId, navigation,
   }, {capture: true, passive: true, signal: gridKeys.signal});
   if (editing) root.ownerDocument.addEventListener('keydown', event => {
     if (event.key === 'Escape' && !event.defaultPrevented && !root.inert
-      && !isEventInPopup(event)) selectGridWidget(null);
+      && !isEventInPopup(event)) {
+      if (gridDrag) gridDrag.cancelled = true;
+      selectGridWidget(null);
+      root.removeAttribute('data-tree-multi-select');
+      root.dispatchEvent(new CustomEvent('cms-tree-selection-change'));
+    }
   }, {signal: gridKeys.signal});
   if (frame && editing && treeDrag) root.addEventListener('click', event => {
     if (event.target.closest?.('.cms-widget-tree-child,.cms-widget-tools,.cms-container-edit,.cms-freeform-handles,.cms-freeform-properties')) return;
@@ -337,11 +374,14 @@ export function mountSchema5Widgets(GridStack, root, config, pageId, navigation,
       controls.className = 'cms-widget-tools';
       const drag = document.createElement('button');
       drag.type = 'button';
-      drag.className = 'cms-widget-drag';
+      drag.className = gridItem ? 'cms-widget-drag cms-grid-widget-drag' : 'cms-widget-drag';
       if (!gridItem) drag.dataset.dir = 'move';
       drag.title = `${widget?.title || widget?.id || 'Navigation'} verschieben`;
       drag.setAttribute('aria-label', drag.title);
       if (gridItem) {
+        drag.addEventListener('pointerdown', event => {
+          gridDragStart = {wrapper, x:event.clientX, y:event.clientY, box:wrapper.getBoundingClientRect()};
+        });
         drag.addEventListener('keydown', event => {
           const delta = {ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1]}[event.key];
           if (!delta || !wrapper.classList.contains('cms-widget-selected')) return;
@@ -416,15 +456,92 @@ export function mountSchema5Widgets(GridStack, root, config, pageId, navigation,
       const size = wrapper.querySelector('.cms-widget-dimensions');
       if (size) size.hidden = true;
     });
-    grid?.on('dragstop resizestop', () => {
+    grid?.on('dragstart', (event, wrapper) => {
+      const start = gridDragStart?.wrapper === wrapper ? gridDragStart
+        : {x:event.clientX, y:event.clientY, box:wrapper.getBoundingClientRect()};
+      gridDragStart = undefined;
+      const {box} = start;
+      gridDrag = {id:wrapper.gridstackNode?.id, wrapper, items:grid.save(false), box,
+        grabX:(start.x - box.left) / box.width, grabY:(start.y - box.top) / box.height,
+        startX:start.x, startY:start.y, surface:gridRoot.getBoundingClientRect(), locked:[]};
+      if (treeDrag && widgets.has(gridDrag.id)) {
+        // GridStack otherwise pushes a drop target away before the pointer reaches it.
+        for (const item of gridRoot.children) {
+          if (item === wrapper || widgets.get(item.gridstackNode?.id)?.type !== 'fhem-container') continue;
+          gridDrag.locked.push({item, locked:Boolean(item.gridstackNode.locked)});
+          grid.update(item, {locked:true});
+        }
+      }
+    });
+    grid?.on('drag', (event) => {
+      if (treeDrag && gridDrag && widgets.has(gridDrag.id))
+        treeDrag.markTarget(gridDrag.id, event.clientX, event.clientY);
+    });
+    grid?.on('dragstop resizestop', (event) => {
       if (destroyed) return;
+      treeDrag?.clearTarget();
       const selected = gridRoot.querySelector(':scope > .grid-stack-item.cms-widget-selected');
       if (selected) fitWidgetTools(selected);
+      if (event.type === 'dragstop' && treeDrag && gridDrag && widgets.has(gridDrag.id)) {
+        const {id, wrapper, items, box, grabX, grabY, startX, startY, surface:startSurface, locked, cancelled} = gridDrag;
+        gridDrag = undefined;
+        for (const entry of locked) grid.update(entry.item, {locked:entry.locked});
+        if (cancelled) {
+          queueMicrotask(() => { if (!destroyed) grid.load(items); });
+          return;
+        }
+        let target;
+        let failure;
+        try {
+          target = treeDrag.containerTarget(id, event.clientX, event.clientY, box.width, box.height, grabX, grabY);
+        } catch (error) { failure = error; }
+        if (target || failure) {
+          queueMicrotask(() => {
+            if (destroyed) return;
+            grid.load(items);
+            if (failure) editing.onTreeError(failure);
+            else editing.onTreeMove(id, target);
+          });
+          return;
+        }
+        if (locked.length) {
+          const original = items.find(item => item.id === id);
+          const surface = gridRoot.getBoundingClientRect();
+          const scale = surface.width / gridRoot.offsetWidth;
+          const colWidth = surface.width / grid.getColumn();
+          const rowHeight = grid.getCellHeight() * scale;
+          const x = Math.max(0, Math.min(grid.getColumn() - (original.w ?? 1),
+            (original.x ?? 0) + Math.round((event.clientX - startX + startSurface.left - surface.left) / colWidth)));
+          const y = Math.max(0, (original.y ?? 0) + Math.round(
+            (event.clientY - startY + startSurface.top - surface.top) / rowHeight));
+          // Replay ordinary page drops without the temporary locks, preserving GridStack's collision handling.
+          queueMicrotask(() => {
+            if (destroyed) return;
+            grid.load(items);
+            grid.update(wrapper, {x,y});
+            editing.onChange(grid.save(false));
+          });
+          return;
+        }
+      }
       editing.onChange(grid.save(false));
     });
   }
   const stopEditor = frame && editing?.onFreeformChange
-    ? mountFreeformEditor(root, framePage, frame, editing, navigation, true) : null;
+    ? mountFreeformEditor(root, framePage, frame, editing, navigation, true, treeDrag) : null;
+  if (treeDrag && editing?.selectedTreeWidgets?.length > 1) {
+    const restored = editing.selectedTreeWidgets.map(id => treeWrappers.get(id)).filter(Boolean);
+    if (restored.length === editing.selectedTreeWidgets.length
+      && restored.every(wrapper => wrapper.parentElement === restored[0].parentElement && wrapper.slot === restored[0].slot)) {
+      selectGridWidget(null);
+      restored[0].dispatchEvent(new CustomEvent('cms-widget-tree-select', {bubbles:true}));
+      for (const wrapper of restored) wrapper.classList.add('cms-widget-selected');
+      restored[0].closest('.cms-freeform-widget,.grid-stack-item')?.classList.add('cms-widget-tree-active');
+      treeDrag.select(restored.at(-1));
+      root.setAttribute('data-tree-multi-select', '');
+      root.dispatchEvent(new CustomEvent('cms-tree-selection-change'));
+    }
+  }
   const stopPinEditor = freeform && editing?.onFreeformChange && !editing.onFreeformChanges
     ? mountPinEditor(root, page, freeform, editing) : null;
   const responsiveAbort = new AbortController();
@@ -522,6 +639,8 @@ export function mountSchema5Widgets(GridStack, root, config, pageId, navigation,
       destroyed = true;
       popup.close();
       treeDrag?.destroy();
+      treeSelectionTools?.remove();
+      root.removeAttribute('data-tree-multi-select');
       gridKeys.abort();
       responsiveAbort.abort();
       grid?.destroy(false);

@@ -97,6 +97,38 @@ test('schema 5 layout fails closed for invalid positions and widget collisions',
   assert.throws(() => schema5GridItems(config, 'missing'), /Unbekannte Seite/);
 });
 
+test('grid movement and shared navigation reflow preserve container child geometry', () => {
+  const config = source();
+  config.schemaVersion = 7;
+  config.pages[0].widgets = [
+    {id:'container',type:'fhem-container',grid:{col:1,row:2,w:4,h:3}},
+    {id:'status',type:'system-monitor',grid:{col:8,row:5,w:2,h:2},
+      placement:{parent:'container',slot:'content',order:0}},
+  ];
+  config.pages[1].widgets = [
+    {id:'other-container',type:'fhem-container',grid:{col:1,row:2,w:4,h:3}},
+    {id:'other-child',type:'text',html:'x',grid:{col:3,row:4,w:2,h:2},
+      placement:{parent:'other-container',slot:'content',order:0}},
+  ];
+  const original = structuredClone(config);
+  const movedItems = schema5GridItems(config,'a');
+  movedItems[1].x = 4;
+  movedItems[1].w = 3;
+  const moved = applySchema5GridItems(config,'a',movedItems);
+  assert.deepEqual(moved.pages[0].widgets[0].grid,{col:5,row:2,w:3,h:3});
+  assert.deepEqual(moved.pages[0].widgets[1], original.pages[0].widgets[1]);
+  const navigationItems = schema5GridItems(config,'a');
+  navigationItems[0].y = 1;
+  const reflowed = applySchema5GridItems(config,'a',navigationItems);
+  assert.equal(reflowed.pages[0].widgets[0].grid.row,3);
+  assert.equal(reflowed.pages[1].widgets[0].grid.row,3);
+  assert.deepEqual(reflowed.pages[0].widgets[1], original.pages[0].widgets[1]);
+  assert.deepEqual(reflowed.pages[1].widgets[1], original.pages[1].widgets[1]);
+  assert.doesNotThrow(() => schema5GridItems(reflowed,'a'));
+  assert.doesNotThrow(() => schema5GridItems(reflowed,'b'));
+  assert.deepEqual(config,original);
+});
+
 test('automatic arrangement packs left and up in visual order without changing navigation, sizes or other pages', () => {
   for (const columns of [12, 24, 48, 96, 192]) {
     const config = source();

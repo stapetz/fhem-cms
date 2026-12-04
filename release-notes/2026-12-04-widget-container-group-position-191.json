@@ -1,0 +1,16 @@
+{
+  "date": "2026-12-04",
+  "version": "1.57.4-dev",
+  "title": "Widget-Positionen und direktes Ziehen ueber Containergrenzen",
+  "changes": [
+    "Containerkinder lassen sich auch mit bestehender Gruppenzuordnung innerhalb ihrer Inhaltsflaeche positionieren.",
+    "Widgets lassen sich direkt zwischen Container, Seitenflaeche und anderen Containern ziehen.",
+    "Gefuellte Rastercontainer lassen sich verschieben und verkleinern; ihre Inhalte bleiben erhalten.",
+    "Widgets auf freien Seiten lassen sich wieder mit den Groessenpunkten vergroessern und verkleinern.",
+    "Containerstift und Groessenpunkte sind getrennt; Einfuegen und Assetmanager stehen in den passenden Editor-Menues.",
+    "Beim Herausziehen auf freie Seiten gelten die normalen Fang- und Ueberlappungsregeln; Raster-Zielcontainer bleiben beim Ziehen stehen.",
+    "Beim Ziehen scrollen Container auch an sichtbaren Bildschirmkanten, wenn ihr Rand ausserhalb des Bildschirms liegt.",
+    "Beim direkten Herausziehen ruecken betroffene sichtbare Containerinhalte nach oben.",
+    "Beim Herausziehen auf Rasterseiten wird die sichtbare Kindgroesse statt einer moeglicherweise seitenbreiten alten Rastergroesse verwendet."
+  ]
+}
