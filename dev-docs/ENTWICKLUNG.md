@@ -81,6 +81,92 @@ Safari wurden nicht geprüft.
 Das neutrale Beispielbild stammt aus einer lokalen Browser-Fixture; im
 Floorplan bleibt das Gauge eine vollständige Karte.
 
+### Container-Scrollen an sichtbaren Bildschirmkanten (lokal, 1.57.4-dev, Refs #191)
+
+Die Dokumentation enthält eine neutrale Aufnahme aus einer lokalen
+Browser-Fixture. Die Teststubs für GridStack-Stopereignisse und DOM-Listener
+prüfen `node --test t/13_schema5_live.test.js t/26_schema5_editor_transport.test.js`.
+Freie Seitenwidgets lassen sich an ihren Größenänderungsgriffen bearbeiten.
+
+Beim Ziehen eines Containerkindes orientiert sich das automatische Scrollen
+an der sichtbaren Containerkante, auch wenn der Container über den oberen
+oder unteren Bildschirmrand hinausragt. Der Container scrollt zuerst; wenn
+er sein Ende erreicht hat, kann die Seitenfläche weiter scrollen.
+Beim direkten Herausziehen eines Kindes rücken sichtbare Geschwister unter
+dem entfernten Widget in der betroffenen Spalte nach oben; ebenso verborgene
+Kinder mit bekannter gespeicherter Position. Fehlt bei verborgenen Kindern
+die Geometrie, wird ein Transfer mit Fehlermeldung abgelehnt. Die Änderungen
+werden zusammen mit dem Transfer gespeichert. Auch Strukturgriff und dessen
+separater Platzierungsdialog übergeben den Lückenschluss atomar.
+
+Kinder derselben Inhaltsfläche können gemeinsam ausgewählt und verschoben
+werden. Ein Transfer einer Mehrfachauswahl wird abgelehnt, statt einzelne
+Kinder unbeabsichtigt zu übertragen. Die Einfügeaktionen verwenden einen
+ausgewählten Container als Ziel und legen neue Inhalte unter vorhandenen
+sichtbaren Inhalten ab. Position und Größe vorhandener Kinder bleiben beim
+Bearbeiten im Widgetdialog erhalten; dortige Platzierungsfelder entfallen.
+
+Regression: `node --test --test-name-pattern='Nested galleries remain scrollable' t/35_schema5_scaling.test.js`.
+Erwartet: Ein gefüllter Container scrollt während einer laufenden Mausgeste
+nach oben, wenn sein oberer Rand bereits außerhalb des Bildschirms liegt.
+`node --test --test-name-pattern='Direct widget dragging crosses' t/35_schema5_scaling.test.js`
+prüft zusätzlich den Lückenschluss beim direkten Transfer mit Maus und
+simuliertem Touch.
+
+### Direkte Rückkehr und Raster-Zielcontainer (lokal, 1.57.4-dev, Refs #191)
+
+Beim Herausziehen auf freie Seiten gelten dieselben Überlappungs- und
+Fangregeln wie beim normalen Verschieben; angrenzende Widgets verhindern die
+Rückkehr zur ursprünglichen Position nicht. Beim Herausziehen auf Rasterseiten
+werden Größe und Griffposition aus der sichtbaren Kindgeometrie auf das Raster
+umgerechnet, statt die möglicherweise seitenbreite frühere Widgetgröße zu
+übernehmen. Begrenzung auf Rasterränder und bestehende Kollisionsprüfung
+bleiben wirksam. Raster-Zielcontainer bleiben während direkter Ziehgesten an
+ihrem Platz. Beim Ablegen außerhalb eines
+Containers wird die normale Rasterbewegung mit Ausweichen wiederhergestellt;
+Escape verwirft die Geste ohne Speicherung.
+
+Regression: `node --test t/154_widget_tree_placement.test.js` und
+`node --test --test-name-pattern='Direct widget dragging crosses|Grid container with system status' t/35_schema5_scaling.test.js`.
+Erwartet: Rückkehr neben ein angrenzendes Widget mit Maus und simuliertem
+Touch, unverrücktes Containerziel während des Ziehens, persistierter Transfer
+im Editor, unveränderte Rasterkollisionen und Abbruch ohne Speicherung.
+
+### Rastercontainer und Editormenüs (lokal, 1.57.4-dev)
+
+Beim Speichern und beim Reflow nach Änderungen der globalen Navigation werden
+auf Rasterseiten nur Wurzelwidgets positioniert. Die Rastergeometrie und
+Platzierung von Containerkindern bleiben erhalten. So lassen sich auch
+gefüllte Container verschieben und verkleinern. Bei ausgewählten schmalen
+Containern wird der Eckstift zugunsten der Größenpunkte ausgeblendet; die
+Aktionsleiste bleibt erreichbar. Das Menü Einfügen enthält Container, Widget
+und Gerät in dieser Reihenfolge; der Assetmanager steht zuletzt unter Bearbeiten.
+
+Regression: `node --test t/10_schema5_layout.test.js t/19_schema5_editor.test.js`
+und `node --test --test-name-pattern='Grid container with system status' t/35_schema5_scaling.test.js`.
+Erwartet: Kinder bleiben unverändert, auch bei Navigations-Reflow über mehrere
+Seiten; Mausverschieben und Verkleinern eines gefüllten Rastercontainers werden
+im Entwurf gespeichert und beim erneuten Öffnen wiederhergestellt. Alle acht
+Größenpunkte bleiben auch bei schmalem Container erreichbar.
+
+### Direktes Ziehen über Containergrenzen (lokal, 1.57.4-dev, Refs #191)
+
+Eine vorhandene freie Widget-Gruppe verhindert die Positionsänderung eines
+Containerkindes innerhalb seiner Inhaltsfläche nicht mehr. Die Gruppenzuordnung
+bleibt dabei unverändert. Ausgewählte Widgets können mit derselben Geste über
+Containergrenzen auf die Seitenfläche oder in andere, auch leere Container
+gezogen werden. Seitenwidgets lassen sich auf Freeform- und Rasterseiten
+direkt in Container ziehen. Zielposition, Größe und Ausweichen im Ziel werden
+atomar gespeichert. Eine Mehrfachauswahl auf der Seitenfläche wird nicht
+teilweise übertragen. Belegte Rasterziele und ungültige Zuordnungen bleiben
+ausdrücklich gesperrt.
+
+Regression: `node --test t/154_widget_tree_placement.test.js` und
+`node --test --test-name-pattern='Widget tree movement persists|Direct widget dragging crosses|Nested galleries remain scrollable' t/35_schema5_scaling.test.js`.
+Erwartet: Position oberhalb des Diagramms und unterhalb des Textes nach Scrollen
+und erneutem Laden; Maus- und simulierte Touchgesten für beide Layouttypen,
+einschließlich leerem Zielcontainer. Reale Touchgeräte und Safari sind offen.
+
 ### Diagramm-Bedienung und Container-Ausweichen (lokal, 1.57.3-dev, Refs #191)
 
 Das im linken Container verwendete Widget ist `cms-chart`, nicht `cms-graph`.
