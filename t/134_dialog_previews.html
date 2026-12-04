@@ -54,6 +54,26 @@ try {
     const host = root.querySelector('.cms-widget-dialog-host > *');
     const dialog = host?.shadowRoot?.querySelector('[data-dialog]');
     check(dialog?.open, `${name}: configuration remains open`);
+    const readingFields = dialog.querySelectorAll('select[name="reading"], select[name^="reading-"],'
+      + 'select[name="humidityReading"], select[name="temperatureReading"],'
+      + 'select[name$="Reading"], select[data-reading], select[data-field="reading"],'
+      + 'select[data-field="totalReading"], select[data-series-field="reading"]');
+    for (const field of readingFields) {
+      check(field.hasAttribute('data-reading-search'),
+        `${name}: ${field.name || field.outerHTML.slice(0, 100)} has reading search`);
+    }
+    const deviceFields = dialog.querySelectorAll('input[readonly][name="device"],input[readonly][name="deviceSingle"],'
+      + 'input[readonly][name^="device-"],input[readonly][name="systemDevice"],'
+      + 'input[readonly][name="temperatureDevice"],input[readonly][data-device],input[readonly][data-device-picker]');
+    for (const field of deviceFields) {
+      check(field.hasAttribute('data-cms-device-field'),
+        `${name}: device field ${field.name || field.outerHTML.slice(0, 100)} opens its picker directly`);
+      const owner = field.parentElement;
+      const picker = owner.querySelector(':scope > button[data-cms-device-pick-hidden]')
+        || owner.parentElement?.querySelector(':scope > button[data-cms-device-pick-hidden]');
+      check(picker && getComputedStyle(picker).display === 'none',
+        `${name}: separate device picker is not displayed`);
+    }
     const showTitle = dialog.querySelector('[name="showTitle"]');
     if (showTitle) {
       const label = showTitle.closest('label');
@@ -139,7 +159,7 @@ try {
       check(dialog.querySelector('[name=title]').value === 'Entwurf'
         && dialog.querySelector('[name=subtitle]')?.value === 'Ungespeicherter Untertitel',
       'Light device selection keeps unsaved title and subtitle');
-      dialog.querySelector('[data-pick-device]').click();
+      dialog.querySelector('[name=device]').click();
       await until(() => document.querySelector('.cms-dp-dialog [role=option]'));
       document.querySelector('.cms-dp-dialog [data-cancel]').click();
       check(dialog.querySelector('[name=subtitle]')?.value === 'Ungespeicherter Untertitel',

@@ -123,11 +123,19 @@ try {
   check(widget.shadowRoot.querySelector('[name="reading"]').value === 'temperature', 'Standard value dialog has chosen reading');
   check(widget.shadowRoot.querySelector('[name="title"]').value === 'Kitchen', 'Standard dialog uses alias as editable title');
   check(saved === 0 && live.pages[0].widgets.length === 0, 'No draft is saved before standard dialog confirmation');
-  widget.shadowRoot.querySelector('[data-pick-device]').click();
-  await until(() => widget.shadowRoot.querySelector('[data-picker]').open);
-  const lightRow = [...widget.shadowRoot.querySelectorAll('[data-picker-rows] tr')]
+  widget.shadowRoot.querySelector('[name=device]').click();
+  await until(() => document.querySelector('.cms-ph-dialog [data-device-list] [role=option]'));
+  const sourcePicker = document.querySelector('.cms-ph-dialog');
+  const deviceSearch = sourcePicker.querySelector('[data-device]');
+  deviceSearch.value = 'Light';
+  deviceSearch.dispatchEvent(new Event('input',{bubbles:true}));
+  const lightRow = [...sourcePicker.querySelectorAll('[data-device-list] [role=option]')]
     .find(row => row.textContent.includes('Light'));
   lightRow.click();
+  const stateReading = [...sourcePicker.querySelectorAll('[data-reading-list] [role=option]')]
+    .find(row => row.textContent.startsWith('state ='));
+  stateReading.click();
+  sourcePicker.querySelector('[data-ok]').click();
   await until(() => preview.config?.device === 'Light');
   check(preview.shadowRoot.querySelector('[data-value]').textContent === 'off',
     'Device picker changes refresh preview configuration and selected readings');
