@@ -564,8 +564,11 @@ erst das Veröffentlichen aktiviert sie live. Bestehende Seiten behalten ohne
 ### Widgets in Containern anordnen
 
 Füge über **Bearbeiten → Container hinzufügen** einen Container hinzu.
-Im Bearbeitungsmodus öffnet der Stift oben rechts am Container dessen
-Einstellungen, auch wenn Widgets seine Fläche belegen.
+Im Bearbeitungsmodus wählt der kleine Stift oben rechts den Container aus und
+blendet seine Aktionsleiste ein, auch wenn Widgets seine Fläche belegen.
+Der Stift **✎** in dieser Leiste öffnet die Containereinstellungen.
+Bei sehr schmalen ausgewählten Containern verschwindet der Eckstift, damit
+die Ziehpunkte erreichbar bleiben; die Aktionsleiste bleibt verfügbar.
 Wähle ein Widget und ziehe seinen zusätzlichen Griff **↕** auf eine der
 eingeblendeten Einfügestellen im Kopf-, Inhalts- oder Fußbereich des
 Containers. Derselbe Griff verschiebt ein Kind innerhalb des Containers, in
@@ -611,7 +614,8 @@ gesamte Höhe des äußeren Widgets; längere Inhalte können gescrollt werden.
 Die direkte Größenänderung ist dort nicht verfügbar; sie kann in einer
 breiteren Ansicht vorgenommen werden.
 Standardmäßig ergeben sich Positionen aus Reihenfolge und Breite. Für eine
-freie Position das Kind auswählen und **✥** mit Maus oder Finger ziehen.
+freie Position das Kind auswählen und die Hand **✋** in seiner Aktionsleiste
+mit Maus oder Finger ziehen.
 Durch Antippen oder Tastaturaktivierung des Knopfs lassen sich X und Y in
 Pixeln eingeben; **Automatisch anordnen** stellt das Flusslayout wieder her.
 Die Koordinaten beziehen sich auf die gewählte Inhaltsfläche. Freie Kinder
@@ -619,7 +623,9 @@ können andere Kinder überdecken; ihre Reihenfolge bestimmt die Darstellung
 im Smartphone-Hochformat und die Leserichtung. Ein separater Ebenenregler
 ist nicht verfügbar. Bei schmaleren Flächen wird die Darstellung am Rand
 begrenzt; gespeicherte Koordinaten bleiben erhalten. Freies Positionieren
-ist im Smartphone-Hochformat nicht per Ziehen verfügbar.
+ist im Smartphone-Hochformat nicht per Ziehen verfügbar. Ein Kind, das die
+volle Breite seiner Inhaltsfläche belegt, kann erst nach einer Verkleinerung
+horizontal verschoben werden.
 Wird die Inhaltsfläche gewechselt oder die Kindgröße im Widgetdialog
 deaktiviert, entfällt die freie Position.
 Beim Ziehen eines Containers werden seine eigenen Inhaltsflächen und die

@@ -29,7 +29,7 @@ const controller = new Schema5DraftController({
   save:async (draft, token) => {
     if (token !== state.token) throw new Error('Zustand veraltet');
     writes++;
-    state = {live:state.live,draft:structuredClone(draft),token:String(writes).repeat(64)};
+    state = {live:state.live,draft:structuredClone(draft),token:writes.toString(16).padStart(64,'0')};
   },
   publish:async () => { throw new Error('Keine Veröffentlichung'); },
   discard:async () => { throw new Error('Kein Verwerfen'); },
@@ -85,7 +85,7 @@ try {
   check(state.draft.pages[0].widgets[1].placement.slot === 'footer','slot change saved in draft');
   check(state.draft.pages[0].widgets[1].placement.size.height === 120,'child size survives move');
   check(state.live.pages[0].widgets[1].placement.slot === 'content','live page remains untouched');
-  check(controller.snapshot().token === '1'.repeat(64),'editor confirmed the new draft token');
+  check(controller.snapshot().token === '1'.padStart(64,'0'),'editor confirmed the new draft token');
   const updatedChild = root.querySelector('[data-widget-id="child"]');
   updatedChild.click();
   const resize = updatedChild.querySelector('.cms-widget-tree-resize[data-dir="se"]');
@@ -250,6 +250,21 @@ try {
   await waitFor(() => writes === 10 && !state.draft.pages[0].widgets.find(widget => widget.id === 'child-copy')
     ?.placement.position);
   check(true, 'automatic arrangement can be restored');
+  await waitFor(() => !resizedPositionChild.isConnected
+    && root.querySelector('[data-widget-id="child-copy"] .cms-widget-tree-position'));
+  const handChild = root.querySelector('[data-widget-id="child-copy"]');
+  handChild.click();
+  const hand = handChild.querySelector(':scope > .cms-widget-tools > .cms-widget-tree-position');
+  const handBox = hand.getBoundingClientRect();
+  pointer(hand,'pointerdown',handBox.x + 24,handBox.y + 24);
+  pointer(document,'pointermove',handBox.x + 44,handBox.y + 64);
+  pointer(document,'pointerup',handBox.x + 44,handBox.y + 64);
+  await waitFor(() => writes === 11 && !handChild.isConnected);
+  const movedByHand = state.draft.pages[0].widgets.find(widget => widget.id === 'child-copy').placement;
+  check(movedByHand.position.x > 0 && movedByHand.position.y > 0,
+    'hand gesture saves both free coordinates in the actual draft');
+  check(!state.live.pages[0].widgets[1].placement.position,
+    'hand gesture leaves the published page unchanged');
   output.dataset.result = 'pass';
   output.textContent = JSON.stringify({checks});
 } catch (error) {
