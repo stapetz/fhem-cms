@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { placeWidgetTree, resizeWidgetTree } from '../www/fhem-cms/js/widget-tree-placement.js';
 import { createWidgetTree } from '../www/fhem-cms/js/widget-tree.js';
+import { displaceWidgetSiblings } from '../www/fhem-cms/js/widget-tree-drag.js';
 
 const rect = (x, y, w = 100, h = 100) => ({x,y,w,h});
 const grid = (col, row, w = 2, h = 2) => ({col,row,w,h});
@@ -21,6 +22,27 @@ const config = () => ({
     ]}],
 });
 const placement = (data, id) => data.pages[0].widgets.find(widget => widget.id === id).placement;
+
+test('container siblings make room above or below the dragged widget', () => {
+  const first = {id:'image1',x:0,y:0,width:237,height:440};
+  const chart = {id:'chart',x:0,y:452,width:586,height:354};
+  const text = {id:'text',x:0,y:818,width:586,height:399};
+  const below = displaceWidgetSiblings({x:249,y:500,width:287,height:338}, [first,chart,text],12);
+  assert.equal(below[0].y, 0);
+  assert.equal(below[1].y, 850);
+  assert.equal(below[2].y, 1216);
+  const past = displaceWidgetSiblings({x:249,y:900,width:287,height:338}, [first,chart,text],12);
+  assert.equal(past[0].y, 0);
+  assert.equal(past[1].y, 452);
+  assert.equal(past[2].y, 1250);
+  const swaps = displaceWidgetSiblings({x:0,y:590,width:100,height:100},
+    [{id:'other',x:0,y:500,width:100,height:100}],12);
+  assert.equal(swaps[0].y, 478);
+  const upward = displaceWidgetSiblings({x:0,y:100,width:586,height:354}, [first],12);
+  assert.equal(upward[0].y, 466);
+  assert.throws(() => displaceWidgetSiblings({x:0,y:1000,width:100,height:2000},
+    [{id:'too-big',x:0,y:0,width:100,height:2000}],12), /Nicht genug Platz/);
+});
 
 test('free slot positions are validated, preserved and reset atomically', () => {
   const original = config();

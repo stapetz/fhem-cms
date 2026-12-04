@@ -618,7 +618,9 @@ Standardmäßig ergeben sich Positionen aus Reihenfolge und Breite. Für eine
 freie Position das Widget im Container auswählen und auf seiner Fläche mit
 Maus oder Finger ziehen. Alternativ den blauen Rahmen zwischen den
 Ziehpunkten ziehen. Andere Widgets derselben Inhaltsfläche weichen bei
-Überlappung nach unten aus. Bedienelemente außerhalb der Grifffläche bleiben
+Überlappung zum nächstgelegenen freien Platz nach oben oder unten aus.
+Ist kein zulässiger Platz verfügbar, wird die Bewegung nicht gespeichert.
+Bedienelemente außerhalb der Grifffläche bleiben
 bedienbar.
 Durch Tastaturaktivierung des oberen Rahmens lassen sich X und Y in
 Pixeln eingeben; **Automatisch anordnen** stellt das Flusslayout wieder her.

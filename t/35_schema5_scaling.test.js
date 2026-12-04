@@ -452,7 +452,7 @@ for (const [name, fixtures] of [
   ['Nested galleries remain scrollable and editable in an overlapping freeform container',
     [['153_widget_tree_scroll.html', 131], ['153_widget_tree_scroll.html?interactive=1', 131]]],
   ['Widget tree movement persists through the regular editor and rejects collisions',
-    [['155_widget_tree_move_editor.html', 49]]],
+    [['155_widget_tree_move_editor.html', 54]]],
   ['Nested freeform container moves across pages in the regular editor',
     [['156_widget_tree_move_freeform.html', 8]]],
   ['Slideshow widget renders, configures and handles navigation',

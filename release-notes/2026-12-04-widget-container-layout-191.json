@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-04",
+  "version": "1.57.3-dev",
+  "title": "Container-Ausweichen und Diagrammauswahl",
+  "changes": [
+    "Widgets im Container weichen beim Verschieben zum naechsten freien Platz nach oben oder unten aus.",
+    "Zeitraum und Granularitaet im Diagramm verwenden kleinere Beschriftungen und passende Feldbreiten."
+  ]
+}

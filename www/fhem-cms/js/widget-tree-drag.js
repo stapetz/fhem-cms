@@ -3,6 +3,30 @@ import { widgetToolsPosition } from './fcui-freeform-view.js';
 import { showCmsModal } from './modal-dialog.js';
 import { applyWidgetTreeSize, widgetSlots } from './widget-tree.js';
 
+export function displaceWidgetSiblings(moved, siblings, gap) {
+  const occupied = [moved];
+  return siblings.map(sibling => {
+    const horizontallyOverlapping = occupied.filter(other =>
+      sibling.x < other.x + other.width && other.x < sibling.x + sibling.width);
+    const intersects = y => horizontallyOverlapping.some(other =>
+      y < other.y + other.height && other.y < y + sibling.height);
+    let y = sibling.y;
+    if (intersects(y)) {
+      const candidates = [0, 2000];
+      for (const other of horizontallyOverlapping) {
+        candidates.push(other.y - sibling.height - gap, other.y + other.height + gap);
+      }
+      const valid = candidates.filter(candidate => candidate >= 0 && candidate <= 2000 && !intersects(candidate))
+        .sort((a, b) => Math.abs(a - sibling.y) - Math.abs(b - sibling.y) || a - b);
+      if (!valid.length) throw new Error('Nicht genug Platz zum Verschieben der benachbarten Widgets.');
+      y = valid[0];
+    }
+    const result = {...sibling, y};
+    occupied.push(result);
+    return result;
+  });
+}
+
 export function mountWidgetTreeDrag({root, page, tree, elements, wrappers, frame, gridRoot, grid, editing}) {
   const doc = root.ownerDocument;
   const events = new AbortController();
@@ -368,21 +392,22 @@ export function mountWidgetTreeDrag({root, page, tree, elements, wrappers, frame
     const nextX = Math.max(0, Math.min(geometry.maxX, Math.round(geometry.position.x + dx)));
     const nextY = Math.max(0, Math.min(2000, Math.round(geometry.position.y + dy)));
     positioning.next = {x:nextX,y:nextY};
-    const occupied = [{x:nextX, y:nextY, width:wrapper.offsetWidth, height:geometry.size.height}];
-    positioning.siblings = [];
-    for (const entry of positioning.entries.filter(item => item.wrapper !== wrapper)
-      .sort((a,b) => a.geometry.position.y - b.geometry.position.y)) {
-      const {geometry:other} = entry;
-      const box = {x:other.position.x, y:other.position.y, width:entry.width, height:other.size.height};
-      let collision;
-      while ((collision = occupied.find(item => box.x < item.x + item.width && item.x < box.x + box.width
-        && box.y < item.y + item.height && item.y < box.y + box.height))) {
-        box.y = collision.y + collision.height + positioning.gap;
-      }
-      positioning.siblings.push({id:entry.id, position:{x:box.x,y:box.y}, size:other.size});
-      occupied.push(box);
+    const entries = positioning.entries.filter(item => item.wrapper !== wrapper)
+      .sort((a,b) => a.geometry.position.y - b.geometry.position.y);
+    try {
+      const moved = {x:nextX, y:nextY, width:wrapper.offsetWidth, height:geometry.size.height};
+      const siblings = entries.map(({id, width, geometry:other}) => ({
+        id, x:other.position.x, y:other.position.y, width, height:other.size.height,
+      }));
+      const displaced = displaceWidgetSiblings(moved, siblings, positioning.gap);
+      positioning.siblings = displaced.map((item, index) => ({
+        id:item.id, position:{x:item.x,y:item.y}, size:entries[index].geometry.size,
+      }));
+      positioning.error = undefined;
+    } catch (error) {
+      positioning.error = error;
+      positioning.siblings = [];
     }
-    positioning.overflow = positioning.siblings.some(entry => entry.position.y > 2000);
     fitTools();
     positioning.cursorX = x;
     positioning.cursorY = y;
@@ -573,12 +598,12 @@ export function mountWidgetTreeDrag({root, page, tree, elements, wrappers, frame
   }, options);
   doc.addEventListener('pointerup', event => {
     if (positioning?.pointerId === event.pointerId) {
-      const {id, geometry, next, siblings, overflow} = positioning;
+      const {id, geometry, next, siblings, error} = positioning;
       clearPosition();
       if (next) {
         suppressClick = true;
         doc.defaultView.setTimeout(() => { suppressClick = false; }, 0);
-        if (overflow) editing.onTreeError(new Error('Nicht genug Platz zum Verschieben der benachbarten Widgets.'));
+        if (error) editing.onTreeError(error);
         else editing.onTreeMove(id, {position:next, size:geometry.size, siblings});
       }
       return;
