@@ -4,6 +4,18 @@
   zwischen kompatiblen Seiten verschieben.
 - Ungeeignete Zielseiten und ungueltige Teilbaeume ohne Speicherung ablehnen.
 
+2026-12-04 - 1.56.1-dev: Widget-Inhalte und Bearbeitung im Container
+- Diagramme, Graphen und Textbausteine ohne eigene Groesseneinstellung im
+  Container sichtbar darstellen.
+- Groesse ausgewaehlter Containerkinder direkt ueber einen beschrifteten Dialog
+  bearbeiten.
+- Aktionen schmaler Containerkinder per Scrollen und Tastatur erreichbar
+  halten.
+- Eigene und untergeordnete Inhaltsflaechen beim Ziehen eines Containers nicht
+  als Ablageziele anbieten.
+- Das Ablegen eines Containers auf eigene Unterwidgets sichtbar ohne
+  Speicherung ablehnen.
+
 2026-12-03 - 1.54.7-dev: Widget-Verbund-Testwerkstatt vertiefen
 - Beispielhierarchie um drei echte verschachtelte Container-Ebenen sowie Text,
   Messwert und Bildergalerie erweitern.
