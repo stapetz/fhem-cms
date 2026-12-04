@@ -47,7 +47,9 @@ Bebilderte Anleitungen mit animierten Abläufen (2,5 Sekunden je Bild):
 * [https://github.com/stapetz/fhem-cms/wiki/Einrichtungsassistent Einrichtungsassistent Schritt für Schritt]
 * [https://github.com/stapetz/fhem-cms/wiki/Bild-anzeigen-und-Slideshow Bild anzeigen / Slideshow]
 
-== Container ==
+== Anzeigeinstrument und Container ==
+
+Das '''Anzeigeinstrument''' zeigt ein numerisches Reading als Balken oder Halbkreis. Bereich, Einheit und Verlaufsfarben sind einstellbar; ungültige Werte und bekannte Offline- oder veraltete Zustände werden gekennzeichnet. Die Anzeige liest nur und sendet keine Gerätebefehle; ein schreibender Rundregler ist noch nicht enthalten.
 
 '''Container''' ordnen Widgets in Kopf-, Inhalts- und Fußbereich an. Im Editor lassen sich einzelne Widgets direkt zwischen Seitenfläche und Containern verschieben; vorhandene Kinder weichen aus. Änderungen bleiben bis zur Veröffentlichung im Entwurf. Auf Grundrissseiten ist das Verschieben zwischen Container und Seitenfläche derzeit nicht verfügbar.
 
