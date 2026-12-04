@@ -120,3 +120,76 @@ test('move panel reports uncertain moves and offers no target on a single page',
     globalThis.document = previous;
   }
 });
+
+test('freeform container move panel offers compatible pages and transfers its subtree', async () => {
+  const previous = globalThis.document;
+  globalThis.document = { createElement: (tag) => new Element(tag) };
+  try {
+    const canvas = { width: 1000, height: 600 };
+    const live = {
+      schemaVersion: 7, settings: { layoutMode: 'grid', gridColumns: 12 },
+      navigation: { orientation: 'horizontal', grid: { col: 1, row: 1, w: 12, h: 1 } },
+      pages: [
+        { id: 'a', title: 'A', layoutMode: 'freeform', canvas, widgets: [
+          { id: 'container', type: 'fhem-container', placement: {}, rect: { x: 100, y: 100, w: 300, h: 200 } },
+          { id: 'child', type: 'text', html: 'A', rect: { x: 50, y: 60, w: 100, h: 80 },
+            placement: { parent: 'container', slot: 'content', order: 0 } },
+        ] },
+        { id: 'b', title: 'B', layoutMode: 'freeform', canvas, widgets: [] },
+        { id: 'different', title: 'Different', layoutMode: 'freeform', canvas: { width: 800, height: 600 }, widgets: [] },
+        { id: 'grid', title: 'Grid', widgets: [] },
+        { id: 'pins', title: 'Pins', layoutMode: 'freeform', canvas, renderAsPins: true, widgets: [] },
+      ],
+    };
+    let state = { live: structuredClone(live), draft: null, token: 'a'.repeat(64) };
+    const controller = new Schema5DraftController({
+      widgetTreeSupported: true,
+      read: async () => structuredClone(state),
+      save: async (draft) => { state = { live: state.live, draft, token: 'b'.repeat(64) }; },
+      publish: async () => {}, discard: async () => {},
+    });
+    const loaded = await controller.reload();
+    const root = new Element('section');
+    let closed;
+    new Schema5MovePanel({ root, controller, pageId: 'a', widgetId: 'container',
+      token: loaded.token, onClose: outcome => { closed = outcome; } });
+    assert.match(root.children[1].textContent, /allen Unterwidgets/);
+    assert.deepEqual(root.children[3].children[0].children.map(option => option.value), ['b']);
+    await root.children[4].children[1].fire('click');
+    assert.deepEqual(closed, { requiresReload: false });
+    const expected = structuredClone(live.pages[0].widgets);
+    delete expected[0].placement;
+    assert.deepEqual(state.draft.pages[1].widgets, expected);
+    assert.deepEqual(state.live, live);
+  } finally {
+    globalThis.document = previous;
+  }
+});
+
+test('move panel explicitly blocks grouped selections containing a widget subtree', () => {
+  const previous = globalThis.document;
+  globalThis.document = { createElement: (tag) => new Element(tag) };
+  try {
+    const canvas = { width: 1000, height: 600 };
+    const rect = { x: 100, y: 100, w: 100, h: 100 };
+    const config = { schemaVersion: 7, pages: [
+      { id: 'a', layoutMode: 'freeform', canvas, widgets: [
+        { id: 'text', type: 'text', groupId: 'g', rect },
+        { id: 'container', type: 'fhem-container', groupId: 'g', rect },
+        { id: 'child', type: 'text', placement: { parent: 'container', slot: 'content', order: 0 }, rect },
+      ] },
+      { id: 'b', layoutMode: 'freeform', canvas, widgets: [] },
+    ] };
+    const controller = { snapshot: () => ({ live: config, token: 'token' }), moveWidget: () => {} };
+    for (const id of ['text', 'container']) {
+      const root = new Element('section');
+      new Schema5MovePanel({ root, controller, pageId: 'a', widgetId: id,
+        token: 'token', onClose: () => {} });
+      assert.match(root.children[1].textContent, /Auswahl oder Gruppe auflösen/);
+      assert.match(root.children[2].textContent, /nicht seitenübergreifend/);
+      assert.equal(root.children[4].children[1].disabled, true);
+    }
+  } finally {
+    globalThis.document = previous;
+  }
+});

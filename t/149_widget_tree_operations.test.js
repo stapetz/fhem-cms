@@ -26,6 +26,235 @@ const fixture = () => [
 ];
 const byId = (widgets, id) => widgets.find(widget => widget.id === id);
 
+test('moving an outer container between grid pages preserves subtree and live state', async () => {
+  const grid = (col,row,w = 2,h = 2) => ({col,row,w,h});
+  const live = {schemaVersion:7,theme:'dark',settings:{layoutMode:'grid',gridColumns:12},
+    navigation:{orientation:'horizontal',grid:grid(1,1,12,1)},pages:[
+      {id:'one',title:'One',widgets:[
+        {id:'outer',type:'fhem-container',grid:grid(1,2,4,3)},
+        {id:'inner',type:'fhem-container',grid:grid(1,2),placement:placement('outer')},
+        {id:'leaf',type:'text',html:'A',grid:grid(1,2),placement:placement('inner')},
+      ]},
+      {id:'two',title:'Two',widgets:[{id:'other',type:'text',html:'B',grid:grid(5,2)}]},
+    ]};
+  let state = {live:structuredClone(live),draft:null,token:'a'.repeat(64)};
+  let writes = 0;
+  const controller = new Schema5DraftController({widgetTreeSupported:true,
+    read:async () => structuredClone(state),
+    save:async (draft,token) => {
+      assert.equal(token,state.token);
+      writes++;
+      state = {live:state.live,draft:structuredClone(draft),token:'b'.repeat(64)};
+    },publish:async () => {},discard:async () => {}});
+  await controller.reload();
+  assert.throws(() => controller.moveWidget('one','two','outer',grid(5,2,4,3),state.token),/überschneidung/);
+  assert.equal(writes,0,'collision never writes');
+  const result = await controller.moveWidget('one','two','outer',grid(1,5,4,3),state.token);
+  assert.equal(writes,1);
+  assert.equal(result.draft.pages[0].widgets.length,0);
+  const widgets = result.draft.pages[1].widgets;
+  assert.deepEqual(byId(widgets,'outer').grid,grid(1,5,4,3));
+  assert.equal(byId(widgets,'inner').placement.parent,'outer');
+  assert.equal(byId(widgets,'leaf').placement.parent,'inner');
+  assert.deepEqual(result.live,live);
+  assert.deepEqual((await controller.reload()).draft,result.draft);
+});
+
+test('moving container rejects mixed layouts, groups, ID conflicts and size limits without writing', async () => {
+  const grid = {col:1,row:2,w:2,h:2};
+  const original = {schemaVersion:7,theme:'dark',settings:{layoutMode:'grid',gridColumns:12},
+    navigation:{orientation:'horizontal',grid:{col:1,row:1,w:12,h:1}},pages:[
+      {id:'one',title:'One',widgets:[
+        {id:'outer',type:'fhem-container',grid},
+        {id:'leaf',type:'text',html:'A',grid,placement:placement('outer')},
+      ]},
+      {id:'two',title:'Two',widgets:[]},
+    ]};
+  for (const kind of ['mixed','group','id','limit']) {
+    const live = structuredClone(original);
+    if (kind === 'mixed') {
+      live.pages[1].layoutMode = 'freeform';
+      live.pages[1].canvas = {width:1000,height:600};
+    } else if (kind === 'group') {
+      for (const page of live.pages) {
+        page.layoutMode = 'freeform';
+        page.canvas = {width:1000,height:600};
+        for (const widget of page.widgets) {
+          widget.rect = {x:100,y:100,w:100,h:100};
+          delete widget.grid;
+        }
+      }
+      live.pages[0].widgets[1].groupId = 'g';
+    } else if (kind === 'id') {
+      live.pages.push({id:'three',title:'Three',widgets:[{id:'leaf',type:'text',html:'B',grid}]});
+    } else live.pages[1].widgets = Array.from({length:199},(_,i) => ({
+      id:`w${i}`,type:'text',html:'A',grid:{col:1,row:2+i,w:1,h:1},
+    }));
+    let writes = 0;
+    const controller = new Schema5DraftController({widgetTreeSupported:true,
+      read:async () => ({live,draft:null,token:'a'.repeat(64)}),
+      save:async () => { writes++; },publish:async () => {},discard:async () => {}});
+    await controller.reload();
+    assert.throws(() => controller.moveWidget('one','two','outer',grid,'a'.repeat(64)),
+      kind === 'mixed' ? /gleichartigen/ : kind === 'group' ? /Gruppen/ : kind === 'id' ? /Widget-ID/ : /200/);
+    assert.equal(writes,0);
+  }
+});
+
+test('moving an outer container between compatible freeform pages retains all geometry', async () => {
+  const live = {schemaVersion:7,theme:'dark',settings:{layoutMode:'grid',gridColumns:12},
+    navigation:{orientation:'horizontal',grid:{col:1,row:1,w:12,h:1}},pages:[
+      {id:'one',title:'One',layoutMode:'freeform',canvas:{width:1000,height:600},widgets:[
+        {id:'outer',type:'fhem-container',rect:{x:100,y:100,w:300,h:200}},
+        {id:'leaf',type:'text',html:'A',rect:{x:50,y:60,w:100,h:80},
+          placement:{...placement('outer'),size:{width:6,height:120}}},
+      ]},
+      {id:'two',title:'Two',layoutMode:'freeform',canvas:{width:1000,height:600},widgets:[]},
+    ]};
+  let state = {live,draft:null,token:'a'.repeat(64)};
+  const controller = new Schema5DraftController({widgetTreeSupported:true,
+    read:async () => structuredClone(state),
+    save:async draft => { state = {live,draft:structuredClone(draft),token:'b'.repeat(64)}; },
+    publish:async () => {},discard:async () => {}});
+  await controller.reload();
+  const result = await controller.moveWidget('one','two','outer',undefined,state.token);
+  assert.deepEqual(result.draft.pages[1].widgets,live.pages[0].widgets);
+  assert.deepEqual(result.live,live);
+});
+
+test('moving a freeform selection never separates a container from its children', async () => {
+  const rect = {x:100,y:100,w:100,h:100};
+  const live = {schemaVersion:7,theme:'dark',settings:{layoutMode:'grid',gridColumns:12},
+    navigation:{orientation:'horizontal',grid:{col:1,row:1,w:12,h:1}},pages:[
+      {id:'one',title:'One',layoutMode:'freeform',canvas:{width:1000,height:600},widgets:[
+        {id:'outer',type:'fhem-container',groupId:'g',rect},
+        {id:'leaf',type:'text',html:'A',rect,placement:placement('outer')},
+        {id:'other',type:'text',html:'B',groupId:'g',rect},
+      ]},
+      {id:'two',title:'Two',layoutMode:'freeform',canvas:{width:1000,height:600},widgets:[]},
+    ]};
+  let writes = 0;
+  const controller = new Schema5DraftController({widgetTreeSupported:true,
+    read:async () => ({live,draft:null,token:'a'.repeat(64)}),
+    save:async () => { writes++; },publish:async () => {},discard:async () => {}});
+  await controller.reload();
+  for (const ids of [['outer'],['other'],['leaf','other']]) {
+    assert.throws(() => controller.moveWidgets('one','two',ids,'a'.repeat(64)),/Widget-Verbund/);
+  }
+  assert.throws(() => controller.moveWidget('one','two','outer',undefined,'a'.repeat(64)),/Gruppen/);
+  assert.equal(writes,0);
+  assert.deepEqual(controller.snapshot().live,live);
+});
+
+test('moving nested containers and children transfers complete subtrees as page roots', async () => {
+  for (const freeform of [false, true]) {
+    const canvas = {width:1000,height:600};
+    const geometry = freeform ? {rect:{x:120,y:150,w:200,h:120}} : {grid:{col:1,row:2,w:2,h:2}};
+    const page = (id, widgets) => ({id,title:id,widgets,
+      ...(freeform ? {layoutMode:'freeform',canvas} : {})});
+    const live = {schemaVersion:7,theme:'dark',settings:{layoutMode:'grid',gridColumns:12},
+      navigation:{orientation:'horizontal',grid:{col:1,row:1,w:12,h:1}},pages:[
+        page('one',[
+          {id:'outer',type:'fhem-container',...geometry},
+          {id:'inner',type:'fhem-container',...geometry,placement:{...placement('outer'),size:{width:6,height:120}}},
+          {id:'leaf',type:'text',html:'A',...geometry,placement:placement('inner')},
+          {id:'other',type:'text',html:'B',...geometry,placement:placement('outer','content',1)},
+        ]),
+        page('two',[]),
+      ]};
+    let state = {live:structuredClone(live),draft:null,token:'a'.repeat(64)};
+    let writes = 0;
+    const controller = new Schema5DraftController({widgetTreeSupported:true,
+      read:async () => structuredClone(state),
+      save:async (draft, token) => {
+        assert.equal(token,state.token);
+        writes++;
+        state = {live:state.live,draft:structuredClone(draft),token:String(writes).repeat(64)};
+      },publish:async () => {},discard:async () => {}});
+    await controller.reload();
+    const grid = {col:1,row:4,w:2,h:2};
+    let result = await controller.moveWidget('one','two','inner',grid,state.token);
+    assert.deepEqual(result.draft.pages[0].widgets.map(widget => widget.id),['outer','other']);
+    let moved = result.draft.pages[1].widgets;
+    assert.equal(byId(moved,'inner').placement,undefined);
+    assert.equal(byId(moved,'leaf').placement.parent,'inner');
+    assert.deepEqual(freeform ? byId(moved,'inner').rect : byId(moved,'inner').grid,
+      freeform ? geometry.rect : grid);
+    assert.deepEqual(result.live,live);
+    result = await controller.moveWidget('one','two','other',{col:4,row:4,w:2,h:2},state.token);
+    moved = result.draft.pages[1].widgets;
+    assert.equal(byId(moved,'other').placement,undefined);
+    assert.equal(writes,2);
+    assert.deepEqual((await controller.reload()).draft,result.draft);
+    assert.deepEqual(result.live,live);
+  }
+});
+
+test('moving a nested child rejects incompatible pages, groups, ID conflicts and full targets atomically', async () => {
+  for (const kind of ['mixed','canvas','group','id','limit']) {
+    const canvas = {width:1000,height:600};
+    const rect = {x:100,y:100,w:100,h:100};
+    const live = {schemaVersion:7,theme:'dark',settings:{layoutMode:'grid',gridColumns:12},
+      navigation:{orientation:'horizontal',grid:{col:1,row:1,w:12,h:1}},pages:[
+        {id:'one',title:'One',layoutMode:'freeform',canvas,widgets:[
+          {id:'outer',type:'fhem-container',rect},
+          {id:'child',type:'text',html:'A',rect,placement:placement('outer')},
+        ]},
+        {id:'two',title:'Two',layoutMode:'freeform',canvas,widgets:[]},
+      ]};
+    if (kind === 'mixed') {
+      delete live.pages[1].layoutMode;
+      delete live.pages[1].canvas;
+    } else if (kind === 'canvas') {
+      live.pages[1].canvas = {width:800,height:600};
+    } else if (kind === 'group') {
+      live.pages[0].widgets[1].groupId = 'g';
+    } else if (kind === 'id') {
+      live.pages[1].widgets.push({id:'child',type:'text',html:'B',rect});
+    } else {
+      live.pages[1].widgets = Array.from({length:200},(_,i) => ({
+        id:`w${i}`,type:'text',html:'B',rect,
+      }));
+    }
+    let writes = 0;
+    const controller = new Schema5DraftController({widgetTreeSupported:true,
+      read:async () => ({live,draft:null,token:'a'.repeat(64)}),
+      save:async () => { writes++; },publish:async () => {},discard:async () => {}});
+    await controller.reload();
+    assert.throws(() => controller.moveWidget('one','two','child',undefined,'a'.repeat(64)),
+      kind === 'mixed' ? /gleichartigen/ : kind === 'canvas' ? /Canvas-Abmessungen/
+        : kind === 'group' ? /Gruppen/ : kind === 'id' ? /Widget-ID/ : /200/);
+    assert.equal(writes,0,kind);
+    assert.deepEqual(controller.snapshot().live,live);
+  }
+});
+
+test('tree transfer rejects unrelated duplicate IDs rather than rewriting other ownership references', async () => {
+  const grid = {col:1,row:2,w:2,h:2};
+  const page = (id, widgets) => ({id,title:id,widgets});
+  const live = {schemaVersion:7,theme:'dark',settings:{layoutMode:'grid',gridColumns:12},
+    navigation:{orientation:'horizontal',grid:{col:1,row:1,w:12,h:1}},pages:[
+      page('one',[{id:'outer',type:'fhem-container',grid}]),
+      page('two',[]),
+      page('three',[
+        {id:'duplicate',type:'fhem-container',grid},
+        {id:'child-a',type:'text',html:'A',grid,placement:placement('duplicate')},
+      ]),
+      page('four',[
+        {id:'duplicate',type:'fhem-container',grid},
+        {id:'child-b',type:'text',html:'B',grid,placement:placement('duplicate')},
+      ]),
+    ]};
+  let writes = 0;
+  const controller = new Schema5DraftController({widgetTreeSupported:true,
+    read:async () => ({live,draft:null,token:'a'.repeat(64)}),
+    save:async () => { writes++; },publish:async () => {},discard:async () => {}});
+  await controller.reload();
+  assert.throws(() => controller.moveWidget('one','two','outer',grid,'a'.repeat(64)),/Doppelte Widget-IDs/);
+  assert.equal(writes,0);
+  assert.deepEqual(controller.snapshot().live,live);
+});
+
 test('editor draft duplicates nested subtrees and root containers with valid independent placement', async () => {
   const grid = (col,row,w = 2,h = 2) => ({col,row,w,h});
   const live = {schemaVersion:7,theme:'dark',settings:{layoutMode:'grid',gridColumns:12},

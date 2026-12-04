@@ -610,6 +610,22 @@ ursprünglichen Widgets bleiben unverändert. Ein Kind erscheint direkt nach
 dem Original im selben Bereich. Auf Freeform-Seiten wird eine Containerkopie
 wie andere Widgetkopien leicht versetzt und kann das Original überlappen.
 
+Ein Container oder ein ausgewähltes Containerkind lässt sich mit **⇄** samt
+allen eigenen Unterwidgets auf eine andere Seite verschieben. Das verschobene
+Widget erscheint dort zunächst auf der Seitenfläche, nicht in einem Container.
+Seine bisherige Größenangabe für die Inhaltsfläche entfällt; anschließend
+kann es dort neu positioniert oder einem Container zugeordnet werden.
+Beide Seiten müssen dasselbe Layout verwenden;
+bei Freeform zusätzlich dieselben Canvas-Abmessungen. Grundrissseiten sind
+ausgeschlossen, Widgetgruppen im Container müssen vorher aufgelöst werden.
+Doppelte Widget-IDs auf verschiedenen Seiten müssen vor dem Transfer
+ebenfalls behoben werden.
+Auf Rasterseiten wird das Widget unterhalb der vorhandenen Widgets
+eingefügt. Bei Freeform wird die zuletzt gespeicherte Seitenposition verwendet;
+insbesondere bei zuvor verschachtelten Widgets kann sie andere Widgets
+überdecken und muss gegebenenfalls angepasst werden. Die Aktion ändert nur
+den Entwurf.
+
 ### Graph: mehrere historische Datenreihen
 
 Unter **Einfügen → Widget hinzufügen → Graph** können bis zu 20 Device- und
