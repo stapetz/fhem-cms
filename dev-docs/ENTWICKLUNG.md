@@ -8,6 +8,43 @@ Die Bestandsaufnahme und Gruppierung der Widget-Konfigurationsdialoge steht in
 
 ## Führendes Zielbild und bisheriger Stand
 
+### Einheitliche direkte Quellenauswahl (Refs #342)
+
+In Widget-Konfigurationen öffnen Device- und Readingfelder ihre Auswahl
+direkt; bisherige separate Auswahlbuttons sind ausgeblendet. Bereits gewählte
+Readings bleiben in der Suche markiert. Die Reading-Suche erscheint direkt
+unter dem jeweiligen Feld innerhalb des Widgetdialogs, damit feste
+Feldbezeichnungen und eigene Zeilennamen sichtbar bleiben. Escape schließt
+die Suche ohne Änderung; der Widgetdialog bleibt geöffnet.
+Wert-Anzeige, Anzeigeinstrument,
+Statussymbol, Slider, Auswahlliste, Schalter, Licht-/Schalter-Karte,
+Wettersensor und Tabellenzeilen mit eigenem Device verwenden bei der
+Devicewahl den kombinierten Device-/Readingdialog. Eine Einheit wird nur
+angeboten, wenn das Zielfeld sie unterstützt; nicht unterstützte Filter
+werden nicht angeboten. Bei Tabellen mit gemeinsamem Device und anderen
+mehrfachen Readingzuordnungen bleibt die Reading-Suche auf dieses Device
+beschränkt. Diagramm und Graph verwenden vorerst separate Device- und
+Reading-Suchen, damit ihre Logquellen- und Capabilityprüfungen erhalten
+bleiben; die kombinierte Auswahl für diese Fälle ist noch offen.
+Regression: `node --test --test-name-pattern='All widget configuration dialogs show previews|Device-first flow filters|condition wizard validates|DWD weather renders|Table labels follow|graph supports multiple log series|call list displays and configures' t/35_schema5_scaling.test.js`.
+Erwartet: direkte Feldbedienung auf Desktop und bei 390 px, bestehende
+kombinierte Quellwahl und Abbruch bleiben funktionsfähig; Tabellenzeilen
+übernehmen Device und Reading aus dem gemeinsamen Auswahldialog.
+
+### Reading-Suche und kompakter Gauge-Dialog (lokal, Refs #342)
+
+Widgetdialoge bieten eine gemeinsame Teilstringsuche für Reading-Auswahlen,
+auch für dynamische Zuordnungen im Systemmonitor. Vorhandene Filter und
+optionale leere Werte bleiben erhalten. Das Anzeigeinstrument verwendet die
+gemeinsamen Einheitenvorschläge; Minimum/Maximum und die Verlaufsfarben stehen
+jeweils nebeneinander. Die verbindlichen Regeln für künftige Widgets stehen
+im Entwickler-Styleguide.
+
+Regression: `node --test --test-name-pattern='Gauge displays readings|All widget configuration dialogs show previews' t/35_schema5_scaling.test.js`.
+Erwartet: Reading-Felder öffnen die Suche auf Desktop und bei 390 px,
+Teilstringsuche, Abbruch, dynamische Systemmonitor-Zeilen und Gauge-Layout
+funktionieren ohne Gerätebefehle. Safari und reale Touchgeräte sind offen.
+
 ### Diagramm-Bedienung und Container-Ausweichen (lokal, 1.57.3-dev, Refs #191)
 
 Das im linken Container verwendete Widget ist `cms-chart`, nicht `cms-graph`.
