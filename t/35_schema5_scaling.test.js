@@ -450,9 +450,9 @@ for (const [name, fixtures] of [
   ['Regular widget editor creates and persists widget-tree configuration',
     [['152_widget_tree_editor.html', 15], ['152_widget_tree_editor.html?mode=preview&cms-device=mobile', 15]]],
   ['Nested galleries remain scrollable and editable in an overlapping freeform container',
-    [['153_widget_tree_scroll.html', 125], ['153_widget_tree_scroll.html?interactive=1', 125]]],
+    [['153_widget_tree_scroll.html', 131], ['153_widget_tree_scroll.html?interactive=1', 131]]],
   ['Widget tree movement persists through the regular editor and rejects collisions',
-    [['155_widget_tree_move_editor.html', 44]]],
+    [['155_widget_tree_move_editor.html', 49]]],
   ['Nested freeform container moves across pages in the regular editor',
     [['156_widget_tree_move_freeform.html', 8]]],
   ['Slideshow widget renders, configures and handles navigation',
@@ -645,7 +645,7 @@ for (const [name, fixtures] of [
         assert.equal(failure, null, failure);
         if (fixture === '153_widget_tree_scroll.html?interactive=1') {
           for (const kind of ['mouse','touch']) {
-            const start = await evaluate('window.treeDragTest.positionStart()');
+            const start = await evaluate(`window.treeDragTest.positionStart(${kind === 'mouse'})`);
             const end = {x:start.x+30,y:start.y+40};
             if (kind === 'mouse') {
               await command('Input.dispatchMouseEvent',{type:'mouseMoved',...start});
@@ -661,7 +661,7 @@ for (const [name, fixtures] of [
             const result = await evaluate('window.treeDragTest.result()');
             assert.equal(result?.id,'first',`${kind} positioning addresses the child`);
             assert.ok(result.target.position.x > 0 && result.target.position.y > 0,
-              `${kind} positioning changes both coordinates: ${JSON.stringify(result)}`);
+              `${kind} positioning ${kind === 'mouse' ? 'from the selected widget body' : 'from the frame'} changes both coordinates: ${JSON.stringify(result)}`);
           }
           {
             const start = await evaluate('window.treeDragTest.positionStart()');

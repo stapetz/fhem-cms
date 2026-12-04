@@ -8,6 +8,24 @@ Die Bestandsaufnahme und Gruppierung der Widget-Konfigurationsdialoge steht in
 
 ## Führendes Zielbild und bisheriger Stand
 
+### Container-Rahmen und Graphsteuerung (lokal, 1.57.2-dev, Refs #191)
+
+Widgets im Container lassen sich nach Auswahl auf ihrer Grifffläche mit Maus
+oder Finger verschieben, wie auf der Seitenfläche. Andere Widgets derselben
+Inhaltsfläche weichen bei Überlappung nach unten aus; ihre Positionen werden
+zusammen mit der Position des bewegten Widgets im Entwurf gespeichert. Alternativ ist das
+Ziehen am blauen Auswahlrahmen möglich; die äußere Hand entfällt. Der obere Rahmen ist per Tastatur
+erreichbar und öffnet den Dialog für Koordinaten und automatische Anordnung.
+Der sichtbare Eckstift schaltet die Containerauswahl bei erneutem Klick aus.
+Graph-Auswahlfelder für Zeitraum und Granularität sind in ihrer Breite
+begrenzt; ihre Mindesthöhe für Touch bleibt erhalten.
+
+Regression: `node --test --test-name-pattern='Nested galleries remain scrollable|Widget tree movement persists|graph supports multiple log series' t/35_schema5_scaling.test.js`.
+Erwartet: Mausgeste auf der ausgewählten Widgetfläche und simulierte Touchgeste
+am Rahmen, atomare Speicherung und Ausweichen benachbarter Widgets,
+Abbruch und Tastaturdialog, Stift-Auswahlwechsel sowie kompakte Graphfelder.
+Echte Touchgeräte und Safari sind noch offen.
+
 ### Containerstift, Handgriff und Ziehpunkte (lokal, 1.57.1-dev, Refs #191)
 
 Der kleine randlose Eckstift wählt den Container aus; erst der Stift in der
@@ -66,7 +84,7 @@ Dialogfelder, separater Menüweg, Abbruch ohne Speicherung.
 
 ### Widget-Verbund: freie Position im Container (lokal, 1.57.0-dev, Refs #191)
 
-Kinder können zusätzlich zum bisherigen Flusslayout mit **✋** per Maus oder
+Kinder können zusätzlich zum bisherigen Flusslayout am Rahmen per Maus oder
 Touch innerhalb ihres Slots pixelgenau positioniert werden. Der Knopf öffnet
 per Tastatur oder Antippen einen Dialog mit X/Y und Rückkehr zur automatischen
 Anordnung. Der sichtbare Slot begrenzt die horizontale Eingabe; bei später

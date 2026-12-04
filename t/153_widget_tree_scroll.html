@@ -122,10 +122,20 @@ try {
   containerEdit.click();
   check(parent.classList.contains('cms-widget-selected') && edited === undefined,
     'container pencil selects the container without opening settings');
+  containerEdit.click();
+  check(!parent.classList.contains('cms-widget-selected'), 'second root pencil click closes the toolbar');
+  containerEdit.click();
   parent.querySelector(':scope > .cms-widget-tools > .cms-widget-config').click();
   check(edited === 'container', 'selected container toolbar opens its settings');
   const first = container.querySelector('[data-widget-id="first"]');
   const second = container.querySelector('[data-widget-id="second"]');
+  const liveButton = document.createElement('button');
+  first.firstElementChild.append(liveButton);
+  const controlDown = new PointerEvent('pointerdown', {bubbles:true, composed:true,
+    cancelable:true, button:0, pointerId:41, pointerType:'mouse'});
+  liveButton.dispatchEvent(controlDown);
+  check(!controlDown.defaultPrevented, 'interactive widget controls are not captured for movement');
+  liveButton.remove();
   check(getComputedStyle(container).overflowY === 'auto','root container allows scrolling');
   check(container.scrollHeight > container.clientHeight,'both gallery children exceed the fixed viewport');
   check(container.tabIndex === 0,'scrollable container is keyboard focusable');
@@ -225,10 +235,25 @@ try {
   const nestedWrapper = nestedRoot.querySelector('[data-widget-id="inner"]');
   const nestedEdit = nestedWrapper.querySelector(':scope > .cms-container-edit');
   check(Boolean(nestedEdit), 'nested container has a dedicated edit button');
+  const nestedBody = nestedRoot.querySelector('[data-widget-id="nested-gallery"]');
+  const nestedBodyBox = nestedBody.getBoundingClientRect();
+  nestedBody.click();
+  nestedBody.querySelector(':scope > .cms-widget-drag').dispatchEvent(new PointerEvent('pointerdown', {bubbles:true, composed:true,
+    cancelable:true, button:0, pointerId:42, pointerType:'mouse', clientX:nestedBodyBox.x + 30, clientY:nestedBodyBox.y + 30}));
+  document.dispatchEvent(new PointerEvent('pointermove', {bubbles:true, pointerId:42,
+    pointerType:'mouse', clientX:nestedBodyBox.x + 45, clientY:nestedBodyBox.y + 50}));
+  check(nestedBody.classList.contains('cms-widget-selected') && !nestedWrapper.classList.contains('cms-widget-selected'),
+    'dragging a selected nested widget does not select its container');
+  document.dispatchEvent(new PointerEvent('pointercancel', {bubbles:true, pointerId:42, pointerType:'mouse'}));
+  check(!nestedBody.hasAttribute('data-widget-positioned') && !treeMove,
+    'cancelling a nested widget body drag restores its original position');
   edited = undefined;
   nestedEdit.click();
   check(edited === undefined && nestedWrapper.classList.contains('cms-widget-selected'),
     'nested container pencil selects the container without opening settings');
+  nestedEdit.click();
+  check(!nestedWrapper.classList.contains('cms-widget-selected'), 'second nested pencil click closes the toolbar');
+  nestedEdit.click();
   nestedWrapper.querySelector(':scope > .cms-widget-tools > .cms-widget-config').click();
   check(edited === 'inner', 'nested container toolbar opens its settings');
   const nestedCorner = nestedWrapper.querySelector(':scope > .cms-widget-tree-handles > [data-dir="ne"]');
@@ -237,7 +262,7 @@ try {
     const hit = document.elementFromPoint(box.x + box.width / 2,box.y + box.height / 2);
     check(hit === button, `selected nested container ${label} remains reachable: ${hit?.outerHTML.slice(0,200)} ${JSON.stringify(box)}`);
   }
-  check([...nestedWrapper.querySelectorAll(':scope > .cms-widget-tree-handles > button')].every(button => {
+  check([...nestedWrapper.querySelectorAll(':scope > .cms-widget-tree-handles > .cms-widget-tree-resize')].every(button => {
     const box = button.getBoundingClientRect();
     return document.elementFromPoint(box.x + box.width / 2,box.y + box.height / 2) === button;
   }), 'all eight nested-container handles remain independently reachable');
@@ -288,7 +313,7 @@ try {
   const galleryPoint = {x:nestedGalleryBox.left + nestedGalleryBox.width / 2,
     y:nestedGalleryBox.top + Math.min(nestedGalleryBox.height / 2, 20)};
   check(document.elementFromPoint(galleryPoint.x,galleryPoint.y)?.closest('.cms-widget-tree-child') === nestedGallery,
-    'descendant widget is hit-testable during root drag');
+    `descendant widget is hit-testable during root drag: ${document.elementFromPoint(galleryPoint.x,galleryPoint.y)?.outerHTML.slice(0,200)}`);
   treeMove = undefined;
   treeError = undefined;
   nestedPointer(document,'pointerup',galleryPoint.x,galleryPoint.y);
@@ -438,6 +463,9 @@ try {
   gridParent.querySelector(':scope > .cms-container-edit').click();
   check(gridParent.classList.contains('cms-widget-selected') && edited === undefined,
     'grid container pencil selects without opening settings');
+  gridParent.querySelector(':scope > .cms-container-edit').click();
+  check(!gridParent.classList.contains('cms-widget-selected'), 'second grid pencil click closes the toolbar');
+  gridParent.querySelector(':scope > .cms-container-edit').click();
   gridParent.querySelector(':scope > .cms-widget-tools > .cms-widget-config').click();
   check(edited === 'container', 'grid container toolbar opens settings');
   check(getComputedStyle(gridContainer).overflowY === 'auto' && gridContainer.scrollHeight > gridContainer.clientHeight,
@@ -455,7 +483,9 @@ try {
   const pointer = (node, type, x, y) => node.dispatchEvent(new PointerEvent(type,
     {bubbles:true,button:0,pointerId:7,pointerType:'mouse',clientX:x,clientY:y}));
   const positionHandle = first.querySelector('.cms-widget-tree-position');
-  check(positionHandle?.textContent === '✋', 'child has a hand for free positioning');
+  check(positionHandle?.closest('.cms-widget-tree-handles')
+    && !first.querySelector('.cms-widget-tools .cms-widget-tree-position'),
+    'child can be moved at its frame without an outside hand');
   const positionBox = positionHandle.getBoundingClientRect();
   pointer(positionHandle,'pointerdown',positionBox.x + 10,positionBox.y + 10);
   pointer(document,'pointermove',positionBox.x + 50,positionBox.y + 80);
@@ -484,7 +514,7 @@ try {
   await new Promise(resolve => setTimeout(resolve,0));
   const resizeHandle = first.querySelector('.cms-widget-tree-resize[data-dir="se"]');
   check(Boolean(resizeHandle),'selected child has a resize handle');
-  const handles = [...first.querySelectorAll('.cms-widget-tree-handles button')];
+  const handles = [...first.querySelectorAll('.cms-widget-tree-handles .cms-widget-tree-resize')];
   check(handles.length === 8 && new Set(handles.map(handle => handle.dataset.dir)).size === 8,
     'selected child has eight distinct resize handles');
   for (const handle of handles) {
@@ -639,18 +669,20 @@ try {
   await frame();
   if (new URLSearchParams(location.search).has('interactive')) {
     window.treeDragTest = {
-      async positionStart() {
+      async positionStart(body = false) {
         container.scrollTop = 0;
         first.scrollIntoView({block:'nearest'});
         await frame();
         if (!first.classList.contains('cms-widget-selected')) first.click();
         treeMove = undefined;
-        const handle = first.querySelector('.cms-widget-tree-position');
+        const handle = body ? first.querySelector(':scope > .cms-widget-drag') : first.querySelector('.cms-widget-tree-position');
         handle.scrollIntoView({block:'nearest',inline:'nearest'});
         await frame();
         const box = handle.getBoundingClientRect();
-        const point = {x:box.x + box.width / 2,y:box.y + box.height / 2};
-        if (document.elementFromPoint(point.x,point.y) !== handle) throw new Error('Position handle covered');
+        const point = body ? {x:box.x + box.width / 2,y:box.y + box.height / 2}
+          : {x:box.x + Math.min(5, box.width / 4),y:box.y + box.height / 2};
+        if (document.elementFromPoint(point.x,point.y) !== handle)
+          throw new Error(`Position handle covered: ${document.elementFromPoint(point.x,point.y)?.outerHTML.slice(0,200)} box=${JSON.stringify(box)}`);
         return point;
       },
       async resizeStart(dir = 'se') {
@@ -666,6 +698,7 @@ try {
         return point;
       },
       resizeResult:() => treeResize,
+      selected:() => first.classList.contains('cms-widget-selected'),
       async narrowToolbar() {
         container.scrollTop = 0;
         first.scrollIntoView({block:'center'});

@@ -70,6 +70,11 @@ try {
   check(root.querySelector('[data-title]').hidden && !root.querySelector('[data-title]').textContent,
     'missing title stays empty');
   graph.setAttribute('view-only', '');
+  const liveRangeBox = root.querySelector('[data-range]').getBoundingClientRect();
+  const liveGranularityBox = root.querySelector('[data-granularity]').getBoundingClientRect();
+  check(liveRangeBox.width <= 121 && liveGranularityBox.width <= 113
+    && liveRangeBox.height >= 48 && liveGranularityBox.height >= 48,
+    'graph range and granularity have compact widths and retain touch targets');
   check(root.querySelector('header').getBoundingClientRect().height > 0
     && root.querySelector('[data-range]').getBoundingClientRect().width > 0,
     'untitled view-only graphs retain visible time-range controls');
