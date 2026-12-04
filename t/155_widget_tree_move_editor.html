@@ -314,6 +314,51 @@ try {
   check(['child-copy',siblingId].every((id,index) =>
     root.querySelector(`[data-widget-id="${id}"]`).style.getPropertyValue('--cms-child-y') === `${saved[index].y}px`),
     'both positions survive reloading the editor from persisted state');
+  editor.stop();
+  const realistic = {schemaVersion:7,theme:'dark',settings:{layoutMode:'grid',gridColumns:12},
+    navigation:{orientation:'horizontal',grid:{col:1,row:1,w:12,h:1}},
+    pages:[{id:'one',title:'Home',layoutMode:'freeform',canvas:{width:1000,height:1000},widgets:[
+      {id:'container',type:'fhem-container',title:'Container',rect:{x:50,y:100,w:620,h:800}},
+      ...[['a',5,440],['b',6,338],['chart',12,354],['text',12,399]].map(([id,width,height],order) =>
+        ({id,type:'text',html:id,rect:{x:0,y:0,w:300,h:200},
+          placement:{parent:'container',slot:'header',order,size:{width,height}}})),
+    ]}]};
+  state = {live:realistic,draft:null,token:'a'.repeat(64)};
+  await editor.start();
+  await waitFor(() => root.querySelector('[data-widget-id="b"] > .cms-widget-drag'));
+  let realChild = root.querySelector('[data-widget-id="b"]');
+  realChild.click();
+  const realSlot = realChild.assignedSlot;
+  const scale = realSlot.getBoundingClientRect().width / realSlot.offsetWidth;
+  const realBox = realChild.getBoundingClientRect();
+  const realHandle = realChild.querySelector(':scope > .cms-widget-drag');
+  pointer(realHandle,'pointerdown',realBox.left + realBox.width / 2,realBox.top + realBox.height / 2);
+  pointer(document,'pointermove',realBox.left + realBox.width / 2,realBox.top + realBox.height / 2 + 500 * scale);
+  pointer(document,'pointerup',realBox.left + realBox.width / 2,realBox.top + realBox.height / 2 + 500 * scale);
+  await waitFor(() => writes === 15 && !realChild.isConnected);
+  const realisticPositions = state.draft.pages[0].widgets.slice(1).map(widget => widget.placement.position);
+  check(realisticPositions[1].y >= 499 && realisticPositions.every(Boolean),
+    'scaled four-widget container saves the dragged widget and all sibling positions');
+  check(realisticPositions[2].y >= realisticPositions[1].y + 338
+    && realisticPositions[3].y >= realisticPositions[2].y + 354,
+    'full-width diagram and text make room without overlapping');
+  editor.stop();
+  await editor.start();
+  await waitFor(() => root.querySelector('[data-widget-id="b"][data-widget-positioned]'));
+  check(['a','b','chart','text'].every((id,index) =>
+    root.querySelector(`[data-widget-id="${id}"]`).style.getPropertyValue('--cms-child-y')
+      === `${realisticPositions[index].y}px`),
+    'four scaled child positions survive editor reload');
+  const boxes = ['a','b','chart','text'].map(id =>
+    root.querySelector(`[data-widget-id="${id}"]`).getBoundingClientRect());
+  check(boxes.every((box,index) => boxes.slice(index + 1).every(other =>
+    box.right <= other.left + 1 || other.right <= box.left + 1
+      || box.bottom <= other.top + 1 || other.bottom <= box.top + 1)),
+    'restored rendered widgets do not visually overlap');
+  realChild = root.querySelector('[data-widget-id="b"]');
+  const restoredSlot = realChild.assignedSlot.getBoundingClientRect();
+  check(Math.abs((realChild.getBoundingClientRect().top - restoredSlot.top) / scale - realisticPositions[1].y) < 2,
+    'restored widget is rendered at its saved position, not merely styled with it');
   output.dataset.result = 'pass';
   output.textContent = JSON.stringify({checks});
 } catch (error) {

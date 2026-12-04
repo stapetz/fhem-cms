@@ -18,6 +18,16 @@ chart.config = { id: 'chart', type: 'fhem-chart', device: 'PV', reading: 'power'
   grid: { col: 1, row: 2, w: 6, h: 6 } };
 document.body.append(chart);
 try {
+  chart.style.width = '586px';
+  chart.style.height = '354px';
+  chart.setAttribute('view-only', '');
+  const liveControls = [...chart.shadowRoot.querySelectorAll('.controls select')];
+  check(liveControls.every(control => parseFloat(getComputedStyle(control).fontSize) <= 12
+    && control.getBoundingClientRect().height >= 48),
+    'Chart time controls use compact text and accessible targets');
+  check(liveControls.every(control => control.getBoundingClientRect().width < 150),
+    'Chart time controls do not fill the header');
+  chart.removeAttribute('view-only');
   await chart.openConfig();
   const form = chart.shadowRoot.querySelector('[data-form]');
   const error = chart.shadowRoot.querySelector('[data-error]');

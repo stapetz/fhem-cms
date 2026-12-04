@@ -8,6 +8,22 @@ Die Bestandsaufnahme und Gruppierung der Widget-Konfigurationsdialoge steht in
 
 ## Führendes Zielbild und bisheriger Stand
 
+### Diagramm-Bedienung und Container-Ausweichen (lokal, 1.57.3-dev, Refs #191)
+
+Das im linken Container verwendete Widget ist `cms-chart`, nicht `cms-graph`.
+Seine Zeitraum- und Granularitätsfelder verwenden kompakte Schrift und
+inhaltsspezifische Breite statt der geerbten Widgetschrift und 100 % Breite.
+Beim freien Verschieben weichen kollidierende Geschwister zum nächsten freien
+vertikalen Platz aus, nach oben oder unten. Falls kein Platz innerhalb des
+zulässigen Koordinatenbereichs besteht, wird die Bewegung mit Fehlermeldung
+verworfen. Größe und Position aller betroffenen Kinder werden atomar gespeichert.
+
+Regression: `node --test t/154_widget_tree_placement.test.js` und
+`node --test --test-name-pattern='Nested galleries remain scrollable|Widget tree movement persists|Chart configuration distinguishes absent logging' t/35_schema5_scaling.test.js`.
+Erwartet: kompakte Diagrammauswahl, freies Ausweichen in beide Richtungen und
+dauerhafte Positionen bei vier Kindern mit den Größenverhältnissen der
+betroffenen Seite. Echte Touchgeräte und Safari sind noch offen.
+
 ### Container-Rahmen und Graphsteuerung (lokal, 1.57.2-dev, Refs #191)
 
 Widgets im Container lassen sich nach Auswahl auf ihrer Grifffläche mit Maus
