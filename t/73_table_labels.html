@@ -100,9 +100,16 @@ try {
   table.setMode('multi');
   rows[0].querySelector('select').value = 'pressure';
   rows[0].querySelector('select').dispatchEvent(new Event('change', { bubbles: true }));
-  rows[0].querySelector('.device button').click();
-  await waitFor(() => document.querySelector('.cms-dp-dialog [data-list] button'));
-  document.querySelector('.cms-dp-dialog [data-list] button').click();
+  rows[0].querySelector('.device input').click();
+  await waitFor(() => document.querySelector('.cms-ph-dialog[open] [data-device-list] [role=option]'));
+  const sourcePicker = document.querySelector('.cms-ph-dialog[open]');
+  const sourceDevice = sourcePicker.querySelector('[data-device]');
+  sourceDevice.value = 'Sensor';
+  sourceDevice.dispatchEvent(new Event('input', {bubbles:true}));
+  sourcePicker.querySelector('[data-device-list] [role=option]').click();
+  [...sourcePicker.querySelectorAll('[data-reading-list] [role=option]')]
+    .find(button => button.textContent.startsWith('temperature =')).click();
+  sourcePicker.querySelector('[data-ok]').click();
   await waitFor(() => rows[0].querySelector('.device input').value === 'Sensor');
   check(refreshes === 2 && rows[0].querySelector('select').value === 'temperature',
     'Multi-device row picker reloads and resets reading selection too');

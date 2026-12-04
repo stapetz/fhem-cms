@@ -1,5 +1,6 @@
 import { showCmsModal } from '../js/modal-dialog.js';
 import { openDevicePicker } from '../js/device-picker.js';
+import { openPlaceholderPicker } from '../js/placeholder-picker.js';
 import { unitInputCss, unitSuggestions } from '../js/unit-input.js';
 import { dialogGroupStyles, titleVisibilityField } from '../js/dialog-groups.js';
 import { createManualFieldTracker, suggestedReading } from '../js/device-suggestions.js';
@@ -363,6 +364,7 @@ class FHEMCMSReadingsTable extends HTMLElement {
     const deviceInput = document.createElement('input');
     deviceInput.type = 'text';
     deviceInput.readOnly = true;
+    deviceInput.dataset.devicePicker = '';
     deviceInput.value = initial.device || '';
     deviceInput.placeholder = 'Device wählen';
     const pick = document.createElement('button');
@@ -383,6 +385,7 @@ class FHEMCMSReadingsTable extends HTMLElement {
     const readingLabel = document.createElement('label');
     readingLabel.textContent = 'Reading';
     const readingSelect = document.createElement('select');
+    readingSelect.dataset.reading = '';
     readingSelect.required = true;
     readingLabel.append(readingSelect);
     const unitLabel = document.createElement('label');
@@ -406,12 +409,17 @@ class FHEMCMSReadingsTable extends HTMLElement {
     });
     const pickRowDevice = async () => {
       try {
-        const device = await openDevicePicker({ signal: this.pickerAbort.signal, services: {
+        const source = await openPlaceholderPicker({ signal: this.pickerAbort.signal, ownerDialog:row.closest('dialog'), widgetSource:true,
+          initial:{device:deviceInput.value, reading:readingSelect.value, unit:unitInput.value}, services: {
           ...this.services, listAllDevices: () => this.services.listAllDevices({ refresh: true }),
         } });
-        if (device && row.isConnected) {
+        if (source && row.isConnected) {
+          const device = source.selectedDevice;
           this.devices = [...this.devices.filter((item) => item.name !== device.name), device];
-          this.setRowDevice(row, device);
+          this.setRowDevice(row, device, source.reading);
+          unitInput.value = source.unit;
+          unitInput.dispatchEvent(new Event('input', {bubbles:true}));
+          readingSelect.dispatchEvent(new Event('change', {bubbles:true}));
         }
       } catch (error) {
         this.shadowRoot.querySelector('[data-error]').textContent = `Device-Auswahl fehlgeschlagen: ${error.message}`;

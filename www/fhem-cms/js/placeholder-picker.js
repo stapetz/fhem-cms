@@ -1,6 +1,7 @@
 import { showCmsModal } from './modal-dialog.js';
 // Dialog zum Suchen und Einsetzen eines Platzhalters (Device, Reading, Filter), gemeinsam für Texteditor und freies HTML.
 import { formatValue, isValidDeviceName, isValidFilter, isValidReadingName } from './freehtml.js';
+import { isValidName } from './fhem-client.js';
 import { UNIT_SUGGESTIONS, unitInputCss, unitSuggestions } from './unit-input.js';
 
 const MAX_ROWS = 40;
@@ -13,7 +14,7 @@ const PRESETS = [
   ['map(on=An,off=Aus)', 'Werte ersetzen']
 ];
 
-const STYLE = `
+export const placeholderPickerCss = `
   .cms-ph-dialog { box-sizing: border-box; border: 1px solid var(--cms-border, #43564a); border-radius: 1rem; background: var(--cms-surface, #202e27); color: var(--cms-text, #edf4ef);
     padding: 1.25rem; width: min(94vw, 46rem); max-height: 94vh; overflow: auto; font: inherit; }
   .cms-ph-dialog::backdrop { background: var(--cms-backdrop, rgb(0 0 0 / 0.6)); }
@@ -21,13 +22,14 @@ const STYLE = `
   .cms-ph-dialog form { display: grid; gap: 0.75rem; }
   .cms-ph-dialog h3 { margin: 0; font-size: 1.1rem; }
   .cms-ph-dialog label { display: grid; gap: 0.25rem; font-size: 0.9rem; }
+  .cms-ph-dialog label[hidden] { display: none; }
   .cms-ph-dialog input, .cms-ph-dialog select { font: inherit; color: inherit; background: var(--cms-bg, #17211d); border: 1px solid var(--cms-border, #43564a);
     border-radius: 0.5rem; padding: 0.4rem 0.5rem; width: 100%; }
   .cms-ph-dialog .cols { display: grid; gap: 0.75rem; grid-template-columns: repeat(auto-fit, minmax(min(16rem, 100%), 1fr)); }
   .cms-ph-dialog .cols > div { display: grid; gap: 0.35rem; align-content: start; }
   .cms-ph-dialog .list { max-height: 12rem; overflow: auto; border: 1px solid var(--cms-border, #43564a); border-radius: 0.5rem; background: var(--cms-bg, #17211d); }
   .cms-ph-dialog .list button { display: block; width: 100%; text-align: left; border: 0; border-radius: 0; background: none;
-    padding: 0.3rem 0.5rem; font-size: 0.85rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    min-height: 48px; padding: 0.3rem 0.5rem; font-size: 0.85rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .cms-ph-dialog .list button[aria-selected="true"] { background: var(--cms-surface-active, #3d5a49); }
   .cms-ph-dialog button { font: inherit; color: inherit; cursor: pointer; border: 1px solid var(--cms-border, #43564a);
     border-radius: 0.5rem; background: var(--cms-surface-raised, #2a3b32); padding: 0.35rem 0.7rem; }
@@ -42,6 +44,7 @@ const STYLE = `
   .cms-ph-dialog .check input { width: auto; }
   .cms-ph-dialog .row { display: flex; gap: 0.5rem; }
   .cms-ph-dialog .filter { display: grid; gap: 0.4rem; padding: 0.6rem; border: 1px solid var(--cms-border, #43564a); border-radius: 0.75rem; }
+  .cms-ph-dialog .filter[hidden] { display: none; }
   .cms-ph-dialog .format-preview { display: grid; gap: 0.25rem; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
   .cms-ph-dialog .format-preview p { margin: 0; }
   .cms-ph-dialog .chips { display: flex; flex-wrap: wrap; gap: 0.35rem; }
@@ -51,7 +54,7 @@ const STYLE = `
 `;
 
 const TEMPLATE = `
-  <style>${STYLE}</style>
+  <style>${placeholderPickerCss}</style>
   <form method="dialog" novalidate>
     <h3 data-title>Platzhalter suchen</h3>
     <div class="cols">
@@ -100,7 +103,8 @@ const TEMPLATE = `
 `;
 
 // Liefert { device, reading, filter, asElement } oder null, wenn abgebrochen wurde.
-export function openPlaceholderPicker({ services, initial = null, allowElement = false, signal = null }) {
+export function openPlaceholderPicker({ services, initial = null, allowElement = false, signal = null,
+  ownerDialog = null, widgetSource = false, sourceUnit = true, accept = () => true, acceptReading = () => true }) {
   return new Promise((resolve) => {
     if (signal?.aborted) { resolve(null); return; }
     const dialog = document.createElement('dialog');
@@ -116,7 +120,17 @@ export function openPlaceholderPicker({ services, initial = null, allowElement =
     let devices = [];
     let loadError = '';
     let loading = true;
+    let lastSelectedDevice = initial?.device || '';
     $('[data-unit-choices]').append(unitSuggestions(unitInput));
+    if (widgetSource) {
+      $('[data-title]').textContent = 'Device und Reading auswählen';
+      $('[data-ok]').textContent = 'Übernehmen';
+      $('[data-reading-list]').nextElementSibling.hidden = true;
+      dialog.querySelector('.filter').hidden = true;
+      $('[data-result]').hidden = true;
+      unitInput.closest('label').hidden = !sourceUnit;
+      $('[data-unit-choices]').hidden = !sourceUnit;
+    }
     const selectedUnit = () => {
       const last = filterInput.value.trim().split('|').at(-1).trim();
       const match = /^suffix\( (.+)\)$/.exec(last);
@@ -125,11 +139,12 @@ export function openPlaceholderPicker({ services, initial = null, allowElement =
 
     $('[data-element-row]').hidden = !allowElement;
     if (initial) {
-      $('[data-title]').textContent = 'Platzhalter bearbeiten';
+      if (!widgetSource) $('[data-title]').textContent = 'Platzhalter bearbeiten';
       $('[data-ok]').textContent = 'Übernehmen';
       deviceInput.value = initial.device || '';
       readingInput.value = initial.reading || '';
       filterInput.value = initial.filter || '';
+      if (widgetSource) unitInput.value = initial.unit || '';
     }
     const presetBox = $('[data-presets]');
     presetBox.append(...PRESETS.map(([value, label]) => {
@@ -156,10 +171,10 @@ export function openPlaceholderPicker({ services, initial = null, allowElement =
 
     // Readings des Devices und seiner Kanäle; das Hauptdevice hat Vorrang (wie bei der Anzeige).
     const readingsOf = (device) => {
-      const map = new Map([['@alias', device.alias || ''], ['@name', device.name], ['@type', device.type || '']]);
-      for (const item of deviceGroup(device)) {
+      const map = widgetSource ? new Map() : new Map([['@alias', device.alias || ''], ['@name', device.name], ['@type', device.type || '']]);
+      for (const item of widgetSource ? [device] : deviceGroup(device)) {
         for (const [name, value] of Object.entries(item.readings || {})) {
-          if (!map.has(name)) {
+          if (!map.has(name) && (!widgetSource || acceptReading(name))) {
             map.set(name, value);
           }
         }
@@ -189,8 +204,10 @@ export function openPlaceholderPicker({ services, initial = null, allowElement =
         `${item.name}${item.alias && item.alias !== item.name ? ` (${item.alias})` : ''}${item.type ? ` · ${item.type}` : ''}`,
         item.name === deviceInput.value.trim(),
         () => {
+          const sameDevice = item.name === lastSelectedDevice;
           deviceInput.value = item.name;
-          readingInput.value = '';
+          if (!sameDevice) readingInput.value = '';
+          lastSelectedDevice = item.name;
           refresh();
           readingInput.focus();
         })));
@@ -224,19 +241,29 @@ export function openPlaceholderPicker({ services, initial = null, allowElement =
     };
 
     const refresh = (syncUnit = false) => {
-      if (syncUnit === true) unitInput.value = selectedUnit();
+      if (syncUnit === true && !widgetSource) unitInput.value = selectedUnit();
       renderDevices();
       renderReadings();
       const device = deviceInput.value.trim();
       const reading = readingInput.value.trim();
       const filter = filterInput.value.trim();
       let problem = '';
-      if (!validUnit(unitInput.value.trim())) {
+      if (widgetSource && (unitInput.value.trim().length > 16 || /[\u0000-\u001f\u007f]/.test(unitInput.value))) {
+        problem = 'Ungültige Einheit (höchstens 16 Zeichen, keine Steuerzeichen)';
+      } else if (!widgetSource && !validUnit(unitInput.value.trim())) {
         problem = 'Ungültige Einheit (max. 16 Zeichen; keine Steuerzeichen oder Filter-/HTML-Syntax)';
-      } else if (!isValidDeviceName(device)) {
+      } else if (!(widgetSource ? isValidName(device) : isValidDeviceName(device))) {
         problem = device ? 'Ungültiger Device-Name (erlaubt: Buchstaben, Ziffern, _ . -)' : 'Bitte ein Device wählen';
-      } else if (!isValidReadingName(reading)) {
+      } else if (!(widgetSource ? isValidName(reading) && acceptReading(reading) : isValidReadingName(reading))) {
         problem = reading ? 'Ungültiger Reading-Name' : 'Bitte ein Reading wählen';
+      } else if (widgetSource && loading) {
+        problem = 'Geräteliste wird geladen …';
+      } else if (widgetSource && !selectedDevice()) {
+        problem = 'Bitte ein verfügbares, passendes Device wählen.';
+      } else if (widgetSource && selectedDevice()
+        && !Object.hasOwn(selectedDevice().readings || {}, reading)
+        && !(device === initial?.device && reading === initial?.reading)) {
+        problem = 'Bitte ein verfügbares Reading des gewählten Devices wählen.';
       } else if (!isValidFilter(filter)) {
         problem = 'Ungültiger Filter (Beispiel: round(1)|suffix( °C))';
       }
@@ -280,6 +307,7 @@ export function openPlaceholderPicker({ services, initial = null, allowElement =
 
     const finish = (value) => {
       signal?.removeEventListener('abort', abort);
+      ownerDialog?.removeEventListener('close', ownerClosed);
       if (dialog.open) {
         dialog.close();
       }
@@ -287,12 +315,18 @@ export function openPlaceholderPicker({ services, initial = null, allowElement =
       resolve(value);
     };
     const abort = () => finish(null);
+    const ownerClosed = () => { if (!ownerDialog.open) finish(null); };
     signal?.addEventListener('abort', abort, {once:true});
+    ownerDialog?.addEventListener('close', ownerClosed);
 
     deviceInput.addEventListener('input', refresh);
     readingInput.addEventListener('input', refresh);
     filterInput.addEventListener('input', () => refresh(true));
     unitInput.addEventListener('input', () => {
+      if (widgetSource) {
+        refresh(false);
+        return;
+      }
       const unit = unitInput.value.trim();
       if (!validUnit(unit)) {
         refresh(false);
@@ -331,7 +365,8 @@ export function openPlaceholderPicker({ services, initial = null, allowElement =
         device: deviceInput.value.trim(),
         reading: readingInput.value.trim(),
         filter: filterInput.value.trim(),
-        asElement: allowElement && elementBox.checked
+        asElement: allowElement && elementBox.checked,
+        ...(widgetSource ? {unit:unitInput.value.trim(), selectedDevice:selectedDevice()} : {})
       });
     });
 
@@ -341,7 +376,7 @@ export function openPlaceholderPicker({ services, initial = null, allowElement =
     deviceInput.focus();
     Promise.resolve().then(() => services.listAllDevices()).then((list) => {
       if (!Array.isArray(list)) throw new Error('Ungültige Geräteliste');
-      devices = list;
+      devices = widgetSource ? list.filter(accept) : list;
     }).catch((error) => {
       loadError = `Geräteliste nicht verfügbar: ${error.message || 'unbekannter Fehler'}`;
     }).then(() => {

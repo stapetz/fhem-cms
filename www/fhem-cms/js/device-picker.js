@@ -1,4 +1,5 @@
 import { showCmsModal } from './modal-dialog.js';
+import { placeholderPickerCss } from './placeholder-picker.js';
 // Gemeinsamer Dialog zum Suchen eines Devices (Name, Alias, Typ, Raum); liefert den Eintrag aus listAllDevices() oder null.
 const MAX_ROWS = 200;
 const COLUMNS = [
@@ -26,7 +27,7 @@ const STYLE = `
   .cms-dp-dialog .filters input { padding: 0.25rem; min-width: 0; font-size: 0.8rem; }
   .cms-dp-dialog tbody tr { cursor: pointer; border-top: 1px solid var(--cms-border, #43564a); }
   .cms-dp-dialog tbody tr:hover, .cms-dp-dialog tbody tr:focus-within { background: var(--cms-surface-active, #3d5a49); }
-  .cms-dp-dialog .list button { display: block; width: 100%; text-align: left; border: 0; border-radius: 0;
+  .cms-dp-dialog .list button { display: block; width: 100%; min-height: 48px; text-align: left; border: 0; border-radius: 0;
     background: none; padding: 0; font-size: inherit; overflow-wrap: anywhere; }
   .cms-dp-dialog button { font: inherit; color: inherit; cursor: pointer; border: 1px solid var(--cms-border, #43564a);
     border-radius: 0.5rem; background: var(--cms-surface-raised, #2a3b32); padding: 0.35rem 0.7rem; }
@@ -39,10 +40,10 @@ export function openDevicePicker({ services, title = 'Device auswählen', accept
   if (signal?.aborted) return Promise.resolve(null);
   return new Promise((resolve) => {
     const dialog = document.createElement('dialog');
-    dialog.className = 'cms-dp-dialog';
+    dialog.className = 'cms-dp-dialog cms-ph-dialog';
     dialog.setAttribute('aria-label', title);
     dialog.innerHTML = `
-      <style>${STYLE}</style>
+      <style>${placeholderPickerCss}${STYLE}</style>
       <form method="dialog" novalidate>
         <h3></h3>
         <input type="search" data-search autocomplete="off" spellcheck="false" placeholder="In allen Spalten suchen" aria-label="Devices durchsuchen">

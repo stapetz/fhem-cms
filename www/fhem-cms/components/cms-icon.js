@@ -1,5 +1,5 @@
 import { showCmsModal } from '../js/modal-dialog.js';
-import { openDevicePicker } from '../js/device-picker.js';
+import { openPlaceholderPicker } from '../js/placeholder-picker.js';
 import { formatDateDisplay } from '../js/date-display.js';
 import { openIconPicker } from '../js/icon-picker.js';
 import { fittedContentCss, fitWidgetContent } from '../js/widget-content-fit.js';
@@ -144,6 +144,7 @@ class FHEMCMSIcon extends HTMLElement {
   }
 
   disconnectedCallback() {
+    this.sourcePicker?.abort();
     this.stopContentFit?.();
     this.stopContentFit = null;
   }
@@ -213,19 +214,20 @@ class FHEMCMSIcon extends HTMLElement {
 
   async pickDevice() {
     try {
-      const device = await openDevicePicker({ services: this.services });
-      if (!device) {
+      this.sourcePicker?.abort();
+      this.sourcePicker = new AbortController();
+      const form = this.shadowRoot.querySelector('[data-form]');
+      const source = await openPlaceholderPicker({services:this.services, signal:this.sourcePicker.signal, ownerDialog:form.closest('dialog'),
+        widgetSource:true, sourceUnit:false, initial:{device:form.elements.device.value, reading:form.elements.reading.value}});
+      if (!source || !this.isConnected || !this.shadowRoot.querySelector('[data-dialog]').open) {
         return;
       }
-      const readingSelect = this.shadowRoot.querySelector('[name="reading"]');
-      const reading = this.suggestionTracker.value(
-        readingSelect,
-        suggestedReading(device.readings, 'fhem-icon')
-      );
+      const device = source.selectedDevice;
       this.device = device;
       this.shadowRoot.querySelector('[name="device"]').value = device.name;
       this.shadowRoot.querySelector('[data-alias]').textContent = device.alias || '';
-      this.setReadings(device, reading);
+      this.setReadings(device, source.reading);
+      form.dispatchEvent(new Event('change', {bubbles:true}));
     } catch (error) {
       this.shadowRoot.querySelector('[data-error]').textContent = `Device-Auswahl fehlgeschlagen: ${error.message}`;
     }

@@ -224,11 +224,14 @@ try {
   table.shadowRoot.querySelector('[name="mode"][value="multi"]').click();
   table.shadowRoot.querySelector('[data-config-rows] .device input').click();
   await pause();
-  const tablePicker = document.querySelector('.cms-dp-dialog');
-  check(tablePicker?.open, 'multi-device table field opens picker');
-  tablePicker.querySelector('[data-list] button').click();
+  const tablePicker = document.querySelector('.cms-ph-dialog[open]');
+  check(Boolean(tablePicker), 'multi-device table field opens combined source picker');
+  tablePicker.querySelector('[data-device-list] [role=option]').click();
+  tablePicker.querySelector('[data-reading-list] [role=option]').click();
+  tablePicker.querySelector('[data-ok]').click();
   await pause();
   equal(table.shadowRoot.querySelector('[data-config-rows] .device input').value, 'Test', 'table field chooses device');
+  equal(table.shadowRoot.querySelector('[data-config-rows] select').value, 'state', 'table field chooses reading');
   table.closeConfig(false);
   table.remove();
   result.dataset.result = 'pass';

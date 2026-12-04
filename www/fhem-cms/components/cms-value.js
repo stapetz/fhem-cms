@@ -1,4 +1,5 @@
 import { showCmsModal } from '../js/modal-dialog.js';
+import { openPlaceholderPicker } from '../js/placeholder-picker.js';
 import { fittedContentCss, fitWidgetContent } from '../js/widget-content-fit.js';
 import { formatDateDisplay } from '../js/date-display.js';
 
@@ -232,6 +233,7 @@ class FHEMCMSValue extends HTMLElement {
   }
 
   disconnectedCallback() {
+    this.sourcePicker?.abort();
     this.stopContentFit?.();
     this.stopContentFit = null;
   }
@@ -364,6 +366,32 @@ class FHEMCMSValue extends HTMLElement {
   }
 
   async openPicker() {
+    if (this.widgetConfig?.type === 'fhem-value') {
+      this.sourcePicker?.abort();
+      this.sourcePicker = new AbortController();
+      const form = this.shadowRoot.querySelector('[data-form]');
+      const source = await openPlaceholderPicker({services:this.services, signal:this.sourcePicker.signal, ownerDialog:form.closest('dialog'),
+        widgetSource:true, initial:{device:form.elements.device.value, reading:form.elements.reading.value,
+          unit:form.elements.unit.value}});
+      if (!source || !this.isConnected || !this.shadowRoot.querySelector('[data-dialog]').open) return;
+      if (!source.selectedDevice) {
+        this.setDialogError('Das ausgewählte Device ist nicht verfügbar.');
+        return;
+      }
+      if (!Object.hasOwn(source.selectedDevice.readings || {}, source.reading)
+        && !(source.device === this.widgetConfig.device && source.reading === this.widgetConfig.reading)) {
+        this.setDialogError('Das ausgewählte Reading ist für dieses Device nicht verfügbar.');
+        return;
+      }
+      this.devices = [...(this.devices || []).filter(device => device.name !== source.device), source.selectedDevice];
+      form.elements.device.value = source.device;
+      this.showAlias(source.selectedDevice);
+      this.fillReadings(source.reading);
+      form.elements.unit.value = source.unit;
+      this.setDialogError('');
+      form.dispatchEvent(new Event('change', {bubbles:true}));
+      return;
+    }
     const $ = (selector) => this.shadowRoot.querySelector(selector);
     $('[data-picker-search]').value = '';
     for (const filter of this.shadowRoot.querySelectorAll('[data-picker-filter]')) {
