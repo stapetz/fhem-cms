@@ -514,10 +514,11 @@ for (const [name, fixtures] of [
   ['widget titles inherit alignment and compact contents fill their available area',
     [['98_freeform_widget_scaling.html', 121], ['97_widget_responsive.html', 19], ['36_widget_titles.html', 180], ['37_widget_content.html', 600],
       ['39_action_presentation.html', 40], ['40_navigation_orientation.html', 70],
-      ['42_richtext_selection.html', 85], ['43_auto_arrange.html', 84],
+      ['43_auto_arrange.html', 84],
       ['64_widget_hierarchy.html', 80],
       ['44_placeholder_units.html', 384], ['45_solarflow_sizing.html', 868], ['46_unit_inputs.html', 998]]],
   ['view and editor retain identical desktop geometry', [['47_view_editor_layout.html', 810]]],
+  ['Richtext native colors preserve the selected text', [['42_richtext_selection.html', 89]]],
   ['LinkWidget configures nested tiles and renders safe links', [['49_link_widget.html', 65]]],
   ['shared Assetmanager handles folders and widget insertion without policy administration', [['51_asset_manager.html', 200]]],
   ['image variants crop, resize and select without changing original',
@@ -1097,6 +1098,7 @@ for (const [name, fixtures] of [
           assert.equal(await evaluate("document.querySelector('#escape-outer').open"), true, 'Escape leaves outer modal open');
           await evaluate(`(async () => {
             const inner=document.querySelector('#escape-inner');
+            inner.style.padding='80px';
             const {showCmsModal}=await import('/www/fhem-cms/js/modal-dialog.js');
             window.cancelAttempts=0;
             inner.addEventListener('cancel', event => {window.cancelAttempts++; event.preventDefault();});
@@ -1106,6 +1108,23 @@ for (const [name, fixtures] of [
           assert.equal(await evaluate('window.cancelAttempts'), 1, 'Escape dispatches one cancel event');
           assert.equal(await evaluate("document.querySelector('#escape-inner').open"), true,
             'Escape respects a prevented cancel');
+          await evaluate(`(() => {
+            const inner=document.querySelector('#escape-inner');
+            const color=document.createElement('input'); color.type='color'; color.id='escape-color';
+            inner.append(color); color.focus();
+          })()`);
+          const colorPoint = await evaluate(`(() => {
+            const r=document.querySelector('#escape-color').getBoundingClientRect();
+            return {x:r.x+r.width/2,y:r.y+r.height/2};
+          })()`);
+          assert.equal(await evaluate(`document.elementFromPoint(${colorPoint.x},${colorPoint.y})?.id`), 'escape-color',
+            `color control must receive pointer at ${JSON.stringify(colorPoint)}`);
+          await command('Input.dispatchMouseEvent',{type:'mousePressed',...colorPoint,button:'left',clickCount:1});
+          await command('Input.dispatchMouseEvent',{type:'mouseReleased',...colorPoint,button:'left',clickCount:1});
+          await escape();
+          await pause(100);
+          assert.equal(await evaluate('window.cancelAttempts'), 1, 'Escape from native color picker does not cancel widget');
+          assert.equal(await evaluate("document.querySelector('#escape-inner').open"), true, 'color Escape keeps widget open');
           return;
         }
         if (fixture.startsWith('123_floorplan_groups.html')) {
