@@ -52,9 +52,26 @@ export function showCmsModal(dialog) {
   installCloseButton(dialog);
   if (!escapeGuarded.has(dialog)) {
     escapeGuarded.add(dialog);
+    let activeColor;
+    dialog.addEventListener('click', event => {
+      const color = event.composedPath().find(node => node.matches?.('input[type="color"]'));
+      activeColor = color;
+    }, true);
+    for (const type of ['change', 'cancel']) dialog.addEventListener(type, event => {
+      const color = event.composedPath().find(node => node.matches?.('input[type="color"]'));
+      if (!color) return;
+      if (activeColor === color) activeColor = undefined;
+      if (type === 'cancel') event.stopPropagation();
+    }, true);
     dialog.addEventListener('keydown', event => {
       if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing || event.repeat) return;
       const path = event.composedPath();
+      if (activeColor) {
+        activeColor = undefined;
+        event.preventDefault();
+        event.stopPropagation();
+        return;
+      }
       if (path.some(node => node.matches?.(':popover-open'))
         || path.find(node => node.matches?.('dialog:modal')) !== dialog) return;
       event.preventDefault();

@@ -33,6 +33,22 @@ try {
   let cancelCount = 0;
   outer.addEventListener('cancel', event => { event.preventDefault(); cancelCount++; });
   showCmsModal(outer);
+  const color = document.createElement('input');
+  color.type = 'color';
+  outer.append(color);
+  color.dispatchEvent(new MouseEvent('click', {bubbles:true, composed:true}));
+  color.dispatchEvent(new KeyboardEvent('keydown', {key:'Escape', bubbles:true, composed:true, cancelable:true}));
+  check(outer.open && cancelCount === 0, 'Escape while choosing a color does not cancel the parent dialog');
+  color.dispatchEvent(new Event('cancel', {bubbles:true}));
+  check(outer.open && cancelCount === 0, 'native color cancellation does not reach the parent dialog');
+  color.dispatchEvent(new KeyboardEvent('keydown', {key:'Escape', bubbles:true, composed:true, cancelable:true}));
+  check(outer.open && cancelCount === 1, 'subsequent Escape reaches parent dirty protection');
+  cancelCount = 0;
+  color.dispatchEvent(new MouseEvent('click', {bubbles:true, composed:true}));
+  outer.querySelector('.cancel').dispatchEvent(new KeyboardEvent('keydown', {
+    key:'Escape', bubbles:true, composed:true, cancelable:true,
+  }));
+  check(outer.open && cancelCount === 0, 'color Escape is guarded when a toolbar button retains focus');
   let button = outer.querySelector('.cms-close-button');
   button.click();
   check(outer.open && cancelCount === 1, 'dirty protection remains in control');
