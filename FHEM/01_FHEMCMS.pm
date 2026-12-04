@@ -4754,9 +4754,14 @@ use FHEMWEB and FHEM permissions.</p>
   Bildwechsel werden im Widgetdialog eingestellt. Bebilderte Anleitungen:
   <a href="https://github.com/stapetz/fhem-cms/wiki/Einrichtungsassistent">Einrichtung</a>
   und <a href="https://github.com/stapetz/fhem-cms/wiki/Bild-anzeigen-und-Slideshow">Bildgalerie</a>.</p>
+  <p>Das <b>Anzeigeinstrument</b> zeigt ein numerisches Reading als Balken
+  oder Halbkreis und sendet keine Geraetebefehle. In <b>Containern</b> lassen
+  sich Widgets direkt anordnen und zwischen Container und Seitenflaeche
+  verschieben. Device- und Readingfelder oeffnen ihre Auswahl direkt;
+  Farbfelder verwenden den nativen Farbwaehler.</p>
   <p>Seiteneinstellungen enthalten Theme, Rahmen, Rasterdichte und globale
   Titelausrichtung. Bilder werden im jeweiligen CMS-Device gespeichert:
-  Der gemeinsame <b>Assetmanager</b> unter <b>Datei</b> verwaltet Bilder und
+  Der gemeinsame <b>Assetmanager</b> unter <b>Bearbeiten</b> verwaltet Bilder und
   Dokumente mit Ordnern. Bild-/Dokumentauswahl in Widgets verwendet denselben
   Dialog. Vorgaben: Bilder bis 3 MiB, Dokumente bis 20 MiB, zusammen 500 MiB
   pro Device; die Administration erlaubt angepasste Typfreigaben und Limits.
