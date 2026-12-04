@@ -70,7 +70,7 @@ class FHEMCMSIcon extends HTMLElement {
         .device-row { display: grid; grid-template-columns: 1fr auto; gap: 0.5rem; }
         .mapping { display: grid; grid-template-columns: minmax(4rem, 0.9fr) minmax(6rem, 1fr) 3rem minmax(9rem, 1.4fr) auto; align-items: end; gap: 0.4rem; padding: 0.5rem 0; border-top: 1px solid var(--cms-border-subtle, #3a4d42); }
         .mapping button { min-height: 2.2rem; }
-        .color { width: 3rem; height: 2.2rem; padding: 0.2rem; }
+        .color { box-sizing: border-box; width: 48px; height: 48px; padding: 0.2rem; }
         .hint { margin: 0; color: var(--cms-muted, #a5c9b2); font-size: 0.8rem; }
         .actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0.5rem; }
         .danger { margin-right: auto; border-color: var(--cms-danger-border, #7f3b33); }

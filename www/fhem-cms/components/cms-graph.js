@@ -261,7 +261,7 @@ class FHEMCMSGraph extends HTMLElement {
           grid-template-columns:repeat(auto-fit,minmax(min(9rem,100%),1fr)); gap:.3rem .5rem; }
         .row [data-pick], form input[data-device] { height:44px; }
         .row [data-pick] { min-width:0; width:100%; align-self:end; }
-        .row input[type=color] { padding:.2rem; }
+        .row input[type=color] { min-width:48px; height:48px; padding:.2rem; }
         .row input[type=color]::-webkit-color-swatch-wrapper { padding:0; }
         .row input[type=color]::-webkit-color-swatch { border:0; border-radius:.3rem; }
         .row [data-remove] { position:absolute; right:.35rem; top:.35rem; width:48px; height:48px; padding:0; display:grid; place-items:center; }
