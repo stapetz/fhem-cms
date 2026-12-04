@@ -43,6 +43,13 @@
   erreichbar.
 - Bearbeitungsgriffe verdecken beim Verschieben keine Einfuegeziele.
 
+2026-12-04 - 1.57.2-dev: Container-Widgets am Rahmen verschieben
+- Ausgewaehlte Widgets im Container lassen sich direkt verschieben; benachbarte
+  Widgets weichen aus.
+- Ein erneuter Klick auf den sichtbaren Container-Eckstift schliesst die
+  Aktionsleiste.
+- Die Auswahlfelder fuer Zeitraum und Aufloesung im Graph sind kompakter.
+
 2026-12-03 - 1.54.7-dev: Widget-Verbund-Testwerkstatt vertiefen
 - Beispielhierarchie um drei echte verschachtelte Container-Ebenen sowie Text,
   Messwert und Bildergalerie erweitern.
