@@ -1,4 +1,4 @@
-UPD 2026-12-04_13:05:57 258866 FHEM/01_FHEMCMS.pm
+UPD 2026-12-04_14:24:08 258866 FHEM/01_FHEMCMS.pm
 UPD 2026-11-26_22:59:41 12916 FHEM/lib/FHEMCMS/Admin.pm
 UPD 2026-12-02_18:25:05 35038 FHEM/lib/FHEMCMS/Assets.pm
 UPD 2026-11-29_12:57:27 8156 FHEM/lib/FHEMCMS/FTUI.pm
@@ -12,7 +12,7 @@ UPD 2026-11-13_17:56:27 8880 www/fhem-cms/FCUI-LICENSES.txt
 UPD 2026-12-02_19:23:11 6545 www/fhem-cms/admin.html
 UPD 2026-12-02_19:54:46 18632 www/fhem-cms/components/cms-button.js
 UPD 2026-12-01_09:25:17 19286 www/fhem-cms/components/cms-calllist.js
-UPD 2026-11-28_09:25:35 27676 www/fhem-cms/components/cms-chart.js
+UPD 2026-12-04_14:24:08 27688 www/fhem-cms/components/cms-chart.js
 UPD 2026-12-02_19:54:46 15632 www/fhem-cms/components/cms-clock.js
 UPD 2026-12-04_13:05:57 60872 www/fhem-cms/components/cms-graph.js
 UPD 2026-12-02_18:25:05 34094 www/fhem-cms/components/cms-html.js
@@ -105,7 +105,7 @@ UPD 2026-11-27_22:03:07 81752 www/fhem-cms/js/fhem-cms.js
 UPD 2026-11-22_10:25:12 10205 www/fhem-cms/js/freehtml-css.js
 UPD 2026-11-22_10:40:34 18238 www/fhem-cms/js/freehtml-diagnostics.js
 UPD 2026-11-27_22:03:07 28632 www/fhem-cms/js/freehtml.js
-UPD 2026-12-04_13:05:57 46 www/fhem-cms/js/frontend-version.js
+UPD 2026-12-04_14:24:08 46 www/fhem-cms/js/frontend-version.js
 UPD 2026-11-29_15:11:54 4262 www/fhem-cms/js/ftui-html-mapping.js
 UPD 2026-12-01_09:25:17 18075 www/fhem-cms/js/ftui-import-mapping.js
 UPD 2026-12-01_09:25:17 53416 www/fhem-cms/js/ftui-import-panel.js
@@ -158,7 +158,7 @@ UPD 2026-12-02_18:25:05 4159 www/fhem-cms/js/widget-services.js
 UPD 2026-11-13_01:25:30 1026 www/fhem-cms/js/widget-status.js
 UPD 2026-12-03_18:23:17 2127 www/fhem-cms/js/widget-subtitle.js
 UPD 2026-12-03_15:16:05 701 www/fhem-cms/js/widget-tree-contract.js
-UPD 2026-12-04_13:05:57 32714 www/fhem-cms/js/widget-tree-drag.js
+UPD 2026-12-04_14:24:08 33571 www/fhem-cms/js/widget-tree-drag.js
 UPD 2026-12-03_15:54:17 4357 www/fhem-cms/js/widget-tree-operations.js
 UPD 2026-12-04_13:05:57 5430 www/fhem-cms/js/widget-tree-placement.js
 UPD 2026-12-03_21:53:29 6153 www/fhem-cms/js/widget-tree-preview.js

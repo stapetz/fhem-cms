@@ -32,6 +32,12 @@
 - Das Ablegen eines Containers auf eigene Unterwidgets sichtbar ohne
   Speicherung ablehnen.
 
+2026-12-04 - 1.57.3-dev: Container-Ausweichen und Diagrammauswahl
+- Widgets im Container weichen beim Verschieben zum naechsten freien Platz nach
+  oben oder unten aus.
+- Zeitraum und Granularitaet im Diagramm verwenden kleinere Beschriftungen und
+  passende Feldbreiten.
+
 2026-12-04 - 1.57.1-dev: Container und ihre Widgets einfacher bearbeiten
 - Ein kleiner randloser Eckstift waehlt Container aus; die Einstellungen
   oeffnet der Stift in der Aktionsleiste.
