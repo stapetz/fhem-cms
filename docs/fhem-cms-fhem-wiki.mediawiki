@@ -11,7 +11,7 @@
 | Inoffizielles Modul; Installation aus externer Updatequelle.
 |- style="background-color:#FFFFFF"
 | Beschriebener Stand
-| 1.18.0
+| 1.19.0
 |- style="background-color:#EFEFFF"
 ! colspan="2" | Details
 |- style="background-color:#FFFFFF"

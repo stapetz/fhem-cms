@@ -2,7 +2,22 @@
 
 Frontend zur Erstellung grafischer Oberflächen für FHEM, einschließlich freier Seiten und Inhalte wie in einem klassischen Content-Management-System.
 
-**Aktuelle stabile Version: 1.18.0**
+**Aktuelle stabile Version: 1.19.0**
+
+## Neu in 1.19.0
+
+- **Widget-Verbund:** Container mit verschachtelten Widgets lassen sich direkt
+  bearbeiten, verschieben und mit ihrem Inhalt kopieren. Widgets können
+  zwischen Containern und Seitenfläche gezogen werden.
+- **Anzeigeinstrument:** Numerische Readings als Balken oder Halbkreis mit
+  einstellbarem Bereich, Einheit und Farbverlauf; ohne Gerätebefehle.
+- Device- und Readingfelder öffnen die Suche direkt. Der native Farbwähler
+  wird einheitlich in Widgets und Texteditor verwendet.
+- Aktualisierte [Anwenderanleitung](docs/ANWENDER.md) und bebilderte
+  [Galerieanleitung](docs/BILDERGALERIE.md).
+
+Releaseumfang: #28, #191, #341 und #342. Ein schreibender Rundregler ist
+nicht enthalten.
 
 ## Neu in 1.18.0
 

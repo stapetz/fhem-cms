@@ -1,0 +1,12 @@
+{
+  "date": "2026-12-04",
+  "version": "1.19.0",
+  "title": "Widget-Verbund und Anzeigeinstrument",
+  "changes": [
+    "S39 - Anzeigeinstrumente: Fortschrittsbalken und Gauge zeigen numerische Readings mit Bereich, Einheit und Farbverlauf; kein schreibender Rundregler.",
+    "Widget-Verbund (#191): Container und Unterwidgets direkt bearbeiten, verschieben, kopieren und zwischen Seite und Containern ziehen.",
+    "Device- und Readingfelder oeffnen ihre Suche direkt; Teilstringsuche und gemeinsame Quellenwahl erleichtern die Auswahl (#342).",
+    "Farbwahl in Widgets und Texteditor vereinheitlichen; Transparenz bleibt separat waehlbar (#341).",
+    "Anwenderhandbuch, FHEM-Wiki-Vorlage und bebildertes GitHub-Wiki aktualisieren."
+  ]
+}
