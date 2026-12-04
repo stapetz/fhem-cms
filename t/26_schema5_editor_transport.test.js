@@ -235,7 +235,7 @@ test('editor and prepared FHEM transport preserve data, reject stale tabs and ve
     const dragGrid = grids.at(-1);
     assert.equal(dragGrid.static, false);
     dragGrid.items.find((item) => item.id === 'text').y = 4;
-    dragGrid.onStop();
+    dragGrid.onStop({ type: 'dragstop' });
     assert.equal(content.children[0].inert, true, 'saving locks pointer edits synchronously');
     assert.equal(toolbar.children[0].disabled, true);
     await new Promise((resolve) => setTimeout(resolve, 20));
@@ -244,7 +244,7 @@ test('editor and prepared FHEM transport preserve data, reject stale tabs and ve
     assert.deepEqual(JSON.parse(await readFile(livePath, 'utf8')), current);
     const resizeGrid = grids.at(-1);
     resizeGrid.items.find((item) => item.id === 'text').h = 3;
-    resizeGrid.onStop();
+    resizeGrid.onStop({ type: 'resizestop' });
     await new Promise((resolve) => setTimeout(resolve, 20));
     const resized = JSON.parse(await readFile(join(dataDir, 'draft.json'), 'utf8'));
     assert.equal(resized.pages[0].widgets[0].grid.h, 3);
@@ -253,13 +253,13 @@ test('editor and prepared FHEM transport preserve data, reject stale tabs and ve
     assert.deepEqual(JSON.parse(await readFile(livePath, 'utf8')), current);
 
     const noChange = commands.filter((command) => command.startsWith('set ')).length;
-    grids.at(-1).onStop();
+    grids.at(-1).onStop({ type: 'dragstop' });
     await new Promise((resolve) => setTimeout(resolve, 20));
     assert.equal(commands.filter((command) => command.startsWith('set ')).length, noChange,
       'a grip click without geometry change does not write');
     const draftBytes = await readFile(join(dataDir, 'draft.json'), 'utf8');
     Object.assign(grids.at(-1).items.find((item) => item.id === 'text'), { x: 4, y: 1 });
-    grids.at(-1).onStop();
+    grids.at(-1).onStop({ type: 'dragstop' });
     await new Promise((resolve) => setTimeout(resolve, 20));
     assert.match(status.textContent, /Position nicht übernommen.*überschneidung/);
     assert.equal(toolbar.children[0].disabled, false, 'invalid geometry restores a usable editor');
@@ -267,7 +267,7 @@ test('editor and prepared FHEM transport preserve data, reject stale tabs and ve
 
     failAfterWrite = true;
     grids.at(-1).items.find((item) => item.id === 'text').y = 7;
-    grids.at(-1).onStop();
+    grids.at(-1).onStop({ type: 'dragstop' });
     await new Promise((resolve) => setTimeout(resolve, 20));
     assert.match(status.textContent, /Antwort verloren/);
     assert.equal(toolbar.children[0].disabled, true);
@@ -276,7 +276,7 @@ test('editor and prepared FHEM transport preserve data, reject stale tabs and ve
     await toolbar.children[4].fire('click');
     const beforeHide = commands.length;
     grids.at(-1).items.find((item) => item.id === 'text').y = 10;
-    grids.at(-1).onStop();
+    grids.at(-1).onStop({ type: 'dragstop' });
     for (const handler of [...listeners.get('pagehide')]) handler({});
     await new Promise((resolve) => setTimeout(resolve, 20));
     assert.equal(commands.length, beforeHide, 'pagehide before deferred pointer completion prevents a write');

@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="de">
+<meta charset="utf-8">
+<title>Widget-Verbund: direktes Ziehen</title>
+<link rel="stylesheet" href="../www/fhem-cms/css/fhem-cms.css">
+<link rel="stylesheet" href="../www/fhem-cms/css/fcui-gridstack.css">
+<main class="cms-shell"><section id="page" style="width:1000px"></section></main>
+<pre id="result">RUNNING</pre>
+<script type="module">
+import { GridStack } from '../www/fhem-cms/js/fcui-runtime.js';
+import { mountSchema5Widgets } from '../www/fhem-cms/js/fcui-schema5-widgets.js';
+import { placeWidgetTree } from '../www/fhem-cms/js/widget-tree-placement.js';
+
+const root = document.querySelector('#page');
+const output = document.querySelector('#result');
+let config = {schemaVersion:7,theme:'dark',settings:{layoutMode:'grid',gridColumns:12},
+  navigation:{orientation:'horizontal',grid:{col:1,row:1,w:12,h:1}},
+  pages:[{id:'one',title:'Home',layoutMode:'freeform',canvas:{width:1000,height:700},
+    navigationRect:{x:0,y:0,w:1000,h:48},widgets:[
+      {id:'left',type:'fhem-container',rect:{x:20,y:80,w:300,h:400}},
+      {id:'right',type:'fhem-container',rect:{x:650,y:80,w:300,h:400}},
+      {id:'empty',type:'fhem-container',rect:{x:20,y:510,w:300,h:150}},
+      {id:'image',type:'text',html:'Bild',groupId:'g',rect:{x:0,y:0,w:100,h:100},
+        placement:{parent:'left',slot:'content',order:0,size:{width:5,height:100},position:{x:0,y:0}}},
+      {id:'left-other',type:'text',html:'Text',rect:{x:0,y:0,w:100,h:100},
+        placement:{parent:'left',slot:'content',order:1,size:{width:12,height:100},position:{x:0,y:120}}},
+      {id:'right-other',type:'text',html:'Ziel',rect:{x:0,y:0,w:100,h:100},
+        placement:{parent:'right',slot:'content',order:0,size:{width:12,height:100},position:{x:0,y:0}}},
+      {id:'free',type:'text',html:'Frei',rect:{x:390,y:80,w:100,h:100}},
+      {id:'free-neighbor',type:'text',html:'Nachbar',rect:{x:490,y:80,w:100,h:100}},
+    ]}]};
+let mount, error, writes = 0;
+const gridMode = new URLSearchParams(location.search).has('grid');
+if (gridMode) {
+  const page = config.pages[0];
+  delete page.layoutMode;
+  delete page.canvas;
+  delete page.navigationRect;
+  page.widgets = page.widgets.filter(widget => widget.id !== 'free-neighbor');
+  const geometry = {
+    left:{col:1,row:2,w:4,h:5}, right:{col:9,row:2,w:4,h:5}, empty:{col:1,row:8,w:4,h:2},
+    image:{col:1,row:8,w:2,h:2}, 'left-other':{col:3,row:8,w:2,h:2},
+    'right-other':{col:5,row:8,w:2,h:2}, free:{col:6,row:2,w:2,h:2},
+  };
+  for (const widget of page.widgets) {
+    delete widget.rect;
+    delete widget.groupId;
+    widget.grid = geometry[widget.id];
+  }
+  if (new URLSearchParams(location.search).has('full')) {
+    config.settings.gridColumns = 96;
+    config.navigation.grid = {col:1,row:1,w:96,h:8};
+    for (const widget of page.widgets) {
+      const {col,row,w,h} = widget.grid;
+      widget.grid = {col:(col - 1) * 8 + 1,row:(row - 1) * 8 + 1,w:w * 8,h:h * 8};
+    }
+    page.widgets.find(widget => widget.id === 'image').grid = {col:1,row:9,w:96,h:32};
+  }
+}
+const initialConfig = structuredClone(config);
+const render = () => {
+  mount?.destroy();
+  mount = mountSchema5Widgets(GridStack,root,config,'one',document.createElement('nav'),{},new Map(),{
+    onEdit() {},onFreeformChange() {},onFreeformChanges() {},onChange() {},onDelete() {},onTreeResize() {},
+    onTreeError:reason => { error = reason.message; },
+    onTreeMove:(id,target) => {
+      try { config = placeWidgetTree(config,'one',id,target); writes++; render(); }
+      catch (reason) { error = reason.message; }
+    },
+  });
+};
+try {
+  render();
+  window.directDrag = {
+    state:() => ({config:structuredClone(config),writes,error}),
+    reset:() => { config = structuredClone(initialConfig); writes = 0; error = undefined; render(); },
+    hide:(id, unpositioned = false) => {
+      if (unpositioned) {
+        delete config.pages[0].widgets.find(widget => widget.id === id).placement.position;
+        render();
+      }
+      root.querySelector(`[data-widget-id="${id}"]`).hidden = true;
+    },
+    gridPosition:id => {
+      const {x,y,w,h} = root.querySelector(`[gs-id="${id}"]`).gridstackNode;
+      return {x,y,w,h};
+    },
+    clear:() => { error = undefined; },
+    point:(id,kind) => {
+      const wrapper = root.querySelector(`[data-widget-id="${id}"],[gs-id="${id}"]`);
+      if (!wrapper.classList.contains('cms-widget-selected')) wrapper.click();
+      const node = kind === 'drag' ? wrapper.querySelector(':scope > .cms-widget-drag') : wrapper;
+      const box = node.getBoundingClientRect();
+      return {x:box.left + box.width / 2,y:box.top + box.height / 2};
+    },
+    containerPoint:(id) => {
+      const host = root.querySelector(`[data-widget-id="${id}"] > cms-widget-container,[gs-id="${id}"] cms-widget-container`);
+      const slot = host.shadowRoot.querySelector('slot[name="content"]');
+      const box = slot.closest('.area').hidden ? host.getBoundingClientRect() : slot.getBoundingClientRect();
+      return {x:box.left + box.width * .5,y:box.top + box.height * .5};
+    },
+    slotPoint:(id,x,y) => {
+      const host = root.querySelector(`[data-widget-id="${id}"] > cms-widget-container,[gs-id="${id}"] cms-widget-container`);
+      const slot = host.shadowRoot.querySelector('slot[name="content"]');
+      const box = slot.getBoundingClientRect();
+      const scale = box.width / slot.offsetWidth;
+      return {x:box.left + x * scale,y:box.top + y * scale};
+    },
+    pagePoint:(x,y) => {
+      const surface = root.querySelector('.cms-freeform-canvas') ?? root.querySelector('.grid-stack') ?? root;
+      const box = surface.getBoundingClientRect();
+      const scale = box.width / (gridMode ? surface.offsetWidth : 1000);
+      return {x:box.left + x * scale,y:box.top + y * scale};
+    },
+  };
+  output.dataset.result = 'pass';
+  output.textContent = '{"checks":1}';
+} catch (reason) {
+  output.dataset.result = 'fail';
+  output.textContent = reason.stack || String(reason);
+}
+</script>

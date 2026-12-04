@@ -44,7 +44,7 @@ export function freeformGesture(rect, direction, dx, dy, canvas, widgets, noSnap
   return {rect: result, guides};
 }
 
-export function mountFreeformEditor(root, page, view, editing, navigation, editNavigation = true) {
+export function mountFreeformEditor(root, page, view, editing, navigation, editNavigation = true, treeDrag = null) {
   const doc = root.ownerDocument;
   const win = doc.defaultView;
   const events = new AbortController();
@@ -88,11 +88,14 @@ export function mountFreeformEditor(root, page, view, editing, navigation, editN
   count.title = 'Cmd/Strg/Alt-Klick: Auswahl erweitern. Ziehen: gemeinsam verschieben. Escape: abbrechen oder Auswahl aufheben.';
   toolbar.append(count);
   const multiple = button(toolbar, 'Mehrfachauswahl', 'Mehrfachauswahl umschalten', () => {
-    if (selection.length > 1 || additiveMode) {
+    if (selection.length > 1 || additiveMode || root.hasAttribute('data-tree-multi-select')) {
       additiveMode = false;
+      root.removeAttribute('data-tree-multi-select');
+      root.dispatchEvent(new CustomEvent('cms-tree-clear-selection'));
       select();
     } else {
       additiveMode = true;
+      root.setAttribute('data-tree-multi-select', '');
       updateToolbar();
     }
   });
@@ -120,9 +123,12 @@ export function mountFreeformEditor(root, page, view, editing, navigation, editN
       page.canvas, view.getPinFrame(), view.isPin, view.pinPosition)
     : translateFreeformWidgets(selection, rect.x - selectionRect().x, rect.y - selectionRect().y, page.canvas);
   function updateToolbar() {
-    count.textContent = `${selection.filter(widget => widget !== nav).length} Widgets ausgewählt`;
-    multiple.textContent = selection.length > 1 || additiveMode ? 'Auswahl aufheben' : 'Mehrfachauswahl';
-    multiple.setAttribute('aria-pressed', String(additiveMode || selection.length > 1));
+    const children = root.querySelectorAll('.cms-widget-tree-child.cms-widget-selected').length;
+    count.textContent = `${children || selection.filter(widget => widget !== nav).length} Widgets ausgewählt`;
+    multiple.textContent = selection.length > 1 || additiveMode || children > 1 || root.hasAttribute('data-tree-multi-select')
+      ? 'Auswahl aufheben' : 'Mehrfachauswahl';
+    multiple.setAttribute('aria-pressed', String(additiveMode || selection.length > 1 || children > 1
+      || root.hasAttribute('data-tree-multi-select')));
     const grouped = isGrouped();
     group.textContent = grouped ? 'Gruppe aufheben' : 'Gruppieren';
     group.setAttribute('aria-label', grouped ? 'Gruppierung der Auswahl aufheben' : 'Auswahl gruppieren');
@@ -290,6 +296,7 @@ export function mountFreeformEditor(root, page, view, editing, navigation, editN
   }
   view.canvas.addEventListener('cms-pin-select', () => select(), options);
   view.canvas.addEventListener('cms-widget-tree-select', () => select(), options);
+  root.addEventListener('cms-tree-selection-change', updateToolbar, options);
   const selectClicked = (id, event, focus = false) => {
     if (root.inert) return;
     const additive = multi && (additiveMode || event.metaKey || event.ctrlKey || event.altKey);
@@ -353,7 +360,9 @@ export function mountFreeformEditor(root, page, view, editing, navigation, editN
     if (!selected) return;
     event.preventDefault();
     event.target.focus();
-    active = {id: event.pointerId, target: event.target, direction, x: event.clientX, y: event.clientY, scale: view.getScale(), moved: false};
+    const box = (wrapper || entries.get(selected.id)).getBoundingClientRect();
+    active = {id: event.pointerId, target: event.target, direction, x: event.clientX, y: event.clientY, scale: view.getScale(), moved: false,
+      box, grabX:(event.clientX - box.left) / box.width, grabY:(event.clientY - box.top) / box.height};
     event.target.setPointerCapture(event.pointerId);
     draw(selectionRect());
   }, options);
@@ -370,21 +379,36 @@ export function mountFreeformEditor(root, page, view, editing, navigation, editN
   view.canvas.addEventListener('pointermove', event => {
     if (active?.id !== event.pointerId || root.inert) return;
     active.moved ||= event.clientX !== active.x || event.clientY !== active.y;
+    if (active.moved && active.direction === 'move' && selected !== nav && !hasPins()) {
+      treeDrag?.markTarget(selected.id, event.clientX, event.clientY);
+    }
     preview = calculate(event);
     if (raf === undefined) raf = win.requestAnimationFrame(() => { raf = undefined; draw(preview.rect, preview.guides); });
   }, options);
   function end(event, commit) {
     if (!active || (event.pointerId !== undefined && event.pointerId !== active.id)) return;
-    const {id, target, moved} = active;
+    const {id, target, moved, direction, box, grabX, grabY} = active;
+    treeDrag?.clearTarget();
     const rect = commit && (active.moved || event.clientX !== active.x || event.clientY !== active.y)
       ? calculate(event).rect : selectionRect();
+    let treeTarget;
+    let treeError;
+    if (commit && moved && direction === 'move' && selected !== nav && treeDrag && !hasPins()) {
+      try {
+        treeTarget = treeDrag.containerTarget(selected.id, event.clientX, event.clientY,
+          box.width, box.height, grabX, grabY);
+        if (treeTarget && selection.length !== 1) throw new Error('Bitte zuerst die Mehrfachauswahl oder Widget-Gruppe aufheben.');
+      } catch (reason) { treeError = reason; }
+    }
     active = null;
     dragged = moved || !commit;
     pinSelectedOnDown = !commit || pinSelectedOnDown;
     if (target.hasPointerCapture(id)) target.releasePointerCapture(id);
     if (raf !== undefined) win.cancelAnimationFrame(raf);
     raf = undefined;
-    draw(rect);
+    draw(treeTarget || treeError ? selectionRect() : rect);
+    if (treeError) { editing.onTreeError(treeError); return; }
+    if (treeTarget) { editing.onTreeMove(selected.id, treeTarget); return; }
     if (commit && ['x','y','w','h'].some(key => rect[key] !== selectionRect()[key])) saveSelection(rect);
   }
   view.canvas.addEventListener('pointerup', event => end(event, !root.inert), options);
@@ -420,6 +444,7 @@ export function mountFreeformEditor(root, page, view, editing, navigation, editN
   }
   return () => {
     end({}, false);
+    root.removeAttribute('data-tree-multi-select');
     events.abort();
     compactNavigationEdit?.remove();
     navigationSettings?.remove();

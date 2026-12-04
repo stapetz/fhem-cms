@@ -48,7 +48,7 @@ const check = (condition,message) => {
 };
 const addContainer = async (panelRoot, title, parent = '') => {
   const panel = new Schema5WidgetPanel({root:panelRoot,controller,services,pageId:'start',
-    token:controller.snapshot().token,addContainer:true,onClose() {}});
+    token:controller.snapshot().token,addContainer:true,targetContainer:parent || undefined,onClose() {}});
   const host = panelRoot.querySelector('.cms-widget-dialog-host');
   await waitFor(() => host.firstElementChild?.shadowRoot?.querySelector('[data-dialog]')?.open);
   const item = host.firstElementChild;
@@ -56,28 +56,14 @@ const addContainer = async (panelRoot, title, parent = '') => {
   const titleInput = dialog.querySelector('input[maxlength="64"]');
   titleInput.value = title;
   titleInput.dispatchEvent(new Event('input',{bubbles:true,composed:true}));
-  const placement = dialog.querySelector('[data-widget-parent]');
   const childOnlyLabels = [...dialog.querySelectorAll('label')].filter(label =>
     /Reihenfolge in der Inhaltsfläche|Größe im Container festlegen|Breite \(Spalten|Höhe im Container/.test(label.textContent));
-  check(childOnlyLabels.length === 4 && childOnlyLabels.every(label => getComputedStyle(label).display === 'none'),
-    'child-only placement and size fields are hidden for a page-level container');
-  if (parent) {
-    placement.value = parent;
-    placement.dispatchEvent(new Event('change',{bubbles:true,composed:true}));
-    check(childOnlyLabels.every(label => getComputedStyle(label).display !== 'none'),
-      'child placement and size fields appear when a container area is chosen');
-    const labels = [...dialog.querySelectorAll('label')];
-    const enableSize = labels.find(label => label.textContent.includes('Größe im Container festlegen'))
-      .querySelector('input');
-    enableSize.checked = true;
-    enableSize.dispatchEvent(new Event('change'));
-    labels.find(label => label.textContent.includes('Breite (Spalten von 12)')).querySelector('input').value = '6';
-    labels.find(label => label.textContent.includes('Höhe im Container (px)')).querySelector('input').value = '160';
-  }
+  check(!dialog.querySelector('[data-widget-parent]') && childOnlyLabels.length === 0,
+    'placement and size fields are absent from the widget dialog');
   const hidden = dialog.querySelector('[data-phone-portrait-hidden]');
   hidden.checked = true;
   const phoneOrder = [...dialog.querySelectorAll('input[type="number"]')].at(-1);
-  phoneOrder.value = '1';
+  if (!phoneOrder.disabled) phoneOrder.value = '1';
   dialog.querySelector('form').requestSubmit();
   await waitFor(() => !dialog.open && stored.draft?.pages[0].widgets.length > 0);
   panel.close();
@@ -91,17 +77,16 @@ try {
   check(root.type === 'fhem-container' && root.title === 'Messwerte',
     'neuer Container wird mit seinen Dialogwerten gespeichert');
   const child = await addContainer(document.querySelector('#second-panel'),'Temperaturen',
-    `${root.id}|content`);
+    root.id);
   check(child.placement?.parent === root.id && child.placement?.slot === 'content',
     'regulärer Widgetdialog speichert die ausgewählte Elternfläche');
   check(child.placement.order === 0,'Geschwisterreihenfolge wird gespeichert');
-  check(child.placement.size?.width === 6 && child.placement.size.height === 160,
-    'Kindgroesse wird als Teil der Slotzuordnung gespeichert');
   check(child.responsive?.phonePortrait?.hidden === true
     && child.responsive.phonePortrait.order === 1,
-  'Smartphone-Hochformatregeln werden im selben Entwurf gespeichert');
+  'Smartphone-Sichtbarkeit wird im selben Entwurf gespeichert');
   const positionedDraft = structuredClone(stored.draft);
-  positionedDraft.pages[0].widgets.find(widget => widget.id === child.id).placement.position = {x:25,y:100};
+  Object.assign(positionedDraft.pages[0].widgets.find(widget => widget.id === child.id).placement,
+    {position:{x:25,y:100},size:{width:6,height:160}});
   await controller.saveDraft(positionedDraft, controller.snapshot().token);
   const editRoot = document.querySelector('#second-panel');
   const editPanel = new Schema5WidgetPanel({root:editRoot,controller,services,pageId:'start',
@@ -109,6 +94,7 @@ try {
   const editHost = editRoot.querySelector('.cms-widget-dialog-host');
   await waitFor(() => editHost.firstElementChild?.shadowRoot?.querySelector('[data-dialog]')?.open);
   const editDialog = editHost.firstElementChild.shadowRoot.querySelector('[data-dialog]');
+  check(!editDialog.querySelector('[data-widget-parent]'), 'editing does not offer a placement selector');
   const titleInput = editDialog.querySelector('input[maxlength="64"]');
   titleInput.value = 'Geändert';
   titleInput.dispatchEvent(new Event('input',{bubbles:true,composed:true}));
@@ -117,6 +103,9 @@ try {
   check(stored.draft.pages[0].widgets.find(widget => widget.id === child.id).placement.position.x === 25
     && stored.draft.pages[0].widgets.find(widget => widget.id === child.id).placement.position.y === 100,
   'editing the child preserves its free position in the same slot');
+  check(stored.draft.pages[0].widgets.find(widget => widget.id === child.id).placement.size.width === 6
+    && stored.draft.pages[0].widgets.find(widget => widget.id === child.id).placement.size.height === 160,
+  'editing the child preserves its size');
   editPanel.close();
   const renderRoot = document.querySelector('#rendered-page');
   const mount = mountSchema5Widgets(GridStack,renderRoot,stored.draft,'start',

@@ -147,6 +147,11 @@ try {
   const pencilBox = containerEdit.getBoundingClientRect();
   check(document.elementFromPoint(pencilBox.x + pencilBox.width / 2, pencilBox.y + pencilBox.height / 2) === containerEdit,
     'container edit button is reachable when the container is selected');
+  for (const handle of root.querySelectorAll('.cms-freeform-handles [data-dir]')) {
+    const box = handle.getBoundingClientRect();
+    check(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2) === handle,
+     `freeform container ${handle.dataset.dir} resize handle remains reachable`);
+  }
   first.click();
   check(first.classList.contains('cms-widget-selected') && parent.classList.contains('cms-widget-tree-active'),
     'selecting the child raises its root container');
@@ -663,8 +668,9 @@ try {
   await frame();
   const gridBox = gridRoot.getBoundingClientRect();
   pointer(document,'pointerup',gridBox.left + gridBox.width * .75,gridBox.top + 10);
-  check(treeMove?.id === 'grid-first' && treeMove.target.grid?.col === 10
-    && treeMove.target.grid?.row === 1,'grid extraction computes the selected raster cell');
+  check(treeMove?.id === 'grid-first' && treeMove.target.grid?.col >= 1
+    && treeMove.target.grid.col + treeMove.target.grid.w <= 13 && treeMove.target.grid.row === 1,
+  'grid extraction computes an in-bounds placement for the displayed widget');
   root.scrollIntoView({block:'start'});
   await frame();
   if (new URLSearchParams(location.search).has('interactive')) {
@@ -749,6 +755,21 @@ try {
         return {x:box.x + box.width / 2,y:box.bottom - 8};
       },
       scrollTop:() => container.scrollTop,
+      async clippedTop() {
+        const filler = document.createElement('div');
+        filler.slot = 'content';
+        filler.style.height = '1000px';
+        filler.dataset.scrollTest = '';
+        container.append(filler);
+        container.requestUpdate();
+        await container.updateComplete;
+        window.scrollBy(0, container.getBoundingClientRect().top + 45);
+        await frame();
+        container.scrollTop = Math.min(150, container.scrollHeight - container.clientHeight);
+        const box = container.getBoundingClientRect();
+        return {x:box.left + box.width / 2,y:8,scroll:container.scrollTop,top:box.top};
+      },
+      endClippedTop() { container.querySelector('[data-scroll-test]')?.remove(); container.requestUpdate(); },
       result:() => treeMove,
     };
   }

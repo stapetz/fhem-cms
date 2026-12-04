@@ -1,10 +1,11 @@
 import { isFreeform } from './fcui-freeform-layout.js';
+import { freeformGesture } from './fcui-freeform-edit.js';
 import { widgetToolsPosition } from './fcui-freeform-view.js';
 import { showCmsModal } from './modal-dialog.js';
 import { applyWidgetTreeSize, widgetSlots } from './widget-tree.js';
 
 export function displaceWidgetSiblings(moved, siblings, gap) {
-  const occupied = [moved];
+  const occupied = Array.isArray(moved) ? [...moved] : [moved];
   return siblings.map(sibling => {
     const horizontallyOverlapping = occupied.filter(other =>
       sibling.x < other.x + other.width && other.x < sibling.x + sibling.width);
@@ -27,6 +28,23 @@ export function displaceWidgetSiblings(moved, siblings, gap) {
   });
 }
 
+export function compactWidgetSiblings(removed, siblings, gap) {
+  const placed = [];
+  return [...siblings].sort((a, b) => a.y - b.y || a.x - b.x).map(sibling => {
+    let y = sibling.y;
+    if (sibling.y >= removed.y + removed.height
+      && sibling.x < removed.x + removed.width && removed.x < sibling.x + sibling.width) {
+      const minimum = placed.filter(other => sibling.x < other.x + other.width
+        && other.x < sibling.x + sibling.width)
+        .reduce((bottom, other) => Math.max(bottom, other.y + other.height + gap), 0);
+      y = Math.min(sibling.y, Math.max(minimum, sibling.y - removed.height - gap));
+    }
+    const result = {...sibling, y};
+    placed.push(result);
+    return result;
+  });
+}
+
 export function mountWidgetTreeDrag({root, page, tree, elements, wrappers, frame, gridRoot, grid, editing}) {
   const doc = root.ownerDocument;
   const events = new AbortController();
@@ -39,6 +57,22 @@ export function mountWidgetTreeDrag({root, page, tree, elements, wrappers, frame
   let scrollFrame;
   let suppressClick = false;
   let selectedWrapper;
+  let highlightedContainer;
+
+  function clearTarget() {
+    highlightedContainer?.classList.remove('cms-widget-tree-target');
+    highlightedContainer = undefined;
+  }
+
+  function markTarget(id, x, y, skipParent) {
+    const location = containerLocation(x, y, id);
+    const node = location?.node;
+    const next = node && node.widget.id !== skipParent ? elements.get(node.widget.id) : undefined;
+    if (next === highlightedContainer) return;
+    clearTarget();
+    highlightedContainer = next;
+    next?.classList.add('cms-widget-tree-target');
+  }
 
   function fitTools() {
     if (!selectedWrapper) return;
@@ -112,18 +146,31 @@ export function mountWidgetTreeDrag({root, page, tree, elements, wrappers, frame
   function autoScroll() {
     if (!active?.dragging && !positioning?.next) return;
     const {x, y} = active?.dragging ? active : {x:positioning.cursorX, y:positioning.cursorY};
+    let scrolled = false;
     const containers = doc.elementsFromPoint(x, y)
       .filter(node => node.localName === 'cms-widget-container' && node.scrollHeight > node.clientHeight);
     for (const container of containers) {
       const box = container.getBoundingClientRect();
-      const step = y < box.top + 32 ? -12 : y > box.bottom - 32 ? 12 : 0;
+      const top = Math.max(box.top, 0);
+      const bottom = Math.min(box.bottom, doc.defaultView.innerHeight);
+      const step = y < top + 32 ? -12 : y > bottom - 32 ? 12 : 0;
       if (step && ((step < 0 && container.scrollTop > 0)
         || (step > 0 && container.scrollTop + container.clientHeight < container.scrollHeight))) {
         container.scrollTop += step;
-        if (positioning?.next) updatePosition(positioning.cursorX, positioning.cursorY);
+        scrolled = true;
         break;
       }
     }
+    if (!scrolled) {
+      const scroller = doc.scrollingElement;
+      const step = y < 32 ? -12 : y > doc.defaultView.innerHeight - 32 ? 12 : 0;
+      if (step && scroller) {
+        const before = scroller.scrollTop;
+        scroller.scrollTop += step;
+        scrolled = scroller.scrollTop !== before;
+      }
+    }
+    if (scrolled && positioning?.next) updatePosition(positioning.cursorX, positioning.cursorY);
     scrollFrame = doc.defaultView.requestAnimationFrame(autoScroll);
   }
 
@@ -156,7 +203,7 @@ export function mountWidgetTreeDrag({root, page, tree, elements, wrappers, frame
     }
   }
 
-  function targetAt(x, y, id) {
+  function targetAt(x, y, id, dragGeometry) {
     const hit = doc.elementFromPoint(x, y);
     const zone = zones.find(node => node === hit || node.contains(hit));
     if (zone) return {parent:zone.dataset.parent, slot:zone.dataset.slot, index:Number(zone.dataset.index)};
@@ -189,18 +236,93 @@ export function mountWidgetTreeDrag({root, page, tree, elements, wrappers, frame
         y:Math.round((y - box.top) / scale)};
       return {rect};
     }
-    const scale = frame?.getScale() ?? 1;
-    const cell = box.width / Number(grid.getColumn());
+    const columns = Number(grid.getColumn());
+    const cell = box.width / columns;
+    const scale = box.width / surface.offsetWidth;
     const rowHeight = grid.getCellHeight() * scale;
-    return {grid:{...source.grid, col:Math.floor((x - box.left) / cell) + 1,
-      row:Math.floor((y - box.top) / rowHeight) + 1}};
+    const widgetBox = wrappers.get(id)?.getBoundingClientRect();
+    const width = dragGeometry?.width ?? widgetBox?.width;
+    const height = dragGeometry?.height ?? widgetBox?.height;
+    if (!(cell > 0 && rowHeight > 0 && width > 0 && height > 0)) {
+      throw new Error('Rastergröße des Widgets konnte nicht ermittelt werden.');
+    }
+    const w = Math.max(1, Math.min(columns, Math.round(width / cell)));
+    const h = Math.max(1, Math.min(1000, Math.round(height / rowHeight)));
+    const col = Math.max(1, Math.min(columns - w + 1,
+      Math.round((x - box.left - (dragGeometry?.grabX ?? 0.5) * width) / cell) + 1));
+    const row = Math.max(1, Math.min(1001 - h,
+      Math.round((y - box.top - (dragGeometry?.grabY ?? 0.5) * height) / rowHeight) + 1));
+    return {grid:{col,row,w,h}};
+  }
+
+  function containerLocation(x, y, id) {
+    const hits = doc.elementsFromPoint(x, y);
+    const node = hits.flatMap(element => element.localName === 'cms-widget-container'
+      ? [...tree.nodes.values()].filter(item => elements.get(item.widget.id) === element && !insideSubtree(id, item)) : [])[0];
+    if (!node) return null;
+    const container = elements.get(node.widget.id);
+    const areas = [...container.shadowRoot.querySelectorAll('.area:not([hidden])')];
+    const area = areas.find(item => {
+      const box = item.getBoundingClientRect();
+      return y >= box.top && y <= box.bottom;
+    }) ?? areas[areas.length - 1] ?? container.shadowRoot.querySelector('.area:has(slot[name="content"])');
+    const slot = area?.querySelector('slot');
+    if (!slot) throw new Error('Keine sichtbare Inhaltsfläche für das Widget vorhanden.');
+    return {node, area, slot};
+  }
+
+  function containerTarget(x, y, id, width, height, grabX, grabY) {
+    const location = containerLocation(x, y, id);
+    if (!location) return null;
+    const {node, area, slot} = location;
+    const wasHidden = area.hidden;
+    if (wasHidden) area.hidden = false;
+    try {
+      const slotBox = slot.getBoundingClientRect();
+      const scale = slot.offsetWidth ? slotBox.width / slot.offsetWidth : 0;
+      if (!scale) throw new Error('Größe der Inhaltsfläche konnte nicht ermittelt werden.');
+      const slotName = slot.name;
+      const slotWidth = slot.offsetWidth;
+      const gap = Math.round(Number.parseFloat(doc.defaultView.getComputedStyle(slot).rowGap) || 0);
+      const columns = Math.max(1, Math.min(12, Math.round((width / scale + gap) * 12 / (slotWidth + gap))));
+      const logicalWidth = (slotWidth + gap) * columns / 12 - gap;
+      const size = {width:columns, height:Math.max(40, Math.min(2000, Math.round(height / scale)))};
+      const position = {
+        x:Math.max(0, Math.min(2000, Math.floor(slotWidth - logicalWidth),
+          Math.round((x - slotBox.left - grabX * width) / scale))),
+        y:Math.max(0, Math.min(2000, Math.round((y - slotBox.top - grabY * height) / scale))),
+      };
+      const children = tree.children(node.widget.id, slotName).filter(child => child.widget.id !== id);
+      const entries = children
+        .map(child => {
+          const wrapper = wrappers.get(child.widget.id);
+          if (!wrapper || wrapper.hidden) return null;
+          const geometry = positionGeometry(wrapper, child.widget.id);
+          return {id:child.widget.id, geometry, width:wrapper.offsetWidth};
+        }).filter(Boolean).sort((a,b) => a.geometry.position.y - b.geometry.position.y);
+      const siblings = displaceWidgetSiblings({x:position.x,y:position.y,width:logicalWidth,height:size.height},
+        entries.map(({id, width:childWidth, geometry}) => ({id, x:geometry.position.x, y:geometry.position.y,
+          width:childWidth, height:geometry.size.height})), gap).map((item, index) => ({
+            id:item.id, position:{x:item.x,y:item.y}, size:entries[index].geometry.size,
+          }));
+      return {parent:node.widget.id,slot:slotName,index:children.length,position,size,siblings};
+    } finally {
+      if (wasHidden) area.hidden = true;
+    }
   }
 
   function down(event, id) {
     if (event.button !== 0 || active || resize || positioning || root.inert) return;
     event.preventDefault();
     event.stopPropagation();
-    active = {id, pointerId:event.pointerId, startX:event.clientX, startY:event.clientY,
+    if (wrappers.get(id)?.classList.contains('cms-widget-selected')
+      && root.querySelectorAll('.cms-widget-tree-child.cms-widget-selected').length > 1) {
+      editing.onTreeError(new Error('Bitte zuerst die Mehrfachauswahl aufheben.'));
+      return;
+    }
+    let sourceSiblings, sourceError;
+    try { sourceSiblings = compactSource(id); } catch (error) { sourceError = error; }
+    active = {id, sourceSiblings, sourceError, pointerId:event.pointerId, startX:event.clientX, startY:event.clientY,
       x:event.clientX, y:event.clientY, dragging:false};
   }
 
@@ -297,7 +419,7 @@ export function mountWidgetTreeDrag({root, page, tree, elements, wrappers, frame
     const slotBox = slot.getBoundingClientRect();
     const placement = tree.nodes.get(id).widget.placement;
     return {
-      scale, slotWidth, maxX:Math.max(0, Math.min(2000, Math.floor(slotWidth - wrapper.offsetWidth))),
+        scale, slotWidth, maxX:Math.max(0, Math.min(2000, Math.floor(slotWidth - wrapper.offsetWidth))),
       position:placement.position ?? {
         x:Math.max(0, Math.min(2000, Math.round((box.left - slotBox.left) / scale))),
         y:Math.max(0, Math.min(2000, Math.round((box.top - slotBox.top) / scale))),
@@ -307,6 +429,33 @@ export function mountWidgetTreeDrag({root, page, tree, elements, wrappers, frame
         height:Math.max(40, Math.min(2000, Math.round(wrapper.offsetHeight))),
       },
     };
+  }
+
+  function compactSource(id) {
+    const source = tree.nodes.get(id)?.widget;
+    if (!source?.placement?.parent) return undefined;
+    const entries = tree.children(source.placement.parent, source.placement.slot)
+      .map(node => ({id:node.widget.id, widget:node.widget, wrapper:wrappers.get(node.widget.id)}));
+    if (entries.length < 2) return [];
+    const removed = entries.find(entry => entry.id === id);
+    if (!removed?.wrapper || removed.wrapper.hidden) throw new Error('Position des entfernten Widgets konnte nicht ermittelt werden.');
+    removed.geometry = positionGeometry(removed.wrapper, removed.id);
+    for (const entry of entries) {
+      if (entry === removed) continue;
+      if (!entry.wrapper) throw new Error('Ein Geschwisterwidget konnte nicht ermittelt werden.');
+      if (!entry.wrapper.hidden) entry.geometry = positionGeometry(entry.wrapper, entry.id);
+      else if (entry.widget.placement?.position && entry.widget.placement?.size) {
+        entry.geometry = {position:entry.widget.placement.position, size:entry.widget.placement.size};
+      } else throw new Error('Verborgene Containerinhalte müssen vor dem Herausziehen sichtbar sein.');
+    }
+    const gap = Math.round(Number.parseFloat(doc.defaultView.getComputedStyle(removed.wrapper.assignedSlot).rowGap) || 0);
+    return compactWidgetSiblings({x:removed.geometry.position.x, y:removed.geometry.position.y,
+      width:removed.wrapper.offsetWidth, height:removed.geometry.size.height},
+    entries.filter(entry => entry !== removed).map(entry => ({
+      id:entry.id, x:entry.geometry.position.x, y:entry.geometry.position.y,
+      width:entry.wrapper.hidden ? Math.max(1, (removed.geometry.slotWidth + 12) * entry.geometry.size.width / 12 - 12)
+        : entry.wrapper.offsetWidth, height:entry.geometry.size.height, size:entry.geometry.size,
+    })),gap).map(entry => ({id:entry.id,position:{x:entry.x,y:entry.y},size:entry.size}));
   }
 
   function openPosition(id, wrapper) {
@@ -368,6 +517,8 @@ export function mountWidgetTreeDrag({root, page, tree, elements, wrappers, frame
 
   function clearPosition() {
     if (!positioning) return;
+    clearTarget();
+    positioning.ghost?.remove();
     const {wrapper, entries} = positioning;
     for (const entry of entries) {
       entry.wrapper.style.cssText = entry.style;
@@ -389,20 +540,29 @@ export function mountWidgetTreeDrag({root, page, tree, elements, wrappers, frame
     const dx = (x - positioning.x - (slot.left - slotLeft)) / geometry.scale;
     const dy = (y - positioning.y - (slot.top - slotTop)) / geometry.scale;
     if (!positioning.next && Math.hypot(dx, dy) < 4) return;
-    const nextX = Math.max(0, Math.min(geometry.maxX, Math.round(geometry.position.x + dx)));
-    const nextY = Math.max(0, Math.min(2000, Math.round(geometry.position.y + dy)));
+    const group = positioning.entries.filter(item => positioning.selected.has(item.id));
+    const deltaX = Math.max(...group.map(item => -item.geometry.position.x),
+      Math.min(Math.round(dx), ...group.map(item => item.geometry.maxX - item.geometry.position.x)));
+    const deltaY = Math.max(...group.map(item => -item.geometry.position.y),
+      Math.min(Math.round(dy), ...group.map(item => 2000 - item.geometry.position.y)));
+    const nextX = geometry.position.x + deltaX;
+    const nextY = geometry.position.y + deltaY;
     positioning.next = {x:nextX,y:nextY};
-    const entries = positioning.entries.filter(item => item.wrapper !== wrapper)
+    const entries = positioning.entries.filter(item => !positioning.selected.has(item.id))
       .sort((a,b) => a.geometry.position.y - b.geometry.position.y);
     try {
-      const moved = {x:nextX, y:nextY, width:wrapper.offsetWidth, height:geometry.size.height};
+      const moved = group.map(item => ({id:item.id,x:item.geometry.position.x + deltaX,
+        y:item.geometry.position.y + deltaY,width:item.width,height:item.geometry.size.height}));
       const siblings = entries.map(({id, width, geometry:other}) => ({
         id, x:other.position.x, y:other.position.y, width, height:other.size.height,
       }));
       const displaced = displaceWidgetSiblings(moved, siblings, positioning.gap);
-      positioning.siblings = displaced.map((item, index) => ({
+      positioning.siblings = [...group.filter(item => item.wrapper !== wrapper).map(item => ({
+        id:item.id, position:{x:item.geometry.position.x + deltaX,y:item.geometry.position.y + deltaY},
+        size:item.geometry.size,
+      })), ...displaced.map((item, index) => ({
         id:item.id, position:{x:item.x,y:item.y}, size:entries[index].geometry.size,
-      }));
+      }))];
       positioning.error = undefined;
     } catch (error) {
       positioning.error = error;
@@ -411,6 +571,25 @@ export function mountWidgetTreeDrag({root, page, tree, elements, wrappers, frame
     fitTools();
     positioning.cursorX = x;
     positioning.cursorY = y;
+    markTarget(positioning.id, x, y, tree.nodes.get(positioning.id).widget.placement.parent);
+    const parentBox = wrapper.parentElement.getBoundingClientRect();
+    const outside = x < parentBox.left || x > parentBox.right || y < parentBox.top || y > parentBox.bottom;
+    if (outside) {
+      if (!positioning.ghost) {
+        positioning.ghost = doc.createElement('div');
+        positioning.ghost.className = 'cms-widget-tree-ghost';
+        positioning.ghost.textContent = tree.nodes.get(positioning.id).widget.title || positioning.id;
+        doc.body.append(positioning.ghost);
+      }
+      Object.assign(positioning.ghost.style, {
+        left:`${x - positioning.grabX * positioning.width}px`,
+        top:`${y - positioning.grabY * positioning.height}px`,
+        width:`${positioning.width}px`, height:`${positioning.height}px`,
+      });
+    } else {
+      positioning.ghost?.remove();
+      positioning.ghost = undefined;
+    }
     applyWidgetTreeSize(wrapper, {placement:{size:geometry.size, position:positioning.next}});
     for (const sibling of positioning.siblings) {
       const entry = positioning.entries.find(item => item.id === sibling.id);
@@ -427,10 +606,12 @@ export function mountWidgetTreeDrag({root, page, tree, elements, wrappers, frame
       editing.onTreeError(new Error('Im Smartphone-Hochformat werden Kinder automatisch angeordnet; Position bitte in der Desktopansicht ändern.'));
       return;
     }
+
     let geometry;
     try { geometry = positionGeometry(wrapper, id); }
     catch (error) { editing.onTreeError(error); return; }
     const slotBox = wrapper.assignedSlot.getBoundingClientRect();
+    const box = wrapper.getBoundingClientRect();
     const placement = tree.nodes.get(id).widget.placement;
     let entries;
     try {
@@ -443,13 +624,27 @@ export function mountWidgetTreeDrag({root, page, tree, elements, wrappers, frame
       }).filter(Boolean);
     } catch (error) { editing.onTreeError(error); return; }
     const gap = Math.round(Number.parseFloat(doc.defaultView.getComputedStyle(wrapper.assignedSlot).rowGap) || 0);
+    const selected = new Set(entries.filter(entry => entry.wrapper.classList.contains('cms-widget-selected'))
+      .map(entry => entry.id));
+    selected.add(id);
+    let sourceSiblings, sourceError;
+    try { sourceSiblings = compactSource(id); } catch (error) { sourceError = error; }
     positioning = {id, wrapper, geometry, entries, gap, pointerId:event.pointerId, x:event.clientX, y:event.clientY,
       slotTop:slotBox.top, slotLeft:slotBox.left,
-      next:null};
+      width:box.width, height:box.height, grabX:(event.clientX - box.left) / box.width,
+      grabY:(event.clientY - box.top) / box.height,
+      sourceSiblings, sourceError, selected, next:null};
   }
 
   function openPlacement(id) {
+    if (wrappers.get(id)?.classList.contains('cms-widget-selected')
+      && root.querySelectorAll('.cms-widget-tree-child.cms-widget-selected').length > 1) {
+      editing.onTreeError(new Error('Bitte zuerst die Mehrfachauswahl aufheben.'));
+      return;
+    }
     const source = tree.nodes.get(id).widget;
+    let sourceSiblings, sourceError;
+    try { sourceSiblings = compactSource(id); } catch (error) { sourceError = error; }
     const dialog = doc.createElement('dialog');
     dialog.className = 'cms-widget-tree-move-dialog';
     dialog.setAttribute('aria-label', 'Widget positionieren');
@@ -536,6 +731,12 @@ export function mountWidgetTreeDrag({root, page, tree, elements, wrappers, frame
           ? {rect:{...source.rect, x:Number(first.value), y:Number(second.value)}}
           : {grid:{...source.grid, col:Number(first.value), row:Number(second.value)}}
         : {...targets[Number(select.value)], index:Number(position.value) - 1};
+      if (sourceError && (target.parent !== source.placement?.parent || target.slot !== source.placement?.slot)) {
+        editing.onTreeError(sourceError);
+        return;
+      }
+      if (sourceSiblings && (target.parent !== source.placement.parent || target.slot !== source.placement.slot))
+        target.sourceSiblings = sourceSiblings;
       dialog.close();
       editing.onTreeMove(id, target);
     });
@@ -598,13 +799,47 @@ export function mountWidgetTreeDrag({root, page, tree, elements, wrappers, frame
   }, options);
   doc.addEventListener('pointerup', event => {
     if (positioning?.pointerId === event.pointerId) {
-      const {id, geometry, next, siblings, error} = positioning;
+      const {id, geometry, next, siblings, error, wrapper, width, height, grabX, grabY, sourceSiblings, sourceError, selected} = positioning;
+      const parent = wrapper.parentElement.getBoundingClientRect();
+      const outside = event.clientX < parent.left || event.clientX > parent.right
+        || event.clientY < parent.top || event.clientY > parent.bottom;
+      let target;
+      let targetError;
+      let transfer = outside;
+      if (next) {
+        try {
+          const location = containerLocation(event.clientX, event.clientY, id);
+          const placement = tree.nodes.get(id).widget.placement;
+          transfer ||= Boolean(location && (location.node.widget.id !== placement.parent || location.slot.name !== placement.slot));
+          if (transfer && selected.size > 1) throw new Error('Mehrfachauswahl kann nicht einzeln aus dem Container übertragen werden.');
+          if (transfer && sourceError) throw sourceError;
+          if (transfer && location) target = containerTarget(event.clientX, event.clientY, id, width, height, grabX, grabY);
+          if (transfer && !target) {
+            target = targetAt(event.clientX, event.clientY, id, {width,height,grabX,grabY});
+            if (target.rect) {
+              const box = frame.canvas.getBoundingClientRect();
+              const scale = frame.getScale();
+              const rect = {...target.rect, x:Math.round((event.clientX - box.left - grabX * width) / scale),
+                y:Math.round((event.clientY - box.top - grabY * height) / scale),
+                w:Math.round(width / scale), h:Math.round(height / scale)};
+              const widgets = page.widgets.filter(widget => widget.id !== id && widget.placement?.parent === undefined);
+              if (frame.navigationRect) widgets.push({rect:frame.navigationRect});
+              target.rect = freeformGesture(rect, 'move', 0, 0, page.canvas, widgets, event.altKey).rect;
+            }
+          }
+        } catch (reason) { targetError = reason; }
+      }
+      if (target && transfer) {
+        const source = tree.nodes.get(id).widget.placement;
+        if (target.parent !== source.parent || target.slot !== source.slot) target.sourceSiblings = sourceSiblings;
+      }
       clearPosition();
       if (next) {
         suppressClick = true;
         doc.defaultView.setTimeout(() => { suppressClick = false; }, 0);
-        if (error) editing.onTreeError(error);
-        else editing.onTreeMove(id, {position:next, size:geometry.size, siblings});
+        if (targetError || (!transfer && error)) editing.onTreeError(targetError || error);
+        else if (transfer) editing.onTreeMove(id, target);
+        else editing.onTreeMove(id, {position:next, size:geometry.size, siblings}, [...selected]);
       }
       return;
     }
@@ -616,7 +851,7 @@ export function mountWidgetTreeDrag({root, page, tree, elements, wrappers, frame
       return;
     }
     if (!active || active.pointerId !== event.pointerId) return;
-    const {id, dragging} = active;
+    const {id, dragging, sourceSiblings, sourceError} = active;
     if (!dragging) {
       clear();
       openPlacement(id);
@@ -628,6 +863,10 @@ export function mountWidgetTreeDrag({root, page, tree, elements, wrappers, frame
     let target;
     try {
       target = targetAt(event.clientX, event.clientY, id);
+      const source = tree.nodes.get(id).widget.placement;
+      if (sourceError && (target.parent !== source?.parent || target.slot !== source?.slot)) throw sourceError;
+      if (sourceSiblings && (target.parent !== source.parent || target.slot !== source.slot))
+        target.sourceSiblings = sourceSiblings;
     } catch (error) {
       clear();
       editing.onTreeError(error);
@@ -660,9 +899,14 @@ export function mountWidgetTreeDrag({root, page, tree, elements, wrappers, frame
     if (!suppressClick || event.detail === 0) return;
     suppressClick = false;
     event.preventDefault();
-    event.stopPropagation();
+    event.stopImmediatePropagation();
   }, {capture:true, signal:events.signal});
   return {
+    markTarget,
+    clearTarget,
+    containerTarget(id, x, y, width, height, grabX, grabY) {
+      return containerTarget(x, y, id, width, height, grabX, grabY);
+    },
     add(button, id) {
       button.addEventListener('pointerdown', event => down(event, id), options);
       button.addEventListener('click', event => {
@@ -677,6 +921,8 @@ export function mountWidgetTreeDrag({root, page, tree, elements, wrappers, frame
       move.className = 'cms-widget-drag';
       move.setAttribute('aria-label', 'Widget im Container verschieben');
       move.title = 'Widget im Container verschieben';
+      // GridStack also registers touch handlers on descendant drag handles.
+      move.addEventListener('touchstart', event => event.stopImmediatePropagation(), options);
       move.addEventListener('pointerdown', event => {
         positionDown(event, wrapper, id);
       }, options);
@@ -710,6 +956,7 @@ export function mountWidgetTreeDrag({root, page, tree, elements, wrappers, frame
           }, options);
         }
         position.className = `cms-widget-tree-position cms-widget-tree-position-${edge}`;
+        position.addEventListener('touchstart', event => event.stopImmediatePropagation(), options);
         position.addEventListener('pointerdown', event => positionDown(event, wrapper, id), options);
         handles.append(position);
       }
@@ -720,6 +967,7 @@ export function mountWidgetTreeDrag({root, page, tree, elements, wrappers, frame
         button.dataset.dir = dir;
         button.title = `Widgetgröße ${dir} ziehen; per Tastatur Einstellungen öffnen`;
         button.setAttribute('aria-label', button.title);
+        button.addEventListener('touchstart', event => event.stopImmediatePropagation(), options);
         button.addEventListener('pointerdown', event => resizeDown(event, wrapper, id, dir), options);
         button.addEventListener('click', event => {
           event.stopPropagation();
@@ -731,6 +979,6 @@ export function mountWidgetTreeDrag({root, page, tree, elements, wrappers, frame
     },
     select,
     refresh:fitTools,
-    destroy() { select(null); clearPosition(); clearResize(); clear(); events.abort(); },
+    destroy() { select(null); clearTarget(); clearPosition(); clearResize(); clear(); events.abort(); },
   };
 }

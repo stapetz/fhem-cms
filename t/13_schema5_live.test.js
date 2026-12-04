@@ -165,6 +165,7 @@ test('schema 5 live page refreshes, reconnects and ignores results after stop', 
       replaceChildren(...children) { this.children = children; }
       setAttribute(name, value) { this.attributes[name] = value; }
       removeAttribute(name) { delete this.attributes[name]; }
+      addEventListener() {}
     }
     globalThis.document.createElement = (tag) => new Element(tag);
     const { mountSchema5Widgets } = await import('../www/fhem-cms/js/fcui-schema5-widgets.js');

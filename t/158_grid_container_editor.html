@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="de">
+<meta charset="utf-8">
+<title>Rastercontainer im Editor</title>
+<link rel="stylesheet" href="../www/fhem-cms/css/fhem-cms.css">
+<link rel="stylesheet" href="../www/fhem-cms/css/fcui-gridstack.css">
+<main class="cms-shell"><section id="editor" style="width:1000px"></section></main>
+<pre id="result">RUNNING</pre>
+<script type="module">
+import { GridStack } from '../www/fhem-cms/js/fcui-runtime.js';
+import { Schema5Editor } from '../www/fhem-cms/js/fcui-schema5-editor.js';
+import { Schema5DraftController } from '../www/fhem-cms/js/fcui-schema5-draft.js';
+
+const root = document.querySelector('#editor');
+const output = document.querySelector('#result');
+const live = {schemaVersion:7,theme:'dark',settings:{layoutMode:'grid',gridColumns:12},
+  navigation:{orientation:'horizontal',grid:{col:1,row:1,w:12,h:1}},
+  pages:[{id:'one',title:'Systemstatus',widgets:[
+    {id:'container',type:'fhem-container',grid:{col:1,row:2,w:5,h:4}},
+    {id:'status',type:'system-monitor',grid:{col:7,row:2,w:4,h:3},
+      placement:{parent:'container',slot:'content',order:0}},
+    {id:'free',type:'text',html:'Frei',grid:{col:8,row:2,w:2,h:2}},
+    {id:'other',type:'text',html:'Nachbar',grid:{col:10,row:2,w:2,h:2}},
+  ]}]};
+let state = {live:structuredClone(live),draft:null,token:'a'.repeat(64)}, writes = 0;
+const controller = new Schema5DraftController({widgetTreeSupported:true,
+  read:async () => structuredClone(state),
+  save:async (draft,token) => {
+    if (token !== state.token) throw new Error('Zustand veraltet');
+    writes++;
+    state = {live:state.live,draft:structuredClone(draft),token:writes.toString(16).padStart(64,'0')};
+  },
+  publish:async () => { throw new Error('Keine Veröffentlichung'); },
+  discard:async () => { throw new Error('Kein Verwerfen'); },
+});
+const editor = new Schema5Editor({GridStack,root,controller,browser:window,
+  services:{widgetTreeSupported:true,setCommand:async () => { throw new Error('Kein Befehl'); }},
+  client:{jsonlist:async () => [],subscribe() {},unsubscribe() {}}});
+try {
+  await editor.start();
+  window.gridContainerTest = {
+    state:() => ({writes,draft:structuredClone(state.draft),status:root.querySelector('.cms-status')?.textContent}),
+    rendered:() => {
+      const {x,y,w,h} = root.querySelector('[gs-id="container"]').gridstackNode;
+      return {col:x+1,row:y+1,w,h};
+    },
+    controls:() => {
+      const wrapper = root.querySelector('[gs-id="container"]');
+      return {pencil:getComputedStyle(wrapper.querySelector(':scope > .cms-container-edit')).visibility,
+        settings:getComputedStyle(wrapper.querySelector(':scope > .cms-widget-tools > .cms-widget-config')).visibility};
+    },
+    widgetPoint:id => {
+      const wrapper = root.querySelector(`[gs-id="${id}"]`);
+      if (!wrapper.classList.contains('cms-widget-selected')) wrapper.click();
+      const node = wrapper.querySelector(':scope > .cms-widget-drag');
+      const box = node.getBoundingClientRect();
+      return {x:box.left + box.width / 2,y:box.top + box.height / 2,
+        hit:document.elementFromPoint(box.left + box.width / 2,box.top + box.height / 2) === node};
+    },
+    containerPoint:() => {
+      const box = root.querySelector('[gs-id="container"] > .grid-stack-item-content cms-widget-container').getBoundingClientRect();
+      return {x:box.left + box.width / 2,y:box.top + box.height / 2};
+    },
+    select:() => {
+      const wrapper = root.querySelector('[gs-id="container"]');
+      if (!wrapper.classList.contains('cms-widget-selected')) wrapper.querySelector(':scope > .cms-container-edit').click();
+    },
+    point:selector => {
+      const node = root.querySelector(`[gs-id="container"] > ${selector}`);
+      const box = node.getBoundingClientRect();
+      const point = {x:box.left + box.width / 2,y:box.top + box.height / 2};
+      return {...point,hit:document.elementFromPoint(point.x,point.y) === node};
+    },
+    restart:async () => { editor.stop(); await editor.start(); },
+  };
+  output.dataset.result = 'pass';
+  output.textContent = '{"checks":1}';
+} catch (error) {
+  output.dataset.result = 'fail';
+  output.textContent = error.stack || String(error);
+}
+</script>

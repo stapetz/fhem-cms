@@ -260,14 +260,17 @@ export function applySchema5GridItems(config, pageId, items) {
   const result = structuredClone(config);
   result.navigation.grid = positions.get(NAVIGATION);
   const page = result.pages.find((entry) => entry.id === pageId);
-  if (!isFreeform(page)) for (const widget of page.widgets) widget.grid = positions.get(widget.id);
+  if (!isFreeform(page)) for (const widget of page.widgets) {
+    if (widget.placement?.parent === undefined) widget.grid = positions.get(widget.id);
+  }
   if (['col', 'row', 'w', 'h'].some((key) => result.navigation.grid[key] !== Number(config.navigation.grid[key]))) {
     // Only navigation collisions may trigger reflow; unrelated widget overlaps remain invalid.
     validateLayout(result, false);
     for (const entry of result.pages) {
       if (isFreeform(entry)) continue;
       const placed = [result.navigation.grid];
-      const ordered = [...entry.widgets].sort((a, b) => a.grid.row - b.grid.row || a.grid.col - b.grid.col);
+      const ordered = entry.widgets.filter(widget => widget.placement?.parent === undefined)
+        .sort((a, b) => a.grid.row - b.grid.row || a.grid.col - b.grid.col);
       for (const widget of ordered) {
         widget.grid = moveBelowCollisions(widget.grid, placed, Number(result.settings.gridColumns));
         placed.push(widget.grid);
@@ -381,7 +384,7 @@ export function createSchema5Grid(GridStack, element, config, pageId, renderCont
   }
   const grid = GridStack.init({ column: columns, maxRow: 1000, minRow: editable ? 8 * columns / 12 : 0, mode: 'float', staticGrid: true,
     margin: 0,
-    draggable: { handle: '.cms-widget-drag' }, resizable: { handles: 'n,ne,e,se,s,sw,w,nw' } }, element);
+    draggable: { handle: '.cms-grid-widget-drag' }, resizable: { handles: 'n,ne,e,se,s,sw,w,nw' } }, element);
   if (!grid) throw new Error(`${columns}-Spalten-Raster konnte nicht angelegt werden`);
   try {
     if (grid.getColumn() !== columns) throw new Error(`${columns}-Spalten-Raster konnte nicht angelegt werden`);

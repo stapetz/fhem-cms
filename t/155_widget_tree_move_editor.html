@@ -50,11 +50,11 @@ try {
     client:{jsonlist:async () => [],subscribe() {},unsubscribe() {}}});
   await editor.start();
   await waitFor(() => root.querySelector('[data-widget-id="child"] .cms-widget-tree-drag'));
-  const editMenu = [...root.querySelectorAll('.cms-menu')].find(menu => menu.querySelector('summary')?.textContent === 'Bearbeiten');
-  const editButtons = [...editMenu.querySelectorAll('button')];
-  check(editButtons[0].textContent === 'Container hinzufügen' && editButtons[1].textContent === 'Widget hinzufügen',
-    'container insertion is the first edit action above widget insertion');
-  editButtons[0].click();
+  const insertMenu = [...root.querySelectorAll('.cms-menu')].find(menu => menu.querySelector('summary')?.textContent === 'Einfügen');
+  const insertButtons = [...insertMenu.querySelectorAll('button')];
+  check(insertButtons.slice(0,3).map(button => button.textContent).join('|')
+    === 'Container hinzufügen|Widget hinzufügen|Gerät hinzufügen', 'insert menu offers container, widget and device in order');
+  insertButtons[0].click();
   await waitFor(() => root.querySelector('.cms-widget-dialog-host cms-widget-container')?.shadowRoot.querySelector('[data-dialog]')?.open);
   const createDialog = root.querySelector('.cms-widget-dialog-host cms-widget-container').shadowRoot.querySelector('[data-dialog]');
   check(![...createDialog.querySelectorAll('label')].filter(label => /Höhe im Container|Breite \(Spalten|Reihenfolge in der Inhaltsfläche/.test(label.textContent))
@@ -62,8 +62,8 @@ try {
   createDialog.querySelector('.actions button[type=button]').click();
   await waitFor(() => !root.querySelector('.cms-widget-dialog-host'));
   check(writes === 0, 'cancelling new container does not save');
-  await waitFor(() => !editButtons[1].disabled);
-  editButtons[1].click();
+  await waitFor(() => !insertButtons[1].disabled);
+  insertButtons[1].click();
   await waitFor(() => root.querySelector('.cms-widget-choice'));
   check(![...root.querySelectorAll('.cms-widget-choice')].some(button => button.textContent === 'Widget-Container'),
     'normal widget insertion does not list the special container');
@@ -320,7 +320,7 @@ try {
     pages:[{id:'one',title:'Home',layoutMode:'freeform',canvas:{width:1000,height:1000},widgets:[
       {id:'container',type:'fhem-container',title:'Container',rect:{x:50,y:100,w:620,h:800}},
       ...[['a',5,440],['b',6,338],['chart',12,354],['text',12,399]].map(([id,width,height],order) =>
-        ({id,type:'text',html:id,rect:{x:0,y:0,w:300,h:200},
+        ({id,type:'text',html:id,rect:{x:0,y:0,w:300,h:200},...(id === 'b' ? {groupId:'existing-group'} : {}),
           placement:{parent:'container',slot:'header',order,size:{width,height}}})),
     ]}]};
   state = {live:realistic,draft:null,token:'a'.repeat(64)};
@@ -337,6 +337,8 @@ try {
   pointer(document,'pointerup',realBox.left + realBox.width / 2,realBox.top + realBox.height / 2 + 500 * scale);
   await waitFor(() => writes === 15 && !realChild.isConnected);
   const realisticPositions = state.draft.pages[0].widgets.slice(1).map(widget => widget.placement.position);
+  check(state.draft.pages[0].widgets.find(widget => widget.id === 'b').groupId === 'existing-group',
+    'positioning an already grouped child preserves its group');
   check(realisticPositions[1].y >= 499 && realisticPositions.every(Boolean),
     'scaled four-widget container saves the dragged widget and all sibling positions');
   check(realisticPositions[2].y >= realisticPositions[1].y + 338
@@ -359,6 +361,95 @@ try {
   const restoredSlot = realChild.assignedSlot.getBoundingClientRect();
   check(Math.abs((realChild.getBoundingClientRect().top - restoredSlot.top) / scale - realisticPositions[1].y) < 2,
     'restored widget is rendered at its saved position, not merely styled with it');
+  realChild.click();
+  const secondBox = realChild.getBoundingClientRect();
+  const owner = realChild.parentElement;
+  const ownerBox = owner.getBoundingClientRect();
+  const secondStart = {x:secondBox.left + secondBox.width / 2,y:secondBox.top + secondBox.height / 2};
+  pointer(realChild.querySelector(':scope > .cms-widget-drag'),'pointerdown',secondStart.x,secondStart.y);
+  for (let i = 0; i < 5; i++) {
+    owner.scrollTop = owner.scrollHeight;
+    pointer(document,'pointermove',secondStart.x,ownerBox.bottom - 8);
+    await owner.updateComplete;
+  }
+  pointer(document,'pointerup',secondStart.x,ownerBox.bottom - 8);
+  await waitFor(() => writes === 16 && !realChild.isConnected);
+  const afterScroll = state.draft.pages[0].widgets;
+  const imagePosition = afterScroll.find(widget => widget.id === 'b').placement;
+  const textPosition = afterScroll.find(widget => widget.id === 'text').placement;
+  check(imagePosition.position.y >= textPosition.position.y + textPosition.size.height,
+    `grouped image can be moved below the text after scrolling inside the container: ${JSON.stringify({imagePosition,textPosition,scroll:owner.scrollTop,height:owner.scrollHeight,client:owner.clientHeight})}`);
+  editor.stop();
+  await editor.start();
+  await waitFor(() => root.querySelector('[data-widget-id="b"][data-widget-positioned]'));
+  check(root.querySelector('[data-widget-id="b"]').style.getPropertyValue('--cms-child-y')
+    === `${imagePosition.position.y}px`, 'position below the text survives a second editor reload');
+  realChild = root.querySelector('[data-widget-id="b"]');
+  realChild.scrollIntoView({block:'nearest'});
+  await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  realChild.click();
+  const extractionBox = realChild.getBoundingClientRect();
+  const canvasBox = root.querySelector('.cms-freeform-canvas').getBoundingClientRect();
+  const extractionStart = {x:extractionBox.left + extractionBox.width / 2,
+    y:extractionBox.top + extractionBox.height / 2};
+  const extractionEnd = {x:canvasBox.left + 850 * scale,y:canvasBox.top + 500 * scale};
+  pointer(realChild.querySelector(':scope > .cms-widget-drag'),'pointerdown',extractionStart.x,extractionStart.y);
+  pointer(document,'pointermove',extractionEnd.x,extractionEnd.y);
+  pointer(document,'pointerup',extractionEnd.x,extractionEnd.y);
+  await waitFor(() => writes === 17 && !realChild.isConnected);
+  const extracted = state.draft.pages[0].widgets.find(widget => widget.id === 'b');
+  check(!extracted.placement.parent && extracted.groupId === 'existing-group',
+    'direct extraction saves the page placement without losing the group');
+  editor.stop();
+  await editor.start();
+  await waitFor(() => root.querySelector('.cms-freeform-widget[data-widget-id="b"]'));
+  check(root.querySelector('.cms-freeform-widget[data-widget-id="b"]').style.left === `${extracted.rect.x}px`,
+    'direct extraction survives an editor restart');
+  const insertionDraft = structuredClone(state.draft);
+  insertionDraft.pages[0].widgets.find(widget => widget.id === 'a').placement.slot = 'content';
+  await controller.saveDraft(insertionDraft, controller.snapshot().token);
+  editor.stop();
+  await editor.start();
+  await waitFor(() => root.querySelector('[data-widget-id="a"][slot="content"]'));
+  const destination = root.querySelector('.cms-freeform-widget[data-widget-id="container"]');
+  destination.querySelector(':scope > .cms-widget-drag').click();
+  check(destination.classList.contains('cms-widget-selected'), 'destination container is selected');
+  const menu = [...root.querySelectorAll('.cms-menu')].find(item => item.querySelector('summary')?.textContent === 'Einfügen');
+  menu.querySelector('button').click();
+  await waitFor(() => root.querySelector('.cms-widget-dialog-host cms-widget-container')?.shadowRoot.querySelector('[data-dialog]')?.open);
+  const nestedDialog = root.querySelector('.cms-widget-dialog-host cms-widget-container').shadowRoot.querySelector('[data-dialog]');
+  nestedDialog.querySelector('input[maxlength="64"]').value = 'Neuer Container';
+  nestedDialog.querySelector('input[maxlength="64"]').dispatchEvent(new Event('input',{bubbles:true,composed:true}));
+  nestedDialog.querySelector('form').requestSubmit();
+  await waitFor(() => writes === 19);
+  const inserted = state.draft.pages[0].widgets.find(widget => widget.title === 'Neuer Container');
+  check(inserted?.placement?.parent === 'container' && inserted.placement.slot === 'content',
+    'insert menu creates a nested container in the selected container');
+  const bottoms = state.draft.pages[0].widgets.filter(widget =>
+    widget.id !== inserted.id && widget.placement?.parent === 'container' && widget.placement.slot === 'content' && widget.placement.position)
+    .map(widget => widget.placement.position.y + widget.placement.size.height);
+  check(inserted.placement.position && inserted.placement.position.y >= Math.max(...bottoms),
+    `inserted container does not overlap positioned siblings: ${JSON.stringify({inserted,bottoms})}`);
+  await waitFor(() => root.querySelector('[data-widget-id="chart"]') && !destination.isConnected);
+  const chart = root.querySelector('[data-widget-id="chart"]');
+  const text = root.querySelector('[data-widget-id="text"]');
+  text.parentElement.scrollTop = text.parentElement.scrollHeight;
+  chart.click();
+  text.dispatchEvent(new MouseEvent('click',{bubbles:true,ctrlKey:true}));
+  check(root.querySelectorAll('.cms-widget-tree-child.cms-widget-selected').length === 2,
+    'two container siblings are selected in the editor');
+  const groupBox = text.getBoundingClientRect();
+  const ownerBounds = text.parentElement.getBoundingClientRect();
+  const groupStart = {x:groupBox.left + groupBox.width / 2,
+    y:Math.max(ownerBounds.top + 40, Math.min(ownerBounds.bottom - 40, groupBox.top + groupBox.height / 2))};
+  pointer(text.querySelector(':scope > .cms-widget-drag'),'pointerdown',groupStart.x,groupStart.y);
+  pointer(document,'pointermove',groupStart.x,groupStart.y - 20);
+  pointer(document,'pointerup',groupStart.x,groupStart.y - 20);
+  await new Promise(resolve => setTimeout(resolve,300));
+  check(writes === 20, `group drag persists: ${root.querySelector('[data-error]')?.textContent || root.textContent.slice(0,200)}`);
+  await waitFor(() => writes === 20 && !text.isConnected);
+  check(root.querySelectorAll('.cms-widget-tree-child.cms-widget-selected').length === 2,
+    'group selection is restored after saving and rerendering');
   output.dataset.result = 'pass';
   output.textContent = JSON.stringify({checks});
 } catch (error) {
