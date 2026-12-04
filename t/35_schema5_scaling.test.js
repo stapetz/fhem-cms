@@ -452,7 +452,14 @@ for (const [name, fixtures] of [
   ['Nested galleries remain scrollable and editable in an overlapping freeform container',
     [['153_widget_tree_scroll.html', 131], ['153_widget_tree_scroll.html?interactive=1', 131]]],
   ['Widget tree movement persists through the regular editor and rejects collisions',
-    [['155_widget_tree_move_editor.html', 54]]],
+    [['155_widget_tree_move_editor.html', 59]]],
+  ['Direct widget dragging crosses container and page boundaries',
+    [['157_widget_tree_direct_drag.html', 1], ['157_widget_tree_direct_drag.html?grid=1', 1],
+      ['157_widget_tree_direct_drag.html?touch=1', 1], ['157_widget_tree_direct_drag.html?grid=1&touch=1', 1],
+      ['157_widget_tree_direct_drag.html?grid=1&full=1', 1],
+      ['157_widget_tree_direct_drag.html?grid=1&touch=1&full=1', 1]]],
+  ['Grid container with system status can move and resize in the real editor',
+    [['158_grid_container_editor.html', 1]]],
   ['Nested freeform container moves across pages in the regular editor',
     [['156_widget_tree_move_freeform.html', 8]]],
   ['Slideshow widget renders, configures and handles navigation',
@@ -618,7 +625,9 @@ for (const [name, fixtures] of [
         '63_responsive_edges.html', '65_widget_dialogs.html', '88_volvoconnect.html',
         '89_volvoconnect_order.html', '95_weather.html', '96_popup_scroll.html', '111_close_buttons.html', '119_eventmonitor.html',
         '122_freeform_groups.html','123_floorplan_groups.html','145_slideshow_indicator_touch.html'].includes(fixture.split('?')[0])
-        || fixture === '153_widget_tree_scroll.html?interactive=1';
+        || fixture === '153_widget_tree_scroll.html?interactive=1'
+        || fixture.split('?')[0] === '157_widget_tree_direct_drag.html'
+        || fixture === '158_grid_container_editor.html';
       const interact = !interactive ? undefined : async command => {
         const evaluate = async expression => {
           const reply = await command('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true, timeout: 20000 });
@@ -633,6 +642,241 @@ for (const [name, fixtures] of [
         const failure = await evaluate(`document.querySelector('#result').dataset.result === 'fail'
           ? document.querySelector('#result').textContent : null`);
         assert.equal(failure, null, failure);
+        if (fixture === '158_grid_container_editor.html') {
+          const waitWrites = count => evaluate(`new Promise((resolve,reject) => {
+            let n=0; const timer=setInterval(() => {
+              const s=window.gridContainerTest.state();
+              if (s.writes >= ${count}) {clearInterval(timer); resolve(s); }
+              else if (++n > 200) {clearInterval(timer); reject(new Error(JSON.stringify(s))); }
+            },25);
+          })`);
+          const select = () => evaluate('window.gridContainerTest.select()');
+          const point = selector => evaluate(`window.gridContainerTest.point(${JSON.stringify(selector)})`);
+          const drag = async (start,dx,dy) => {
+            assert.equal(start.hit,true, `drag control must be reachable: ${JSON.stringify(start)}`);
+            await command('Input.dispatchMouseEvent',{type:'mouseMoved',x:start.x,y:start.y});
+            await command('Input.dispatchMouseEvent',{type:'mousePressed',x:start.x,y:start.y,button:'left',clickCount:1});
+            for (let n=1;n<=10;n++) await command('Input.dispatchMouseEvent',{
+              type:'mouseMoved',x:start.x+dx*n/10,y:start.y+dy*n/10,button:'left',buttons:1});
+            await command('Input.dispatchMouseEvent',{type:'mouseReleased',x:start.x+dx,y:start.y+dy,button:'left',clickCount:1});
+          };
+          await select();
+          for (const direction of ['n','ne','e','se','s','sw','w','nw']) {
+            const handle = await point(`.ui-resizable-${direction}`);
+            assert.equal(handle.hit,true,`${direction} resize point must not be covered`);
+          }
+          assert.equal((await point('.cms-container-edit')).hit,true,'container pencil remains accessible');
+          await drag(await point('.cms-widget-drag'),180,0);
+          let state = await waitWrites(1);
+          assert.ok(state.draft.pages[0].widgets[0].grid.col > 1, JSON.stringify(state));
+          assert.deepEqual(state.draft.pages[0].widgets[1].grid,{col:7,row:2,w:4,h:3});
+          await pause(250);
+          await select();
+          await drag(await point('.ui-resizable-se'),-250,0);
+          state = await waitWrites(2);
+          assert.ok(state.draft.pages[0].widgets[0].grid.w < 5, JSON.stringify(state));
+          assert.deepEqual(state.draft.pages[0].widgets[1].placement.parent,'container');
+          await select();
+          assert.deepEqual(await evaluate('window.gridContainerTest.controls()'),
+            {pencil:'hidden',settings:'visible'}, 'narrow container retains the settings action');
+          for (const direction of ['n','ne','e','se','s','sw','w','nw']) {
+            assert.equal((await point(`.ui-resizable-${direction}`)).hit,true,
+              `${direction} resize point must remain reachable on a narrow container`);
+          }
+          const saved = state.draft.pages[0].widgets[0].grid;
+          await evaluate('window.gridContainerTest.restart()');
+          assert.deepEqual((await evaluate('window.gridContainerTest.state()')).draft.pages[0].widgets[0].grid,saved);
+          assert.deepEqual(await evaluate('window.gridContainerTest.rendered()'),saved,
+            'restarting the editor restores the saved container geometry');
+          const cancelled = await evaluate("window.gridContainerTest.widgetPoint('free')");
+          await command('Input.dispatchMouseEvent',{type:'mouseMoved',x:cancelled.x,y:cancelled.y});
+          await command('Input.dispatchMouseEvent',{type:'mousePressed',x:cancelled.x,y:cancelled.y,button:'left',clickCount:1});
+          await command('Input.dispatchMouseEvent',{type:'mouseMoved',x:cancelled.x + 120,y:cancelled.y,button:'left',buttons:1});
+          await command('Input.dispatchKeyEvent',{type:'keyDown',key:'Escape',code:'Escape',windowsVirtualKeyCode:27});
+          await command('Input.dispatchKeyEvent',{type:'keyUp',key:'Escape',code:'Escape',windowsVirtualKeyCode:27});
+          await command('Input.dispatchMouseEvent',{type:'mouseReleased',x:cancelled.x + 120,y:cancelled.y,button:'left',clickCount:1});
+          await pause(250);
+          assert.equal((await evaluate('window.gridContainerTest.state()')).writes,2,
+            'Escape cancels a page drag without persisting');
+          assert.deepEqual(await evaluate('window.gridContainerTest.rendered()'),saved,
+            'Escape restores the container');
+          await drag(await evaluate("window.gridContainerTest.widgetPoint('free')"),165,0);
+          state = await waitWrites(3);
+          assert.equal(state.draft.pages[0].widgets.find(widget => widget.id === 'free').grid.col,10,
+            'ordinary grid movement still saves the intended position');
+          assert.ok(state.draft.pages[0].widgets.find(widget => widget.id === 'other').grid.row > 2,
+            'ordinary grid movement still displaces a colliding page widget');
+          assert.deepEqual(state.draft.pages[0].widgets[0].grid,saved);
+          await pause(250);
+          const freePoint = await evaluate("window.gridContainerTest.widgetPoint('free')");
+          const destination = await evaluate('window.gridContainerTest.containerPoint()');
+          await drag(freePoint,destination.x-freePoint.x,destination.y-freePoint.y);
+          state = await waitWrites(4);
+          assert.equal(state.draft.pages[0].widgets.find(widget => widget.id === 'free').placement.parent,'container',
+            'the regular editor persists a page widget dropped into the grid container');
+          assert.deepEqual(state.draft.pages[0].widgets[0].grid,saved,'destination container stays in place');
+          await evaluate('window.gridContainerTest.restart()');
+          assert.equal((await evaluate('window.gridContainerTest.state()')).draft.pages[0].widgets.find(widget => widget.id === 'free').placement.parent,'container');
+          return;
+        }
+        if (fixture.split('?')[0] === '157_widget_tree_direct_drag.html') {
+          const touch = fixture.includes('touch=1');
+          if (touch) await command('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:1});
+          const drag = async (start, end, preview = false, during) => {
+            if (touch) {
+              await command('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{...start,id:1}]});
+              await pause(350);
+            }
+            else {
+              await command('Input.dispatchMouseEvent',{type:'mouseMoved',...start});
+              await command('Input.dispatchMouseEvent',{type:'mousePressed',...start,button:'left',clickCount:1});
+            }
+            for (let i = 1; i <= 10; i++) {
+              const next = {x:start.x + (end.x - start.x) * i / 10,y:start.y + (end.y - start.y) * i / 10};
+              if (touch) await command('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{...next,id:1}]});
+              else await command('Input.dispatchMouseEvent',{type:'mouseMoved',...next,button:'left',buttons:1});
+            }
+            if (preview) {
+              assert.equal(await evaluate("Boolean(document.querySelector('.cms-widget-tree-ghost'))"),true,
+                'a child dragged outside its container has a visible drag preview');
+              assert.equal(await evaluate("Boolean(document.querySelector('.cms-widget-tree-target'))"),true,
+                'the destination container is highlighted');
+            }
+            if (during) await during();
+            if (touch) await command('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+            else await command('Input.dispatchMouseEvent',{type:'mouseReleased',...end,button:'left',clickCount:1});
+            await pause(120);
+            if (preview) assert.equal(await evaluate("Boolean(document.querySelector('.cms-widget-tree-ghost'))"),false,
+              'drag preview is removed on release');
+          };
+          const state = () => evaluate('window.directDrag.state()');
+          const point = id => evaluate(`window.directDrag.point('${id}','drag')`);
+          const container = id => evaluate(`window.directDrag.containerPoint('${id}')`);
+          if (fixture.includes('full=1')) {
+            await drag(await point('image'), await evaluate('window.directDrag.pagePoint(600,400)'));
+            const result = await state();
+            const image = result.config.pages[0].widgets.find(widget => widget.id === 'image');
+            assert.equal(result.writes,1,JSON.stringify(result));
+            assert.equal(image.placement.parent,undefined,'full-width saved widget can leave its container');
+            assert.ok(image.grid.w < 96 && image.grid.col > 1 && image.grid.col + image.grid.w <= 97,
+              `extracted widget fits at the dropped position using its displayed size: ${JSON.stringify(image.grid)}`);
+            return;
+          }
+          {
+            await evaluate(`(() => {
+              document.querySelector('.cms-freeform-selection-tools button,.cms-tree-selection-tools button').click();
+              document.querySelector('[data-widget-id="image"]').click();
+              document.querySelector('[data-widget-id="left-other"]').click();
+            })()`);
+            assert.equal(await evaluate("document.querySelectorAll('.cms-widget-tree-child.cms-widget-selected').length"),2,
+              'selection mode selects both children in the same slot');
+            await drag(await point('left-other'), await container('right'));
+            const rejected = await state();
+            assert.equal(rejected.writes,0,'a multi-selection is not partially transferred');
+            assert.match(rejected.error,/Mehrfachauswahl/);
+            await evaluate('window.directDrag.clear()');
+            assert.equal(await evaluate("document.querySelectorAll('.cms-widget-tree-child.cms-widget-selected').length"),2,
+              'a rejected transfer preserves multi-selection');
+            const start = await point('left-other');
+            await drag(start, {x:start.x,y:start.y + 35});
+            const group = await state();
+            const imageY = group.config.pages[0].widgets.find(widget => widget.id === 'image').placement.position.y;
+            const otherY = group.config.pages[0].widgets.find(widget => widget.id === 'left-other').placement.position.y;
+            assert.equal(group.writes,1,JSON.stringify(group));
+            assert.ok(imageY > 0 && otherY - imageY === 120, `selected children move atomically together: ${JSON.stringify(group)}`);
+            await evaluate('window.directDrag.reset()');
+            await pause(100);
+          }
+          if (!touch && !fixture.includes('grid=1')) {
+            await evaluate("window.directDrag.hide('left-other')");
+            await drag(await point('image'), await container('right'));
+            let hidden = await state();
+            assert.equal(hidden.writes,1,'transfer succeeds with a hidden positioned sibling');
+            assert.ok(hidden.config.pages[0].widgets.find(widget => widget.id === 'left-other').placement.position.y < 120,
+              'hidden positioned sibling compacts in the persisted draft');
+            await evaluate('window.directDrag.reset()');
+            await pause(100);
+            await evaluate("window.directDrag.hide('left-other',true)");
+            await drag(await point('image'), await container('right'));
+            hidden = await state();
+            assert.equal(hidden.writes,0,'unknown hidden geometry prevents an unsafe transfer');
+            assert.match(hidden.error,/Verborgene Containerinhalte/);
+            await evaluate('window.directDrag.reset()');
+            await pause(100);
+          }
+          await drag(await point('image'), await container('right'));
+          let compacted = await state();
+          assert.equal(compacted.writes,1,JSON.stringify(compacted));
+          assert.ok(compacted.config.pages[0].widgets.find(widget => widget.id === 'left-other').placement.position.y < 120,
+            `remaining source contents move up: ${JSON.stringify(compacted)}`);
+          await evaluate('window.directDrag.reset()');
+          await pause(100);
+          await drag(await point('image'), await evaluate("window.directDrag.slotPoint('left',55,300)"));
+          let current = await state();
+          assert.equal(current.writes,1, JSON.stringify(current));
+          let image = current.config.pages[0].widgets.find(widget => widget.id === 'image');
+          let other = current.config.pages[0].widgets.find(widget => widget.id === 'left-other');
+          assert.ok(image.placement.position.y >= other.placement.position.y + other.placement.size.height,
+            `image moves below text: ${JSON.stringify(current)}`);
+          await drag(await point('image'), await container('right'), true);
+          current = await state();
+          assert.equal(current.writes,2,JSON.stringify(current));
+          image = current.config.pages[0].widgets.find(widget => widget.id === 'image');
+          assert.equal(image.placement.parent,'right','child moves directly to the other container');
+          if (!fixture.includes('grid=1')) assert.equal(image.groupId,'g','group membership is preserved');
+          const pageDrop = await evaluate("window.directDrag.pagePoint(540,400)");
+          await drag(await point('image'), pageDrop);
+          current = await state();
+          assert.equal(current.writes,3,JSON.stringify(current));
+          image = current.config.pages[0].widgets.find(widget => widget.id === 'image');
+          assert.equal(image.placement.parent,undefined,'child moves directly to the page');
+          if (!fixture.includes('grid=1')) {
+            const start = await point('image'), end = await container('right');
+            if (touch) {
+              await command('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{...start,id:1}]});
+              await pause(350);
+              await command('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{...end,id:1}]});
+            } else {
+              await command('Input.dispatchMouseEvent',{type:'mouseMoved',...start});
+              await command('Input.dispatchMouseEvent',{type:'mousePressed',...start,button:'left',clickCount:1});
+              await command('Input.dispatchMouseEvent',{type:'mouseMoved',...end,button:'left',buttons:1});
+            }
+            assert.equal(await evaluate("Boolean(document.querySelector('.cms-widget-tree-target'))"),true,
+              'container target is highlighted during a direct drag');
+            await command('Input.dispatchKeyEvent',{type:'keyDown',key:'Escape',code:'Escape',windowsVirtualKeyCode:27});
+            await command('Input.dispatchKeyEvent',{type:'keyUp',key:'Escape',code:'Escape',windowsVirtualKeyCode:27});
+            if (touch) await command('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+            else await command('Input.dispatchMouseEvent',{type:'mouseReleased',...end,button:'left',clickCount:1});
+            assert.equal((await state()).writes,3,'Escape cancels the transfer without saving');
+            assert.equal(await evaluate("Boolean(document.querySelector('.cms-widget-tree-target'))"),false,
+              'cancel clears the target highlight');
+          }
+          const gridPosition = fixture.includes('grid=1')
+            ? await evaluate("window.directDrag.gridPosition('left')") : null;
+          await drag(await point('free'), await container('left'), false, async () => {
+            if (gridPosition) assert.deepEqual(await evaluate("window.directDrag.gridPosition('left')"),gridPosition,
+              'the destination container must not move away during a grid transfer');
+          });
+          current = await state();
+          assert.equal(current.writes,4,JSON.stringify(current));
+          assert.equal(current.config.pages[0].widgets.find(widget => widget.id === 'free').placement.parent,'left',
+            'page widget moves directly into a container');
+          await drag(await point('free'), await container('empty'));
+          current = await state();
+          assert.equal(current.writes,5,JSON.stringify(current));
+          assert.equal(current.config.pages[0].widgets.find(widget => widget.id === 'free').placement.parent,'empty',
+            'an empty container is also a direct drop target');
+          if (!fixture.includes('grid=1')) {
+            await drag(await point('free'), await evaluate('window.directDrag.pagePoint(441,130)'));
+            current = await state();
+            const free = current.config.pages[0].widgets.find(widget => widget.id === 'free');
+            assert.equal(current.writes,6,JSON.stringify(current));
+            assert.equal(free.placement.parent,undefined,'widget returns directly to its original page position');
+            assert.ok(Math.abs(free.rect.x - 390) <= 1, JSON.stringify(free.rect));
+            assert.ok(Math.abs(free.rect.y - 80) <= 1, JSON.stringify(free.rect));
+          }
+          return;
+        }
         if (fixture === '153_widget_tree_scroll.html?interactive=1') {
           for (const kind of ['mouse','touch']) {
             const start = await evaluate(`window.treeDragTest.positionStart(${kind === 'mouse'})`);
@@ -665,6 +909,21 @@ for (const [name, fixtures] of [
             await command('Input.dispatchMouseEvent',{type:'mouseReleased',...edge,button:'left',clickCount:1});
             assert.ok((await evaluate('window.treeDragTest.result()')).target.position.y > 0,
               'free positioning retains the scrolled slot coordinate');
+          }
+          {
+            const start = await evaluate('window.treeDragTest.positionStart()');
+            await command('Input.dispatchMouseEvent',{type:'mouseMoved',...start});
+            await command('Input.dispatchMouseEvent',{type:'mousePressed',...start,button:'left',clickCount:1});
+            await command('Input.dispatchMouseEvent',{type:'mouseMoved',x:start.x+10,y:start.y+10,button:'left',buttons:1});
+            const edge = await evaluate('window.treeDragTest.clippedTop()');
+            assert.ok(edge.top < 0 && edge.scroll > 0, `container extends above viewport: ${JSON.stringify(edge)}`);
+            await command('Input.dispatchMouseEvent',{type:'mouseMoved',x:edge.x,y:edge.y,button:'left',buttons:1});
+            await pause(250);
+            assert.ok(await evaluate('window.treeDragTest.scrollTop()') < edge.scroll,
+              'dragging at the visible screen edge scrolls the clipped container upward');
+            await command('Input.dispatchKeyEvent',{type:'keyDown',key:'Escape',code:'Escape',windowsVirtualKeyCode:27});
+            await command('Input.dispatchMouseEvent',{type:'mouseReleased',x:edge.x,y:edge.y,button:'left',clickCount:1});
+            await evaluate('window.treeDragTest.endClippedTop()');
           }
           for (const kind of ['mouse','touch']) {
             const start = await evaluate('window.treeDragTest.resizeStart()');
@@ -739,8 +998,10 @@ for (const [name, fixtures] of [
               await command('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{...target,id:1}]});
               await command('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
             }
-            assert.deepEqual(await evaluate('window.treeDragTest.result()'),
-              {id:'first',target:{parent:'container',slot:'header',index:0}},`${kind} drag reaches the slot`);
+            const result = await evaluate('window.treeDragTest.result()');
+            assert.deepEqual({id:result.id, ...result.target, sourceSiblings:undefined},
+              {id:'first',parent:'container',slot:'header',index:0,sourceSiblings:undefined},`${kind} drag reaches the slot`);
+            assert.ok(Array.isArray(result.target.sourceSiblings), `${kind} drag saves source siblings`);
           }
           for (const kind of ['mouse','touch']) {
             const start = await evaluate('window.treeDragTest.start()');
@@ -1666,7 +1927,9 @@ for (const [name, fixtures] of [
       };
       const data = await browserResult(profile,
         `http://127.0.0.1:${server.address().port}/t/${fixture}`, child, interact,
-        fixture.startsWith('122_freeform_groups.html') || fixture.startsWith('123_floorplan_groups.html')
+        fixture.startsWith('157_widget_tree_direct_drag.html') && fixture.includes('touch=1')
+          ? command => command('Emulation.setTouchEmulationEnabled', {enabled:true,maxTouchPoints:1})
+          : fixture.startsWith('122_freeform_groups.html') || fixture.startsWith('123_floorplan_groups.html')
           ? command => command('Emulation.setDeviceMetricsOverride', {
             width:fixture.includes('width=390') ? 390 : 1440,height:1000,deviceScaleFactor:1,mobile:false,
           })
@@ -1918,6 +2181,44 @@ test('editor tools require activation and Freeform navigation supports real poin
       assert.equal(result.value, true, 'Grid Escape clears selection and the focused move outline');
       await command('Runtime.evaluate', {expression:
         `Object.assign(document.querySelector('#result'), {textContent:'{"checks":1}'}).dataset.result='pass'`});
+    });
+    await browserResult(profile, `http://127.0.0.1:${server.address().port}/t/93_freeform.html?widget-resize`, child, async command => {
+      const read = async expression => {
+        const reply = await command('Runtime.evaluate', {expression, awaitPromise:true, returnByValue:true});
+        assert.ok(!reply.exceptionDetails, JSON.stringify(reply));
+        return reply.result.value;
+      };
+      await read(`new Promise(resolve => {
+        const timer = setInterval(() => {
+          if (document.querySelector('#result').textContent === 'pending') return;
+          clearInterval(timer); resolve();
+        },25);
+      })`);
+      assert.equal(await read(`document.querySelector('#result').textContent`), 'widget resize ready');
+      await read(`document.querySelector('[data-widget-id="left"]').click()`);
+      const point = await read(`(() => {
+        const r = document.querySelector('.cms-freeform-handles [data-dir=se]').getBoundingClientRect();
+        return {x:r.x+r.width/2,y:r.y+r.height/2};
+      })()`);
+      assert.equal(await read(`document.elementFromPoint(${point.x},${point.y})?.dataset.dir`), 'se');
+      await command('Input.dispatchMouseEvent', {type:'mousePressed', ...point, button:'left', buttons:1, clickCount:1});
+      await command('Input.dispatchMouseEvent', {type:'mouseMoved', x:point.x+40, y:point.y+32, button:'left', buttons:1});
+      await command('Input.dispatchMouseEvent', {type:'mouseReleased', x:point.x+40, y:point.y+32, button:'left', clickCount:1});
+      const saved = await read(`JSON.parse(document.querySelector('#result').dataset.saved || 'null')`);
+      assert.equal(saved?.id, 'left');
+      assert.ok(saved.rect.w > 200 && saved.rect.h > 120, 'free page widget saves resized width and height');
+      await read(`document.querySelector('[data-widget-id="left"]').click(); document.querySelector('[data-widget-id="left"]').click()`);
+      const smaller = await read(`(() => {
+        const r = document.querySelector('.cms-freeform-handles [data-dir=se]').getBoundingClientRect();
+        return {x:r.x+r.width/2,y:r.y+r.height/2};
+      })()`);
+      await command('Input.dispatchMouseEvent', {type:'mousePressed', ...smaller, button:'left', buttons:1, clickCount:1});
+      await command('Input.dispatchMouseEvent', {type:'mouseMoved', x:smaller.x-40, y:smaller.y-32, button:'left', buttons:1});
+      await command('Input.dispatchMouseEvent', {type:'mouseReleased', x:smaller.x-40, y:smaller.y-32, button:'left', clickCount:1});
+      const reduced = await read(`JSON.parse(document.querySelector('#result').dataset.saved || 'null')`);
+      assert.equal(reduced?.id, 'left');
+      assert.ok(reduced.rect.w < 200 && reduced.rect.h < 120, 'free page widget saves reduced width and height');
+      await read(`Object.assign(document.querySelector('#result'), {textContent:'{}'}).dataset.result='pass'`);
     });
     await browserResult(profile, `http://127.0.0.1:${server.address().port}/t/93_freeform.html?navigation`, child, async command => {
       const read = async expression => {
