@@ -566,6 +566,7 @@ erst das Veröffentlichen aktiviert sie live. Bestehende Seiten behalten ohne
 Füge über **Bearbeiten → Container hinzufügen** einen Container hinzu.
 Im Bearbeitungsmodus wählt der kleine Stift oben rechts den Container aus und
 blendet seine Aktionsleiste ein, auch wenn Widgets seine Fläche belegen.
+Ein erneuter Klick auf den sichtbaren Eckstift hebt die Auswahl wieder auf.
 Der Stift **✎** in dieser Leiste öffnet die Containereinstellungen.
 Bei sehr schmalen ausgewählten Containern verschwindet der Eckstift, damit
 die Ziehpunkte erreichbar bleiben; die Aktionsleiste bleibt verfügbar.
@@ -614,12 +615,14 @@ gesamte Höhe des äußeren Widgets; längere Inhalte können gescrollt werden.
 Die direkte Größenänderung ist dort nicht verfügbar; sie kann in einer
 breiteren Ansicht vorgenommen werden.
 Standardmäßig ergeben sich Positionen aus Reihenfolge und Breite. Für eine
-freie Position das Kind auswählen und die Hand **✋** in seiner Aktionsleiste
-mit Maus oder Finger ziehen.
-Durch Antippen oder Tastaturaktivierung des Knopfs lassen sich X und Y in
+freie Position das Widget im Container auswählen und auf seiner Fläche mit
+Maus oder Finger ziehen. Alternativ den blauen Rahmen zwischen den
+Ziehpunkten ziehen. Andere Widgets derselben Inhaltsfläche weichen bei
+Überlappung nach unten aus. Bedienelemente außerhalb der Grifffläche bleiben
+bedienbar.
+Durch Tastaturaktivierung des oberen Rahmens lassen sich X und Y in
 Pixeln eingeben; **Automatisch anordnen** stellt das Flusslayout wieder her.
-Die Koordinaten beziehen sich auf die gewählte Inhaltsfläche. Freie Kinder
-können andere Kinder überdecken; ihre Reihenfolge bestimmt die Darstellung
+Die Koordinaten beziehen sich auf die gewählte Inhaltsfläche. Ihre Reihenfolge bestimmt die Darstellung
 im Smartphone-Hochformat und die Leserichtung. Ein separater Ebenenregler
 ist nicht verfügbar. Bei schmaleren Flächen wird die Darstellung am Rand
 begrenzt; gespeicherte Koordinaten bleiben erhalten. Freies Positionieren

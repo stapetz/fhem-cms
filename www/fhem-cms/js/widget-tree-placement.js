@@ -38,6 +38,20 @@ export function placeWidgetTree(config, pageId, id, target) {
     else {
       widget.placement.position = structuredClone(target.position);
       widget.placement.size = structuredClone(target.size);
+      if (target.siblings !== undefined) {
+        if (!Array.isArray(target.siblings)) throw new Error('Ungültige benachbarte Widgetpositionen');
+        const seen = new Set([id]);
+        for (const entry of target.siblings) {
+          const sibling = page.widgets.find(item => item.id === entry?.id);
+          if (!sibling || seen.has(entry.id) || sibling.placement?.parent !== source.placement.parent
+            || sibling.placement?.slot !== source.placement.slot) {
+            throw new Error('Ungültiges benachbartes Widget');
+          }
+          seen.add(entry.id);
+          sibling.placement.position = structuredClone(entry.position);
+          sibling.placement.size = structuredClone(entry.size);
+        }
+      }
     }
     createWidgetTree(page.widgets);
     schema5GridItems(candidate, pageId);

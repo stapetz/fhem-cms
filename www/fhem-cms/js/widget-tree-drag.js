@@ -344,12 +344,14 @@ export function mountWidgetTreeDrag({root, page, tree, elements, wrappers, frame
 
   function clearPosition() {
     if (!positioning) return;
-    const {wrapper, style, sized, positioned, bottom} = positioning;
-    wrapper.style.cssText = style;
-    wrapper.toggleAttribute('data-widget-sized', sized);
-    wrapper.toggleAttribute('data-widget-positioned', positioned);
-    if (bottom === undefined) delete wrapper.dataset.widgetBottom;
-    else wrapper.dataset.widgetBottom = bottom;
+    const {wrapper, entries} = positioning;
+    for (const entry of entries) {
+      entry.wrapper.style.cssText = entry.style;
+      entry.wrapper.toggleAttribute('data-widget-sized', entry.sized);
+      entry.wrapper.toggleAttribute('data-widget-positioned', entry.positioned);
+      if (entry.bottom === undefined) delete entry.wrapper.dataset.widgetBottom;
+      else entry.wrapper.dataset.widgetBottom = entry.bottom;
+    }
     wrapper.parentElement.requestUpdate();
     if (scrollFrame !== undefined) doc.defaultView.cancelAnimationFrame(scrollFrame);
     scrollFrame = undefined;
@@ -366,10 +368,29 @@ export function mountWidgetTreeDrag({root, page, tree, elements, wrappers, frame
     const nextX = Math.max(0, Math.min(geometry.maxX, Math.round(geometry.position.x + dx)));
     const nextY = Math.max(0, Math.min(2000, Math.round(geometry.position.y + dy)));
     positioning.next = {x:nextX,y:nextY};
+    const occupied = [{x:nextX, y:nextY, width:wrapper.offsetWidth, height:geometry.size.height}];
+    positioning.siblings = [];
+    for (const entry of positioning.entries.filter(item => item.wrapper !== wrapper)
+      .sort((a,b) => a.geometry.position.y - b.geometry.position.y)) {
+      const {geometry:other} = entry;
+      const box = {x:other.position.x, y:other.position.y, width:entry.width, height:other.size.height};
+      let collision;
+      while ((collision = occupied.find(item => box.x < item.x + item.width && item.x < box.x + box.width
+        && box.y < item.y + item.height && item.y < box.y + box.height))) {
+        box.y = collision.y + collision.height + positioning.gap;
+      }
+      positioning.siblings.push({id:entry.id, position:{x:box.x,y:box.y}, size:other.size});
+      occupied.push(box);
+    }
+    positioning.overflow = positioning.siblings.some(entry => entry.position.y > 2000);
     fitTools();
     positioning.cursorX = x;
     positioning.cursorY = y;
     applyWidgetTreeSize(wrapper, {placement:{size:geometry.size, position:positioning.next}});
+    for (const sibling of positioning.siblings) {
+      const entry = positioning.entries.find(item => item.id === sibling.id);
+      applyWidgetTreeSize(entry.wrapper, {placement:{size:sibling.size, position:sibling.position}});
+    }
     wrapper.parentElement.requestUpdate();
   }
 
@@ -385,10 +406,21 @@ export function mountWidgetTreeDrag({root, page, tree, elements, wrappers, frame
     try { geometry = positionGeometry(wrapper, id); }
     catch (error) { editing.onTreeError(error); return; }
     const slotBox = wrapper.assignedSlot.getBoundingClientRect();
-    positioning = {id, wrapper, geometry, pointerId:event.pointerId, x:event.clientX, y:event.clientY,
+    const placement = tree.nodes.get(id).widget.placement;
+    let entries;
+    try {
+      entries = tree.children(placement.parent, placement.slot).map(node => {
+        const item = wrappers.get(node.widget.id);
+        if (!item || item.hidden) return null;
+        return {id:node.widget.id, wrapper:item, geometry:positionGeometry(item, node.widget.id),
+          width:item.offsetWidth, style:item.style.cssText, sized:item.hasAttribute('data-widget-sized'),
+          positioned:item.hasAttribute('data-widget-positioned'), bottom:item.dataset.widgetBottom};
+      }).filter(Boolean);
+    } catch (error) { editing.onTreeError(error); return; }
+    const gap = Math.round(Number.parseFloat(doc.defaultView.getComputedStyle(wrapper.assignedSlot).rowGap) || 0);
+    positioning = {id, wrapper, geometry, entries, gap, pointerId:event.pointerId, x:event.clientX, y:event.clientY,
       slotTop:slotBox.top, slotLeft:slotBox.left,
-      style:wrapper.style.cssText, sized:wrapper.hasAttribute('data-widget-sized'),
-      positioned:wrapper.hasAttribute('data-widget-positioned'), bottom:wrapper.dataset.widgetBottom, next:null};
+      next:null};
   }
 
   function openPlacement(id) {
@@ -541,10 +573,14 @@ export function mountWidgetTreeDrag({root, page, tree, elements, wrappers, frame
   }, options);
   doc.addEventListener('pointerup', event => {
     if (positioning?.pointerId === event.pointerId) {
-      const {id, wrapper, geometry, next} = positioning;
+      const {id, geometry, next, siblings, overflow} = positioning;
       clearPosition();
-      if (next) editing.onTreeMove(id, {position:next, size:geometry.size});
-      else openPosition(id, wrapper);
+      if (next) {
+        suppressClick = true;
+        doc.defaultView.setTimeout(() => { suppressClick = false; }, 0);
+        if (overflow) editing.onTreeError(new Error('Nicht genug Platz zum Verschieben der benachbarten Widgets.'));
+        else editing.onTreeMove(id, {position:next, size:geometry.size, siblings});
+      }
       return;
     }
     if (resize?.pointerId === event.pointerId) {
@@ -580,6 +616,7 @@ export function mountWidgetTreeDrag({root, page, tree, elements, wrappers, frame
     if (active?.pointerId === event.pointerId) clear();
     if (resize?.pointerId === event.pointerId) clearResize();
   }, options);
+  doc.defaultView.addEventListener('blur', () => clearPosition(), options);
   doc.addEventListener('keydown', event => {
     if (positioning && event.key === 'Escape') {
       event.preventDefault();
@@ -610,18 +647,19 @@ export function mountWidgetTreeDrag({root, page, tree, elements, wrappers, frame
     },
     addResize(wrapper, id) {
       const controls = wrapper.querySelector(':scope > .cms-widget-tools');
-      const position = doc.createElement('button');
-      position.type = 'button';
-      position.className = 'cms-widget-tree-position';
-      position.textContent = '✋';
-      position.title = 'Widget im Container frei verschieben';
-      position.setAttribute('aria-label', position.title);
-      position.addEventListener('pointerdown', event => positionDown(event, wrapper, id), options);
-      position.addEventListener('click', event => {
+      const move = doc.createElement('button');
+      move.type = 'button';
+      move.className = 'cms-widget-drag';
+      move.setAttribute('aria-label', 'Widget im Container verschieben');
+      move.title = 'Widget im Container verschieben';
+      move.addEventListener('pointerdown', event => {
+        positionDown(event, wrapper, id);
+      }, options);
+      move.addEventListener('click', event => {
         event.stopPropagation();
         if (event.detail === 0) openPosition(id, wrapper);
       }, options);
-      controls.append(position);
+      wrapper.append(move);
       const geometry = doc.createElement('button');
       geometry.type = 'button';
       geometry.className = 'cms-widget-geometry';
@@ -635,6 +673,21 @@ export function mountWidgetTreeDrag({root, page, tree, elements, wrappers, frame
       controls.append(geometry);
       const handles = doc.createElement('div');
       handles.className = 'cms-widget-tree-handles';
+      for (const edge of ['top', 'right', 'bottom', 'left']) {
+        const position = doc.createElement(edge === 'top' ? 'button' : 'div');
+        if (edge === 'top') {
+          position.type = 'button';
+          position.title = 'Widget am Rahmen verschieben; per Tastatur Position einstellen';
+          position.setAttribute('aria-label', position.title);
+          position.addEventListener('click', event => {
+            event.stopPropagation();
+            if (event.detail === 0) openPosition(id, wrapper);
+          }, options);
+        }
+        position.className = `cms-widget-tree-position cms-widget-tree-position-${edge}`;
+        position.addEventListener('pointerdown', event => positionDown(event, wrapper, id), options);
+        handles.append(position);
+      }
       for (const dir of ['n','ne','e','se','s','sw','w','nw']) {
         const button = doc.createElement('button');
         button.type = 'button';

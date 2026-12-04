@@ -284,6 +284,8 @@ class FHEMCMSGraph extends HTMLElement {
         [hidden] { display:none !important; }
         ${unitInputCss}
         ${widgetDesignCss}
+        .tile header .controls select[data-range] { width:7.5rem; font-size:.75rem; }
+        .tile header .controls select[data-granularity] { width:7rem; font-size:.75rem; }
       </style>
       <article class="tile" data-tile><header><h3 data-title></h3>
         <div class="controls"><select data-range aria-label="Zeitraum"></select>

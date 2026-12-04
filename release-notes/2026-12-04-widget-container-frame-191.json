@@ -1,0 +1,10 @@
+{
+  "date": "2026-12-04",
+  "version": "1.57.2-dev",
+  "title": "Container-Widgets am Rahmen verschieben",
+  "changes": [
+    "Ausgewaehlte Widgets im Container lassen sich direkt verschieben; benachbarte Widgets weichen aus.",
+    "Ein erneuter Klick auf den sichtbaren Container-Eckstift schliesst die Aktionsleiste.",
+    "Die Auswahlfelder fuer Zeitraum und Aufloesung im Graph sind kompakter."
+  ]
+}

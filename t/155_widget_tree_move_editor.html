@@ -254,7 +254,7 @@ try {
     && root.querySelector('[data-widget-id="child-copy"] .cms-widget-tree-position'));
   const handChild = root.querySelector('[data-widget-id="child-copy"]');
   handChild.click();
-  const hand = handChild.querySelector(':scope > .cms-widget-tools > .cms-widget-tree-position');
+  const hand = handChild.querySelector(':scope > .cms-widget-drag');
   const handBox = hand.getBoundingClientRect();
   pointer(hand,'pointerdown',handBox.x + 24,handBox.y + 24);
   pointer(document,'pointermove',handBox.x + 44,handBox.y + 64);
@@ -262,9 +262,58 @@ try {
   await waitFor(() => writes === 11 && !handChild.isConnected);
   const movedByHand = state.draft.pages[0].widgets.find(widget => widget.id === 'child-copy').placement;
   check(movedByHand.position.x > 0 && movedByHand.position.y > 0,
-    'hand gesture saves both free coordinates in the actual draft');
+    'selected widget body gesture saves both free coordinates in the actual draft');
   check(!state.live.pages[0].widgets[1].placement.position,
-    'hand gesture leaves the published page unchanged');
+    'widget body gesture leaves the published page unchanged');
+  await waitFor(() => root.querySelector('[data-widget-id="child-copy"]'));
+  const original = root.querySelector('[data-widget-id="child-copy"]');
+  check(!original.classList.contains('cms-widget-selected')
+    && getComputedStyle(original.querySelector(':scope > .cms-widget-drag')).pointerEvents === 'none',
+    'move overlay is inactive until the widget is selected');
+  original.click();
+  const beforeIds = new Set(state.draft.pages[0].widgets.map(widget => widget.id));
+  original.querySelector(':scope > .cms-widget-tools > .cms-widget-duplicate').click();
+  await waitFor(() => writes === 12 && !original.isConnected);
+  const siblingId = state.draft.pages[0].widgets.find(widget => !beforeIds.has(widget.id)).id;
+  await waitFor(() => root.querySelector(`[data-widget-id="${siblingId}"]`));
+  const source = root.querySelector('[data-widget-id="child-copy"]');
+  const sibling = root.querySelector(`[data-widget-id="${siblingId}"]`);
+  source.click();
+  const sourceBox = source.getBoundingClientRect(), siblingBox = sibling.getBoundingClientRect();
+  const drag = source.querySelector(':scope > .cms-widget-drag');
+  const startX = sourceBox.left + sourceBox.width / 2, startY = sourceBox.top + sourceBox.height / 2;
+  pointer(drag,'pointerdown',startX,startY);
+  pointer(document,'pointermove',startX + siblingBox.left - sourceBox.left,
+    startY + siblingBox.top - sourceBox.top + 10);
+  pointer(document,'pointerup',startX + siblingBox.left - sourceBox.left,
+    startY + siblingBox.top - sourceBox.top + 10);
+  await waitFor(() => writes === 13 && !source.isConnected);
+  const placed = state.draft.pages[0].widgets.find(widget => widget.id === 'child-copy').placement;
+  const displaced = state.draft.pages[0].widgets.find(widget => widget.id === siblingId).placement;
+  check(displaced.position.y >= placed.position.y + placed.size.height,
+    'overlapping sibling is displaced and both positions persist in the same draft');
+  const restored = root.querySelector('[data-widget-id="child-copy"]');
+  const restoredSibling = root.querySelector(`[data-widget-id="${siblingId}"]`);
+  check(restored.style.getPropertyValue('--cms-child-y') === `${placed.position.y}px`
+    && restoredSibling.style.getPropertyValue('--cms-child-y') === `${displaced.position.y}px`,
+    'renderer restores both stored positions');
+  restored.click();
+  const boxUp = restored.getBoundingClientRect();
+  const moveUp = restored.querySelector(':scope > .cms-widget-drag');
+  pointer(moveUp,'pointerdown',boxUp.left + boxUp.width / 2,boxUp.top + boxUp.height / 2);
+  pointer(document,'pointermove',boxUp.left + boxUp.width / 2,boxUp.top + boxUp.height / 2 - 20);
+  pointer(document,'pointerup',boxUp.left + boxUp.width / 2,boxUp.top + boxUp.height / 2 - 20);
+  await waitFor(() => writes === 14 && !restored.isConnected);
+  check(state.draft.pages[0].widgets.find(widget => widget.id === 'child-copy').placement.position.y < placed.position.y,
+    'moving upwards also persists');
+  const saved = structuredClone(state.draft.pages[0].widgets.filter(widget =>
+    ['child-copy',siblingId].includes(widget.id)).map(widget => widget.placement.position));
+  editor.stop();
+  await editor.start();
+  await waitFor(() => root.querySelector(`[data-widget-id="${siblingId}"][data-widget-positioned]`));
+  check(['child-copy',siblingId].every((id,index) =>
+    root.querySelector(`[data-widget-id="${id}"]`).style.getPropertyValue('--cms-child-y') === `${saved[index].y}px`),
+    'both positions survive reloading the editor from persisted state');
   output.dataset.result = 'pass';
   output.textContent = JSON.stringify({checks});
 } catch (error) {

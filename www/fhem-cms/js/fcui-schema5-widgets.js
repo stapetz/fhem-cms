@@ -71,9 +71,10 @@ export function mountSchema5Widgets(GridStack, root, config, pageId, navigation,
     button.addEventListener('pointerdown', event => event.stopPropagation());
     button.addEventListener('click', event => {
       event.stopPropagation();
-      if (root.inert || wrapper.classList.contains('cms-widget-selected')) return;
+      if (root.inert) return;
       if (wrapper.classList.contains('cms-widget-tree-child')) wrapper.click();
-      else if (wrapper.classList.contains('grid-stack-item')) selectGridWidget(wrapper);
+      else if (wrapper.classList.contains('grid-stack-item'))
+        selectGridWidget(wrapper.classList.contains('cms-widget-selected') ? null : wrapper);
       else wrapper.querySelector(':scope > .cms-widget-drag')?.click();
     });
     wrapper.append(button);

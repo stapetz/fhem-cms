@@ -58,6 +58,24 @@ test('resizing validates an independent candidate without changing hierarchy or 
   assert.deepEqual(original, before);
 });
 
+test('displaced siblings are saved atomically and must belong to the same slot', () => {
+  const original = config();
+  const before = structuredClone(original);
+  const target = {position:{x:10,y:100},size:{width:6,height:120},
+    siblings:[{id:'b',position:{x:10,y:232},size:{width:6,height:120}}]};
+  const result = placeWidgetTree(original,'p','a',target);
+  assert.deepEqual(placement(result,'a').position,{x:10,y:100});
+  assert.deepEqual(placement(result,'b').position,{x:10,y:232});
+  for (const id of ['leaf','root','a','unknown']) {
+    assert.throws(() => placeWidgetTree(original,'p','a',{...target,siblings:[{...target.siblings[0],id}]}),
+      /benachbartes Widget/);
+  }
+  assert.throws(() => placeWidgetTree(original,'p','a',{...target,siblings:[
+    {...target.siblings[0],position:{x:0,y:2001}},
+  ]}), /Zuordnung/);
+  assert.deepEqual(original,before);
+});
+
 test('moving and reordering keeps data and descendants without mutating the source', () => {
   const original = config();
   const before = structuredClone(original);
