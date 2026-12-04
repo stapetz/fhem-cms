@@ -17,6 +17,17 @@ Kompatibilitätsverträge dieses Styleguides bleiben verbindlich.
 
 ---
 
+### Einheitliche Farbauswahl
+
+Alle bestehenden und zukünftigen Widgets und Editoren verwenden für frei
+wählbare Farben den nativen Browser-Farbwähler (`input type="color"`), wie
+das Anzeigeinstrument. Keine eigene vorgeschaltete Farbpalette oder ein
+abweichender Farbdialog. Der Dialog kann je nach Browser und Betriebssystem
+unterschiedlich aussehen. Transparenz und semantische Farbvorschläge bleiben
+bei Bedarf als ausdrücklich beschriftete zusätzliche Optionen verfügbar;
+gespeicherte Farben und Abbruchverhalten bleiben erhalten. Farbfelder benötigen
+eine zugängliche Beschriftung und mindestens 48 × 48 CSS-Pixel.
+
 ### Einheitliche Geräteauswahl und Titeloption
 
 Geräteauswahldialoge in bestehenden und künftigen Widgets orientieren sich am
