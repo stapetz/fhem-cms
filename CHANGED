@@ -49,12 +49,57 @@
   erreichbar.
 - Bearbeitungsgriffe verdecken beim Verschieben keine Einfuegeziele.
 
+2026-12-04 - 1.57.4-dev: Widget-Positionen und direktes Ziehen ueber
+Containergrenzen
+- Containerkinder lassen sich auch mit bestehender Gruppenzuordnung innerhalb
+  ihrer Inhaltsflaeche positionieren.
+- Widgets lassen sich direkt zwischen Container, Seitenflaeche und anderen
+  Containern ziehen.
+- Gefuellte Rastercontainer lassen sich verschieben und verkleinern; ihre
+  Inhalte bleiben erhalten.
+- Widgets auf freien Seiten lassen sich wieder mit den Groessenpunkten
+  vergroessern und verkleinern.
+- Containerstift und Groessenpunkte sind getrennt; Einfuegen und Assetmanager
+  stehen in den passenden Editor-Menues.
+- Beim Herausziehen auf freie Seiten gelten die normalen Fang- und
+  Ueberlappungsregeln; Raster-Zielcontainer bleiben beim Ziehen stehen.
+- Beim Ziehen scrollen Container auch an sichtbaren Bildschirmkanten, wenn ihr
+  Rand ausserhalb des Bildschirms liegt.
+- Beim direkten Herausziehen ruecken betroffene sichtbare Containerinhalte nach
+  oben.
+- Beim Herausziehen auf Rasterseiten wird die sichtbare Kindgroesse statt einer
+  moeglicherweise seitenbreiten alten Rastergroesse verwendet.
+
 2026-12-04 - 1.57.2-dev: Container-Widgets am Rahmen verschieben
 - Ausgewaehlte Widgets im Container lassen sich direkt verschieben; benachbarte
   Widgets weichen aus.
 - Ein erneuter Klick auf den sichtbaren Container-Eckstift schliesst die
   Aktionsleiste.
 - Die Auswahlfelder fuer Zeitraum und Aufloesung im Graph sind kompakter.
+
+2026-12-04 - 1.57.4-dev: Reading-Suche und kompakter Anzeigeinstrument-Dialog
+- Device- und Readingfelder oeffnen ihre Auswahl direkt; die Reading-Suche
+  erscheint unter dem Feld, sodass dessen Bezeichnung sichtbar bleibt.
+  Teilstringsuche funktioniert auch in dynamischen Zuordnungen.
+- Wert-Anzeige, Anzeigeinstrument, Statussymbol, Slider, Auswahlliste,
+  Schalter, Wettersensor und Tabellenzeilen mit eigenem Device bieten eine
+  gemeinsame Quellenwahl; Einheiten werden bei passenden Widgets angeboten.
+- Das Anzeigeinstrument bietet gemeinsame Einheitenvorschlaege und eine
+  kompaktere Anordnung fuer Grenzen und Farben.
+
+2026-12-04 - 1.57.4-dev: Lesendes Anzeigeinstrument
+- Numerische Readings als Balken oder Halbkreis mit konfigurierbarem Bereich
+  und Farbverlauf anzeigen.
+- Ungueltige Werte, Offlinezustand und veraltete Daten werden kenntlich
+  gemacht; es werden keine Geraetebefehle gesendet.
+
+2026-12-04 - 1.57.4-dev: Einheitliche Farbauswahl
+- Farben werden direkt mit dem nativen Farbwaehler gewaehlt; transparente
+  Slideshow-Hintergruende bleiben verfuegbar.
+- Im Texteditor oeffnen Farbe und Hervorheben den Farbwaehler direkt fuer die
+  markierte Textstelle; Escape beendet die Farbauswahl, ohne den Widgetdialog
+  zu schliessen.
+- Farbfelder im Graph und Status-Symbol sind fuer Touch besser erreichbar.
 
 2026-12-03 - 1.54.7-dev: Widget-Verbund-Testwerkstatt vertiefen
 - Beispielhierarchie um drei echte verschachtelte Container-Ebenen sowie Text,
