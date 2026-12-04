@@ -26,6 +26,92 @@ const fixture = () => [
 ];
 const byId = (widgets, id) => widgets.find(widget => widget.id === id);
 
+test('editor draft duplicates nested subtrees and root containers with valid independent placement', async () => {
+  const grid = (col,row,w = 2,h = 2) => ({col,row,w,h});
+  const live = {schemaVersion:7,theme:'dark',settings:{layoutMode:'grid',gridColumns:12},
+    navigation:{orientation:'horizontal',grid:grid(1,1,12,1)},pages:[
+      {id:'one',title:'One',widgets:[
+        {id:'outer',type:'fhem-container',grid:grid(1,2,4,3)},
+        {id:'inner',type:'fhem-container',grid:grid(1,2),placement:placement('outer')},
+        {id:'a',type:'text',html:'A',grid:grid(1,2),placement:placement('inner')},
+        {id:'b',type:'text',html:'B',grid:grid(1,2),placement:placement('outer','content',1)},
+      ]},
+      {id:'two',title:'Two',widgets:[{id:'inner-copy',type:'text',html:'reserved',grid:grid(1,2)}]},
+    ]};
+  let state = {live:structuredClone(live),draft:null,token:'a'.repeat(64)};
+  let writes = 0;
+  const controller = new Schema5DraftController({widgetTreeSupported:true,
+    read:async () => structuredClone(state),
+    save:async (draft,token) => {
+      assert.equal(token,state.token);
+      writes++;
+      state = {live:state.live,draft:structuredClone(draft),token:String(writes).repeat(64)};
+    },
+    publish:async () => {},discard:async () => {}});
+  await controller.reload();
+  const copied = await controller.duplicateWidget('one','inner',state.token);
+  let widgets = copied.draft.pages[0].widgets;
+  assert.deepEqual(createWidgetTree(widgets).children('outer','content').map(node => node.widget.id),
+    ['inner','inner-copy-2','b']);
+  assert.equal(byId(widgets,'a-copy').placement.parent,'inner-copy-2');
+  assert.deepEqual(copied.live,live);
+  assert.throws(() => controller.duplicateWidget('one','outer','a'.repeat(64)),/veraltet/);
+  const rootCopy = await controller.duplicateWidget('one','outer',copied.token);
+  widgets = rootCopy.draft.pages[0].widgets;
+  assert.deepEqual(byId(widgets,'outer-copy').grid,grid(5,2,4,3));
+  assert.equal(byId(widgets,'inner-copy-3').placement.parent,'outer-copy');
+  assert.equal(byId(widgets,'a-copy-2').placement.parent,'inner-copy-3');
+  assert.equal(writes,2);
+  assert.deepEqual(rootCopy.live,live);
+  const reloaded = await controller.reload();
+  assert.deepEqual(reloaded.draft,rootCopy.draft,'entire copied tree survives reload');
+});
+
+test('container duplication rejects a subtree that exceeds the page limit without writing', async () => {
+  const grid = {col:1,row:2,w:1,h:1};
+  const live = {schemaVersion:7,theme:'dark',settings:{layoutMode:'grid',gridColumns:12},
+    navigation:{orientation:'horizontal',grid:{col:1,row:1,w:12,h:1}},pages:[
+      {id:'one',title:'One',widgets:[
+        {id:'outer',type:'fhem-container',grid},
+        ...Array.from({length:198},(_,i) => ({
+          id:`w${i}`,type:'text',html:'A',grid,placement:placement('outer','content',i),
+        })),
+      ]},
+    ]};
+  let writes = 0;
+  const controller = new Schema5DraftController({widgetTreeSupported:true,
+    read:async () => ({live,draft:null,token:'a'.repeat(64)}),
+    save:async () => { writes++; },publish:async () => {},discard:async () => {}});
+  await controller.reload();
+  assert.throws(() => controller.duplicateWidget('one','outer','a'.repeat(64)),/200/);
+  assert.equal(writes,0);
+  assert.equal(controller.snapshot().draft,null);
+});
+
+test('freeform container copy offsets only its root and keeps descendants and sizes', async () => {
+  const live = {schemaVersion:7,theme:'dark',settings:{layoutMode:'grid',gridColumns:12},
+    navigation:{orientation:'horizontal',grid:{col:1,row:1,w:12,h:1}},
+    pages:[{id:'one',title:'One',layoutMode:'freeform',canvas:{width:1000,height:600},
+      widgets:[
+        {id:'outer',type:'fhem-container',rect:{x:100,y:100,w:300,h:200}},
+        {id:'a',type:'text',html:'A',rect:{x:50,y:60,w:100,h:80},
+          placement:{...placement('outer'),size:{width:6,height:120}}},
+      ]}]};
+  let state = {live,draft:null,token:'a'.repeat(64)};
+  const controller = new Schema5DraftController({widgetTreeSupported:true,
+    read:async () => structuredClone(state),
+    save:async draft => { state = {live,draft:structuredClone(draft),token:'b'.repeat(64)}; },
+    publish:async () => {},discard:async () => {}});
+  await controller.reload();
+  const result = await controller.duplicateWidget('one','outer',state.token);
+  const widgets = result.draft.pages[0].widgets;
+  assert.deepEqual(byId(widgets,'outer-copy').rect,{x:115,y:115,w:300,h:200});
+  assert.deepEqual(byId(widgets,'a-copy').rect,byId(widgets,'a').rect);
+  assert.deepEqual(byId(widgets,'a-copy').placement,
+    {parent:'outer-copy',slot:'content',order:0,size:{width:6,height:120}});
+  assert.deepEqual(result.live,live);
+});
+
 test('delete removes every descendant across slots regardless of flat register order', () => {
   const source = fixture();
   const before = structuredClone(source);

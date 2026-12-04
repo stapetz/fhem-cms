@@ -450,9 +450,9 @@ for (const [name, fixtures] of [
   ['Regular widget editor creates and persists widget-tree configuration',
     [['152_widget_tree_editor.html', 11], ['152_widget_tree_editor.html?mode=preview&cms-device=mobile', 11]]],
   ['Nested galleries remain scrollable and editable in an overlapping freeform container',
-    [['153_widget_tree_scroll.html', 37], ['153_widget_tree_scroll.html?interactive=1', 37]]],
+    [['153_widget_tree_scroll.html', 49], ['153_widget_tree_scroll.html?interactive=1', 49]]],
   ['Widget tree movement persists through the regular editor and rejects collisions',
-    [['155_widget_tree_move_editor.html', 8]]],
+    [['155_widget_tree_move_editor.html', 19]]],
   ['Slideshow widget renders, configures and handles navigation',
     [['142_slideshow_widget.html', 159], ['142_slideshow_widget.html?width=390', 159],
       ['142_slideshow_widget.html?reduced=1', 153]]],
@@ -643,6 +643,25 @@ for (const [name, fixtures] of [
         assert.equal(failure, null, failure);
         if (fixture === '153_widget_tree_scroll.html?interactive=1') {
           for (const kind of ['mouse','touch']) {
+            const start = await evaluate('window.treeDragTest.resizeStart()');
+            const end = {x:start.x-40,y:start.y+20};
+            if (kind === 'mouse') {
+              await command('Input.dispatchMouseEvent',{type:'mouseMoved',...start});
+              await command('Input.dispatchMouseEvent',{type:'mousePressed',...start,button:'left',clickCount:1});
+              await command('Input.dispatchMouseEvent',{type:'mouseMoved',...end,button:'left',buttons:1});
+              await command('Input.dispatchMouseEvent',{type:'mouseReleased',...end,button:'left',clickCount:1});
+            } else {
+              await command('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:1});
+              await command('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{...start,id:1}]});
+              await command('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{...end,id:1}]});
+              await command('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+            }
+            const result = await evaluate('window.treeDragTest.resizeResult()');
+            assert.equal(result?.id,'first',`${kind} resize addresses the child`);
+            assert.ok(result.size.width < 6 && result.size.height > 120,
+              `${kind} resize changes width and height: ${JSON.stringify(result)}`);
+          }
+          for (const kind of ['mouse','touch']) {
             const start = await evaluate('window.treeDragTest.start()');
             if (kind === 'mouse') {
               await command('Input.dispatchMouseEvent',{type:'mouseMoved',...start});
@@ -678,6 +697,27 @@ for (const [name, fixtures] of [
             }
             assert.deepEqual(await evaluate('window.treeDragTest.result()'),
               {id:'first',target:{parent:'container',slot:'header',index:0}},`${kind} drag reaches the slot`);
+          }
+          for (const kind of ['mouse','touch']) {
+            const start = await evaluate('window.treeDragTest.start()');
+            if (kind === 'mouse') {
+              await command('Input.dispatchMouseEvent',{type:'mouseMoved',...start});
+              await command('Input.dispatchMouseEvent',{type:'mousePressed',...start,button:'left',clickCount:1});
+              await command('Input.dispatchMouseEvent',{type:'mouseMoved',x:start.x+15,y:start.y+15,button:'left',buttons:1});
+            } else {
+              await command('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{...start,id:1}]});
+              await command('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:start.x+15,y:start.y+15,id:1}]});
+            }
+            const target = await evaluate('window.treeDragTest.siblingTarget()');
+            if (kind === 'mouse') {
+              await command('Input.dispatchMouseEvent',{type:'mouseMoved',...target,button:'left',buttons:1});
+              await command('Input.dispatchMouseEvent',{type:'mouseReleased',...target,button:'left',clickCount:1});
+            } else {
+              await command('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{...target,id:1}]});
+              await command('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+            }
+            assert.deepEqual(await evaluate('window.treeDragTest.result()'),
+              {id:'first',target:{parent:'container',slot:'content',index:1}},`${kind} drop reorders on sibling`);
           }
           return;
         }

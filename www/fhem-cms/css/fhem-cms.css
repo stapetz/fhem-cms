@@ -629,6 +629,16 @@ body:has(.cms-schema5-grid) {
 }
 
 .cms-widget-tools .cms-widget-tree-drag { cursor:grab; touch-action:none; }
+.cms-widget-tree-resize {
+  display:none; position:absolute; z-index:6; right:0; bottom:0;
+  box-sizing:border-box; width:calc(48px / var(--cms-freeform-scale, 1));
+  height:calc(48px / var(--cms-freeform-scale, 1)); padding:0;
+  border:1px solid var(--cms-border); border-radius:10px;
+  color:var(--cms-text); background:var(--cms-surface-raised);
+  font:inherit; font-size:calc(22px / var(--cms-freeform-scale, 1));
+  cursor:nwse-resize; touch-action:none;
+}
+.cms-widget-tree-child.cms-widget-selected > .cms-widget-tree-resize { display:block; }
 .cms-widget-tree-drop {
   box-sizing:border-box; min-height:48px; display:grid; place-items:center;
   padding:8px; border:2px dashed var(--cms-accent); border-radius:12px;

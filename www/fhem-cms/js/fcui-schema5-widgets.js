@@ -118,7 +118,7 @@ export function mountSchema5Widgets(GridStack, root, config, pageId, navigation,
             wrapper.setAttribute('aria-label', `${child.widget.title || child.widget.id} bearbeiten`);
             wrapper.addEventListener('click', event => {
               event.stopPropagation();
-              if (event.target.closest?.('.cms-widget-tools')) return;
+              if (event.target.closest?.('.cms-widget-tools,.cms-widget-tree-resize')) return;
               const selected = wrapper.classList.contains('cms-widget-selected');
               selectGridWidget(null);
               wrapper.dispatchEvent(new CustomEvent('cms-widget-tree-select', {bubbles:true}));
@@ -146,6 +146,17 @@ export function mountSchema5Widgets(GridStack, root, config, pageId, navigation,
             edit.setAttribute('aria-label', edit.title);
             edit.addEventListener('click', () => editing.onEdit(child.widget.id));
             controls.append(edit);
+            if (typeof editing.onDuplicate === 'function') {
+              const duplicate = root.ownerDocument.createElement('button');
+              duplicate.type = 'button';
+              duplicate.className = 'cms-widget-duplicate';
+              duplicate.textContent = '⧉';
+              duplicate.title = `Widget „${child.widget.title || child.widget.id}“ duplizieren`;
+              duplicate.setAttribute('aria-label', duplicate.title);
+              duplicate.disabled = page.widgets.length >= 200;
+              duplicate.addEventListener('click', () => editing.onDuplicate(child.widget.id));
+              controls.append(duplicate);
+            }
             if (typeof editing.onDelete === 'function') {
               const remove = root.ownerDocument.createElement('button');
               remove.type = 'button';
@@ -248,7 +259,10 @@ export function mountSchema5Widgets(GridStack, root, config, pageId, navigation,
     controls.append(handle);
   };
   if (treeDrag) {
-    for (const [id, wrapper] of treeWrappers) addTreeDrag(wrapper.querySelector(':scope > .cms-widget-tools'), id);
+    for (const [id, wrapper] of treeWrappers) {
+      addTreeDrag(wrapper.querySelector(':scope > .cms-widget-tools'), id);
+      if (typeof editing.onTreeResize === 'function') treeDrag.addResize(wrapper, id);
+    }
   }
   if (editing) root.ownerDocument.defaultView.addEventListener('scroll', () => {
     for (const wrapper of root.querySelectorAll('.cms-widget-selected:not(.cms-widget-tree-child)')) {
@@ -310,7 +324,7 @@ export function mountSchema5Widgets(GridStack, root, config, pageId, navigation,
       edit.addEventListener('click', () => editing.onEdit(id));
       controls.append(edit);
       if (widget) addTreeDrag(controls, id);
-      if (widget && !tree?.nodes.get(id)?.slots.size && typeof editing.onDuplicate === 'function') {
+      if (widget && typeof editing.onDuplicate === 'function') {
         const duplicate = document.createElement('button');
         duplicate.type = 'button';
         duplicate.className = 'cms-widget-duplicate';

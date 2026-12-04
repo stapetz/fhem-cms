@@ -34,6 +34,7 @@ const check = (condition,message) => { if (!condition) throw new Error(message);
 const frame = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
 let edited;
 let treeMove;
+let treeResize;
 let treeError;
 let mount;
 let nestedMount;
@@ -46,10 +47,42 @@ try {
       policy:{types:{png:true},imageBytes:10,documentBytes:10,totalBytes:100}})},
     new Map(),{onEdit:id => { edited = id; },onFreeformChange:() => {},onDelete:() => {},
       onTreeMove:(id,target) => { treeMove = {id,target}; },
+      onTreeResize:(id,size) => { treeResize = {id,size}; },
       onTreeError:error => { treeError = error; }});
   const container = root.querySelector('cms-widget-container');
   await container.updateComplete;
   await frame();
+  const areas = document.createElement('cms-widget-container');
+  areas.style.width = '400px';
+  document.body.append(areas);
+  const areaChildren = ['header','content','footer'].map(slot => {
+    const child = document.createElement('div');
+    child.className = 'cms-widget-tree-child';
+    child.slot = slot;
+    child.textContent = slot;
+    child.style.height = '40px';
+    areas.append(child);
+    return child;
+  });
+  await areas.updateComplete;
+  await frame();
+  const areaBoxes = areaChildren.map(child => child.getBoundingClientRect());
+  check(areaBoxes[0].top < areaBoxes[1].top && areaBoxes[1].top < areaBoxes[2].top,
+    'populated container areas flow in header, content, footer order');
+  check(areaBoxes.every(box => Math.abs(box.width - areaBoxes[0].width) < 1),
+    'all container areas use the same presentation');
+  areaChildren[1].remove();
+  areaChildren[2].remove();
+  await areas.updateComplete;
+  await frame();
+  const onlyHeaderTop = areaChildren[0].getBoundingClientRect().top;
+  areaChildren[0].slot = 'footer';
+  await frame();
+  await areas.updateComplete;
+  await frame();
+  check(Math.abs(areaChildren[0].getBoundingClientRect().top - onlyHeaderTop) < 1,
+    'switching the only child to another area does not change its position');
+  areas.remove();
   const parent = container.closest('.cms-freeform-widget');
   const first = container.querySelector('[data-widget-id="first"]');
   const second = container.querySelector('[data-widget-id="second"]');
@@ -193,6 +226,34 @@ try {
   check(Boolean(treeHandle),'child has a dedicated tree drag handle');
   const pointer = (node, type, x, y) => node.dispatchEvent(new PointerEvent(type,
     {bubbles:true,button:0,pointerId:7,pointerType:'mouse',clientX:x,clientY:y}));
+  const resizeHandle = first.querySelector('.cms-widget-tree-resize');
+  check(Boolean(resizeHandle),'selected child has a resize handle');
+  const resizeBox = resizeHandle.getBoundingClientRect();
+  const oldHeight = first.style.height;
+  pointer(resizeHandle,'pointerdown',resizeBox.x + 10,resizeBox.y + 10);
+  pointer(document,'pointermove',resizeBox.x - 20,resizeBox.y + 30);
+  check(first.style.height !== oldHeight,'resize previews the new height');
+  pointer(document,'pointercancel',resizeBox.x - 20,resizeBox.y + 30);
+  check(first.style.height === oldHeight && !treeResize,'cancel restores the original size without saving');
+  pointer(resizeHandle,'pointerdown',resizeBox.x + 10,resizeBox.y + 10);
+  pointer(document,'pointermove',resizeBox.x + 11,resizeBox.y + 11);
+  pointer(document,'pointerup',resizeBox.x + 11,resizeBox.y + 11);
+  check(first.style.height === oldHeight && !treeResize,'a tap does not save a size');
+  pointer(resizeHandle,'pointerdown',resizeBox.x + 10,resizeBox.y + 10);
+  pointer(document,'pointermove',resizeBox.x - 20,resizeBox.y + 30);
+  document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));
+  check(first.style.height === oldHeight && !treeResize,'Escape cancels resize without saving');
+  edited = undefined;
+  resizeHandle.dispatchEvent(new MouseEvent('click',{bubbles:true,detail:0}));
+  check(edited === 'first','keyboard resize handle opens the accessible configuration');
+  container.phonePortrait = true;
+  await container.updateComplete;
+  pointer(resizeHandle,'pointerdown',resizeBox.x + 10,resizeBox.y + 10);
+  check(treeError?.message.includes('Smartphone-Hochformat') && !treeResize,
+    'portrait resize reports the automatic layout without saving');
+  treeError = undefined;
+  container.phonePortrait = false;
+  await container.updateComplete;
   const handleBox = treeHandle.getBoundingClientRect();
   pointer(treeHandle,'pointerdown',handleBox.x + 10,handleBox.y + 10);
   pointer(document,'pointermove',handleBox.x + 20,handleBox.y + 20);
@@ -209,6 +270,24 @@ try {
     && treeMove.target.slot === 'content' && treeMove.target.index === 0 && !treeError,
   'dragging to a marked slot produces the intended placement');
   check(!root.querySelector('.cms-widget-tree-drop'),'drop targets are cleaned up');
+  treeMove = undefined;
+  first.scrollIntoView({block:'nearest'});
+  await frame();
+  const reorderHandle = treeHandle.getBoundingClientRect();
+  pointer(treeHandle,'pointerdown',reorderHandle.x + 10,reorderHandle.y + 10);
+  pointer(document,'pointermove',reorderHandle.x + 20,reorderHandle.y + 20);
+  await container.updateComplete;
+  second.scrollIntoView({block:'nearest'});
+  await frame();
+  const siblingBox = second.getBoundingClientRect();
+  const siblingPoint = {x:siblingBox.left + siblingBox.width * .75,
+    y:siblingBox.top + siblingBox.height * .65};
+  check(document.elementFromPoint(siblingPoint.x,siblingPoint.y)?.closest('.cms-widget-tree-child') === second,
+    'sibling is hit-testable while reordering');
+  pointer(document,'pointerup',siblingPoint.x,siblingPoint.y);
+  check(treeMove?.id === 'first' && treeMove.target.parent === 'container'
+    && treeMove.target.slot === 'content' && treeMove.target.index === 1,
+  'dropping on the right half of a sibling moves the child after it');
   treeHandle.dispatchEvent(new MouseEvent('click',{bubbles:true,detail:0}));
   const placementDialog = root.querySelector('.cms-widget-tree-move-dialog');
   check(placementDialog?.open,'keyboard activation opens the placement dialog');
@@ -259,6 +338,29 @@ try {
   await frame();
   if (new URLSearchParams(location.search).has('interactive')) {
     window.treeDragTest = {
+      async resizeStart() {
+        container.scrollTop = 0;
+        first.scrollIntoView({block:'nearest'});
+        await frame();
+        if (!first.classList.contains('cms-widget-selected')) first.click();
+        treeResize = undefined;
+        const handle = first.querySelector('.cms-widget-tree-resize');
+        const box = handle.getBoundingClientRect();
+        const point = {x:box.x + box.width / 2,y:box.y + box.height / 2};
+        if (document.elementFromPoint(point.x,point.y) !== handle) throw new Error('Resize handle covered');
+        return point;
+      },
+      resizeResult:() => treeResize,
+      async siblingTarget() {
+        second.scrollIntoView({block:'nearest'});
+        await frame();
+        const box = second.getBoundingClientRect();
+        const point = {x:box.left + box.width * .75,y:box.top + box.height * .65};
+        if (document.elementFromPoint(point.x,point.y)?.closest('.cms-widget-tree-child') !== second) {
+          throw new Error('Sibling drop target covered');
+        }
+        return point;
+      },
       async start() {
         await container.updateComplete;
         first.scrollIntoView({block:'nearest'});

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { placeWidgetTree } from '../www/fhem-cms/js/widget-tree-placement.js';
+import { placeWidgetTree, resizeWidgetTree } from '../www/fhem-cms/js/widget-tree-placement.js';
 import { createWidgetTree } from '../www/fhem-cms/js/widget-tree.js';
 
 const rect = (x, y, w = 100, h = 100) => ({x,y,w,h});
@@ -21,6 +21,20 @@ const config = () => ({
     ]}],
 });
 const placement = (data, id) => data.pages[0].widgets.find(widget => widget.id === id).placement;
+
+test('resizing validates an independent candidate without changing hierarchy or source', () => {
+  const original = config();
+  const before = structuredClone(original);
+  const resized = resizeWidgetTree(original, 'p', 'a', {width:4,height:180});
+  assert.deepEqual(placement(resized, 'a'), {...placement(original, 'a'),size:{width:4,height:180}});
+  assert.deepEqual(original, before);
+  for (const size of [{width:0,height:180}, {width:13,height:180}, {width:4,height:39},
+    {width:4,height:2001}, {width:4.5,height:180}, {width:4,height:180,extra:1}]) {
+    assert.throws(() => resizeWidgetTree(original, 'p', 'a', size), /Zuordnung/);
+  }
+  assert.throws(() => resizeWidgetTree(original, 'p', 'root', {width:4,height:180}), /Inhaltsfläche/);
+  assert.deepEqual(original, before);
+});
 
 test('moving and reordering keeps data and descendants without mutating the source', () => {
   const original = config();

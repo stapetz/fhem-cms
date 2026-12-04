@@ -8,6 +8,43 @@ Die Bestandsaufnahme und Gruppierung der Widget-Konfigurationsdialoge steht in
 
 ## Führendes Zielbild und bisheriger Stand
 
+### Widget-Verbund: direkte Kindgroesse (lokal, 1.55.0-dev, Refs #191)
+
+Ausgewaehlte Kinder erhalten unten rechts einen Groessengriff fuer Maus und
+Touch. Die Breite rastet auf 1 bis 12 Slotspalten, die Hoehe auf 40 bis 2000
+Pixel. Waehrend des Ziehens ist eine Vorschau sichtbar; Pointer-Abbruch oder
+Escape stellen die bisherige Darstellung wieder her. Beim Loslassen wird
+die validierte Groesse mit dem aktuellen Token als Entwurf gespeichert. Der
+Tastaturgriff oeffnet den bestehenden Widgetdialog. Im Smartphone-Hochformat
+verhindert die automatische Anordnung das direkte Aendern; eine sichtbare
+Meldung verweist auf eine breitere Ansicht. Die bestehende Verschiebung nutzt
+Einfuegestellen und Reihenfolge, keine freie Pixelpositionierung. Alternativ
+kann ein Kind direkt auf eine Haelfte eines Geschwisterwidgets gezogen werden,
+um es davor oder dahinter einzufuegen.
+
+Kopf, Inhalt und Fuss sind gleich gestaltete Slotgruppen in dieser
+Reihenfolge, ohne Fixierung an den Containerrand; leere Slots entfallen.
+Der Wechsel eines einzelnen Kindes zwischen leeren Slots muss deshalb keine
+sichtbare Positionsaenderung erzeugen. Die bestehenden Slotzuordnungen bleiben
+aus Kompatibilitaetsgruenden erhalten.
+
+Der reguläre Editor kann Container und Kinder einschließlich ihres gesamten
+Teilbaums duplizieren. Neue IDs sind seitenübergreifend eindeutig,
+Elternverweise innerhalb der Kopie werden umgeschrieben, und Teilgruppen
+werden vom Original gelöst. Ein Kind wird direkt nach dem Original in
+derselben Fläche eingeordnet; ein äußerer Rastercontainer erhält einen freien
+Rasterplatz. Freeform-Kopien werden wie bestehende Widgetkopien leicht
+versetzt und können überlappen. Das 200-Widget-Limit und der gesamte
+Baumvertrag gelten vor der Entwurfsspeicherung. Live bleibt unverändert.
+
+Regression: `node --test t/149_widget_tree_operations.test.js t/154_widget_tree_placement.test.js` und
+`node --test --test-name-pattern='Nested galleries remain scrollable|Widget tree movement persists' t/35_schema5_scaling.test.js`.
+Erwartet: validierte Entwurfsspeicherung, unveraenderter Livebestand,
+Abbruch ohne Speicherung, echte Maus-/Touchgesten und vollstaendige
+Teilbaumkopien nach erneutem Laden; bei Ueberschreiten des Limits keine
+Speicherung. Eine Abnahme auf einem echten Touchgeraet und im FHEM-System
+steht aus.
+
 ### Widget-Verbund: Scrollen, Kindgroessen und Verschieben (lokal, 1.54.9-dev, Refs #191)
 
 Der Fehler wurde im vorhandenen Freeform-Container mit zwei Galerien
@@ -40,8 +77,8 @@ scrollt diese automatisch.
 
 Die Position innerhalb einer Inhaltsflaeche wird durch Reihenfolge und Breite
 im umbrochenen Slotlayout bestimmt. Eine frei ueberlappende pixelgenaue
-Positionierung und direkte Groessenhandles fuer Kinder sind noch nicht
-implementiert; die Groesse wird im Widgetdialog eingegeben. Der Regressionstest
+Positionierung war in diesem Stand noch nicht implementiert; die Groesse
+wurde im Widgetdialog eingegeben. Der Regressionstest
 umfasst zwei Galerien, Ueberlauf, Scrollposition, Auswahl, ueberlappende
 Widgets, Bearbeitung, Vorschau, Desktop/Hochformat sowie echte Maus- und
 Touchgesten. Ein weiterer Test prueft Speicherung und Kollisionsfehler im
@@ -71,9 +108,9 @@ speichern Elternfläche, Geschwisterreihenfolge und optionale Phone-
 Hochformatreihenfolge/-sichtbarkeit im selben Entwurf wie die normalen
 Widgetparameter. Bedingungs- und Phone-Sichtbarkeit sowie Live-Snapshots
 werden auch auf Kinder angewendet. Das Löschen eines Widgets entfernt seinen
-Teilbaum. Containerkopie, seitenübergreifendes Verschieben eines Teilbaums,
+Teilbaum. Seitenübergreifendes Verschieben eines Teilbaums,
 Undo/Redo und Teilbaum-Vorlagen sind weiterhin nicht im Editor verfügbar;
-bei Containern sind die entsprechenden Kopier-/Verschiebeaktionen deshalb
+bei Containern bleibt die entsprechende Verschiebeaktion deshalb
 ausgeblendet. In diesem Pilotstand ist Slotgeometrie noch nicht separat konfigurierbar; Kind-
 Widgets behalten die bisher erforderlichen Raster-/Freeformgeometriefelder,
 die für die äußere Kollision nur bei Wurzelwidgets zählen.

@@ -1,12 +1,13 @@
 import { isFreeform } from './fcui-freeform-layout.js';
 import { showCmsModal } from './modal-dialog.js';
-import { widgetSlots } from './widget-tree.js';
+import { applyWidgetTreeSize, widgetSlots } from './widget-tree.js';
 
 export function mountWidgetTreeDrag({root, page, tree, elements, wrappers, frame, gridRoot, grid, editing}) {
   const doc = root.ownerDocument;
   const events = new AbortController();
   const options = {signal:events.signal};
   let active;
+  let resize;
   let zones = [];
   let orders = [];
   let scrollFrame;
@@ -74,6 +75,18 @@ export function mountWidgetTreeDrag({root, page, tree, elements, wrappers, frame
     const hit = doc.elementFromPoint(x, y);
     const zone = zones.find(node => node === hit || node.contains(hit));
     if (zone) return {parent:zone.dataset.parent, slot:zone.dataset.slot, index:Number(zone.dataset.index)};
+    const sibling = hit?.closest('.cms-widget-tree-child');
+    const siblingId = sibling?.dataset.widgetId;
+    const placement = tree.nodes.get(siblingId)?.widget.placement;
+    if (siblingId && siblingId !== id && placement?.parent) {
+      const children = tree.children(placement.parent, placement.slot).filter(child => child.widget.id !== id);
+      const index = children.findIndex(child => child.widget.id === siblingId);
+      const box = sibling.getBoundingClientRect();
+      const slotBox = sibling.assignedSlot?.getBoundingClientRect();
+      const after = slotBox && box.width < slotBox.width * 0.85
+        ? x > box.left + box.width / 2 : y > box.top + box.height / 2;
+      if (index >= 0) return {parent:placement.parent, slot:placement.slot, index:index + Number(after)};
+    }
     if (hit?.closest('cms-widget-container')) throw new Error('Bitte eine markierte Einfügestelle wählen');
     const source = tree.nodes.get(id).widget;
     if (source.placement?.parent === undefined) throw new Error('Bitte eine markierte Inhaltsfläche wählen');
@@ -96,11 +109,42 @@ export function mountWidgetTreeDrag({root, page, tree, elements, wrappers, frame
   }
 
   function down(event, id) {
-    if (event.button !== 0 || active || root.inert) return;
+    if (event.button !== 0 || active || resize || root.inert) return;
     event.preventDefault();
     event.stopPropagation();
     active = {id, pointerId:event.pointerId, startX:event.clientX, startY:event.clientY,
       x:event.clientX, y:event.clientY, dragging:false};
+  }
+
+  function clearResize() {
+    if (!resize) return;
+    const {wrapper, basis, height, sized} = resize;
+    if (basis) wrapper.style.setProperty('--cms-child-basis', basis);
+    else wrapper.style.removeProperty('--cms-child-basis');
+    wrapper.style.height = height;
+    if (!sized) delete wrapper.dataset.widgetSized;
+    resize = undefined;
+  }
+
+  function resizeDown(event, wrapper, id) {
+    if (event.button !== 0 || active || resize || root.inert) return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (wrapper.parentElement.phonePortrait) {
+      editing.onTreeError(new Error('Im Smartphone-Hochformat werden Kinder automatisch angeordnet; Größe bitte in der Desktopansicht ändern.'));
+      return;
+    }
+    const slot = wrapper.assignedSlot;
+    const slotWidth = slot?.offsetWidth;
+    const scale = slotWidth ? slot.getBoundingClientRect().width / slotWidth : 0;
+    if (!slotWidth || !scale) {
+      editing.onTreeError(new Error('Größe der Inhaltsfläche konnte nicht ermittelt werden.'));
+      return;
+    }
+    resize = {id, wrapper, pointerId:event.pointerId, x:event.clientX, y:event.clientY,
+      width:wrapper.offsetWidth, initialHeight:wrapper.offsetHeight, slotWidth, scale,
+      basis:wrapper.style.getPropertyValue('--cms-child-basis'), height:wrapper.style.height,
+      sized:wrapper.hasAttribute('data-widget-sized'), size:null};
   }
 
   function openPlacement(id) {
@@ -204,6 +248,17 @@ export function mountWidgetTreeDrag({root, page, tree, elements, wrappers, frame
   }
 
   doc.addEventListener('pointermove', event => {
+    if (resize?.pointerId === event.pointerId) {
+      if (!resize.size && Math.hypot(event.clientX - resize.x, event.clientY - resize.y) < 4) return;
+      const width = Math.max(1, Math.min(12, Math.round(
+        (resize.width + (event.clientX - resize.x) / resize.scale + 12) * 12 / (resize.slotWidth + 12))));
+      const height = Math.max(40, Math.min(2000,
+        Math.round(resize.initialHeight + (event.clientY - resize.y) / resize.scale)));
+      resize.size = {width, height};
+      applyWidgetTreeSize(resize.wrapper, {placement:{size:resize.size}});
+      event.preventDefault();
+      return;
+    }
     if (!active || active.pointerId !== event.pointerId) return;
     if (!active.dragging && Math.hypot(event.clientX - active.startX, event.clientY - active.startY) >= 6) {
       active.dragging = true;
@@ -215,6 +270,12 @@ export function mountWidgetTreeDrag({root, page, tree, elements, wrappers, frame
     if (active.dragging) event.preventDefault();
   }, options);
   doc.addEventListener('pointerup', event => {
+    if (resize?.pointerId === event.pointerId) {
+      const {id, size} = resize;
+      clearResize();
+      if (size) editing.onTreeResize(id, size);
+      return;
+    }
     if (!active || active.pointerId !== event.pointerId) return;
     const {id, dragging} = active;
     if (!dragging) {
@@ -238,8 +299,13 @@ export function mountWidgetTreeDrag({root, page, tree, elements, wrappers, frame
   }, options);
   doc.addEventListener('pointercancel', event => {
     if (active?.pointerId === event.pointerId) clear();
+    if (resize?.pointerId === event.pointerId) clearResize();
   }, options);
   doc.addEventListener('keydown', event => {
+    if (resize && event.key === 'Escape') {
+      event.preventDefault();
+      clearResize();
+    }
     if (active && event.key === 'Escape') {
       event.preventDefault();
       clear();
@@ -259,6 +325,20 @@ export function mountWidgetTreeDrag({root, page, tree, elements, wrappers, frame
         if (event.detail === 0) openPlacement(id);
       }, options);
     },
-    destroy() { clear(); events.abort(); },
+    addResize(wrapper, id) {
+      const button = doc.createElement('button');
+      button.type = 'button';
+      button.className = 'cms-widget-tree-resize';
+      button.textContent = '↘';
+      button.title = 'Widgetgröße ziehen; per Tastatur Einstellungen öffnen';
+      button.setAttribute('aria-label', button.title);
+      button.addEventListener('pointerdown', event => resizeDown(event, wrapper, id), options);
+      button.addEventListener('click', event => {
+        event.stopPropagation();
+        if (event.detail === 0) editing.onEdit(id);
+      }, options);
+      wrapper.append(button);
+    },
+    destroy() { clearResize(); clear(); events.abort(); },
   };
 }

@@ -1,7 +1,8 @@
 import { applySchema5GridItems, reflowSchema5Widget, schema5GridItems } from './fcui-schema5-layout.js';
 import { fitLinkWidget } from './link-widget.js';
 import { normalizeWidgetIds, uniqueWidgetId, uniqueWidgetCopyId, widgetIds } from './widget-ids.js';
-import { removeWidgetSubtree } from './widget-tree-operations.js';
+import { duplicateWidgetSubtree, removeWidgetSubtree } from './widget-tree-operations.js';
+import { createWidgetTree, widgetSlots } from './widget-tree.js';
 import { fitFreeformRect, freeformStartRect, isFreeform, syncSharedFreeformSize, freeformSelection, translateFreeformWidgets } from './fcui-freeform-layout.js';
 import { centerNewPin } from './pin-layout.js';
 
@@ -282,6 +283,35 @@ export class Schema5DraftController {
     if (page.widgets.length >= 200) throw new Error('Die Seite enthält bereits 200 Widgets');
     const source = page.widgets.find((entry) => entry.id === widgetId);
     if (!source) throw new Error('Unbekanntes Widget');
+    if (config.schemaVersion === 7 && (source.placement?.parent || widgetSlots(source.type).length)) {
+      const tree = createWidgetTree(page.widgets);
+      let placement = {};
+      if (source.placement?.parent) {
+        const siblings = tree.children(source.placement.parent, source.placement.slot);
+        const index = siblings.findIndex(node => node.widget.id === widgetId) + 1;
+        placement = {...structuredClone(source.placement), order:index};
+        for (const [order, node] of siblings.entries()) {
+          page.widgets.find(widget => widget.id === node.widget.id).placement.order = order < index ? order : order + 1;
+        }
+      }
+      const result = duplicateWidgetSubtree(page.widgets, widgetId, placement, widgetIds(config));
+      page.widgets = result.widgets;
+      const copy = page.widgets.find(widget => widget.id === result.rootId);
+      if (!source.placement?.parent) {
+        if (isFreeform(page)) {
+          copy.rect = fitFreeformRect({...copy.rect, x:copy.rect.x + 15, y:copy.rect.y + 15}, page.canvas);
+          if (copy.position) copy.position = {
+            centerX:Math.min(100, Math.round((copy.position.centerX + 2) * 100) / 100),
+            centerY:Math.min(100, Math.round((copy.position.centerY + 2) * 100) / 100),
+          };
+        } else {
+          const roots = page.widgets.filter(widget => widget.id !== copy.id && !widget.placement?.parent);
+          copy.grid = freeGridPosition(copy, [config.navigation.grid, ...roots.map(widget => widget.grid)],
+            Number(config.settings.gridColumns));
+        }
+      }
+      return this.saveDraft(config, expectedToken);
+    }
     return this.insertWidget(pageId, source, expectedToken, widgetId);
   }
 

@@ -98,10 +98,17 @@ Buildcheck prueft die generierte Ausgabe.
 Der Editor speichert Elternflaeche und Geschwisterreihenfolge; Phone-
 Hochformatreihenfolge und -sichtbarkeit sind optional. Live-Snapshots und
 Sichtbarkeit werden auch fuer Kinder angewendet. Das Loeschen entfernt den
-gesamten Unterbaum. Containerkopie, seitenuebergreifendes Verschieben,
+gesamten Unterbaum. Seitenuebergreifendes Verschieben,
 allgemeines Undo/Redo und Teilbaumvorlagen sind noch nicht integriert; die
 entsprechenden Containeraktionen bleiben ausgeblendet. Die Abnahme weiterer
 Widget-Lifecyclepfade ist noch offen.
+
+Ab 1.55.0-dev dupliziert der reguläre Editor Container und Kinder mit ihrem
+vollständigen Teilbaum. Die vorhandene Teilbaumoperation vergibt neue,
+seitenübergreifend eindeutige IDs und schreibt interne Elternverweise um;
+die Platzierung der Kopie wird im selben validierten Entwurf gespeichert.
+Kinder folgen dem Original im Slot; äußere Rasterkopien erhalten einen freien
+Platz, Freeform-Kopien folgen der bestehenden versetzten Kopierkonvention.
 
 Ab dem lokalen Stand 1.54.9-dev kann ein Kind optional
 `placement.size = {width, height}` erhalten: `width` ist eine ganze Zahl
@@ -110,8 +117,12 @@ CSS-Pixeln. Ohne Groesse bleibt die volle Breite und automatische Hoehe
 erhalten. Im Smartphone-Hochformat gelten volle Breite und automatische
 Hoehe. Beim Loesen aus einem Container entfaellt die Slotgroesse. Vorschau
 und produktiver Renderer nutzen denselben Groessenhelfer; JavaScript und
-Perl validieren die Grenzen. Freie Positionierung, direkte Groessenhandles
-fuer Kinder sind damit noch nicht implementiert.
+Perl validieren die Grenzen. Ab 1.55.0-dev bietet der Editor ausgewaehlten
+Kindern einen Maus-/Touch-Groessengriff; Breite rastet auf die Slotspalten,
+Hoehe auf Pixel. Escape und Pointer-Abbruch verwerfen die Vorschau. Die
+Tastaturalternative oeffnet den bestehenden Widgetdialog. Im Phone-Hochformat
+bleibt die automatische Groesse aktiv; dort ist der Griff nicht nutzbar.
+Freie Positionierung ist weiterhin nicht implementiert.
 
 Der Editor bietet einen separaten Ziehgriff fuer die strukturelle
 Verschiebung innerhalb einer Seite: benannte Slot-Ziele und Einfuegepositionen,
@@ -124,7 +135,11 @@ als Entwurf. Der verschobene Unterbaum und die Kindgroesse bleiben beim
 Slotwechsel erhalten; die Slotgroesse entfaellt beim Herausloesen.
 Grundrissseiten und gruppierte Widgets sind ausgeschlossen und werden nicht
 stillschweigend umgebaut. Die Position im Slot folgt weiter dem Flexlayout
-aus Reihenfolge und Spaltenbreite, nicht absoluter Pixelgeometrie.
+aus Reihenfolge und Spaltenbreite, nicht absoluter Pixelgeometrie. Ab
+1.55.0-dev kann auch auf ein Geschwisterwidget abgelegt werden, um davor oder
+dahinter einzufuegen. Kopf, Inhalt und Fuss sind gleich gestaltete Gruppen
+in dieser Reihenfolge; leere Gruppen nehmen keinen Platz ein, und keine
+Gruppe wird am Containerrand fixiert. Der Vertrag bleibt kompatibel.
 
 #### Geltungsbereich und Erweiterungspunkt
 
