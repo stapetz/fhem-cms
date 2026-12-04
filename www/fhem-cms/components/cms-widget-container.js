@@ -12,24 +12,29 @@ export class FHEMCMSWidgetContainer extends LitElement {
   static styles = css`
     :host { display:block; min-width:0; container-type:inline-size; }
     * { box-sizing:border-box; }
-    .tile { display:grid; gap:12px; min-width:0; padding:16px;
+    .tile { display:flex; flex-direction:column; gap:12px; min-width:0; min-height:100%; padding:16px;
       border:1px solid var(--cms-frame,#7f8c84); border-radius:20px;
       color:var(--cms-text,inherit); background:var(--cms-surface,#202e27); }
     h3 { margin:0; overflow-wrap:anywhere; font:inherit; font-weight:600; }
-    .area { display:grid; gap:12px; min-width:0; }
-    .area slot { display:flex; flex-wrap:wrap; gap:12px; min-width:0; }
-    .area ::slotted(.cms-widget-tree-child), .area ::slotted(.cms-widget-tree-item) { display:grid; min-width:0; max-width:100%;
+    .area { display:flex; flex-direction:column; gap:12px; min-width:0; }
+    .area:not([hidden]):not(:has(~ .area:not([hidden]))) { flex:1 0 auto; }
+    .area slot { display:flex; position:relative; flex:1 0 auto; flex-wrap:wrap; align-content:flex-start; gap:12px; min-width:0; }
+    .area ::slotted(.cms-widget-tree-child), .area ::slotted(.cms-widget-tree-item) { display:grid; position:relative; min-width:0; max-width:100%;
       flex:0 0 var(--cms-child-basis, 100%); }
     .area ::slotted([data-widget-default-height]:not([data-widget-sized])) {
-      height:160px; min-height:160px; --cms-widget-height:100%;
+      height:var(--cms-child-default-height, 160px); min-height:var(--cms-child-default-height, 160px); --cms-widget-height:100%;
     }
     .area ::slotted(.cms-widget-tree-child[hidden]), .area ::slotted(.cms-widget-tree-item[hidden]) { display:none; }
     .area ::slotted(.cms-widget-tree-drop) { flex:0 0 100%; }
+    .area:not([data-phone-portrait]) ::slotted([data-widget-positioned]) {
+      position:absolute; left:max(0px, min(var(--cms-child-x), calc(100% - 48px))); top:var(--cms-child-y);
+      width:var(--cms-child-basis); max-width:calc(100% - max(0px, min(var(--cms-child-x), calc(100% - 48px))));
+    }
     .area[data-phone-portrait] ::slotted(.cms-widget-tree-child),
     .area[data-phone-portrait] ::slotted(.cms-widget-tree-item) {
       flex-basis:100%; height:auto !important; --cms-widget-height:auto !important;
     }
-    .area[data-phone-portrait] ::slotted([data-widget-default-height]) { min-height:160px; }
+    .area[data-phone-portrait] ::slotted([data-widget-default-height]) { min-height:var(--cms-child-default-height, 160px); }
     .area[hidden] { display:none; }
     ::slotted(*) { min-width:0; max-width:100%; }
     @container (width < 400px) { .tile { padding:8px; gap:8px; } .area { gap:8px; } }
@@ -94,7 +99,10 @@ export class FHEMCMSWidgetContainer extends LitElement {
       ${widgetSlots('fhem-container').map(slot => html`<div class="area" part=${slot.id}
         ?data-phone-portrait=${this.phonePortrait}
         ?hidden=${![...this.children].some(child => child.slot === slot.id && !child.hidden)}>
-        <slot name=${slot.id} @slotchange=${() => this.requestUpdate()}></slot>
+        <slot name=${slot.id} style=${this.phonePortrait ? '' : `min-height:${Math.max(0,
+          ...[...this.children].filter(child => child.slot === slot.id && !child.hidden && child.dataset.widgetBottom)
+            .map(child => Number(child.dataset.widgetBottom)))}px`}
+          @slotchange=${() => this.requestUpdate()}></slot>
       </div>`)}
     </article>
     <dialog data-dialog aria-labelledby="container-dialog-title">

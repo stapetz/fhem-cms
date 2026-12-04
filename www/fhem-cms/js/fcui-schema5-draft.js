@@ -290,6 +290,10 @@ export class Schema5DraftController {
         const siblings = tree.children(source.placement.parent, source.placement.slot);
         const index = siblings.findIndex(node => node.widget.id === widgetId) + 1;
         placement = {...structuredClone(source.placement), order:index};
+        if (placement.position) {
+          placement.position.x = Math.min(2000, placement.position.x + 15);
+          placement.position.y = Math.min(2000, placement.position.y + 15);
+        }
         for (const [order, node] of siblings.entries()) {
           page.widgets.find(widget => widget.id === node.widget.id).placement.order = order < index ? order : order + 1;
         }

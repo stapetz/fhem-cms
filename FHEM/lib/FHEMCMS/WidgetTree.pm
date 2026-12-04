@@ -52,7 +52,7 @@ sub FHEMCMS_ValidateWidgetTree {
         if (exists($widget->{placement})) {
             my $p = $widget->{placement};
             return 'Ungueltige Inhaltsflaechen-Zuordnung'
-                if (!$only->($p, qw(parent slot order size))
+                if (!$only->($p, qw(parent slot order size position))
                     || (exists($p->{order}) && !$is_order->($p->{order}))
                     || (exists($p->{parent}) != exists($p->{slot}))
                     || (exists($p->{parent}) && (!$is_string->($p->{parent}) || $p->{parent} !~ $id
@@ -60,7 +60,11 @@ sub FHEMCMS_ValidateWidgetTree {
                     || (exists($p->{size}) && (!exists($p->{parent})
                         || !$only->($p->{size}, qw(width height)) || keys(%{$p->{size}}) != 2
                         || !$is_order->($p->{size}{width}) || $p->{size}{width} < 1 || $p->{size}{width} > 12
-                        || !$is_order->($p->{size}{height}) || $p->{size}{height} < 40 || $p->{size}{height} > 2000)));
+                        || !$is_order->($p->{size}{height}) || $p->{size}{height} < 40 || $p->{size}{height} > 2000))
+                    || (exists($p->{position}) && (!exists($p->{parent}) || !exists($p->{size})
+                        || !$only->($p->{position}, qw(x y)) || keys(%{$p->{position}}) != 2
+                        || !$is_order->($p->{position}{x}) || $p->{position}{x} > 2000
+                        || !$is_order->($p->{position}{y}) || $p->{position}{y} > 2000)));
         }
         if (exists($widget->{responsive})) {
             my $r = $widget->{responsive};

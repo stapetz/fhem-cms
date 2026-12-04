@@ -137,7 +137,7 @@ Assetmanager-Änderungen an Dateien gelten unabhängig vom Seitenentwurf sofort.
 
 ## 5. Ersten Pin erstellen: Temperatur mit °C
 
-1. **Einfügen → Widget hinzufügen → Wert-Anzeige** wählen.
+1. **Bearbeiten → Widget hinzufügen → Wert-Anzeige** wählen.
 2. Unter **Allgemein** als Titel `Küche` eintragen.
 3. Unter **Datenquelle → FHEM-Device → Auswählen …** den Gerätesucher öffnen.
 4. Nach `tmp_Kuehlschrank_Keller` suchen und den Treffer mit Alias „Küche“
@@ -167,7 +167,7 @@ erscheinen als „–“ ohne Einheit; ein echter Wert `0` bleibt sichtbar.
 
 ## 6. Zweiten Pin erstellen: Thermostat mit zwei Temperaturen
 
-1. **Einfügen → Widget hinzufügen → Thermostat** öffnen.
+1. **Bearbeiten → Widget hinzufügen → Thermostat** öffnen.
 2. Als Titel `Thermostat` eintragen.
 3. Das Gerät `th_kueche_Clima` auswählen; nicht den ähnlich benannten
    `ClimaTeam`- oder `Climate`-Kanal.
@@ -198,7 +198,7 @@ die Einheit wie in Schritt 5 selbst festgelegt.
 
 ## 7. Dritten Pin erstellen: Schalter mit Zustandsanzeige
 
-1. **Einfügen → Widget hinzufügen → Schalter** wählen.
+1. **Bearbeiten → Widget hinzufügen → Schalter** wählen.
 2. Das Beispielgerät `sw_wiese_Sw_02` auswählen.
 3. Als **Reading für den Zustand** `state` festlegen.
 4. Direkt darunter **Auf Pin anzeigen** aktivieren.

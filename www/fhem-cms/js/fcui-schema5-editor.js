@@ -53,6 +53,7 @@ export class Schema5Editor {
   #page;
   #mode;
   #widgets;
+  #addContainer;
   #addDevice;
   #setup;
   #arrange;
@@ -136,6 +137,10 @@ export class Schema5Editor {
     this.#widgets = document.createElement('button');
     this.#widgets.type = 'button';
     this.#widgets.textContent = 'Widget hinzufügen';
+    this.#addContainer = document.createElement('button');
+    this.#addContainer.type = 'button';
+    this.#addContainer.textContent = 'Container hinzufügen';
+    this.#addContainer.hidden = services.widgetTreeSupported !== true;
     this.#addDevice = document.createElement('button');
     this.#addDevice.type = 'button';
     this.#addDevice.textContent = 'Gerät hinzufügen';
@@ -149,7 +154,7 @@ export class Schema5Editor {
     this.#arrange.type = 'button';
     this.#arrange.textContent = 'Widgets automatisch anordnen';
     for (const button of [this.#page, this.#publish, this.#discard, this.#undoWizard, this.#reloadButton,
-      this.#widgets, this.#arrange]) {
+      this.#widgets, this.#addContainer, this.#arrange]) {
       button.className = 'cms-button';
     }
     this.#publish.className = 'cms-button cms-publish';
@@ -175,8 +180,8 @@ export class Schema5Editor {
     this.#previewToggle.setAttribute('aria-pressed', 'false');
     const fileActions = [this.#publish, this.#discard, this.#undoWizard, this.#backup, this.#assets];
     this.#menu('Datei', fileActions);
-    this.#menu('Bearbeiten', [this.#page, ...createCmsAdminMenuLinks({ adminMenuEnabled })]);
-    this.#menu('Einfügen', [this.#widgets, this.#addDevice, this.#setup]);
+    this.#menu('Bearbeiten', [this.#addContainer, this.#widgets, this.#page, ...createCmsAdminMenuLinks({ adminMenuEnabled })]);
+    this.#menu('Einfügen', [this.#addDevice, this.#setup]);
     const viewActions = [this.#previewToggle, this.#gridToggle, this.#arrange];
     const eventMonitorLink = createEventMonitorLink(client);
     if (eventMonitorLink) viewActions.push(eventMonitorLink);
@@ -192,6 +197,7 @@ export class Schema5Editor {
     this.#content.className = 'cms-schema5-workspace';
     this.#page.addEventListener('click', () => this.#openPage());
     this.#widgets.addEventListener('click', () => this.#openWidgets());
+    this.#addContainer.addEventListener('click', () => this.#openWidgets(undefined, false, true));
     this.#addDevice.addEventListener('click', () => this.#openWidgets(undefined, true));
     this.#setup.addEventListener('click', () => this.#openSetupWizard());
     this.#arrange.addEventListener('click', () => this.#arrangeWidgets());
@@ -288,6 +294,7 @@ export class Schema5Editor {
       && this.#controller.snapshot().wizardRollback === true;
     this.#page.disabled = !enabled;
     this.#widgets.disabled = !enabled;
+    this.#addContainer.disabled = !enabled || this.#services.widgetTreeSupported !== true;
     this.#addDevice.disabled = !enabled;
     this.#setup.disabled = !enabled;
     if (enabled) this.#setup.hidden = !isSchema5InitialSetup(this.#controller.snapshot().live);
@@ -921,7 +928,7 @@ export class Schema5Editor {
     }
   }
 
-  #openWidgets(widgetId, deviceFirst = false) {
+  #openWidgets(widgetId, deviceFirst = false, addContainer = false) {
     if (!this.#active || this.#suspended || !this.#view || this.#widgets.disabled) return;
     try {
       const pageId = this.#view.current;
@@ -931,7 +938,7 @@ export class Schema5Editor {
       this.#view.lock();
       const container = this.#panelContainer('widgets');
       this.#panel = new Schema5WidgetPanel({
-        root: container, controller: this.#controller, services: this.#services, pageId, token: state.token, widgetId, deviceFirst,
+        root: container, controller: this.#controller, services: this.#services, pageId, token: state.token, widgetId, deviceFirst, addContainer,
         onClose: ({ requiresReload }) => {
           this.#panel = null;
           Promise.resolve().then(() => requiresReload

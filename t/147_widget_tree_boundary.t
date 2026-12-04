@@ -44,6 +44,19 @@ my $schema7 = {
     ]}],
 };
 is(FHEMCMS_ValidateConfig($schema7, 7), undef, 'schema 7 accepts a persisted container and child widget');
+my $positioned = $json->decode($json->encode($schema7));
+$positioned->{pages}[0]{widgets}[1]{placement}{size} = {width => 6, height => 120};
+$positioned->{pages}[0]{widgets}[1]{placement}{position} = {x => 37, y => 250};
+is(FHEMCMS_ValidateConfig($positioned, 7), undef, 'schema 7 accepts free slot coordinates');
+for my $position ({x => -1, y => 0}, {x => 0, y => 2001}, {x => '1', y => 0},
+    {x => 1.5, y => 0}, {x => 1, y => 0, z => 1}) {
+    my $bad = $json->decode($json->encode($positioned));
+    $bad->{pages}[0]{widgets}[1]{placement}{position} = $position;
+    ok(defined(FHEMCMS_ValidateConfig($bad, 7)), 'invalid free slot coordinates are rejected');
+}
+my $missing_size = $json->decode($json->encode($positioned));
+delete $missing_size->{pages}[0]{widgets}[1]{placement}{size};
+ok(defined(FHEMCMS_ValidateConfig($missing_size, 7)), 'position requires an explicit slot size');
 for my $change (
     {placement => {parent => 'missing', slot => 'content'}},
     {placement => {parent => 'container', slot => 'unknown'}},

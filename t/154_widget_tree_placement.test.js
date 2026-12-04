@@ -22,6 +22,28 @@ const config = () => ({
 });
 const placement = (data, id) => data.pages[0].widgets.find(widget => widget.id === id).placement;
 
+test('free slot positions are validated, preserved and reset atomically', () => {
+  const original = config();
+  const before = structuredClone(original);
+  const positioned = placeWidgetTree(original, 'p', 'a', {position:{x:37,y:250},size:{width:4,height:180}});
+  assert.deepEqual(placement(positioned, 'a').position, {x:37,y:250});
+  assert.deepEqual(placement(positioned, 'a').size, {width:4,height:180});
+  const resized = resizeWidgetTree(positioned, 'p', 'a', {width:6,height:200});
+  assert.deepEqual(placement(resized, 'a').position, {x:37,y:250});
+  const reordered = placeWidgetTree(resized, 'p', 'a', {parent:'container',slot:'content',index:0});
+  assert.deepEqual(placement(reordered, 'a').position, {x:37,y:250});
+  const switched = placeWidgetTree(reordered, 'p', 'a', {parent:'container',slot:'footer',index:0});
+  assert.equal(placement(switched, 'a').position, undefined);
+  const reset = placeWidgetTree(positioned, 'p', 'a', {position:null});
+  assert.equal(placement(reset, 'a').position, undefined);
+  assert.deepEqual(placement(reset, 'a').size, {width:4,height:180});
+  for (const position of [{x:-1,y:0},{x:0,y:2001},{x:0.5,y:1},{x:'1',y:0},{x:1,y:0,z:1}]) {
+    assert.throws(() => placeWidgetTree(original,'p','a',{position,size:{width:4,height:180}}), /Zuordnung/);
+  }
+  assert.throws(() => placeWidgetTree(original,'p','root',{position:{x:1,y:1},size:{width:4,height:180}}), /Inhaltsfläche/);
+  assert.deepEqual(original, before);
+});
+
 test('resizing validates an independent candidate without changing hierarchy or source', () => {
   const original = config();
   const before = structuredClone(original);

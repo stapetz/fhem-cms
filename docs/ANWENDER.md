@@ -563,7 +563,9 @@ erst das Veröffentlichen aktiviert sie live. Bestehende Seiten behalten ohne
 
 ### Widgets in Containern anordnen
 
-Füge über **Einfügen → Widget hinzufügen** einen **Widget-Container** hinzu.
+Füge über **Bearbeiten → Container hinzufügen** einen Container hinzu.
+Im Bearbeitungsmodus öffnet der Stift oben rechts am Container dessen
+Einstellungen, auch wenn Widgets seine Fläche belegen.
 Wähle ein Widget und ziehe seinen zusätzlichen Griff **↕** auf eine der
 eingeblendeten Einfügestellen im Kopf-, Inhalts- oder Fußbereich des
 Containers. Derselbe Griff verschiebt ein Kind innerhalb des Containers, in
@@ -586,27 +588,40 @@ Beim Herauslösen werden belegte oder ungültige Seitenpositionen abgelehnt.
 Eine Widgetgruppe muss vorher aufgelöst werden; auf Grundrissseiten ist diese
 Verschiebung noch nicht verfügbar.
 
-Um die Größe direkt zu ändern, das Kind im Container auswählen und den
-Griff **↘** unten rechts mit Maus oder Finger ziehen. Die Breite rastet in
-zwölf Spalten ein, die Höhe wird in Pixeln eingestellt. Mit Escape lässt sich
-ein Ziehvorgang abbrechen. Über Tastatur öffnet der Griff die Einstellungen.
+Um die Größe direkt zu ändern, das Kind im Container auswählen und einen
+der Ziehpunkte am blauen Rahmen mit Maus oder Finger ziehen. Die Breite rastet
+in zwölf Spalten ein, die Höhe wird in Pixeln eingestellt. Beim Ziehen am
+oberen oder linken Rand bleibt die gegenüberliegende Kante stehen; dafür wird
+das Kind gegebenenfalls frei positioniert. Mit Escape lässt sich ein
+Ziehvorgang abbrechen. Über Tastatur öffnen die Ziehpunkte die Einstellungen.
 Alternativ **✎** öffnen: Unter **Größe im Container festlegen** bestimmen
 **Breite (Spalten von 12)** und **Höhe im Container (px)** die Abmessungen.
 Mit **↔** öffnen Sie direkt einen Größen-Dialog für das ausgewählte Kind.
-Die Position innerhalb der Fläche folgt weiterhin der Reihenfolge;
-freie X-/Y-Koordinaten und Ebenen gibt es dort noch nicht.
-Bei schmalen Kindern lässt sich die Aktionsleiste seitlich scrollen; mit
-der Tabulatortaste wird die jeweils fokussierte Aktion sichtbar.
+Die Aktionsleiste bleibt auch bei schmalen Kindern vollständig sichtbar und
+kann über den Containerrand hinausragen. Bei schmalem Bildschirm werden ihre
+Aktionen umgebrochen. Mit der Tabulatortaste sind sie erreichbar.
 Zwei Kinder mit je sechs Spalten stehen nebeneinander, sofern sie in derselben
 Inhaltsfläche aufeinander folgen. Ohne diese Einstellung nimmt ein Kind die
 volle Breite und seine automatische Höhe ein. Im Smartphone-Hochformat
 stehen Kinder untereinander und verwenden ihre automatische Höhe.
-Diagramme, Graphen und Textbausteine erhalten ohne eingestellte Größe
-eine Standardhöhe von 160 CSS-Pixeln, damit ihre Inhalte sichtbar bleiben.
+Diagramme und Graphen erhalten ohne eingestellte Größe eine Standardhöhe von
+mindestens 320 CSS-Pixeln, Textbausteine mindestens 240 CSS-Pixel. Eine größere
+ursprüngliche Freeform-Höhe wird bis zu 2000 Pixeln übernommen. Die Containerfläche nutzt die
+gesamte Höhe des äußeren Widgets; längere Inhalte können gescrollt werden.
 Die direkte Größenänderung ist dort nicht verfügbar; sie kann in einer
 breiteren Ansicht vorgenommen werden.
-Innerhalb der Inhaltsfläche ergeben sich Positionen aus Reihenfolge und
-Breite; eine freie pixelgenaue Überlagerung ist dort noch nicht möglich.
+Standardmäßig ergeben sich Positionen aus Reihenfolge und Breite. Für eine
+freie Position das Kind auswählen und **✥** mit Maus oder Finger ziehen.
+Durch Antippen oder Tastaturaktivierung des Knopfs lassen sich X und Y in
+Pixeln eingeben; **Automatisch anordnen** stellt das Flusslayout wieder her.
+Die Koordinaten beziehen sich auf die gewählte Inhaltsfläche. Freie Kinder
+können andere Kinder überdecken; ihre Reihenfolge bestimmt die Darstellung
+im Smartphone-Hochformat und die Leserichtung. Ein separater Ebenenregler
+ist nicht verfügbar. Bei schmaleren Flächen wird die Darstellung am Rand
+begrenzt; gespeicherte Koordinaten bleiben erhalten. Freies Positionieren
+ist im Smartphone-Hochformat nicht per Ziehen verfügbar.
+Wird die Inhaltsfläche gewechselt oder die Kindgröße im Widgetdialog
+deaktiviert, entfällt die freie Position.
 Beim Ziehen eines Containers werden seine eigenen Inhaltsflächen und die
 seiner Untercontainer nicht als Ziele angeboten: Ein Container kann nicht
 in sich selbst verschoben werden.
@@ -617,7 +632,8 @@ Mit **⧉** lässt sich auch ein Containerkind oder ein ganzer Container
 duplizieren. Bei einem Container werden alle enthaltenen Unterwidgets mit
 ihren Einstellungen mitkopiert. Die Kopie erhält eigene Widget-IDs; die
 ursprünglichen Widgets bleiben unverändert. Ein Kind erscheint direkt nach
-dem Original im selben Bereich. Auf Freeform-Seiten wird eine Containerkopie
+dem Original im selben Bereich; ein frei positioniertes Kind wird leicht
+versetzt. Auf Freeform-Seiten wird eine Containerkopie
 wie andere Widgetkopien leicht versetzt und kann das Original überlappen.
 
 Ein Container oder ein ausgewähltes Containerkind lässt sich mit **⇄** samt
@@ -638,7 +654,7 @@ den Entwurf.
 
 ### Graph: mehrere historische Datenreihen
 
-Unter **Einfügen → Widget hinzufügen → Graph** können bis zu 20 Device- und
+Unter **Bearbeiten → Widget hinzufügen → Graph** können bis zu 20 Device- und
 Reading-Kombinationen ausgewählt werden. Die Geräteauswahl zeigt nur Devices,
 für die in der gewählten Quelle geloggte Readings nachgewiesen wurden.
 Ausstehende Logprüfungen und Fehler werden unter der Liste angezeigt.
@@ -785,7 +801,7 @@ passenden Readings und gegebenenfalls Befehlen. Diese Angaben bleiben änderbar.
 Erst **Speichern** übernimmt das Widget in den Entwurf, nicht in die Live-Seite.
 **Abbrechen** im Widgetdialog kehrt zur Vorschlagsliste zurück; die Geräteauswahl
 oder den gesamten Vorgang abzubrechen speichert und schaltet nichts.
-**Einfügen → Widget hinzufügen** bleibt als geräteunabhängiger Weg erhalten.
+**Bearbeiten → Widget hinzufügen** bleibt als geräteunabhängiger Weg erhalten.
 
 ### Einheitliche Widget-Konfigurationsdialoge (ab 1.11.0)
 
@@ -832,7 +848,7 @@ im Mehr-Device-Modus. Eigene Bezeichner bleiben unverändert.
 
 ### Wert auswählen (ab 1.11.0)
 
-**Einfügen → Widget hinzufügen → Wert auswählen** zeigt diskrete FHEM-Set-Listen
+**Bearbeiten → Widget hinzufügen → Wert auswählen** zeigt diskrete FHEM-Set-Listen
 wie `mode:auto,eco,boost` als Dropdown oder kompakte Buttons. Auch **Gerät hinzufügen**
 bietet diesen Typ bei passenden Set-Angeboten an. Gerät, Befehl und optionales
 Statusreading werden im gewohnten Dialog gewählt. Eigene Anzeigenamen können
@@ -1478,7 +1494,7 @@ betroffenen Links geändert oder entfernt werden.
 
 Die [Galerieanleitung mit Screenshots und GIF](BILDERGALERIE.md) zeigt den Ablauf.
 
-Über **Einfügen → Widget hinzufügen → Bild anzeigen / Slideshow** lässt sich eine Bildfolge
+Über **Bearbeiten → Widget hinzufügen → Bild anzeigen / Slideshow** lässt sich eine Bildfolge
 aus lokalen Assets anlegen. Wählen Sie einzelne Bilder in ihrer gewünschten
 Reihenfolge oder einen Ordner im Assetmanager. Der Ordner enthält nur seine
 direkten Bilder; Änderungen werden beim nächsten Durchlauf beziehungsweise
@@ -1799,9 +1815,9 @@ Homepage zeigt Live, `?mode=preview` den Entwurf und `?mode=edit` den Editor.
   - *Grenzen:* höchstens 400 Punkte je Diagramm (längere Zeiträume werden zu Mittelwert, Minimum und Maximum zusammengefasst), Ergebnisse werden 30 Sekunden zwischengespeichert. Nur numerische Werte werden dargestellt.
   - *Seit 1.10.0:* DbLog-/FileLog-Verläufe und die Erkennung protokollierter Readings laufen in separaten Hintergrundprozessen. FHEMs Hauptschleife wartet nicht auf die Abfrage; Gerätebedienung und Automatisierungen können weiterlaufen. Identische laufende Anfragen werden zusammengefasst. Höchstens vier Worker arbeiten gleichzeitig; insgesamt sind bis zu 32 laufende oder wartende Aufträge vorgesehen. Ein Worker hat ein Zeitlimit von 20 Sekunden. Ladezustand, Fehler und Zeitüberschreitungen werden angezeigt; ohne verfügbare Hintergrundverarbeitung gibt es einen Fehler statt einer blockierenden Ersatzabfrage. CPU-, Datenbank- und Datenträgerlast entfallen dadurch nicht.
 - **Tabelle:** `Einfügen → Tabelle` zeigt Readings in einer laufend aktualisierten Tabelle. Im Dialog wählen Sie zuerst, ob die Werte aus einem Device (Standard) oder aus mehreren Devices kommen: Bei einem Device wählen Sie es einmal und danach je Zeile nur noch das Reading; bei mehreren Devices wählen Sie je Zeile Device und Reading. Beim Umschalten bleiben die Zeilen erhalten. Optional blendet eine Summenzeile unter der Tabelle die Summe der numerischen Einzelwerte ein (Beschriftung Standard „Summe“, änderbar); die Einheit ist wählbar oder „Automatisch“ (nur wenn alle summierten Werte dieselbe haben); die Beschriftung kann auch ausgeblendet werden, dann steht nur der Wert da. Die Tabellenüberschrift lässt sich ganz ausblenden; die Überschrift der Wertespalte (Standard „Wert“, rechtsbündig) ist änderbar oder einzeln ausblendbar. Die Überschrift der Geräte-/Bezeichnungsspalte ist anpassbar; Readings bleiben intern und werden nicht als eigene Spalte angezeigt. Für jeden Wert können gängige Einheiten wie °C, km, m, %, W oder kWh sowie eine eigene Einheit gewählt werden. Als Name einer Zeile erscheint der FHEM-Alias, sonst der Device-Name; im Feld „Bezeichner“ lässt sich ein eigener Name vergeben.
-- **Freies HTML:** Menü `Einfügen` → `Freies HTML` (Schema 5: **Einfügen → Widget hinzufügen**). HTML/SVG/CSS werden gegen Positivlisten geprüft: sichere Struktur einschließlich `<button>`, Tabellen, moderne Layouts, Animationen, Variablen, Filter, Bilder/Links sowie SVG mit lokalen Referenzen und numerischen Reading-Platzhaltern sind möglich. Schreibaktionen sind deklarativ über `set-device` und `set-cmd` auf `<button>`, `<div>`, `<span>` und `<a>` möglich; FHEM-Authentifizierung, CSRF-Schutz und Berechtigungen bleiben wirksam. `fixed` bleibt auf die Kachel begrenzt; `z-index` höchstens 100. URLs dürfen HTTP, HTTPS oder relative Pfade verwenden und werden auch als Reading live geprüft. Iframes haben keine Anbieterbeschränkung, aber eine feste Sandbox ohne Originfreigabe, Popups oder Topnavigation; Anbieter-/Browserregeln können Einbettungen trotzdem blockieren. Skripte im eigenen HTML, Formulare, native Eventhandler, `srcdoc`, aktive SVG-Inhalte und interne `data-cms-*`-Attribute (außer `data-cms-class` und den geprüften Bedingungsmarkierungen) bleiben gesperrt. Externe Ressourcen kontaktieren ihre Anbieter; eigene und importierte Styles können die Widget-Hülle beeinflussen, und importierte Stylesheets werden nicht rekursiv geprüft. Dialoghilfe und [PLATZHALTER.md](PLATZHALTER.md) beschreiben die Positivliste und Beispiele.
-- **Taster:** Menü *Einfügen* → *Taster* (im Schema-5-Editor **Einfügen → Widget hinzufügen**). Device wählen und einen Befehl ohne Parameter (z. B. `toggle`, `on`, `up`) festlegen. Standardmäßig erscheint ein Symbol statt des Befehlstexts: Umschaltpfeile für `toggle`, An-/Aus-Symbol für `on`/`off`, sonst ein Tastensymbol. Unter **Darstellung** wählen Sie **Nur Symbol** oder **Symbol + Beschriftung**. Die optionale Beschriftung ersetzt den Befehlstext. Ein Klick in der Ansicht sendet unverändert den Befehl; im Bearbeitungsmodus wird nichts gesendet.
-- **Schalter:** Menü *Einfügen* → *Schalter* (im Schema-5-Editor **Einfügen → Widget hinzufügen**). Device, Zustandsreading (meist `state`) und die Befehle für „An“ und „Aus“ wählen. Das Symbol selbst ist die Schaltfläche, ohne zusätzlichen Schieber; An, Aus und unbekannter Zustand sind unterscheidbar. Unter **Darstellung** können Sie zusätzlich Text einblenden (Standard An/Aus/Zustand unbekannt, eigene Beschriftung möglich). In der Ansicht schaltet ein Klick; im Bearbeitungsmodus wird nicht geschaltet.
+- **Freies HTML:** Menü `Einfügen` → `Freies HTML` (Schema 5: **Bearbeiten → Widget hinzufügen**). HTML/SVG/CSS werden gegen Positivlisten geprüft: sichere Struktur einschließlich `<button>`, Tabellen, moderne Layouts, Animationen, Variablen, Filter, Bilder/Links sowie SVG mit lokalen Referenzen und numerischen Reading-Platzhaltern sind möglich. Schreibaktionen sind deklarativ über `set-device` und `set-cmd` auf `<button>`, `<div>`, `<span>` und `<a>` möglich; FHEM-Authentifizierung, CSRF-Schutz und Berechtigungen bleiben wirksam. `fixed` bleibt auf die Kachel begrenzt; `z-index` höchstens 100. URLs dürfen HTTP, HTTPS oder relative Pfade verwenden und werden auch als Reading live geprüft. Iframes haben keine Anbieterbeschränkung, aber eine feste Sandbox ohne Originfreigabe, Popups oder Topnavigation; Anbieter-/Browserregeln können Einbettungen trotzdem blockieren. Skripte im eigenen HTML, Formulare, native Eventhandler, `srcdoc`, aktive SVG-Inhalte und interne `data-cms-*`-Attribute (außer `data-cms-class` und den geprüften Bedingungsmarkierungen) bleiben gesperrt. Externe Ressourcen kontaktieren ihre Anbieter; eigene und importierte Styles können die Widget-Hülle beeinflussen, und importierte Stylesheets werden nicht rekursiv geprüft. Dialoghilfe und [PLATZHALTER.md](PLATZHALTER.md) beschreiben die Positivliste und Beispiele.
+- **Taster:** Menü *Einfügen* → *Taster* (im Schema-5-Editor **Bearbeiten → Widget hinzufügen**). Device wählen und einen Befehl ohne Parameter (z. B. `toggle`, `on`, `up`) festlegen. Standardmäßig erscheint ein Symbol statt des Befehlstexts: Umschaltpfeile für `toggle`, An-/Aus-Symbol für `on`/`off`, sonst ein Tastensymbol. Unter **Darstellung** wählen Sie **Nur Symbol** oder **Symbol + Beschriftung**. Die optionale Beschriftung ersetzt den Befehlstext. Ein Klick in der Ansicht sendet unverändert den Befehl; im Bearbeitungsmodus wird nichts gesendet.
+- **Schalter:** Menü *Einfügen* → *Schalter* (im Schema-5-Editor **Bearbeiten → Widget hinzufügen**). Device, Zustandsreading (meist `state`) und die Befehle für „An“ und „Aus“ wählen. Das Symbol selbst ist die Schaltfläche, ohne zusätzlichen Schieber; An, Aus und unbekannter Zustand sind unterscheidbar. Unter **Darstellung** können Sie zusätzlich Text einblenden (Standard An/Aus/Zustand unbekannt, eigene Beschriftung möglich). In der Ansicht schaltet ein Klick; im Bearbeitungsmodus wird nicht geschaltet.
 - **Gemeinsame Symboldarstellung:** Auch vorhandene Schalter und Taster verwenden ohne explizite Einstellung **Nur Symbol**; gespeicherte Beschriftungen gehen nicht verloren und lassen sich wieder zuschalten. Widgettitel bleiben unabhängig davon sichtbar bzw. separat ausblendbar. **Icon wählen …** überschreibt das eingebaute Standardsymbol mit einem eigenen Icon. Im Icon-Picker setzt **Standardsymbol** bzw. **Standardsymbol / Vererbung** die Auswahl zurück. Beim Schalter gilt ein eigenes An-Icon auch für Aus, solange kein eigenes Aus-Icon gewählt wurde; ohne eigene Icons gelten die eingebauten Zustandssymbole. Standardsymbole benötigen keine nachinstallierten FHEM-Iconpakete.
 - **Platzhalter suchen:** Im freien HTML (Knopf *Platzhalter suchen und einfügen …*) und im Textbaustein (Knopf `{{ }}`) suchen Sie ein Device und ein Reading und fügen den Wert ein; im Textbaustein lässt sich der Platzhalter per Klick nachträglich ändern und wie normaler Text formatieren (fett, kursiv, unterstrichen, durchgestrichen, Farbe, Hervorhebung). Details in [PLATZHALTER.md](PLATZHALTER.md).
 - **Textbaustein:** WYSIWYG-Editor mit Fett, Kursiv, Unterstrichen, Durchgestrichen, Überschriften, Listen, Ausrichtung, Links, Tabellen und Bildern. Markieren Sie den gewünschten Text und wählen Sie die Formatierung; auch in Safari bleibt die markierte Stelle beim Bedienen der Werkzeugleiste erhalten. Für Textfarbe oder Hervorhebung wählen Sie unter **Farbe** den Farbwert und anschließend **Anwenden**. Bilder (PNG, JPEG, GIF, höchstens 3 MiB) werden hochgeladen oder aus bereits vorhandenen gewählt; ein Klick auf das Bild öffnet Position (links, Mitte, rechts, voll) und Alternativtext. Die Größe ändern Sie am grünen Ziehpunkt unten rechts am Bild: ziehen (das Seitenverhältnis bleibt erhalten, feinste Auflösung 1 % der Textbreite) oder den Ziehpunkt fokussieren und die Pfeiltasten nutzen. Der Text wird beim Einfügen und Speichern bereinigt, Skripte und fremde Bildquellen sind nicht möglich. Alte Markdown-Bausteine werden beim Bearbeiten umgewandelt.

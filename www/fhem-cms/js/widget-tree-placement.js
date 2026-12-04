@@ -31,6 +31,18 @@ export function placeWidgetTree(config, pageId, id, target) {
   const source = tree.nodes.get(id)?.widget;
   if (!source) throw new Error('Unbekanntes Widget');
   if (source.groupId) throw new Error('Bitte zuerst die Widget-Gruppe aufheben');
+  if (target && Object.hasOwn(target, 'position')) {
+    if (!source.placement?.parent) throw new Error('Widget liegt nicht in einer Inhaltsfläche');
+    const widget = page.widgets.find(entry => entry.id === id);
+    if (target.position === null) delete widget.placement.position;
+    else {
+      widget.placement.position = structuredClone(target.position);
+      widget.placement.size = structuredClone(target.size);
+    }
+    createWidgetTree(page.widgets);
+    schema5GridItems(candidate, pageId);
+    return candidate;
+  }
   if (target?.parent !== undefined) {
     const siblings = tree.children(target.parent, target.slot).filter(node => node.widget.id !== id);
     if (!Number.isInteger(target.index) || target.index < 0 || target.index > siblings.length) {
@@ -38,6 +50,8 @@ export function placeWidgetTree(config, pageId, id, target) {
     }
     const placement = {parent:target.parent, slot:target.slot, order:target.index};
     if (source.placement?.size) placement.size = source.placement.size;
+    if (source.placement?.position && source.placement.parent === target.parent
+      && source.placement.slot === target.slot) placement.position = source.placement.position;
     page.widgets = moveWidgetSubtree(page.widgets, id, placement);
     const order = siblings.map(node => node.widget.id);
     order.splice(target.index, 0, id);

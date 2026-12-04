@@ -297,17 +297,19 @@ test('editor connects view and grid draft, and suspends in-flight writes on page
       'administration entry is absent without explicit CMS opt-in');
     assert.deepEqual([fileMenu, editMenu, insertMenu, viewMenu].map((menu) => menu.children[0].textContent),
       ['Datei', 'Bearbeiten', 'Einfügen', 'Ansicht']);
-    assert.equal(editMenu.children[1].children[0].textContent, `Seiteneinstellungen „${live.pages[0].title}“`);
+    assert.deepEqual(editMenu.children[1].children.slice(0, 2).map(item => item.textContent),
+      ['Container hinzufügen', 'Widget hinzufügen']);
+    assert.equal(editMenu.children[1].children[2].textContent, `Seiteneinstellungen „${live.pages[0].title}“`);
     browser.location.hash = '#/b';
     browser.dispatch('hashchange');
     await new Promise(resolve => setTimeout(resolve, 0));
-    assert.equal(editMenu.children[1].children[0].textContent, 'Seiteneinstellungen „Thermometer“');
+    assert.equal(editMenu.children[1].children[2].textContent, 'Seiteneinstellungen „Thermometer“');
     browser.location.hash = '#/a';
     browser.dispatch('hashchange');
     await new Promise(resolve => setTimeout(resolve, 0));
-    assert.equal(editMenu.children[1].children[0].textContent, 'Seiteneinstellungen „A“');
+    assert.equal(editMenu.children[1].children[2].textContent, 'Seiteneinstellungen „A“');
     assert.deepEqual(insertMenu.children[1].children.map((item) => item.textContent),
-      ['Widget hinzufügen', 'Gerät hinzufügen', 'Einrichtungsassistent']);
+      ['Gerät hinzufügen', 'Einrichtungsassistent']);
     assert.deepEqual(viewMenu.children[1].children.map((item) => item.textContent),
       ['Vorschau', 'Raster anzeigen', 'Widgets automatisch anordnen']);
     const gridToggle = viewMenu.children[1].children[1];
