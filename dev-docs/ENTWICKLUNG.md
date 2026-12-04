@@ -824,7 +824,7 @@ wurden bytegenau geprueft. Main-CI wird nach dem Releasepush gesondert geprueft.
 
 Widgetauswahl und Konfiguration heissen jetzt „Bild anzeigen / Slideshow“.
 Typ, gespeicherte IDs und Konfigurationsschema bleiben unveraendert.
-Die Hintergrundfarbe verwendet eine aufklappbare Farbauswahl mit einem
+Im damaligen Stand verwendete die Hintergrundfarbe eine aufklappbare Farbauswahl mit einem
 durchgestrichenen Transparent-Farbfeld und nativer Farbeingabe. Keine separate
 Transparent-Checkbox. Der eingebettete Browser unterstuetzt `input[type=color]`
 mit `alpha` nicht (Probe: `#12345600` wird auf `#123456` gekuerzt);
@@ -832,6 +832,8 @@ deshalb ist das transparente Feld innerhalb der Farbauswahl implementiert,
 statt einen nicht uebermittelten nativen Leerwert vorauszusetzen.
 Die zuletzt gewaehlte Farbe bleibt beim Umschalten im offenen Dialog erhalten.
 Gespeichert wird weiterhin ausschliesslich `transparent` oder `#RRGGBB`.
+Diese Darstellung wurde lokal mit #341 durch die direkte native Farbauswahl
+und eine separate Transparenzoption ersetzt.
 
 Pfeile und Punkte stehen als Checkboxen in einer gemeinsamen Zeile.
 Das Intervall steht nur bei aktivem Autoplay neben dessen Checkboxtext.
