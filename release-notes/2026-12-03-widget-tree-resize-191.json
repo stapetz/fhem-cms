@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-03",
+  "version": "1.55.0-dev",
+  "title": "Direkte Groessenaenderung fuer Containerkinder",
+  "changes": [
+    "Ausgewaehlte Widgets in Containern per Maus oder Touch in Breite und Hoehe veraendern.",
+    "Groessenaenderungen als Entwurf speichern und bei Abbruch unveraendert lassen.",
+    "Containerkinder per Ablegen auf einem anderen Widget vor oder hinter diesem einordnen.",
+    "Container und Unterwidgets mit ihrem gesamten Teilbaum im Editor duplizieren."
+  ]
+}

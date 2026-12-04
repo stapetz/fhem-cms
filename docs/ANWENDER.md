@@ -569,6 +569,15 @@ eingeblendeten Einfügestellen im Kopf-, Inhalts- oder Fußbereich des
 Containers. Derselbe Griff verschiebt ein Kind innerhalb des Containers, in
 einen anderen Container oder zurück auf eine freie Stelle der Seite. Bei
 langen Inhalten am Rand des Containers verweilen, damit dieser scrollt.
+Für die Reihenfolge kann ein Kind auch direkt auf ein anderes Kind gezogen
+werden: Links bzw. rechts von dessen Mitte wird es davor bzw. dahinter
+eingefügt; bei voller Breite gilt stattdessen oben bzw. unten.
+
+Kopf-, Inhalts- und Fußbereich sind derzeit gleich gestaltete Gruppen, die
+in dieser Reihenfolge untereinander erscheinen. Leere Bereiche werden
+ausgeblendet; Kopf und Fuß sind nicht an den Containerrändern fixiert.
+Wenn nur ein Bereich belegt ist, kann der Wechsel deshalb ohne sichtbare
+Positionsänderung bleiben. Für eine einfache Bildergruppe genügt ein Bereich.
 
 Alternativ den Griff **↕** antippen oder mit der Tastatur aktivieren: Im
 Dialog lassen sich Ziel und Reihenfolge wählen; für die Seitenfläche werden
@@ -577,17 +586,29 @@ Beim Herauslösen werden belegte oder ungültige Seitenpositionen abgelehnt.
 Eine Widgetgruppe muss vorher aufgelöst werden; auf Grundrissseiten ist diese
 Verschiebung noch nicht verfügbar.
 
-Um Größe und Inhalt eines Kindes zu bearbeiten, das Kind im Container
-auswählen und **✎** öffnen. Unter **Größe im Container festlegen** bestimmen
+Um die Größe direkt zu ändern, das Kind im Container auswählen und den
+Griff **↘** unten rechts mit Maus oder Finger ziehen. Die Breite rastet in
+zwölf Spalten ein, die Höhe wird in Pixeln eingestellt. Mit Escape lässt sich
+ein Ziehvorgang abbrechen. Über Tastatur öffnet der Griff die Einstellungen.
+Alternativ **✎** öffnen: Unter **Größe im Container festlegen** bestimmen
 **Breite (Spalten von 12)** und **Höhe im Container (px)** die Abmessungen.
 Zwei Kinder mit je sechs Spalten stehen nebeneinander, sofern sie in derselben
 Inhaltsfläche aufeinander folgen. Ohne diese Einstellung nimmt ein Kind die
 volle Breite und seine automatische Höhe ein. Im Smartphone-Hochformat
 stehen Kinder untereinander und verwenden ihre automatische Höhe.
+Die direkte Größenänderung ist dort nicht verfügbar; sie kann in einer
+breiteren Ansicht vorgenommen werden.
 Innerhalb der Inhaltsfläche ergeben sich Positionen aus Reihenfolge und
 Breite; eine freie pixelgenaue Überlagerung ist dort noch nicht möglich.
 Die Änderungen werden im Entwurf gespeichert und erst durch **Veröffentlichen**
 live.
+
+Mit **⧉** lässt sich auch ein Containerkind oder ein ganzer Container
+duplizieren. Bei einem Container werden alle enthaltenen Unterwidgets mit
+ihren Einstellungen mitkopiert. Die Kopie erhält eigene Widget-IDs; die
+ursprünglichen Widgets bleiben unverändert. Ein Kind erscheint direkt nach
+dem Original im selben Bereich. Auf Freeform-Seiten wird eine Containerkopie
+wie andere Widgetkopien leicht versetzt und kann das Original überlappen.
 
 ### Graph: mehrere historische Datenreihen
 

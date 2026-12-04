@@ -68,7 +68,26 @@ try {
   check(controller.snapshot().token === '1'.repeat(64),'editor confirmed the new draft token');
   const updatedChild = root.querySelector('[data-widget-id="child"]');
   updatedChild.click();
-  updatedChild.querySelector('.cms-widget-tree-drag').dispatchEvent(new MouseEvent('click',{bubbles:true,detail:0}));
+  const resize = updatedChild.querySelector('.cms-widget-tree-resize');
+  check(Boolean(resize),'selected child offers a resize handle');
+  const box = resize.getBoundingClientRect();
+  const pointer = (node, type, x, y) => node.dispatchEvent(new PointerEvent(type,
+    {bubbles:true,button:0,pointerId:19,pointerType:'mouse',clientX:x,clientY:y}));
+  pointer(resize,'pointerdown',box.x + 10,box.y + 10);
+  pointer(document,'pointermove',box.x - 30,box.y + 50);
+  pointer(document,'pointerup',box.x - 30,box.y + 50);
+  await waitFor(() => writes === 2);
+  check(state.draft.pages[0].widgets[1].placement.size.height === 160,
+    'resize is persisted in the draft');
+  check(state.draft.pages[0].widgets[1].placement.size.width < 6,
+    'horizontal resize changes width');
+  check(state.live.pages[0].widgets[1].placement.size.height === 120,
+    'resizing does not change the live page');
+  await waitFor(() => !updatedChild.isConnected
+    && root.querySelector('[data-widget-id="child"] .cms-widget-tree-drag'));
+  const resizedChild = root.querySelector('[data-widget-id="child"]');
+  resizedChild.click();
+  resizedChild.querySelector('.cms-widget-tree-drag').dispatchEvent(new MouseEvent('click',{bubbles:true,detail:0}));
   const detach = root.querySelector('.cms-widget-tree-move-dialog');
   const target = detach.querySelector('select');
   target.value = 'root';
@@ -78,9 +97,35 @@ try {
   inputs[2].value = '2';
   detach.querySelector('form').requestSubmit();
   await waitFor(() => root.querySelector('[data-error]')?.textContent.includes('überschneidung'));
-  check(writes === 1 && state.draft.pages[0].widgets[1].placement.parent === 'container',
+  check(writes === 2 && state.draft.pages[0].widgets[1].placement.parent === 'container',
     'grid collision reports an error without a write');
   check(Boolean(root.querySelector('[data-widget-id="child"]')),'editor remains usable after a rejected placement');
+  const childBeforeCopy = root.querySelector('[data-widget-id="child"]');
+  childBeforeCopy.click();
+  const childCopyButton = childBeforeCopy.querySelector(':scope > .cms-widget-tools > .cms-widget-duplicate');
+  check(Boolean(childCopyButton),'child provides a duplicate action');
+  childCopyButton.click();
+  await waitFor(() => writes === 3 && !childBeforeCopy.isConnected
+    && root.querySelector('[data-widget-id="child-copy"]'));
+  const copy = state.draft.pages[0].widgets.find(widget => widget.id === 'child-copy');
+  check(copy.placement.parent === 'container' && copy.placement.slot === 'footer',
+    'child copy remains in the same container area');
+  check(copy.placement.order === 1 && copy.placement.size.height === 160,
+    'child copy follows the original and keeps its size');
+  const parent = root.querySelector('[gs-id="container"]');
+  parent.click();
+  const parentCopyButton = parent.querySelector(':scope > .grid-stack-item-content > .cms-widget-tools > .cms-widget-duplicate')
+    || parent.querySelector(':scope > .cms-widget-tools > .cms-widget-duplicate');
+  check(Boolean(parentCopyButton),'root container provides a duplicate action');
+  parentCopyButton.click();
+  await waitFor(() => writes === 4 && !parent.isConnected
+    && root.querySelector('[gs-id="container-copy"]'));
+  const widgets = state.draft.pages[0].widgets;
+  check(widgets.find(widget => widget.id === 'child-copy-2')?.placement.parent === 'container-copy',
+    'container copy includes a separately owned child');
+  check(widgets.find(widget => widget.id === 'child-copy-copy')?.placement.parent === 'container-copy',
+    'container copy includes every descendant');
+  check(state.live.pages[0].widgets.length === 3,'duplication leaves the live configuration unchanged');
   output.dataset.result = 'pass';
   output.textContent = JSON.stringify({checks});
 } catch (error) {

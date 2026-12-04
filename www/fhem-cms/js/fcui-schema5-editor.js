@@ -19,7 +19,7 @@ import { Schema5SettingsPreview } from './fcui-schema5-settings-preview.js';
 import { mountWizardDevicePreview } from './widget-dialog-preview.js';
 import { readGridPreference, writeGridPreference } from './grid-preference.js';
 import { validateVolvoGroups } from './volvoconnect.js';
-import { placeWidgetTree } from './widget-tree-placement.js';
+import { placeWidgetTree, resizeWidgetTree } from './widget-tree-placement.js';
 
 export function createSchema5Editor({ GridStack, root, draftClient, liveClient, services, browser = window }) {
   if (!draftClient || !liveClient || draftClient === liveClient) {
@@ -417,9 +417,13 @@ export class Schema5Editor {
           this.#layoutSavePromise = this.#saveTreeMove(pageId, id, target);
           return this.#layoutSavePromise;
         },
+        onTreeResize: (pageId, id, size) => {
+          this.#layoutSavePromise = this.#saveTreeResize(pageId, id, size);
+          return this.#layoutSavePromise;
+        },
         onTreeError: error => {
           this.#status.setAttribute('data-error', 'true');
-          this.#status.textContent = `Widget nicht verschoben: ${error.message}`;
+          this.#status.textContent = `Widgetaktion fehlgeschlagen: ${error.message}`;
         },
         onPopupSettings: async (pageId, id, settings) => {
           if (!this.#active || this.#suspended || generation !== this.#generation || this.#view !== view
@@ -590,6 +594,33 @@ export class Schema5Editor {
     this.#setActions(false, false);
     this.#status.removeAttribute('data-error');
     this.#status.textContent = 'Widgetposition wird als Entwurf gespeichert …';
+    try {
+      const result = await this.#controller.saveDraft(candidate, state.token);
+      await this.#display(result, generation);
+    } catch (error) {
+      if (generation === this.#generation) this.#error(error);
+    } finally {
+      this.#layoutSaving = false;
+    }
+  }
+
+  async #saveTreeResize(pageId, id, size) {
+    if (!this.#active || this.#suspended || !this.#view || this.#layoutSaving) return;
+    let state;
+    let candidate;
+    try {
+      state = this.#controller.snapshot();
+      candidate = resizeWidgetTree(state.draft || state.live, pageId, id, size);
+    } catch (error) {
+      this.#error(error);
+      return;
+    }
+    this.#layoutSaving = true;
+    const generation = ++this.#generation;
+    this.#view.lock();
+    this.#setActions(false, false);
+    this.#status.removeAttribute('data-error');
+    this.#status.textContent = 'Widgetgröße wird als Entwurf gespeichert …';
     try {
       const result = await this.#controller.saveDraft(candidate, state.token);
       await this.#display(result, generation);

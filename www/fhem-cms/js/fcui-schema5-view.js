@@ -161,6 +161,8 @@ export class Schema5View {
           onEdit: (id) => this.editing.onEdit(pageId, id),
           onTreeMove: typeof this.editing.onTreeMove === 'function'
             ? (id, target) => this.editing.onTreeMove(pageId, id, target) : undefined,
+          onTreeResize: typeof this.editing.onTreeResize === 'function'
+            ? (id, size) => this.editing.onTreeResize(pageId, id, size) : undefined,
           onTreeError: typeof this.editing.onTreeError === 'function'
             ? error => this.editing.onTreeError(error) : undefined,
           onPopupSettings: typeof this.editing.onPopupSettings === 'function'

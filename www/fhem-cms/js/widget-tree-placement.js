@@ -3,6 +3,19 @@ import { moveWidgetSubtree } from './widget-tree-operations.js';
 import { applyCmsPageCanvas, cmsPageCanvas, cmsPageNavigationRect, fitFreeformRect, isFreeform } from './fcui-freeform-layout.js';
 import { schema5GridItems } from './fcui-schema5-layout.js';
 
+export function resizeWidgetTree(config, pageId, id, size) {
+  const candidate = structuredClone(config);
+  const page = candidate.pages.find(entry => entry.id === pageId);
+  if (!page || candidate.schemaVersion !== 7) throw new Error('Widget-Verbundseite erforderlich');
+  if (page.renderAsPins === true) throw new Error('Größenänderung im Grundriss ist nicht verfügbar');
+  const widget = page.widgets.find(entry => entry.id === id);
+  if (!widget?.placement?.parent) throw new Error('Widget liegt nicht in einer Inhaltsfläche');
+  widget.placement.size = structuredClone(size);
+  createWidgetTree(page.widgets);
+  schema5GridItems(candidate, pageId);
+  return candidate;
+}
+
 export function placeWidgetTree(config, pageId, id, target) {
   const candidate = structuredClone(config);
   const page = candidate.pages.find(entry => entry.id === pageId);
