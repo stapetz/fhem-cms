@@ -1,0 +1,34 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Chart control sizing regression</title>
+<pre id="result">RUNNING</pre>
+<script type="module">
+import '../www/fhem-cms/components/cms-chart.js';
+
+const chart = document.createElement('cms-chart');
+chart.services = {history: async () => ({points: []})};
+chart.config = {id:'chart', type:'fhem-chart', device:'PV', reading:'power',
+  grid:{col:1, row:2, w:6, h:6}};
+chart.style.width = '586px';
+chart.style.height = '354px';
+chart.setAttribute('view-only', '');
+document.body.append(chart);
+try {
+  const controls = [...chart.shadowRoot.querySelectorAll('.controls select')];
+  if (controls.length !== 2) throw new Error('Expected range and granularity controls');
+  if (!controls.every(control => parseFloat(getComputedStyle(control).fontSize) <= 12
+    && control.getBoundingClientRect().height >= 48)) {
+    throw new Error('Chart controls must use compact text and accessible targets');
+  }
+  if (!controls.every(control => control.getBoundingClientRect().width < 150)) {
+    throw new Error('Chart controls must not fill the header');
+  }
+  result.dataset.result = 'pass';
+  result.textContent = JSON.stringify({status:'pass', checks:3});
+} catch (error) {
+  result.dataset.result = 'fail';
+  result.textContent = JSON.stringify({status:'fail', error:error.stack});
+} finally {
+  chart.remove();
+}
+</script>
