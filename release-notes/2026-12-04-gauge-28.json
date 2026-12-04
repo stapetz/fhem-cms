@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-04",
+  "version": "1.57.4-dev",
+  "title": "Lesendes Anzeigeinstrument",
+  "changes": [
+    "Numerische Readings als Balken oder Halbkreis mit konfigurierbarem Bereich und Farbverlauf anzeigen.",
+    "Ungueltige Werte, Offlinezustand und veraltete Daten werden kenntlich gemacht; es werden keine Geraetebefehle gesendet."
+  ]
+}

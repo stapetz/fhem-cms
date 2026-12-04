@@ -525,7 +525,7 @@ class FHEMCMSLink extends HTMLElement {
     const height = Math.max(...preview.before.concat(preview.after).map(entry => Number(entry.grid.row) - 1 + Number(entry.grid.h)));
     const names = { thermostat: 'Thermostat', 'fhem-value': 'Wert-Anzeige', 'smart-card': 'Sensor-Karte', 'fhem-switch': 'Schalter',
       'fhem-button': 'Taster', 'fhem-html': 'Freies HTML', 'fhem-clock': 'Uhr / Datum',
-      'fhem-icon': 'Status-Symbol', 'fhem-table': 'Tabelle', 'fhem-slider': 'Schieberegler',
+      'fhem-icon': 'Status-Symbol', 'fhem-table': 'Tabelle', 'fhem-slider': 'Schieberegler', 'fhem-gauge': 'Anzeigeinstrument',
       'fhem-chart': 'Diagramm', 'fhem-graph': 'Graph', 'fhem-calllist': 'Anrufliste', 'fhem-solarflow': 'SolarFlow',
       'fhem-volvoconnect': 'VolvoConnect',
       text: 'Textbaustein', 'fhem-link': 'LinkWidget', navigation: 'Navigation' };

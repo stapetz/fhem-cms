@@ -4,6 +4,7 @@ import { batteryStatus } from './battery-status.js';
 import { climateValue } from './climate-values.js';
 import { deviceStatus } from './device-status.js';
 import { formatSolarPower, normalizeSolarPower, parseSolarFlowNumber, solarPowerUnit } from './solar-power.js';
+import { gaugeReading } from './gauge.js';
 
 export const PIN_READING_FIELDS = Object.freeze({
   thermostat: ['actual', 'target', 'valve', 'mode', 'battery'],
@@ -11,13 +12,13 @@ export const PIN_READING_FIELDS = Object.freeze({
   'fhem-solar-energy': ['pv', 'home', 'grid', 'battery', 'soc', 'status', 'hour', 'day', 'month', 'year', 'total'],
 });
 export const PIN_YIELD_FIELDS = ['total', 'hour', 'day', 'month', 'previousMonth', 'year'];
-const SINGLE = new Set(['fhem-value', 'smart-card', 'fhem-switch', 'fhem-light', 'fhem-icon', 'fhem-slider', 'fhem-select']);
+const SINGLE = new Set(['fhem-value', 'smart-card', 'fhem-switch', 'fhem-light', 'fhem-icon', 'fhem-slider', 'fhem-gauge', 'fhem-select']);
 
 export function pinReadingFields(widget) {
   const {type} = widget;
   if (SINGLE.has(type)) {
     const fields = widget.reading ? [{key: 'reading', device: widget.device,
-      reading: widget.reading, unit: widget.unit || '', selected: type === 'fhem-value' || type === 'smart-card'}] : [];
+      reading: widget.reading, unit: widget.unit || '', selected: ['fhem-value', 'smart-card', 'fhem-gauge'].includes(type)}] : [];
     if (type === 'smart-card' && widget.variant === 'climate' && widget.humidityReading) {
       fields.push({key:'humidityReading', device:widget.device, reading:widget.humidityReading, unit:'', selected:true});
     }
@@ -69,6 +70,10 @@ export function pinReadingRaw(field, snapshots, mainOnly = false) {
 
 function pinReadingValue(widget, field, snapshots) {
   const raw = pinReadingRaw(field, snapshots, widget.type === 'fhem-select');
+  if (widget.type === 'fhem-gauge') {
+    const reading = gaugeReading(raw, widget.min, widget.max);
+    return reading ? {value:String(reading.value), unit:field.unit || ''} : {value:'–', unit:''};
+  }
   if (widget.type === 'smart-card' && widget.variant === 'contact') {
     return {value: {open: 'Offen', closed: 'Geschlossen', unknown: 'Unbekannt'}[
       contactStatus(raw, widget.openValue, widget.closedValue)], unit: ''};

@@ -106,13 +106,14 @@ test('automatic pin icons and accessible states follow current data', () => {
 test('Pin defaults show existing value/actual readings without mutating configuration', () => {
   for (const [widget, expected] of [[value, [{value: '-0.5', unit: ''}]],
     [{...value, type: 'smart-card', variant: 'sensor'}, [{value: '-0.5', unit: ''}]],
+    [{...value, type: 'fhem-gauge', min:-20, max:80}, [{value: '-0.5', unit: ''}]],
     [{...value, unit: '°C'}, [{value: '-0.5', unit: '°C'}]],
     [thermostat, [{value: '-0.5', unit: '°C'}]]]) {
     const bytes = JSON.stringify(widget);
     assert.deepEqual(pinReadingValues(widget, snapshots()), expected);
     assert.equal(JSON.stringify(widget), bytes);
   }
-  for (const type of Object.keys(PIN_TYPES).filter(type => !['fhem-value', 'smart-card', 'thermostat'].includes(type))) {
+  for (const type of Object.keys(PIN_TYPES).filter(type => !['fhem-value', 'smart-card', 'fhem-gauge', 'thermostat'].includes(type))) {
     const widget = {...value, type};
     assert.deepEqual(pinReadingValues(widget, snapshots()), [], type);
   }

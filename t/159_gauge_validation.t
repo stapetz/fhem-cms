@@ -1,0 +1,65 @@
+use strict;
+use warnings;
+use JSON::PP ();
+use Test::More;
+use File::Temp qw(tempdir);
+use File::Path qw(make_path);
+
+our %attr;
+sub Log3 { return; }
+require './FHEM/01_FHEMCMS.pm';
+
+my $json = JSON::PP->new->canonical;
+my $widget = {id => 'gauge', type => 'fhem-gauge', device => 'Sensor', reading => 'temperature',
+    style => 'semicircle', min => -10, max => 50, colorStart => '#0a84ff', colorEnd => '#30d158',
+    unit => 'C', grid => {col => 1, row => 2, w => 4, h => 4}};
+for my $schema (5, 6, 7) {
+    my $config = {schemaVersion => $schema, settings => {layoutMode => 'grid', gridColumns => 12},
+        navigation => {orientation => 'horizontal', grid => {col => 1, row => 1, w => 12, h => 1}},
+        pages => [{id => 'start', title => 'Start', widgets => [$json->decode($json->encode($widget))]}]};
+    is(FHEMCMS_ValidateConfig($config, $schema), undef, "schema $schema accepts gauge");
+    for my $change (
+        sub { $_[0]{min} = $_[0]{max} },
+        sub { $_[0]{min} = 1000000001 },
+        sub { $_[0]{max} = '50' },
+        sub { $_[0]{colorStart} = '#fff' },
+        sub { $_[0]{colorEnd} = 'red' },
+        sub { $_[0]{style} = 'knob' },
+        sub { $_[0]{reading} = "bad;reading" },
+        sub { $_[0]{device} = "bad;device" },
+        sub { $_[0]{unit} = "bad\nunit" },
+        sub { $_[0]{command} = 'set' },
+    ) {
+        my $bad = $json->decode($json->encode($config));
+        $change->($bad->{pages}[0]{widgets}[0]);
+        ok(defined(FHEMCMS_ValidateConfig($bad, $schema)), "schema $schema rejects invalid gauge");
+    }
+}
+my $pin = $json->decode($json->encode($widget));
+delete $pin->{grid};
+$pin->{rect} = {x => 20, y => 20, w => 200, h => 100};
+$pin->{showOnPin} = {reading => JSON::PP::true};
+$pin->{forceCard} = JSON::PP::false;
+my $freeform = {schemaVersion => 6, settings => {layoutMode => 'grid', gridColumns => 12},
+    navigation => {orientation => 'horizontal', grid => {col => 1, row => 1, w => 12, h => 1}},
+    pages => [{id => 'start', title => 'Start', layoutMode => 'freeform',
+        canvas => {width => 800, height => 600}, renderAsPins => JSON::PP::true, widgets => [$pin]}]};
+is(FHEMCMS_ValidateConfig($freeform, 6), undef, 'gauge reading is valid on floorplan pin');
+$pin->{showOnPin}{command} = JSON::PP::true;
+like(FHEMCMS_ValidateConfig($freeform, 6), qr/showOnPin/, 'floorplan rejects unsupported pin fields');
+is(FHEMCMS_ValidateBlueprints([{name => 'Gauge', widget => $widget}]), undef, 'gauge blueprint validates');
+
+my $root = tempdir(CLEANUP => 1);
+make_path("$root/www/fhem-cms/CMS/media");
+$attr{global}{modpath} = $root;
+my ($error, $dataDir, $created) = FHEMCMS_CreateDataDir('CMS');
+is($error, undef, 'creates isolated CMS');
+is(FHEMCMS_EnsureConfig('CMS', $dataDir, $created), undef, 'initializes CMS');
+my ($initial) = FHEMCMS_ReadVersion5State($dataDir);
+my $draft = $json->decode($json->encode($initial->{live}));
+$draft->{pages}[0]{widgets} = [$widget];
+is(FHEMCMS_WriteVersion5Draft($dataDir, $draft, $initial->{token}, 1), undef, 'saves gauge draft');
+my ($stored) = FHEMCMS_ReadVersion5State($dataDir);
+is_deeply($stored->{draft}{pages}[0]{widgets}[0], $widget, 'gauge survives reload');
+is_deeply($stored->{live}, $initial->{live}, 'saving draft leaves live untouched');
+done_testing();

@@ -1,0 +1,309 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Gauge regression</title>
+<pre id="result">RUNNING</pre>
+<script type="module">
+import { createWidgetElement, isLiveWidget, dataFor } from '../www/fhem-cms/js/widget-factory.js';
+import { mountWidgetDialogPreview } from '../www/fhem-cms/js/widget-dialog-preview.js';
+import { pinReadingValues } from '../www/fhem-cms/js/pin-readings.js';
+import { pinKeepsCard } from '../www/fhem-cms/js/pin-presentation.js';
+import { openPlaceholderPicker } from '../www/fhem-cms/js/placeholder-picker.js';
+const out = document.querySelector('#result');
+let checks = 0, writes = 0, commands = 0;
+const check = (condition, text) => { if (!condition) throw new Error(text); checks++; };
+const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+const config = {id:'gauge',type:'fhem-gauge',device:'Sensor',reading:'value',
+  style:'bar',min:0,max:100,colorStart:'#0a84ff',colorEnd:'#30d158',unit:'%'};
+const device = {name:'Sensor',readings:{value:'25',other:'45'}};
+const services = {listAllDevices:async () => [device], saveWidget:async widget => {writes++; saved = widget;},
+  deleteWidget:async () => {writes++;}, setCommand:async () => {commands++;}};
+let saved;
+try {
+  const snapshots = new Map([['Sensor',[device]]]);
+  const widget = createWidgetElement(config, services, snapshots, false);
+  widget.style.cssText = 'width:240px;height:140px';
+  document.body.append(widget);
+  await widget.updateComplete;
+  const root = widget.shadowRoot;
+  check(isLiveWidget(config) && dataFor(config,snapshots)[0] === device, 'registered live snapshot');
+  check(root.querySelector('.number').textContent === '25 %', 'numeric reading shown');
+  check(root.querySelector('.fill').style.width === '25%', 'bar fraction');
+  check(pinKeepsCard(config), 'floorplan defaults to full card');
+  check(pinReadingValues(config,snapshots)[0].value === '25', 'pin uses numeric value');
+  check(pinReadingValues(config,new Map([['Sensor',[{...device,readings:{value:'broken'}}]]]))[0].value === '–',
+    'pin does not show invalid reading');
+  widget.data = [{name:'Sensor',readings:{value:'125'}}];
+  await widget.updateComplete;
+  check(root.querySelector('.number').textContent === '125 %' && root.querySelector('.fill').style.width === '100%',
+    'out of range value shown, visual clamped');
+  widget.data = [{name:'Sensor',readings:{value:'-25'}}];
+  await widget.updateComplete;
+  check(root.querySelector('.fill').style.width === '0%', 'negative value clamped');
+  widget.data = [{name:'Sensor',readings:{value:'not numeric'}}];
+  await widget.updateComplete;
+  check(root.querySelector('.number').textContent === 'Kein gültiger Wert', 'invalid reading not a value');
+  widget.data = [];
+  await widget.updateComplete;
+  check(root.querySelector('.number').textContent === 'Kein gültiger Wert', 'missing reading not a value');
+  widget.config = {...config,style:'semicircle'};
+  widget.data = [{name:'Sensor',readings:{value:'40'}}];
+  widget.stale = true;
+  await widget.updateComplete;
+  check(root.querySelector('svg path:last-child').getAttribute('stroke-dasharray') === '40 100', 'semicircle fraction');
+  check(root.querySelector('[role=status]')?.textContent.includes('veraltet'), 'stale state explicit');
+  widget.data = [{name:'Sensor',readings:{value:'40',Activity:'dead'}}];
+  await widget.updateComplete;
+  check(root.querySelector('[role=status]').textContent === 'Device offline', 'offline state explicit');
+  for (const [width,height] of [[100,100],[240,140],[400,260]]) {
+    widget.style.cssText = `width:${width}px;height:${height}px`;
+    await widget.updateComplete;
+    const tile = root.querySelector('.tile').getBoundingClientRect();
+    check(tile.width === width && tile.height === height, 'responsive size');
+  }
+  for (const color of ['rgb(245, 245, 245)','rgb(20, 20, 20)']) {
+    widget.style.setProperty('--cms-surface', color);
+    check(getComputedStyle(root.querySelector('.tile')).backgroundColor === color, 'surface follows light and dark theme');
+  }
+  await widget.openConfig({isNew:false});
+  const dialog = root.querySelector('dialog'), form = dialog.querySelector('form');
+  check(dialog.open && form.elements.reading.value === 'value', 'dialog loads device and reading');
+  check(form.elements.min.getBoundingClientRect().top === form.elements.max.getBoundingClientRect().top,
+    'minimum and maximum share a row');
+  check(form.elements.colorStart.getBoundingClientRect().top === form.elements.colorEnd.getBoundingClientRect().top,
+    'both colors share a row');
+  form.querySelector('[data-unit-choice="°C"]').click();
+  check(form.elements.unit.value === '°C', 'unit suggestion fills the field');
+  form.elements.unit.value = '%';
+  form.elements.reading.click();
+  const search = form.elements.reading.nextElementSibling;
+  check(search.classList.contains('cms-reading-picker'), 'reading search appears directly below its field');
+  search.querySelector('input').value = 'TH';
+  search.querySelector('input').dispatchEvent(new Event('input',{bubbles:true}));
+  check([...search.querySelectorAll('.list button')].map(button => button.textContent).join(',') === 'other',
+    'reading search matches case-insensitive substring');
+  search.querySelector('.list button').click();
+  check(form.elements.reading.value === 'other', 'reading search selects existing option');
+  form.elements.reading.click();
+  const secondSearch = form.elements.reading.nextElementSibling;
+  check([...secondSearch.querySelectorAll('.list button')].some(button => button.textContent === 'other'
+    && button.getAttribute('aria-pressed') === 'true'), 'previously selected reading remains active');
+  secondSearch.querySelector('input').value = 'missing';
+  secondSearch.querySelector('input').dispatchEvent(new Event('input',{bubbles:true}));
+  check(!secondSearch.querySelector('.list button') && secondSearch.querySelector('[role=status]').textContent === '0 Readings',
+    'search reports no matching readings');
+  secondSearch.querySelector('.actions button').click();
+  check(form.elements.reading.value === 'other', 'cancelling search preserves selection');
+  form.elements.reading.click();
+  const thirdSearch = form.elements.reading.nextElementSibling;
+  thirdSearch.querySelector('input').value = 'TH o';
+  thirdSearch.querySelector('input').dispatchEvent(new Event('input',{bubbles:true}));
+  check(thirdSearch.querySelectorAll('.list button').length === 1
+    && thirdSearch.querySelector('.list button').textContent === 'other', 'multiple search terms match substrings');
+  thirdSearch.querySelector('input').dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));
+  check(!thirdSearch.isConnected && dialog.open && form.elements.reading.value === 'other', 'Escape cancels without changing the selection');
+  form.elements.reading.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true}));
+  const keyboardSearch = form.elements.reading.nextElementSibling;
+  check(Boolean(keyboardSearch), 'reading search opens from keyboard');
+  keyboardSearch.querySelector('.actions button').click();
+  form.elements.reading.value = 'value';
+  const dispose = mountWidgetDialogPreview(widget, config, services);
+  await wait(200);
+  const preview = dialog.querySelector('.cms-dialog-widget-preview-stage > *');
+  await preview.updateComplete;
+  check(preview.shadowRoot.querySelector('.number').textContent === '40 %',
+    `real preview uses device reading: ${preview.shadowRoot.querySelector('.number').textContent}; ${dialog.querySelector('.cms-dialog-widget-preview [role=status]').textContent}`);
+  form.elements.style.value = 'bar';
+  form.elements.style.dispatchEvent(new Event('change',{bubbles:true}));
+  await wait(220);
+  check(preview.config.style === 'bar' && preview.shadowRoot.querySelector('.fill'), 'draft updates preview');
+  form.elements.title.value = 'Entwurf';
+  form.elements.device.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true}));
+  for (let i=0; i<100 && !document.querySelector('.cms-ph-dialog [data-device-list] [role=option]'); i++) await wait(10);
+  const sourcePicker = document.querySelector('.cms-ph-dialog[open]');
+  check(sourcePicker?.open && sourcePicker.querySelector('[data-reading]').value === 'value'
+    && sourcePicker.querySelector('[data-unit]').value === '%', 'combined source picker restores reading and unit');
+  sourcePicker.querySelector('[data-device-list] [role=option]').click();
+  sourcePicker.querySelector('[data-reading]').value = 'other';
+  sourcePicker.querySelector('[data-reading]').dispatchEvent(new Event('input',{bubbles:true}));
+  sourcePicker.querySelector('[data-unit]').value = 'W';
+  sourcePicker.querySelector('[data-unit]').dispatchEvent(new Event('input',{bubbles:true}));
+  sourcePicker.querySelector('[data-ok]').click();
+  await wait(30);
+  await widget.updateComplete;
+  check(form.elements.title.value === 'Entwurf' && form.elements.reading.value === 'other'
+    && form.elements.unit.value === 'W', 'combined selection updates reading and unit while preserving draft');
+  check(form.elements.reading.hasAttribute('data-reading-search'),
+    'reading search survives device changes and Lit updates');
+  form.elements.reading.value = 'value';
+  form.elements.min.value = '100';
+  form.elements.max.value = '0';
+  form.dispatchEvent(new Event('submit',{bubbles:true,cancelable:true}));
+  await wait(50);
+  check(writes === 0 && dialog.querySelector('[role=alert]').textContent.includes('Minimum'), 'invalid range rejected');
+  form.elements.min.value = '-20';
+  form.elements.max.value = '80';
+  form.elements.title.value = 'Test';
+  form.elements.unit.value = 'N·m';
+  form.dispatchEvent(new Event('submit',{bubbles:true,cancelable:true}));
+  await wait(50);
+  check(writes === 1 && saved.min === -20 && saved.max === 80 && saved.style === 'bar' && saved.unit === 'N·m',
+    'valid settings and custom unit saved');
+  check(commands === 0, 'gauge sends no device commands');
+  dispose();
+  await widget.openConfig({isNew:false});
+  check(form.elements.title.value === '' && form.elements.min.value === '0', 'reopen discards unsaved form state');
+  form.elements.title.value = 'Abbruch';
+  dialog.querySelector('.actions button:nth-child(2)').click();
+  check(!dialog.open && writes === 1, 'cancel closes without writing');
+  widget.remove();
+  const system = createWidgetElement({id:'sys',type:'system-monitor',systemDevice:'System'},
+    {...services,systemMonitorDevices:async () => [{name:'System',type:'SYSMON',readings:{cpu_idle:'45',other:'20'}}]},
+    new Map(), false);
+  document.body.append(system);
+  await system.openConfig();
+  const systemDialog = system.shadowRoot.querySelector('[data-dialog]');
+  const systemFields = () => [...systemDialog.querySelectorAll('select[data-field="reading"],select[data-field="totalReading"],select[data-series-field="reading"]')];
+  check(systemFields().length > 0 && systemFields().every(field => field.hasAttribute('data-reading-search')),
+    'system monitor mapping readings have search buttons');
+  systemDialog.querySelector('[data-add-series]').click();
+  await wait(20);
+  check(systemDialog.querySelector('select[data-series-field="reading"]')?.hasAttribute('data-reading-search'),
+    'dynamically added system monitor readings have search buttons');
+  const series = systemDialog.querySelector('select[data-series-field="reading"]');
+  series.click();
+  const systemSearch = series.nextElementSibling;
+  systemSearch.querySelector('input').value = 'THE';
+  systemSearch.querySelector('input').dispatchEvent(new Event('input',{bubbles:true}));
+  check([...systemSearch.querySelectorAll('.list button')].map(button => button.textContent).join(',') === 'other',
+    'dynamic system mapping search filters the source readings');
+  systemSearch.querySelector('.list button').click();
+  check(series.value === 'other', 'dynamic system mapping keeps the selected reading');
+  series.click();
+  const clearSearch = series.nextElementSibling;
+  clearSearch.querySelector('.list button').click();
+  check(series.value === '', 'optional reading can be cleared through search');
+  series.click();
+  const closingSearch = series.nextElementSibling;
+  systemDialog.close();
+  await wait(20);
+  check(!closingSearch.isConnected, 'closing the widget also closes its reading picker');
+  system.remove();
+  const solar = createWidgetElement({id:'solar',type:'fhem-solarflow',device:'Sensor',
+    readings:{pv:'value',home:'other'}}, services, new Map(), false);
+  document.body.append(solar);
+  await solar.openConfig();
+  const solarDialog = solar.shadowRoot.querySelector('[data-dialog]');
+  const home = solarDialog.querySelector('[name="reading-home"]');
+  home.click();
+  check(home.nextElementSibling?.classList.contains('cms-reading-picker')
+    && home.closest('fieldset').querySelector('legend').textContent.includes('Hausverbrauch')
+    && home.nextElementSibling.getBoundingClientRect().top >= home.getBoundingClientRect().bottom - 2,
+    'solar reading search stays below the Hausverbrauch field and its fixed label');
+  home.nextElementSibling.querySelector('.actions button').click();
+  solarDialog.close();
+  solar.remove();
+  const table = createWidgetElement({id:'table',type:'fhem-table',
+    rows:[{device:'Sensor',reading:'value',label:'Eigener Bereich'}]}, services, new Map(), false);
+  document.body.append(table);
+  await table.openConfig();
+  const tableDialog = table.shadowRoot.querySelector('[data-dialog]');
+  const tableRow = tableDialog.querySelector('[data-config-rows] .row');
+  const tableReading = tableRow.querySelector('select[data-reading]');
+  tableReading.click();
+  check(tableReading.nextElementSibling?.classList.contains('cms-reading-picker')
+    && tableRow.querySelector('[data-row-label]').value === 'Eigener Bereich'
+    && tableReading.nextElementSibling.getBoundingClientRect().top >= tableReading.getBoundingClientRect().bottom - 2,
+    'table reading search stays in the row with the custom name');
+  tableReading.nextElementSibling.querySelector('.actions button').click();
+  tableDialog.close();
+  table.remove();
+  const compatible = {name:'Sample',readings:{state:'off',other:'5'},sets:'on:noArg off:noArg pct:slider,0,1,100 mode:eco,comfort'};
+  const incompatible = {name:'Incompatible',readings:{state:'off'},sets:'on:noArg'};
+  for (const [type, variant] of [['fhem-icon'],['fhem-slider'],['fhem-select'],['fhem-switch'],['fhem-switch','light']]) {
+    const config = {id:type,type,variant,device:'Sample',reading:'state',command:type === 'fhem-select' ? 'mode' : 'pct',states:[]};
+    const host = createWidgetElement(config, {...services,iconUrl:() => '',listIcons:async () => [],
+      listAllDevices:async () => [compatible,incompatible]}, new Map(), false);
+    document.body.append(host);
+    await host.openConfig();
+    const dialog = host.shadowRoot.querySelector('[data-dialog]');
+    const form = dialog.querySelector('form');
+    form.elements.device.click();
+    for (let i=0; i<100 && !document.querySelector('.cms-ph-dialog[open] [data-device-list] [role=option]'); i++) await wait(10);
+    const picker = document.querySelector('.cms-ph-dialog[open]');
+    const deviceSearch = picker.querySelector('[data-device]');
+    deviceSearch.value = '';
+    deviceSearch.dispatchEvent(new Event('input',{bubbles:true}));
+    check(picker.querySelectorAll('[data-device-list] [role=option]').length === (type === 'fhem-icon' || (type === 'fhem-switch' && !variant) ? 2 : 1),
+      `${type}: combined picker preserves device capability filtering`);
+    check(picker.querySelector('[data-unit]').closest('label').hidden && picker.querySelector('.filter').hidden,
+      `${type}: unsupported unit and filter controls are hidden`);
+    picker.querySelector('[data-device-list] [role=option]').click();
+    const readingSearch = picker.querySelector('[data-reading]');
+    readingSearch.value = 'other';
+    readingSearch.dispatchEvent(new Event('input',{bubbles:true}));
+    picker.querySelector('[data-reading-list] [role=option]').click();
+    picker.querySelector('[data-ok]').click();
+    await wait(20);
+    check(form.elements.reading.value === 'other', `${type}: combined picker applies selected reading`);
+    form.elements.device.click();
+    await wait(20);
+    const pendingPicker = document.querySelector('.cms-ph-dialog[open]');
+    dialog.close();
+    await wait(20);
+    check(pendingPicker && !pendingPicker.isConnected, `${type}: closing the widget dismisses the source picker`);
+    host.remove();
+  }
+  for (const [type, variant] of [['fhem-icon'],['fhem-slider'],['fhem-select'],['fhem-switch'],['fhem-switch','light']]) {
+    const host = createWidgetElement({id:type,type,variant,device:'Sample',reading:'removed',
+      command:type === 'fhem-select' ? 'mode' : 'pct',states:[]},
+    {...services,iconUrl:() => '',listIcons:async () => [],listAllDevices:async () => [compatible]}, new Map(), false);
+    document.body.append(host);
+    await host.openConfig();
+    const dialog = host.shadowRoot.querySelector('[data-dialog]');
+    const form = dialog.querySelector('form');
+    form.elements.device.click();
+    await wait(30);
+    const picker = document.querySelector('.cms-ph-dialog[open]');
+    check(picker.querySelector('[data-reading]').value === 'removed' && !picker.querySelector('[data-ok]').disabled,
+      `${type}: unavailable saved reading remains selected in source picker`);
+    picker.querySelector('[data-ok]').click();
+    await wait(20);
+    check(form.elements.reading.value === 'removed', `${type}: unavailable saved reading is retained on acceptance`);
+    dialog.close();
+    host.remove();
+  }
+  const longName = 'a'.repeat(80);
+  const longReading = 'b'.repeat(80);
+  const longSource = {name:longName,readings:{[longReading]:'42',denied:'1'}};
+  const longChoice = openPlaceholderPicker({widgetSource:true, sourceUnit:false,
+    services:{listAllDevices:async () => [longSource]}, initial:{device:longName,reading:longReading},
+    acceptReading:name => name !== 'denied'});
+  await wait(30);
+  const longPicker = document.querySelector('.cms-ph-dialog[open]');
+  check(!longPicker.querySelector('[data-ok]').disabled, 'widget sources accept valid 128-character names');
+  longPicker.querySelector('[data-reading]').value = '';
+  longPicker.querySelector('[data-reading]').dispatchEvent(new Event('input',{bubbles:true}));
+  check(longPicker.querySelectorAll('[data-reading-list] [role=option]').length === 1,
+    'widget source reading restrictions filter the list');
+  longPicker.querySelector('[data-reading-list] [role=option]').click();
+  longPicker.querySelector('[data-ok]').click();
+  check((await longChoice).reading === longReading, 'long widget reading is retained');
+  const reopenOwner = document.createElement('dialog');
+  document.body.append(reopenOwner);
+  reopenOwner.showModal();
+  reopenOwner.close();
+  reopenOwner.showModal();
+  const reopenedChoice = openPlaceholderPicker({widgetSource:true, sourceUnit:false, ownerDialog:reopenOwner,
+    services:{listAllDevices:async () => [device]}, initial:{device:'Sensor',reading:'value'}});
+  await wait(50);
+  check(Boolean(document.querySelector('.cms-ph-dialog[open]')), 'old queued close event does not abort a reopened widget picker');
+  reopenOwner.close();
+  check(await reopenedChoice === null, 'closing the reopened widget aborts its picker');
+  reopenOwner.remove();
+  out.dataset.result = 'pass';
+  out.textContent = JSON.stringify({status:'pass',checks});
+} catch (error) {
+  out.dataset.result = 'fail';
+  out.textContent = JSON.stringify({status:'fail',error:error.stack,checks});
+}
+</script>
