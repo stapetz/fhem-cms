@@ -15,7 +15,7 @@ import { createWidgetPreview } from './widget-preview.js';
 import { showCmsModal } from './modal-dialog.js';
 import { openConditionWizard } from './condition-wizard.js';
 import { mountWidgetDialogPreview } from './widget-dialog-preview.js';
-import { createWidgetTree, widgetSlots } from './widget-tree.js';
+import { createWidgetTree } from './widget-tree.js';
 
 const WIDGET_TYPES = [
   ['thermostat', 'Thermostat', 't', 4, 2, { device: '', readings: { actual: '', target: '' } }],
@@ -84,6 +84,8 @@ export class Schema5WidgetPanel {
   #createElement;
   #deviceFirst;
   #addContainer;
+  #targetContainer;
+  #targetPosition;
   #deviceChoice;
   #suggestions = new Map();
   #selectedDevice = null;
@@ -92,7 +94,7 @@ export class Schema5WidgetPanel {
   #pickerAbort = new AbortController();
 
   constructor({ root, controller, services, pageId, token, onClose, widgetId,
-    deviceFirst = false, addContainer = false, createElement = createWidgetElement }) {
+    deviceFirst = false, addContainer = false, targetContainer, targetPosition, createElement = createWidgetElement }) {
     if (!root || root.children.length || !controller || typeof controller.snapshot !== 'function'
       || !services || typeof onClose !== 'function' || typeof createElement !== 'function') {
       throw new Error('Dienste und leerer Container für Widget-Verwaltung erforderlich');
@@ -110,6 +112,14 @@ export class Schema5WidgetPanel {
     this.#createElement = createElement;
     this.#deviceFirst = deviceFirst && !widgetId;
     this.#addContainer = addContainer && !widgetId;
+    if (targetContainer !== undefined) {
+      if (widgetId || services.widgetTreeSupported !== true || page.renderAsPins === true
+        || !page.widgets.some(widget => widget.id === targetContainer && widget.type === 'fhem-container')) {
+        throw new Error('Ungültiger Zielcontainer');
+      }
+      this.#targetContainer = targetContainer;
+      this.#targetPosition = targetPosition;
+    }
     if (this.#addContainer && services.widgetTreeSupported !== true) throw new Error('Widget-Verbund wird nicht unterstützt');
     this.#mode = widgetId ? 'edit' : 'add';
     this.#status = element('p');
@@ -163,7 +173,10 @@ export class Schema5WidgetPanel {
       this.#searchLabel.hidden = true;
       this.#list.hidden = true;
     }
+    const destination = this.#targetContainer
+      ? page.widgets.find(widget => widget.id === this.#targetContainer) : undefined;
     root.append(element('h2', heading), element('p', hint),
+      ...(destination ? [element('p', `Zielcontainer: ${destination.title || destination.id}`)] : []),
       ...(this.#deviceFirst ? [this.#deviceChoice, this.#showAllChoice] : []),
       this.#status, this.#searchLabel, this.#list, this.#host, footer);
     this.#render();
@@ -330,12 +343,23 @@ export class Schema5WidgetPanel {
         widget.rect = centeredFreeformRect(widget.rect, page.canvas);
       }
       delete widget.grid;
+    } else if (this.#targetContainer) {
+      widget.grid = {col:1, row:1, w:w * scale, h:h * scale};
     } else {
       widget.grid = centeredGridPlacement(widget.grid, Number(config.settings.gridColumns),
         config.navigation.grid, page.widgets, config.settings.pageCanvas);
     }
     const candidate = structuredClone(config);
-    if (storedType === 'fhem-container') candidate.schemaVersion = 7;
+    if (storedType === 'fhem-container' || this.#targetContainer) candidate.schemaVersion = 7;
+    if (this.#targetContainer) {
+      const tree = createWidgetTree(page.widgets);
+      widget.placement = {parent:this.#targetContainer,slot:'content',
+        order:tree.children(this.#targetContainer,'content').length};
+      if (this.#targetPosition) {
+        widget.placement.size = {width:12, height:160};
+        widget.placement.position = {...this.#targetPosition};
+      }
+    }
     candidate.pages.find((entry) => entry.id === this.#page).widgets.push(widget);
     schema5GridItems(candidate, this.#page);
     return widget;
@@ -376,11 +400,6 @@ export class Schema5WidgetPanel {
       let forceCard;
       let pinReadings;
       let subtitleInput;
-      let placementSelect;
-      let placementOrder;
-      let sizeEnabled;
-      let sizeWidth;
-      let sizeHeight;
       let phonePortraitHidden;
       let phonePortraitOrder;
       let disposePreview;
@@ -401,26 +420,14 @@ export class Schema5WidgetPanel {
           }
           if (visibility) args[0].visibility = structuredClone(visibility);
           else delete args[0].visibility;
-          if (placementSelect) {
-            if (placementSelect.value) {
-              const [parent, slot] = placementSelect.value.split('|');
-              args[0].placement = {parent, slot, order:Number(placementOrder.value)};
-              if (sizeEnabled.checked) {
-                args[0].placement.size = {width:Number(sizeWidth.value), height:Number(sizeHeight.value)};
-                if (widget.placement?.position && widget.placement.parent === parent && widget.placement.slot === slot) {
-                  args[0].placement.position = structuredClone(widget.placement.position);
-                }
-              }
-            } else if (widget.placement?.parent) {
-              args[0].placement = null;
-            }
+          if (phonePortraitHidden) {
             const responsive = args[0].responsive && typeof args[0].responsive === 'object'
               ? structuredClone(args[0].responsive) : {};
             const phone = responsive.phonePortrait && typeof responsive.phonePortrait === 'object'
               ? responsive.phonePortrait : {};
             if (phonePortraitHidden.checked) phone.hidden = true;
             else delete phone.hidden;
-            if (phonePortraitOrder.value !== '' && (placementSelect.value || !widget.placement?.parent)) {
+            if (phonePortraitOrder.value !== '' && widget.placement?.parent) {
               phone.order = Number(phonePortraitOrder.value);
             }
             else delete phone.order;
@@ -544,93 +551,6 @@ export class Schema5WidgetPanel {
       conditionRow.append(conditionButton, removeCondition);
       const widgetForm = dialog.querySelector('form');
       if (this.#services.widgetTreeSupported === true) {
-        const tree = createWidgetTree(page.widgets);
-        placementSelect = element('select');
-        placementSelect.setAttribute('data-widget-parent', '');
-        Object.assign(placementSelect.style, {
-          width:'100%', minWidth:'0', minHeight:'48px', padding:'.5rem',
-          border:'1px solid var(--cms-border, #43564a)', borderRadius:'.5rem',
-          color:'var(--cms-text, inherit)', background:'var(--cms-bg, #17211d)', font:'inherit',
-        });
-        const rootOption = element('option', 'Seitenfläche (Hauptebene)');
-        rootOption.value = '';
-        placementSelect.append(rootOption);
-        for (const parent of page.widgets.filter(entry => entry.type === 'fhem-container')) {
-          let ancestor = tree.nodes.get(parent.id);
-          let containsWidget = false;
-          while (ancestor) {
-            if (ancestor.widget.id === widget.id) {
-              containsWidget = true;
-              break;
-            }
-            ancestor = tree.nodes.get(ancestor.widget.placement?.parent);
-          }
-          if (containsWidget) continue;
-          for (const slot of widgetSlots(parent.type)) {
-            const option = element('option', `${parent.title || parent.id} — ${slot.label}`);
-            option.value = `${parent.id}|${slot.id}`;
-            placementSelect.append(option);
-          }
-        }
-        if (widget.placement?.parent && widget.placement?.slot) {
-          placementSelect.value = `${widget.placement.parent}|${widget.placement.slot}`;
-        }
-        placementOrder = element('input');
-        placementOrder.type = 'number';
-        placementOrder.min = '0';
-        placementOrder.max = '1000000';
-        placementOrder.step = '1';
-        placementOrder.value = String(Math.max(0, widget.placement?.order ?? (widget.placement?.parent
-          ? tree.children(widget.placement.parent, widget.placement.slot)
-            .findIndex(child => child.widget.id === widget.id)
-          : 0)));
-        placementOrder.disabled = !placementSelect.value;
-        placementSelect.addEventListener('change', () => {
-          placementOrder.disabled = !placementSelect.value;
-          phonePortraitOrder.disabled = !placementSelect.value;
-          if (!placementSelect.value) return;
-          const [parent, slot] = placementSelect.value.split('|');
-          placementOrder.value = String(tree.children(parent, slot).length);
-          placementOrder.disabled = false;
-        });
-        const placementLabel = element('label', 'Inhaltsfläche');
-        placementLabel.append(placementSelect);
-        const orderLabel = element('label', 'Reihenfolge in der Inhaltsfläche');
-        orderLabel.append(placementOrder);
-        sizeEnabled = element('input');
-        sizeEnabled.type = 'checkbox';
-        sizeEnabled.checked = Boolean(widget.placement?.size);
-        const sizeLabel = element('label', widget.placement?.position
-          ? 'Größe im Container festlegen (beim Deaktivieren entfällt die freie Position)'
-          : 'Größe im Container festlegen');
-        sizeLabel.prepend(sizeEnabled);
-        sizeWidth = element('input');
-        sizeWidth.type = 'number';
-        sizeWidth.min = '1';
-        sizeWidth.max = '12';
-        sizeWidth.step = '1';
-        sizeWidth.value = String(widget.placement?.size?.width ?? 12);
-        const widthLabel = element('label', 'Breite (Spalten von 12)');
-        widthLabel.append(sizeWidth);
-        sizeHeight = element('input');
-        sizeHeight.type = 'number';
-        sizeHeight.min = '40';
-        sizeHeight.max = '2000';
-        sizeHeight.step = '1';
-        sizeHeight.value = String(widget.placement?.size?.height ?? 240);
-        const heightLabel = element('label', 'Höhe im Container (px)');
-        heightLabel.append(sizeHeight);
-        const updateSize = () => {
-          for (const label of [orderLabel, sizeLabel, widthLabel, heightLabel]) {
-            label.hidden = !placementSelect.value;
-            label.style.display = label.hidden ? 'none' : '';
-          }
-          sizeEnabled.disabled = !placementSelect.value;
-          sizeWidth.disabled = sizeHeight.disabled = !placementSelect.value || !sizeEnabled.checked;
-        };
-        sizeEnabled.addEventListener('change', updateSize);
-        placementSelect.addEventListener('change', updateSize);
-        updateSize();
         phonePortraitHidden = element('input');
         phonePortraitHidden.type = 'checkbox';
         phonePortraitHidden.checked = widget.responsive?.phonePortrait?.hidden === true;
@@ -642,23 +562,13 @@ export class Schema5WidgetPanel {
         phonePortraitOrder.max = '1000000';
         phonePortraitOrder.step = '1';
         phonePortraitOrder.value = widget.responsive?.phonePortrait?.order ?? '';
-        phonePortraitOrder.disabled = !placementSelect.value;
+        phonePortraitOrder.disabled = !widget.placement?.parent;
         const phoneOrderLabel = element('label', 'Reihenfolge im Smartphone-Hochformat (optional)');
         phoneOrderLabel.append(phonePortraitOrder);
-        const updatePhoneOrder = () => {
-          phoneOrderLabel.hidden = !placementSelect.value;
-          phoneOrderLabel.style.display = phoneOrderLabel.hidden ? 'none' : '';
-        };
-        placementSelect.addEventListener('change', updatePhoneOrder);
-        updatePhoneOrder();
+        phoneOrderLabel.hidden = !widget.placement?.parent;
         const responsiveLabel = element('label', 'Im Hochformat auf dem Smartphone ausblenden');
         Object.assign(responsiveLabel.style, {display:'flex', alignItems:'center', gap:'.5rem'});
         responsiveLabel.prepend(phonePortraitHidden);
-        widgetForm.insertBefore(placementLabel, widgetForm.querySelector(':scope > .actions'));
-        widgetForm.insertBefore(orderLabel, widgetForm.querySelector(':scope > .actions'));
-        widgetForm.insertBefore(sizeLabel, widgetForm.querySelector(':scope > .actions'));
-        widgetForm.insertBefore(widthLabel, widgetForm.querySelector(':scope > .actions'));
-        widgetForm.insertBefore(heightLabel, widgetForm.querySelector(':scope > .actions'));
         widgetForm.insertBefore(responsiveLabel, widgetForm.querySelector(':scope > .actions'));
         widgetForm.insertBefore(phoneOrderLabel, widgetForm.querySelector(':scope > .actions'));
       }
