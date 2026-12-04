@@ -128,6 +128,12 @@
       const grid = mountSchema5Widgets(GridStack, root, config, 'grid', document.createElement('nav'), {}, new Map(), editing);
       window.addEventListener('pagehide', () => grid.destroy(), {once:true});
       result.textContent = 'grid ready';
+    } else if (params.has('widget-resize')) {
+      editing.onFreeformChange = (id, rect) => { result.dataset.saved = JSON.stringify({id, rect}); };
+      view = mountFreeform(root, page, document.createElement('nav'), render);
+      stopEditing = mountFreeformEditor(root, page, view, editing, document.createElement('nav'));
+      window.addEventListener('pagehide', () => { stopEditing(); view.destroy(); }, {once:true});
+      result.textContent = 'widget resize ready';
     } else if (new URLSearchParams(location.search).has('navigation')) {
       root.classList.add('cms-grid-guides');
       config.settings.pageNavigationRect.w = 120;

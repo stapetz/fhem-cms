@@ -252,6 +252,36 @@ try {
   releaseLogs({ source: 'dblog', readings: ['temperature'] });
   await new Promise(resolve => setTimeout(resolve, 20));
   check(!root.childElementCount && saved === confirmedWrites, 'Late history result does not modify a canceled panel or draft');
+  const nestedLive = structuredClone(live);
+  nestedLive.schemaVersion = 7;
+  nestedLive.pages[0].widgets.push({id:'container',type:'fhem-container',
+    grid:{col:1,row:2,w:6,h:4}});
+  const nestedController = {...controller, snapshot:() => ({token:'token',draft:null,live:nestedLive})};
+  panel = new Schema5WidgetPanel({root,controller:nestedController,services:{...services,widgetTreeSupported:true},
+    pageId:'start',token:'token',deviceFirst:true,targetContainer:'container',targetPosition:{x:0,y:220},onClose() {}});
+  await until(() => document.querySelector('.cms-dp-dialog [data-list] button'));
+  document.querySelector('.cms-dp-dialog [data-list] button').click();
+  await until(() => !root.querySelector('.cms-device-first-choice').disabled);
+  [...root.querySelectorAll('.cms-widget-choice')].find(button => button.textContent === 'Wert-Anzeige').click();
+  await until(() => root.querySelector('.cms-widget-dialog-host cms-value')?.shadowRoot.querySelector('[data-dialog]').open);
+  const nestedValue = root.querySelector('.cms-widget-dialog-host cms-value');
+  const beforeNestedSave = saved;
+  nestedValue.shadowRoot.querySelector('form').requestSubmit();
+  await until(() => saved === beforeNestedSave + 1);
+  check(savedWidget.placement?.parent === 'container' && savedWidget.placement.position?.y === 220,
+    'Device-first creation keeps the selected container and safe position');
+  panel.close();
+  panel = new Schema5WidgetPanel({root,controller:nestedController,services:{...services,widgetTreeSupported:true},
+    pageId:'start',token:'token',targetContainer:'container',targetPosition:{x:0,y:220},onClose() {}});
+  [...root.querySelectorAll('.cms-widget-choice')].find(button => button.textContent === 'Textbaustein').click();
+  await until(() => root.querySelector('.cms-widget-dialog-host cms-text')?.shadowRoot.querySelector('[data-dialog]').open);
+  const nestedText = root.querySelector('.cms-widget-dialog-host cms-text');
+  const beforeTextSave = saved;
+  nestedText.shadowRoot.querySelector('form').requestSubmit();
+  await until(() => saved === beforeTextSave + 1);
+  check(savedWidget.placement?.parent === 'container' && savedWidget.placement.position?.y === 220,
+    'Widget creation keeps the selected container and safe position');
+  panel.close();
   result.dataset.result = 'pass';
   result.textContent = JSON.stringify({ status: 'pass', checks: checks.length, messages: checks });
 } catch (error) {
