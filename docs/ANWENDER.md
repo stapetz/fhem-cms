@@ -207,7 +207,8 @@ Readings.
 
 Die Device-Felder öffnen die Geräteauswahl direkt. Bei **Wert** und
 **Anzeigeinstrument** können Device, Reading und Einheit gemeinsam gewählt
-werden.
+werden. Im Texteditor öffnen **Farbe** und **Hervorheben** unmittelbar den
+Farbwähler für die markierte Textstelle.
 
 Im Platzhalterdialog des Texteditors können Sie unter **Einheit hinter dem
 Wert** etwa °C, W, kWh oder % anklicken oder eine eigene Einheit eingeben. Die Einheit wird hinter dem eingefügten
@@ -1556,8 +1557,8 @@ entfernt, beginnt die Bildfolge mit dem ersten verfügbaren Bild.
 
 Im Dialog sind Bild-Einpassung, transparenter oder farbiger Hintergrund,
 Autoplay, Intervall (1–3600 Sekunden, Standard 10), Übergang und optionale
-Pfeile und Punkte einstellbar. Transparenz wird als durchgestrichenes Farbfeld
-direkt im Farbwähler gewählt. Die Abspieldauer erscheint nur bei aktivem
+Pfeile und Punkte einstellbar. Das Farbfeld öffnet direkt den nativen
+Farbwähler; **Transparent** schaltet den Hintergrund durchsichtig. Die Abspieldauer erscheint nur bei aktivem
 Autoplay neben dessen Checkbox; Pfeile und Punkte stehen nebeneinander.
 Die Bildauswahl zeigt Thumbnails, Wiedergabenummer, Dateiname und Ordner.
 Mit Pfeiltasten oder horizontalem Wischen
