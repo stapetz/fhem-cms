@@ -45,6 +45,22 @@ Erwartet: Reading-Felder öffnen die Suche auf Desktop und bei 390 px,
 Teilstringsuche, Abbruch, dynamische Systemmonitor-Zeilen und Gauge-Layout
 funktionieren ohne Gerätebefehle. Safari und reale Touchgeräte sind offen.
 
+### Einheitliche Farbauswahl (lokal, Refs #341)
+
+Frei wählbare Farben öffnen direkt den nativen Farbwähler, auch bei der
+Slideshow. Transparenz bleibt eine separate Option; Öffnen und Abbrechen des
+Farbwählers verändert sie nicht. Texteditor, Graph, Status-Symbol,
+Lichtsteuerung und Anzeigeinstrument verwenden denselben nativen Eingabetyp.
+Die Vorgabe für künftige Widgets steht im Entwickler-Styleguide.
+Im Texteditor öffnen die getrennten Aktionen Farbe und Hervorheben den
+Farbwähler unmittelbar; Escape schließt dabei nicht den Widgetdialog. Die
+Slideshow-Bilder und das GIF zeigen die Auswahl anhand neutraler Beispiele.
+
+Regression: `node --test --test-name-pattern='Slideshow widget renders|Richtext native colors|graph supports multiple' t/35_schema5_scaling.test.js`.
+Erwartet: Farbauswahl und Transparenz bleiben im Entwurf und nach dem Speichern
+erhalten, Textmarkierungen überstehen die Farbauswahl. Safari und reale
+Touchgeräte sind noch nicht geprüft.
+
 ### Diagramm-Bedienung und Container-Ausweichen (lokal, 1.57.3-dev, Refs #191)
 
 Das im linken Container verwendete Widget ist `cms-chart`, nicht `cms-graph`.
