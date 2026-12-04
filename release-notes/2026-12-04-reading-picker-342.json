@@ -1,0 +1,10 @@
+{
+  "date": "2026-12-04",
+  "version": "1.57.4-dev",
+  "title": "Reading-Suche und kompakter Anzeigeinstrument-Dialog",
+  "changes": [
+    "Device- und Readingfelder oeffnen ihre Auswahl direkt; die Reading-Suche erscheint unter dem Feld, sodass dessen Bezeichnung sichtbar bleibt. Teilstringsuche funktioniert auch in dynamischen Zuordnungen.",
+    "Wert-Anzeige, Anzeigeinstrument, Statussymbol, Slider, Auswahlliste, Schalter, Wettersensor und Tabellenzeilen mit eigenem Device bieten eine gemeinsame Quellenwahl; Einheiten werden bei passenden Widgets angeboten.",
+    "Das Anzeigeinstrument bietet gemeinsame Einheitenvorschlaege und eine kompaktere Anordnung fuer Grenzen und Farben."
+  ]
+}

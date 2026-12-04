@@ -1,5 +1,5 @@
 import { showCmsModal } from '../js/modal-dialog.js';
-import { openDevicePicker } from '../js/device-picker.js';
+import { openPlaceholderPicker } from '../js/placeholder-picker.js';
 import { formatDateDisplay } from '../js/date-display.js';
 import { openIconPicker } from '../js/icon-picker.js';
 import { fittedContentCss, fitWidgetContent } from '../js/widget-content-fit.js';
@@ -226,6 +226,7 @@ class FHEMCMSSwitch extends HTMLElement {
   }
 
   disconnectedCallback() {
+    this.sourcePicker?.abort();
     this.stopContentFit?.();
     this.stopContentFit = null;
   }
@@ -448,22 +449,31 @@ class FHEMCMSSwitch extends HTMLElement {
     this.shadowRoot.querySelector('[data-device-alias]').textContent = alias;
   }
 
+  acceptSourceDevice(item) {
+    return switchCommands(item.sets).length > 0;
+  }
+
   async pickDevice() {
-    const device = await openDevicePicker({
-      services: this.services,
-      title: 'Device für den Schalter wählen',
-      accept: (item) => switchCommands(item.sets).length > 0
-    });
-    if (!device) {
-      return;
+    try {
+      this.sourcePicker?.abort();
+      this.sourcePicker = new AbortController();
+      const form = this.shadowRoot.querySelector('[data-form]');
+      const source = await openPlaceholderPicker({services:this.services, signal:this.sourcePicker.signal, ownerDialog:form.closest('dialog'),
+        widgetSource:true, sourceUnit:false, accept:item => this.acceptSourceDevice(item),
+        initial:{device:form.elements.device.value, reading:form.elements.reading.value}});
+      if (!source || !this.isConnected || !this.shadowRoot.querySelector('[data-dialog]').open) return;
+      form.elements.device.value = source.device;
+      this.devices = [...this.devices.filter(item => item.name !== source.device), source.selectedDevice];
+      this.setDialogError('');
+      this.fillChoices(null);
+      if (![...form.elements.reading.options].some(option => option.value === source.reading)) {
+        form.elements.reading.add(new Option(`${source.reading} (nicht verfügbar)`, source.reading));
+      }
+      form.elements.reading.value = source.reading;
+      form.dispatchEvent(new Event('change', {bubbles:true}));
+    } catch (error) {
+      this.setDialogError(`Device-Auswahl fehlgeschlagen: ${error.message}`);
     }
-    const form = this.shadowRoot.querySelector('[data-form]');
-    form.elements.device.value = device.name;
-    if (!this.devices.some((item) => item.name === device.name)) {
-      this.devices.push(device);
-    }
-    this.setDialogError('');
-    this.fillChoices(null);
   }
 
   setIcon(which, name) {
@@ -648,17 +658,8 @@ class FHEMCMSLightCard extends FHEMCMSSwitch {
     this.updateLightPreview();
   }
 
-  async pickDevice() {
-    const device = await openDevicePicker({
-      services: this.services,
-      title: 'Device für die Licht-/Schalter-Karte wählen',
-      accept: item => ['on', 'off'].every(command => switchCommands(item.sets).includes(command)),
-    });
-    if (!device) return;
-    this.shadowRoot.querySelector('[name="device"]').value = device.name;
-    this.devices = [...this.devices.filter(item => item.name !== device.name), device];
-    this.setDialogError('');
-    this.fillChoices(null);
+  acceptSourceDevice(item) {
+    return ['on', 'off'].every(command => switchCommands(item.sets).includes(command));
   }
 
   setIcon(which, name) {

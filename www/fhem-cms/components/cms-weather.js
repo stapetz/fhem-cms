@@ -2,6 +2,7 @@ import { showCmsModal } from '../js/modal-dialog.js';
 import { closeButtonSvg } from '../js/close-button.js';
 import { isValidName } from '../js/fhem-client.js';
 import { openDevicePicker } from '../js/device-picker.js';
+import { openPlaceholderPicker } from '../js/placeholder-picker.js';
 import { createWidgetIconButton, widgetIconButtonCss, widgetTypographyCss } from '../js/widget-design.js';
 
 const STATION_ID = /^(?:dwd:\d{5}|wmo:[A-Z0-9]{5})$/;
@@ -959,18 +960,30 @@ class FHEMCMSWeather extends HTMLElement {
   }
 
   async pickTemperatureSensor() {
-    this.sensorPicker?.abort();
-    this.sensorPicker = new AbortController();
-    const device = await openDevicePicker({ services: this.services, title: 'Thermometer auswählen',
-      accept: item => Object.keys(item.readings || {}).some(name => READING.test(name)),
-      signal: this.sensorPicker.signal });
-    if (!device || !this.shadowRoot.querySelector('[data-dialog]').open) return;
-    const { elements } = this.shadowRoot.querySelector('[data-form]');
-    elements.temperatureDevice.value = device.name;
-    const readings = Object.keys(device.readings || {}).filter(name => READING.test(name)).sort();
-    elements.temperatureReading.replaceChildren(new Option('Reading auswählen …', ''),
-      ...readings.map(name => new Option(name, name)));
-    elements.temperatureReading.value = readings.find(name => /^temperature$/i.test(name)) || '';
+    try {
+      this.sensorPicker?.abort();
+      this.sensorPicker = new AbortController();
+      const { elements } = this.shadowRoot.querySelector('[data-form]');
+      const source = await openPlaceholderPicker({ services: this.services, ownerDialog:elements.temperatureDevice.closest('dialog'),
+        widgetSource:true, sourceUnit:false,
+        initial:{device:elements.temperatureDevice.value, reading:elements.temperatureReading.value},
+        accept: item => Object.keys(item.readings || {}).some(name => READING.test(name)),
+        acceptReading: name => READING.test(name),
+        signal: this.sensorPicker.signal });
+      if (!source || !this.shadowRoot.querySelector('[data-dialog]').open) return;
+      const device = source.selectedDevice;
+      elements.temperatureDevice.value = device.name;
+      const readings = Object.keys(device.readings || {}).filter(name => READING.test(name)).sort();
+      elements.temperatureReading.replaceChildren(new Option('Reading auswählen …', ''),
+        ...readings.map(name => new Option(name, name)));
+      if (!readings.includes(source.reading)) {
+        elements.temperatureReading.add(new Option(`${source.reading} (nicht verfügbar)`, source.reading));
+      }
+      elements.temperatureReading.value = source.reading;
+      elements.temperatureReading.dispatchEvent(new Event('change', {bubbles:true}));
+    } catch (error) {
+      this.shadowRoot.querySelector('[data-error]').textContent = `Thermometerauswahl fehlgeschlagen: ${safeText(error?.message, 160)}`;
+    }
   }
 
   async openConfig({ isNew = false } = {}) {

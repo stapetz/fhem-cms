@@ -278,7 +278,9 @@ try {
     'Temperature reading and source label share one row');
   wide.shadowRoot.querySelector('[data-pick-sensor]').click();
   await paint();
-  document.querySelector('.cms-dp-dialog [role=option]').click();
+  document.querySelector('.cms-ph-dialog [data-device-list] [role=option]').click();
+  document.querySelector('.cms-ph-dialog [data-reading-list] [role=option]').click();
+  document.querySelector('.cms-ph-dialog [data-ok]').click();
   await paint();
   await wide.saveConfig();
   await paint();

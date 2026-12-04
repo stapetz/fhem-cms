@@ -1,6 +1,6 @@
 import { showCmsModal } from '../js/modal-dialog.js';
 import { isValidName } from '../js/fhem-client.js';
-import { openDevicePicker } from '../js/device-picker.js';
+import { openPlaceholderPicker } from '../js/placeholder-picker.js';
 import { dialogGroupStyles, titleVisibilityField } from '../js/dialog-groups.js';
 import { widgetHierarchyCss } from '../js/widget-content-fit.js';
 import { createManualFieldTracker, suggestedChoice, suggestedReading } from '../js/device-suggestions.js';
@@ -148,6 +148,7 @@ class FHEMCMSlider extends HTMLElement {
   }
 
   disconnectedCallback() {
+    this.sourcePicker?.abort();
     window.clearTimeout(this.sendTimer);
   }
 
@@ -198,17 +199,19 @@ class FHEMCMSlider extends HTMLElement {
 
   async pickDevice() {
     try {
-      const device = await openDevicePicker({
-        services: this.services,
-        accept: (item) => sliderCommands(item.sets).length > 0
-      });
-      if (device) {
-        const form = this.shadowRoot.querySelector('[data-form]');
+      this.sourcePicker?.abort();
+      this.sourcePicker = new AbortController();
+      const form = this.shadowRoot.querySelector('[data-form]');
+      const source = await openPlaceholderPicker({services:this.services, signal:this.sourcePicker.signal, ownerDialog:form.closest('dialog'),
+        widgetSource:true, sourceUnit:false, accept:item => sliderCommands(item.sets).length > 0,
+        initial:{device:form.elements.device.value, reading:form.elements.reading.value}});
+      if (source && this.isConnected && this.shadowRoot.querySelector('[data-dialog]').open) {
         this.setDevice(
-          device,
+          source.selectedDevice,
           this.suggestionTracker.isEdited(form.elements.command) ? form.elements.command.value : undefined,
-          this.suggestionTracker.isEdited(form.elements.reading) ? form.elements.reading.value : undefined
+          source.reading
         );
+        form.dispatchEvent(new Event('change', {bubbles:true}));
       }
     } catch (error) {
       this.shadowRoot.querySelector('[data-error]').textContent = `Device-Auswahl fehlgeschlagen: ${error.message}`;
