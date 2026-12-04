@@ -47,6 +47,10 @@ Bebilderte Anleitungen mit animierten Abläufen (2,5 Sekunden je Bild):
 * [https://github.com/stapetz/fhem-cms/wiki/Einrichtungsassistent Einrichtungsassistent Schritt für Schritt]
 * [https://github.com/stapetz/fhem-cms/wiki/Bild-anzeigen-und-Slideshow Bild anzeigen / Slideshow]
 
+== Container ==
+
+'''Container''' ordnen Widgets in Kopf-, Inhalts- und Fußbereich an. Im Editor lassen sich einzelne Widgets direkt zwischen Seitenfläche und Containern verschieben; vorhandene Kinder weichen aus. Änderungen bleiben bis zur Veröffentlichung im Entwurf. Auf Grundrissseiten ist das Verschieben zwischen Container und Seitenfläche derzeit nicht verfügbar.
+
 __TOC__
 
 == Voraussetzungen und Sicherheit ==
@@ -109,11 +113,11 @@ Die Gerätesuche in Widgetdialogen bietet eine Tabelle mit Suche und Spaltenfilt
 {| class="wikitable"
 ! Bereich !! Aufgabe
 |-
-| '''Datei''' || Entwurf veröffentlichen oder verwerfen, Assetmanager und Sicherungen öffnen.
+| '''Datei''' || Entwurf veröffentlichen oder verwerfen und Sicherungen öffnen.
 |-
-| '''Bearbeiten''' || Seiteneinstellungen und gegebenenfalls globale Administration öffnen.
+| '''Bearbeiten''' || Seiteneinstellungen, gegebenenfalls globale Administration und Assetmanager öffnen.
 |-
-| '''Einfügen''' || Widget oder Gerät hinzufügen.
+| '''Einfügen''' || Container, Widget oder Gerät hinzufügen.
 |-
 | '''Ansicht''' || Vorschau, Raster, automatische Anordnung und Eventmonitor öffnen.
 |}
@@ -271,7 +275,7 @@ Unter '''Bearbeiten → Seiteneinstellungen''' stehen die Themes '''Forest Green
 
 Ein Seitenhintergrund kann aus dem Assetmanager gewählt werden. Die Startseite kann ihr Bild mit allen Seiten teilen; einzelne Seiten dürfen die Vererbung überschreiben und ein eigenes Bild oder bewusst kein Bild verwenden. Auf freien Seiten lässt sich das Hintergrundbild abdunkeln. Die Vorschau hilft bei der Auswahl; Änderungen werden erst nach Veröffentlichung live.
 
-Unter '''Datei → Assetmanager''' Bilder und Dokumente hochladen, in Ordnern organisieren, umbenennen oder verschieben. Bilder können zugeschnitten oder verkleinert und als neue Variante gespeichert werden; das Original bleibt erhalten. Der Manager zeigt Verwendungen in gespeicherten Live- und Entwurfsseiten an und schützt verwendete Dateien vor dem Löschen. Nicht gespeicherte Dialoge, externe Links und ältere Sicherungen sind dabei nicht vollständig erfasst. Assetaktionen gelten sofort.
+Unter '''Bearbeiten → Assetmanager''' Bilder und Dokumente hochladen, in Ordnern organisieren, umbenennen oder verschieben. Bilder können zugeschnitten oder verkleinert und als neue Variante gespeichert werden; das Original bleibt erhalten. Der Manager zeigt Verwendungen in gespeicherten Live- und Entwurfsseiten an und schützt verwendete Dateien vor dem Löschen. Nicht gespeicherte Dialoge, externe Links und ältere Sicherungen sind dabei nicht vollständig erfasst. Assetaktionen gelten sofort.
 
 Bilder werden unter anderem in Text, LinkWidget und als Hintergrund genutzt; Dokumente stehen zum Download bereit. Beachte Upload- und Speichergrenzen. Es gibt keinen Virenscanner; entferne private Metadaten wie GPS-Daten vor dem Hochladen. Siehe [https://github.com/stapetz/fhem-cms/wiki/Gestaltung-und-Medien Gestaltung und Medien].
 
