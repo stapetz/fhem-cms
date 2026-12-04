@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-04",
+  "version": "1.56.0-dev",
+  "title": "Widget-Container zwischen Seiten verschieben",
+  "changes": [
+    "Widget-Container und einzelne verschachtelte Widgets mit ihren Unterwidgets zwischen kompatiblen Seiten verschieben.",
+    "Ungeeignete Zielseiten und ungueltige Teilbaeume ohne Speicherung ablehnen."
+  ]
+}

@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="de">
+<meta charset="utf-8">
+<title>Kindwidget zwischen Freeform-Seiten verschieben</title>
+<link rel="stylesheet" href="../www/fhem-cms/css/fhem-cms.css">
+<link rel="stylesheet" href="../www/fhem-cms/css/fcui-gridstack.css">
+<main class="cms-shell"><section id="editor"></section></main>
+<pre id="result">RUNNING</pre>
+<script type="module">
+import { GridStack } from '../www/fhem-cms/js/fcui-runtime.js';
+import { Schema5Editor } from '../www/fhem-cms/js/fcui-schema5-editor.js';
+import { Schema5DraftController } from '../www/fhem-cms/js/fcui-schema5-draft.js';
+
+const root = document.querySelector('#editor');
+const output = document.querySelector('#result');
+const canvas = {width:1000,height:600};
+const live = {schemaVersion:7,theme:'dark',settings:{layoutMode:'grid',gridColumns:12},
+  navigation:{orientation:'horizontal',grid:{col:1,row:1,w:12,h:1}},
+  pages:[
+    {id:'one',title:'Home',layoutMode:'freeform',canvas,widgets:[
+      {id:'outer',type:'fhem-container',rect:{x:50,y:100,w:400,h:300}},
+      {id:'inner',type:'fhem-container',rect:{x:500,y:160,w:300,h:200},
+        placement:{parent:'outer',slot:'content',order:0,size:{width:6,height:120}}},
+      {id:'child',type:'text',html:'Text',rect:{x:600,y:200,w:100,h:80},
+        placement:{parent:'inner',slot:'content',order:0}},
+    ]},
+    {id:'two',title:'Ziel',layoutMode:'freeform',canvas,widgets:[]},
+  ]};
+let state = {live:structuredClone(live),draft:null,token:'a'.repeat(64)};
+let writes = 0;
+const controller = new Schema5DraftController({widgetTreeSupported:true,
+  read:async () => structuredClone(state),
+  save:async (draft,token) => {
+    if (token !== state.token) throw new Error('Zustand veraltet');
+    writes++;
+    state = {live:state.live,draft:structuredClone(draft),token:'b'.repeat(64)};
+  },
+  publish:async () => { throw new Error('Keine Veröffentlichung'); },
+  discard:async () => { throw new Error('Kein Verwerfen'); },
+});
+const waitFor = async predicate => {
+  for (let count = 0; count < 150; count++) {
+    if (predicate()) return;
+    await new Promise(resolve => setTimeout(resolve,20));
+  }
+  throw new Error('Zeitüberschreitung im Editor');
+};
+let checks = 0;
+const check = (condition,message) => { if (!condition) throw new Error(message); checks++; };
+let editor;
+try {
+  editor = new Schema5Editor({GridStack,root,controller,browser:window,
+    services:{widgetTreeSupported:true,setCommand:async () => { throw new Error('Kein Befehl'); }},
+    client:{jsonlist:async () => [],subscribe() {},unsubscribe() {}}});
+  await editor.start();
+  await waitFor(() => root.querySelector('[data-widget-id="inner"] > .cms-widget-tools > .cms-widget-move'));
+  const nested = root.querySelector('[data-widget-id="inner"]');
+  nested.click();
+  nested.querySelector(':scope > .cms-widget-tools > .cms-widget-move').click();
+  await waitFor(() => root.querySelector('.cms-panel-save'));
+  check(root.textContent.includes('kann andere Widgets überdecken'), 'freeform overlap is disclosed');
+  const target = root.querySelector('select');
+  check(target.value === 'two', 'compatible target is selected');
+  root.querySelector('.cms-panel-save').click();
+  await waitFor(() => writes === 1 && state.draft?.pages[1].widgets.length === 2);
+  await waitFor(() => !root.querySelector('.cms-panel-save')
+    && root.querySelector('[data-widget-id="outer"], [data-freeform-id="outer"]'));
+  const [moved, child] = state.draft.pages[1].widgets;
+  check(moved.id === 'inner' && !moved.placement, 'nested container becomes root');
+  check(JSON.stringify(moved.rect) === JSON.stringify(live.pages[0].widgets[1].rect), 'root geometry retained');
+  check(child.id === 'child' && child.placement.parent === 'inner', 'descendant follows parent');
+  check(state.draft.pages[0].widgets.length === 1, 'source retains only outer container');
+  check(JSON.stringify(state.live) === JSON.stringify(live), 'live remains unchanged');
+  check(JSON.stringify((await controller.reload()).draft) === JSON.stringify(state.draft), 'draft survives reload');
+  output.dataset.result = 'pass';
+  output.textContent = JSON.stringify({checks});
+} catch (error) {
+  output.dataset.result = 'fail';
+  output.textContent = error.stack || String(error);
+} finally {
+  editor?.stop();
+}
+</script>

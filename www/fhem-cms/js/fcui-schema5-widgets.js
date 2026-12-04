@@ -157,6 +157,16 @@ export function mountSchema5Widgets(GridStack, root, config, pageId, navigation,
               duplicate.addEventListener('click', () => editing.onDuplicate(child.widget.id));
               controls.append(duplicate);
             }
+            if (page.renderAsPins !== true && typeof editing.onMove === 'function') {
+              const move = root.ownerDocument.createElement('button');
+              move.type = 'button';
+              move.className = 'cms-widget-move';
+              move.textContent = '⇄';
+              move.title = `Widget „${child.widget.title || child.widget.id}“ auf andere Seite verschieben`;
+              move.setAttribute('aria-label', move.title);
+              move.addEventListener('click', () => editing.onMove(child.widget.id));
+              controls.append(move);
+            }
             if (typeof editing.onDelete === 'function') {
               const remove = root.ownerDocument.createElement('button');
               remove.type = 'button';
@@ -335,8 +345,9 @@ export function mountSchema5Widgets(GridStack, root, config, pageId, navigation,
         duplicate.addEventListener('click', () => editing.onDuplicate(id));
         controls.append(duplicate);
       }
-      if (widget && widget.type !== 'fhem-container' && !widget.placement && !widget.responsive
-        && !tree?.nodes.get(id)?.slots.size && typeof editing.onMove === 'function') {
+      if (widget && (!widget.placement || (tree?.nodes.get(id)?.slots.size && !widget.placement.parent))
+        && (!widget.responsive || tree?.nodes.get(id)?.slots.size)
+        && typeof editing.onMove === 'function') {
         const move = document.createElement('button');
         move.type = 'button';
         move.className = 'cms-widget-move';

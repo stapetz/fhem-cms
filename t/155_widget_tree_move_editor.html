@@ -20,7 +20,7 @@ const live = {schemaVersion:7,theme:'dark',settings:{layoutMode:'grid',gridColum
     {id:'child',type:'text',html:'<p>Text</p>',grid:{col:6,row:4,w:2,h:2},
       placement:{parent:'container',slot:'content',order:0,size:{width:6,height:120}}},
     {id:'other',type:'text',html:'<p>Andere</p>',grid:{col:6,row:2,w:2,h:2}},
-  ]}]};
+  ]},{id:'two',title:'Ziel',widgets:[]}]};
 let state = {live:structuredClone(live),draft:null,token:'a'.repeat(64)};
 let writes = 0;
 const controller = new Schema5DraftController({
@@ -126,6 +126,41 @@ try {
   check(widgets.find(widget => widget.id === 'child-copy-copy')?.placement.parent === 'container-copy',
     'container copy includes every descendant');
   check(state.live.pages[0].widgets.length === 3,'duplication leaves the live configuration unchanged');
+  const copiedParent = root.querySelector('[gs-id="container-copy"]');
+  copiedParent.click();
+  const moveButton = copiedParent.querySelector(':scope > .grid-stack-item-content > .cms-widget-tools > .cms-widget-move')
+    || copiedParent.querySelector(':scope > .cms-widget-tools > .cms-widget-move');
+  check(Boolean(moveButton),'copied root container provides a cross-page move action');
+  moveButton.click();
+  await waitFor(() => root.querySelector('.cms-panel-save'));
+  const panel = root.querySelector('.cms-panel-save');
+  check(!panel.disabled,'compatible target page is offered');
+  panel.click();
+  await waitFor(() => writes === 5 && state.draft.pages[1].widgets.some(widget => widget.id === 'container-copy'));
+  const targetWidgets = state.draft.pages[1].widgets;
+  check(targetWidgets.find(widget => widget.id === 'child-copy-2')?.placement.parent === 'container-copy'
+    && targetWidgets.find(widget => widget.id === 'child-copy-copy')?.placement.parent === 'container-copy',
+    'container and its child are moved together');
+  check(state.draft.pages[0].widgets.some(widget => widget.id === 'container')
+    && !state.draft.pages[0].widgets.some(widget => widget.id === 'container-copy'),
+    'source retains its independent original');
+  check(state.live.pages[0].widgets.length === 3 && !state.live.pages[1].widgets.length,
+    'cross-page move only changes the draft');
+  await waitFor(() => root.querySelector('[data-widget-id="child"] .cms-widget-move'));
+  const nested = root.querySelector('[data-widget-id="child"]');
+  nested.click();
+  nested.querySelector(':scope > .cms-widget-tools > .cms-widget-move').click();
+  await waitFor(() => root.querySelector('.cms-panel-save'));
+  root.querySelector('.cms-panel-save').click();
+  await waitFor(() => writes === 6 && state.draft.pages[1].widgets.some(widget => widget.id === 'child'));
+  const movedChild = state.draft.pages[1].widgets.find(widget => widget.id === 'child');
+  check(!movedChild.placement?.parent && !movedChild.placement?.size,
+    'child moves to the target page root and drops slot-only size');
+  check(!state.draft.pages[0].widgets.some(widget => widget.id === 'child')
+    && state.draft.pages[0].widgets.some(widget => widget.id === 'container'),
+    'source container stays and the moved child is removed');
+  check(state.live.pages[0].widgets.some(widget => widget.id === 'child'),
+    'moving a child does not change live');
   output.dataset.result = 'pass';
   output.textContent = JSON.stringify({checks});
 } catch (error) {

@@ -98,10 +98,17 @@ Buildcheck prueft die generierte Ausgabe.
 Der Editor speichert Elternflaeche und Geschwisterreihenfolge; Phone-
 Hochformatreihenfolge und -sichtbarkeit sind optional. Live-Snapshots und
 Sichtbarkeit werden auch fuer Kinder angewendet. Das Loeschen entfernt den
-gesamten Unterbaum. Seitenuebergreifendes Verschieben,
-allgemeines Undo/Redo und Teilbaumvorlagen sind noch nicht integriert; die
-entsprechenden Containeraktionen bleiben ausgeblendet. Die Abnahme weiterer
+gesamten Unterbaum. Allgemeines Undo/Redo und Teilbaumvorlagen sind noch nicht
+integriert. Die Abnahme weiterer
 Widget-Lifecyclepfade ist noch offen.
+
+Ab 1.56.0-dev verschiebt der reguläre Editor Container und verschachtelte
+Widgets mit ihrem gesamten Teilbaum zwischen kompatiblen Seiten auf die
+Zielseitenfläche. Die Slotgröße des gewählten Widgets entfällt. Rasterziele erhalten eine
+validierte Position, Freeform-Ziele erfordern gleiche Canvas-Abmessungen und
+übernehmen die zuletzt gespeicherte Seitengeometrie, auch wenn sie andere
+Widgets überdeckt. Grundrisse, Gruppen im Teilbaum, gemischte Layouts
+und ID-Konflikte werden ausdrücklich abgelehnt; der Transfer bleibt atomar.
 
 Ab 1.55.0-dev dupliziert der reguläre Editor Container und Kinder mit ihrem
 vollständigen Teilbaum. Die vorhandene Teilbaumoperation vergibt neue,

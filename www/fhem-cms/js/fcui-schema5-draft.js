@@ -1,7 +1,7 @@
 import { applySchema5GridItems, reflowSchema5Widget, schema5GridItems } from './fcui-schema5-layout.js';
 import { fitLinkWidget } from './link-widget.js';
 import { normalizeWidgetIds, uniqueWidgetId, uniqueWidgetCopyId, widgetIds } from './widget-ids.js';
-import { duplicateWidgetSubtree, removeWidgetSubtree } from './widget-tree-operations.js';
+import { duplicateWidgetSubtree, extractWidgetSubtree, removeWidgetSubtree } from './widget-tree-operations.js';
 import { createWidgetTree, widgetSlots } from './widget-tree.js';
 import { fitFreeformRect, freeformStartRect, isFreeform, syncSharedFreeformSize, freeformSelection, translateFreeformWidgets } from './fcui-freeform-layout.js';
 import { centerNewPin } from './pin-layout.js';
@@ -417,6 +417,36 @@ export class Schema5DraftController {
     if (sourceId === targetId) throw new Error('Zielseite muss verschieden sein');
     const index = source.widgets.findIndex((widget) => widget.id === widgetId);
     if (index < 0) throw new Error('Unbekanntes Widget');
+    if (candidate.schemaVersion === 7
+      && (source.widgets[index].placement?.parent || widgetSlots(source.widgets[index].type).length)) {
+      if (source.renderAsPins === true || target.renderAsPins === true
+        || isFreeform(source) !== isFreeform(target)) {
+        throw new Error('Widget-Verbünde können nur zwischen gleichartigen Seiten ohne Grundriss verschoben werden');
+      }
+      if (isFreeform(source) && (source.canvas.width !== target.canvas.width || source.canvas.height !== target.canvas.height)) {
+        throw new Error('Freeform-Seiten benötigen dieselben Canvas-Abmessungen');
+      }
+      const transferred = extractWidgetSubtree(source.widgets, widgetId);
+      const transferredIds = new Set(transferred.map(widget => widget.id));
+      const originalTree = source.widgets.filter(widget => transferredIds.has(widget.id));
+      if (originalTree.some(widget => widget.groupId)) {
+        throw new Error('Bitte zuerst die Widget-Gruppen im Container aufheben');
+      }
+      if (target.widgets.length + transferred.length > 200) throw new Error('Die Zielseite enthält danach mehr als 200 Widgets');
+      const used = new Set(candidate.pages.flatMap(page => page === source
+        ? page.widgets.filter(widget => !transferredIds.has(widget.id)).map(widget => widget.id)
+        : page.widgets.map(widget => widget.id)));
+      if (transferred.some(widget => used.has(widget.id))) throw new Error('Widget-ID auf einer anderen Seite bereits vorhanden');
+      const allIds = candidate.pages.flatMap(page => page.widgets.map(widget => widget.id));
+      if (new Set(allIds).size !== allIds.length) {
+        throw new Error('Doppelte Widget-IDs auf verschiedenen Seiten müssen vor dem Transfer behoben werden');
+      }
+      source.widgets = removeWidgetSubtree(source.widgets, widgetId);
+      const root = transferred.find(widget => widget.id === widgetId);
+      if (!isFreeform(target)) root.grid = structuredClone(grid);
+      target.widgets.push(...transferred);
+      return this.saveDraft(candidate, expectedToken);
+    }
     if (source.widgets[index].groupId) return this.moveWidgets(sourceId, targetId, [widgetId], expectedToken);
     const widget = source.widgets.splice(index, 1)[0];
     if (widgetIds(candidate).has(widget.id)) widget.id = uniqueWidgetId(widget.id, widgetIds(candidate));
@@ -446,6 +476,9 @@ export class Schema5DraftController {
     }
     if (source.renderAsPins === true || target.renderAsPins === true) throw new Error('Gruppentransfer ist auf Pin-Seiten nicht verfügbar');
     const widgets = freeformSelection(source, ids);
+    if (candidate.schemaVersion === 7 && widgets.some(widget => widgetSlots(widget.type).length || widget.placement?.parent)) {
+      throw new Error('Widget-Verbund kann nicht als Teil einer Gruppenauswahl verschoben werden');
+    }
     if (target.widgets.length + widgets.length > 200) throw new Error('Die Zielseite enthält danach mehr als 200 Widgets');
     const changes = translateFreeformWidgets(widgets, 0, 0, target.canvas);
     const groups = new Set(target.widgets.map(widget => widget.groupId).filter(Boolean));

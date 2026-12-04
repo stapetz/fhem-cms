@@ -8,6 +8,26 @@ Die Bestandsaufnahme und Gruppierung der Widget-Konfigurationsdialoge steht in
 
 ## Führendes Zielbild und bisheriger Stand
 
+### Widget-Verbund: seitenuebergreifender Transfer (lokal, 1.56.0-dev, Refs #191)
+
+Der reguläre Editor verschiebt Container und einzelne verschachtelte Widgets
+einschließlich aller Unterwidgets atomar auf eine andere Seite. Das gewählte
+Widget wird dabei auf der Zielseitenfläche abgelegt und seine bisherige
+Slotgröße entfernt. Rasterseiten sind untereinander
+kompatibel; Freeform-Seiten benötigen dieselben Canvas-Abmessungen und
+behalten die Geometrie. Grundrissseiten, gemischte Layouts, Widgetgruppen
+im Teilbaum, ID-Konflikte und Überschreitung der Seitengrenze werden
+abgelehnt. Zielraster und vollständiger Widgetbaum werden vor dem Speichern
+validiert; Live bleibt unverändert. Bei Freeform kann die zuletzt gespeicherte
+Seitenposition andere Widgets überdecken und muss gegebenenfalls angepasst
+werden. Ein direkter Transfer in einen Zielcontainer oder zwischen
+unterschiedlichen Layouttypen ist noch nicht verfügbar.
+
+Regression: `node --test t/149_widget_tree_operations.test.js t/32_schema5_move_panel.test.js`
+und `node --test --test-name-pattern='Widget tree movement persists|Nested freeform container moves' t/35_schema5_scaling.test.js`.
+Erwartet: vollständiger Teilbaum und unveränderter Livebestand nach erneutem
+Laden; ungültige Ziele verursachen keine Speicherung.
+
 ### Widget-Verbund: direkte Kindgroesse (lokal, 1.55.0-dev, Refs #191)
 
 Ausgewaehlte Kinder erhalten unten rechts einen Groessengriff fuer Maus und
@@ -108,7 +128,7 @@ speichern Elternfläche, Geschwisterreihenfolge und optionale Phone-
 Hochformatreihenfolge/-sichtbarkeit im selben Entwurf wie die normalen
 Widgetparameter. Bedingungs- und Phone-Sichtbarkeit sowie Live-Snapshots
 werden auch auf Kinder angewendet. Das Löschen eines Widgets entfernt seinen
-Teilbaum. Seitenübergreifendes Verschieben eines Teilbaums,
+Teilbaum. Seitenübergreifendes Verschieben verschachtelter Teilbäume,
 Undo/Redo und Teilbaum-Vorlagen sind weiterhin nicht im Editor verfügbar;
 bei Containern bleibt die entsprechende Verschiebeaktion deshalb
 ausgeblendet. In diesem Pilotstand ist Slotgeometrie noch nicht separat konfigurierbar; Kind-
