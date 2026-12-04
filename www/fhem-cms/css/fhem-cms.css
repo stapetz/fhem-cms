@@ -702,6 +702,14 @@ body:has(.cms-schema5-grid) {
   opacity: 1;
   pointer-events: auto;
 }
+.cms-widget-tree-child > .cms-widget-tools {
+  left: 0;
+  right: auto;
+  min-width: 0;
+  max-width: max(100%, calc(56px / var(--cms-freeform-scale, 1)));
+  overflow-x: auto;
+  overflow-y: hidden;
+}
 .cms-widget-drag {
   position: absolute;
   z-index: 4;

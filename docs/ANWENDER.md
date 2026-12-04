@@ -592,14 +592,24 @@ zwölf Spalten ein, die Höhe wird in Pixeln eingestellt. Mit Escape lässt sich
 ein Ziehvorgang abbrechen. Über Tastatur öffnet der Griff die Einstellungen.
 Alternativ **✎** öffnen: Unter **Größe im Container festlegen** bestimmen
 **Breite (Spalten von 12)** und **Höhe im Container (px)** die Abmessungen.
+Mit **↔** öffnen Sie direkt einen Größen-Dialog für das ausgewählte Kind.
+Die Position innerhalb der Fläche folgt weiterhin der Reihenfolge;
+freie X-/Y-Koordinaten und Ebenen gibt es dort noch nicht.
+Bei schmalen Kindern lässt sich die Aktionsleiste seitlich scrollen; mit
+der Tabulatortaste wird die jeweils fokussierte Aktion sichtbar.
 Zwei Kinder mit je sechs Spalten stehen nebeneinander, sofern sie in derselben
 Inhaltsfläche aufeinander folgen. Ohne diese Einstellung nimmt ein Kind die
 volle Breite und seine automatische Höhe ein. Im Smartphone-Hochformat
 stehen Kinder untereinander und verwenden ihre automatische Höhe.
+Diagramme, Graphen und Textbausteine erhalten ohne eingestellte Größe
+eine Standardhöhe von 160 CSS-Pixeln, damit ihre Inhalte sichtbar bleiben.
 Die direkte Größenänderung ist dort nicht verfügbar; sie kann in einer
 breiteren Ansicht vorgenommen werden.
 Innerhalb der Inhaltsfläche ergeben sich Positionen aus Reihenfolge und
 Breite; eine freie pixelgenaue Überlagerung ist dort noch nicht möglich.
+Beim Ziehen eines Containers werden seine eigenen Inhaltsflächen und die
+seiner Untercontainer nicht als Ziele angeboten: Ein Container kann nicht
+in sich selbst verschoben werden.
 Die Änderungen werden im Entwurf gespeichert und erst durch **Veröffentlichen**
 live.
 

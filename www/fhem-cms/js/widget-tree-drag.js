@@ -13,6 +13,14 @@ export function mountWidgetTreeDrag({root, page, tree, elements, wrappers, frame
   let scrollFrame;
   let suppressClick = false;
 
+  function insideSubtree(id, node) {
+    while (node) {
+      if (node.widget.id === id) return true;
+      node = tree.nodes.get(node.widget.placement?.parent);
+    }
+    return false;
+  }
+
   function clear() {
     for (const zone of zones) zone.remove();
     for (const [wrapper, order] of orders) wrapper.style.order = order;
@@ -45,7 +53,7 @@ export function mountWidgetTreeDrag({root, page, tree, elements, wrappers, frame
   function showTargets(id) {
     root.classList.add('cms-widget-tree-dragging');
     for (const node of tree.nodes.values()) {
-      if (!node.slots.size) continue;
+      if (!node.slots.size || insideSubtree(id, node)) continue;
       const container = elements.get(node.widget.id);
       for (const slot of node.slots.keys()) {
         const children = tree.children(node.widget.id, slot).filter(child => child.widget.id !== id);
@@ -79,6 +87,9 @@ export function mountWidgetTreeDrag({root, page, tree, elements, wrappers, frame
     const siblingId = sibling?.dataset.widgetId;
     const placement = tree.nodes.get(siblingId)?.widget.placement;
     if (siblingId && siblingId !== id && placement?.parent) {
+      if (insideSubtree(id, tree.nodes.get(placement.parent))) {
+        throw new Error('Ein Widget kann nicht in seinen eigenen Teilbaum verschoben werden');
+      }
       const children = tree.children(placement.parent, placement.slot).filter(child => child.widget.id !== id);
       const index = children.findIndex(child => child.widget.id === siblingId);
       const box = sibling.getBoundingClientRect();
@@ -147,6 +158,56 @@ export function mountWidgetTreeDrag({root, page, tree, elements, wrappers, frame
       sized:wrapper.hasAttribute('data-widget-sized'), size:null};
   }
 
+  function openSize(id, wrapper) {
+    const dialog = doc.createElement('dialog');
+    dialog.className = 'cms-widget-tree-move-dialog';
+    dialog.setAttribute('aria-label', 'Widgetgröße im Container');
+    const form = doc.createElement('form');
+    const heading = doc.createElement('h2');
+    heading.textContent = 'Widgetgröße im Container';
+    const fields = [['Breite (Spalten von 12)', 1, 12, tree.nodes.get(id).widget.placement?.size?.width ?? 12],
+      ['Höhe (px)', 40, 2000, tree.nodes.get(id).widget.placement?.size?.height
+        ?? Math.max(40, Math.min(2000, wrapper.offsetHeight))]].map(([title, min, max, value]) => {
+      const label = doc.createElement('label');
+      label.textContent = title;
+      const input = doc.createElement('input');
+      input.type = 'number';
+      input.min = String(min);
+      input.max = String(max);
+      input.step = '1';
+      input.required = true;
+      input.value = String(value);
+      label.append(input);
+      return {label, input};
+    });
+    const hint = doc.createElement('p');
+    hint.textContent = 'Die Position ergibt sich aus der Reihenfolge innerhalb der Inhaltsfläche.'
+      + (wrapper.parentElement.phonePortrait
+        ? ' Im Smartphone-Hochformat gilt die automatische Größe; die Einstellung wirkt in breiteren Ansichten.' : '');
+    const actions = doc.createElement('div');
+    actions.className = 'actions';
+    const cancel = doc.createElement('button');
+    cancel.type = 'button';
+    cancel.textContent = 'Abbrechen';
+    cancel.addEventListener('click', () => dialog.close());
+    const submit = doc.createElement('button');
+    submit.type = 'submit';
+    submit.textContent = 'Übernehmen';
+    actions.append(cancel, submit);
+    form.append(heading, ...fields.map(field => field.label), hint, actions);
+    form.addEventListener('submit', event => {
+      event.preventDefault();
+      if (!form.reportValidity()) return;
+      const [width, height] = fields.map(field => field.input.valueAsNumber);
+      dialog.close();
+      editing.onTreeResize(id, {width, height});
+    });
+    dialog.addEventListener('close', () => dialog.remove(), {once:true});
+    dialog.append(form);
+    root.append(dialog);
+    showCmsModal(dialog);
+  }
+
   function openPlacement(id) {
     const source = tree.nodes.get(id).widget;
     const dialog = doc.createElement('dialog');
@@ -168,9 +229,7 @@ export function mountWidgetTreeDrag({root, page, tree, elements, wrappers, frame
       select.append(option);
     }
     for (const node of tree.nodes.values()) for (const slot of node.slots.keys()) {
-      let ancestor = node;
-      while (ancestor && ancestor.widget.id !== id) ancestor = tree.nodes.get(ancestor.widget.placement?.parent);
-      if (ancestor) continue;
+      if (insideSubtree(id, node)) continue;
       const option = doc.createElement('option');
       option.value = String(targets.length);
       const label = widgetSlots(node.widget.type).find(entry => entry.id === slot).label;
@@ -326,6 +385,18 @@ export function mountWidgetTreeDrag({root, page, tree, elements, wrappers, frame
       }, options);
     },
     addResize(wrapper, id) {
+      const controls = wrapper.querySelector(':scope > .cms-widget-tools');
+      const geometry = doc.createElement('button');
+      geometry.type = 'button';
+      geometry.className = 'cms-widget-geometry';
+      geometry.textContent = '↔';
+      geometry.title = 'Größe im Container einstellen';
+      geometry.setAttribute('aria-label', geometry.title);
+      geometry.addEventListener('click', event => {
+        event.stopPropagation();
+        openSize(id, wrapper);
+      }, options);
+      controls.append(geometry);
       const button = doc.createElement('button');
       button.type = 'button';
       button.className = 'cms-widget-tree-resize';

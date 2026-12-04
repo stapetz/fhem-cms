@@ -15,6 +15,7 @@ export function widgetSlots(type) {
 
 export function applyWidgetTreeSize(wrapper, widget) {
   const size = widget.placement?.size;
+  if (['fhem-chart', 'fhem-graph', 'text'].includes(widget.type)) wrapper.dataset.widgetDefaultHeight = '';
   if (!size) return;
   wrapper.dataset.widgetSized = '';
   wrapper.style.setProperty('--cms-child-basis', `calc(${size.width / 12 * 100}% - ${12 - size.width}px)`);

@@ -20,12 +20,16 @@ export class FHEMCMSWidgetContainer extends LitElement {
     .area slot { display:flex; flex-wrap:wrap; gap:12px; min-width:0; }
     .area ::slotted(.cms-widget-tree-child), .area ::slotted(.cms-widget-tree-item) { display:grid; min-width:0; max-width:100%;
       flex:0 0 var(--cms-child-basis, 100%); }
+    .area ::slotted([data-widget-default-height]:not([data-widget-sized])) {
+      height:160px; min-height:160px; --cms-widget-height:100%;
+    }
     .area ::slotted(.cms-widget-tree-child[hidden]), .area ::slotted(.cms-widget-tree-item[hidden]) { display:none; }
     .area ::slotted(.cms-widget-tree-drop) { flex:0 0 100%; }
     .area[data-phone-portrait] ::slotted(.cms-widget-tree-child),
     .area[data-phone-portrait] ::slotted(.cms-widget-tree-item) {
       flex-basis:100%; height:auto !important; --cms-widget-height:auto !important;
     }
+    .area[data-phone-portrait] ::slotted([data-widget-default-height]) { min-height:160px; }
     .area[hidden] { display:none; }
     ::slotted(*) { min-width:0; max-width:100%; }
     @container (width < 400px) { .tile { padding:8px; gap:8px; } .area { gap:8px; } }

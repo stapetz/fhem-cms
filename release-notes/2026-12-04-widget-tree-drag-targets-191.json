@@ -1,0 +1,12 @@
+{
+  "date": "2026-12-04",
+  "version": "1.56.1-dev",
+  "title": "Widget-Inhalte und Bearbeitung im Container",
+  "changes": [
+    "Diagramme, Graphen und Textbausteine ohne eigene Groesseneinstellung im Container sichtbar darstellen.",
+    "Groesse ausgewaehlter Containerkinder direkt ueber einen beschrifteten Dialog bearbeiten.",
+    "Aktionen schmaler Containerkinder per Scrollen und Tastatur erreichbar halten.",
+    "Eigene und untergeordnete Inhaltsflaechen beim Ziehen eines Containers nicht als Ablageziele anbieten.",
+    "Das Ablegen eines Containers auf eigene Unterwidgets sichtbar ohne Speicherung ablehnen."
+  ]
+}
