@@ -18,6 +18,15 @@ Verschieben
 - Widgets per Ziehgriff oder Dialog zwischen Inhaltsflaechen und Seite
   verschieben; ungueltige Ziele und Seitenkollisionen melden.
 
+2026-12-03 - 1.55.0-dev: Direkte Groessenaenderung fuer Containerkinder
+- Ausgewaehlte Widgets in Containern per Maus oder Touch in Breite und Hoehe
+  veraendern.
+- Groessenaenderungen als Entwurf speichern und bei Abbruch unveraendert
+  lassen.
+- Containerkinder per Ablegen auf einem anderen Widget vor oder hinter diesem
+  einordnen.
+- Container und Unterwidgets mit ihrem gesamten Teilbaum im Editor duplizieren.
+
 2026-12-03 - 1.54.4-dev: Widget-Verbund als isolierten Darstellungspilot
 absichern
 - Native Inhaltsflaechen und validierte Eltern-/Kindzuordnung mit
