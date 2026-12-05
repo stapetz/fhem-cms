@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="fhem-cms-device" content="DemoCMS">
+  <meta name="fhem-cms-assets" content="demo-build">
+  <meta name="fhem-cms-version" content="demo">
+  <title>fhem-cms Live-Demo</title>
+  <link rel="stylesheet" href="./www/fhem-cms/css/fhem-cms.css?v=demo1">
+  <link rel="stylesheet" href="./www/fhem-cms/css/fcui-gridstack.css?v=demo1">
+  <style>
+    .demo-banner{position:fixed;z-index:10000;right:12px;bottom:12px;display:flex;gap:8px;align-items:center;max-width:calc(100vw - 24px);padding:8px;border:1px solid var(--cms-border,#43564a);border-radius:8px;background:color-mix(in srgb,var(--cms-surface,#202e27) 94%,transparent);box-shadow:0 8px 24px rgb(0 0 0 / .24);font:14px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+    .demo-banner span{padding:0 4px}.demo-banner button,.demo-banner a{min-height:40px;display:inline-flex;align-items:center;box-sizing:border-box;padding:8px 10px;border:1px solid var(--cms-border,#43564a);border-radius:6px;background:var(--cms-surface-raised,#2a3b32);color:var(--cms-text,#edf4ef);text-decoration:none;font:inherit;cursor:pointer}
+    @media(max-width:620px){.demo-banner{left:8px;right:8px;bottom:8px;flex-wrap:wrap}.demo-banner span{flex-basis:100%}}
+  </style>
+</head>
+<body>
+  <main class="cms-shell"><p class="cms-status" role="status">Demo wird geladen ...</p></main>
+  <div class="demo-banner" role="region" aria-label="GitHub-Pages-Demo">
+    <span>Interaktive Demo - Änderungen bleiben lokal</span>
+    <button type="button" data-demo-reset>Demo zurücksetzen</button>
+    <a href="https://github.com/stapetz/fhem-cms" target="_blank" rel="noreferrer">Repository</a>
+  </div>
+  <script type="module">
+    window.history.replaceState(null, '', location.pathname + '?demo=true' + location.hash);
+
+    const storageKey = 'fhem_cms_demo_state_v1';
+    const [devicesResponse, configResponse] = await Promise.all([
+      fetch('./demo-data/demo-devices.json', {cache:'no-store'}),
+      fetch('./demo-data/demo-config.json', {cache:'no-store'}),
+    ]);
+    if (!devicesResponse.ok || !configResponse.ok) throw new Error('Demo-Daten konnten nicht geladen werden');
+    const demoDevices = await devicesResponse.json();
+    const defaultConfig = await configResponse.json();
+    let demoState;
+    try { demoState = JSON.parse(localStorage.getItem(storageKey)); } catch {}
+    if (!demoState?.live?.schemaVersion || !demoState?.token) {
+      demoState = {live:defaultConfig,draft:null,token:'0123456789abcdef'.repeat(4)};
+    }
+
+    const nativeFetch = window.fetch.bind(window);
+    window.fetch = async (input, options = {}) => {
+      if (options.method === 'POST') {
+        const body = options.body instanceof URLSearchParams ? options.body : new URLSearchParams(String(options.body || ''));
+        const cmd = body.get('cmd') || '';
+        const parts = cmd.trim().split(/\s+/);
+
+        if (parts[0] === 'jsonlist2') {
+          const devspec = parts.slice(1).join(' ');
+          const results = demoDevices.Results.filter(device => {
+            if (!devspec || devspec === '.*') return true;
+            if (devspec.startsWith('TYPE=')) {
+              const types = devspec.split(',').map(value => value.slice(5)).filter(Boolean);
+              return types.includes(device.Internals?.TYPE);
+            }
+            const names = devspec.split(',').map(value => value.trim()).filter(Boolean);
+            return names.includes(device.Name);
+          });
+          return new Response(JSON.stringify({...demoDevices,Results:results,totalResultsReturned:results.length}),{status:200,headers:{'Content-Type':'application/json'}});
+        }
+
+        if (parts[0] === 'get' && parts[2]) {
+          const source = parts[2];
+          let payload;
+          if (source === 'layoutformat') payload = {schemaVersion:5,freeform:false,adminMenuEnabled:true};
+          else if (source === 'version5state') payload = demoState;
+          else if (source === 'status') payload = {draft:demoState.draft !== null};
+          else if (source === 'config') payload = demoState.live;
+          else if (source === 'draft') payload = demoState.draft || demoState.live;
+          else if (source === 'icons') payload = [];
+          if (payload !== undefined) return new Response(JSON.stringify(payload),{status:200,headers:{'Content-Type':'application/json'}});
+        }
+
+        if (parts[0] === 'set') {
+          const deviceName = parts[1];
+          const action = parts[2];
+          if (deviceName === 'DemoCMS') {
+            if (action === 'publish') {
+              if (demoState.draft) demoState.live = structuredClone(demoState.draft);
+              demoState.draft = null;
+            } else if (action === 'discard') {
+              demoState.draft = null;
+            } else if (action === 'draft' || action === 'version5draft') {
+              const draftAction = action === 'draft' ? null : parts[3];
+              const payloadIndex = action === 'draft' ? 3 : 5;
+              const tokenIndex = action === 'draft' ? null : 4;
+              if (tokenIndex !== null && parts[tokenIndex] !== demoState.token) return new Response('',{status:400});
+              if (draftAction === 'publish') {
+                if (demoState.draft) demoState.live = structuredClone(demoState.draft);
+                demoState.draft = null;
+              } else if (draftAction === 'discard') {
+                demoState.draft = null;
+              } else if (draftAction === 'save' || draftAction === 'wizard-save' || action === 'draft') {
+                const payload = parts[payloadIndex];
+                const config = payload ? JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(payload),c=>c.charCodeAt(0)))) : null;
+                if (config) demoState.draft = config;
+              }
+            }
+            localStorage.setItem(storageKey, JSON.stringify(demoState));
+            return new Response('',{status:200});
+          }
+
+          const device = demoDevices.Results.find(item => item.Name === deviceName);
+          if (!device) return new Response('',{status:200});
+          const command = action;
+          const value = parts[3];
+          if (!device.Readings) device.Readings = {};
+          const emit = (reading, next) => { device.Readings[reading] = {Value:String(next),Time:new Date().toISOString().replace('T',' ').slice(0,19)}; };
+          if (command === 'on') { emit('state','on'); if (device.Readings.pct) emit('pct','100'); }
+          else if (command === 'off') { emit('state','off'); if (device.Readings.pct) emit('pct','0'); }
+          else if (command === 'pct' && value !== undefined) { emit('pct',value); emit('state',Number(value)>0?'on':'off'); }
+          else if (command === 'rgb' && value !== undefined) { emit('rgb',value); emit('state','on'); }
+          else if (command === 'color_temp' && value !== undefined) emit('color_temp',value);
+          else if (value !== undefined) emit(command,value);
+          else emit('state',command);
+          return new Response('',{status:200});
+        }
+
+        return new Response('',{status:200});
+      }
+      return nativeFetch(input, options);
+    };
+
+    document.querySelector('[data-demo-reset]').addEventListener('click', () => {
+      localStorage.removeItem(storageKey);
+      location.reload();
+    });
+    await import('./www/fhem-cms/js/fhem-cms.js');
+  </script>
+</body>
+</html>

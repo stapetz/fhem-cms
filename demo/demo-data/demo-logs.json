@@ -1,0 +1,11 @@
+{
+  "PV_Wechselrichter|power_pv":[
+    {"timestamp":"2026-12-05T08:00:00.000Z","value":1200},
+    {"timestamp":"2026-12-05T10:00:00.000Z","value":3100},
+    {"timestamp":"2026-12-05T12:00:00.000Z","value":5200},
+    {"timestamp":"2026-12-05T14:00:00.000Z","value":4600},
+    {"timestamp":"2026-12-05T16:00:00.000Z","value":3800},
+    {"timestamp":"2026-12-05T18:00:00.000Z","value":2200},
+    {"timestamp":"2026-12-05T20:00:00.000Z","value":4200}
+  ]
+}

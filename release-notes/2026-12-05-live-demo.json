@@ -1,0 +1,10 @@
+{
+  "date": "2026-12-05",
+  "version": "1.19.1-dev",
+  "title": "Interaktive GitHub-Pages-Demo",
+  "changes": [
+    "Interaktive browserseitige Live-Demo fuer fhem-cms unter GitHub Pages (Refs #348).",
+    "Anonymisierte Demo-Gerate, lokale Konfiguration, Live-Simulation und Reset ohne FHEM-Backend.",
+    "Automatischer Demo-Build und GitHub-Pages-Deployment fuer main."
+  ]
+}

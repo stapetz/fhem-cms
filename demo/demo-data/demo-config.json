@@ -1,0 +1,285 @@
+{
+  "schemaVersion": 5,
+  "theme": "liquid-glass",
+  "settings": {
+    "layoutMode": "grid",
+    "gridColumns": 12,
+    "showFrames": true,
+    "titleAlign": "left"
+  },
+  "navigation": {
+    "orientation": "horizontal",
+    "grid": {
+      "col": 1,
+      "row": 1,
+      "w": 12,
+      "h": 1
+    }
+  },
+  "pages": [
+    {
+      "id": "wohnzimmer",
+      "title": "Wohnzimmer",
+      "widgets": [
+        {
+          "id": "wohnzimmer-light",
+          "type": "fhem-light",
+          "device": "Wohnzimmer_Decke",
+          "reading": "state",
+          "on": "on",
+          "off": "off",
+          "onValue": "on",
+          "offValue": "off",
+          "title": "Deckenlampe",
+          "subtitle": "Warmweiß",
+          "controls": {
+            "brightness": {
+              "reading": "pct",
+              "command": "pct"
+            },
+            "rgb": {
+              "reading": "rgb",
+              "command": "rgb"
+            },
+            "colorTemp": {
+              "reading": "color_temp",
+              "command": "color_temp"
+            }
+          },
+          "presets": [
+            {
+              "id": "lesen",
+              "label": "Lesen",
+              "on": true,
+              "brightness": 72,
+              "rgb": "FFBD66",
+              "colorTemp": 285
+            },
+            {
+              "id": "kino",
+              "label": "Kino",
+              "on": true,
+              "brightness": 24,
+              "rgb": "FF6B45",
+              "colorTemp": 220
+            },
+            {
+              "id": "nacht",
+              "label": "Nachtlicht",
+              "on": true,
+              "brightness": 8,
+              "rgb": "7A9FFF",
+              "colorTemp": 500
+            }
+          ],
+          "grid": {
+            "col": 1,
+            "row": 2,
+            "w": 4,
+            "h": 5
+          }
+        },
+        {
+          "id": "wohnzimmer-position",
+          "type": "fhem-value",
+          "device": "Wohnzimmer_Jalousie",
+          "reading": "position",
+          "unit": "%",
+          "title": "Jalousieposition",
+          "grid": {
+            "col": 5,
+            "row": 2,
+            "w": 4,
+            "h": 5
+          }
+        },
+        {
+          "id": "wohnzimmer-climate",
+          "type": "thermostat",
+          "device": "Wohnzimmer_Klima",
+          "readings": {
+            "actual": "temperature",
+            "target": "desired-temp"
+          },
+          "targetCommand": "desired-temp",
+          "title": "Raumklima",
+          "grid": {
+            "col": 9,
+            "row": 2,
+            "w": 4,
+            "h": 5
+          }
+        },
+        {
+          "id": "wohnzimmer-sensor",
+          "type": "smart-card",
+          "variant": "sensor",
+          "device": "Wohnzimmer_Klima",
+          "reading": "temperature",
+          "unit": "°C",
+          "title": "Temperatur",
+          "showTitle": true,
+          "grid": {
+            "col": 1,
+            "row": 7,
+            "w": 4,
+            "h": 3
+          }
+        },
+        {
+          "id": "wohnzimmer-clock",
+          "type": "fhem-clock",
+          "style": "digital-date",
+          "showSeconds": true,
+          "showDate": true,
+          "showWeekday": true,
+          "title": "Aktuelle Zeit",
+          "grid": {
+            "col": 5,
+            "row": 7,
+            "w": 4,
+            "h": 3
+          }
+        },
+        {
+          "id": "garten-light",
+          "type": "fhem-light",
+          "device": "Garten_Licht",
+          "reading": "state",
+          "on": "on",
+          "off": "off",
+          "onValue": "on",
+          "offValue": "off",
+          "title": "Gartenlicht",
+          "controls": {
+            "brightness": {
+              "reading": "pct",
+              "command": "pct"
+            },
+            "rgb": {
+              "reading": "rgb",
+              "command": "rgb"
+            }
+          },
+          "grid": {
+            "col": 9,
+            "row": 7,
+            "w": 4,
+            "h": 3
+          }
+        }
+      ]
+    },
+    {
+      "id": "energie",
+      "title": "Energie",
+      "widgets": [
+        {
+          "id": "pv-value",
+          "type": "fhem-value",
+          "device": "PV_Wechselrichter",
+          "reading": "power_pv",
+          "unit": "W",
+          "title": "PV-Erzeugung",
+          "grid": {
+            "col": 1,
+            "row": 2,
+            "w": 4,
+            "h": 4
+          }
+        },
+        {
+          "id": "grid-value",
+          "type": "fhem-value",
+          "device": "PV_Wechselrichter",
+          "reading": "power_grid",
+          "unit": "W",
+          "title": "Netzleistung",
+          "grid": {
+            "col": 5,
+            "row": 2,
+            "w": 4,
+            "h": 4
+          }
+        },
+        {
+          "id": "battery-value",
+          "type": "fhem-value",
+          "device": "PV_Wechselrichter",
+          "reading": "battery_soc",
+          "unit": "%",
+          "title": "Speicher",
+          "grid": {
+            "col": 9,
+            "row": 2,
+            "w": 4,
+            "h": 4
+          }
+        },
+        {
+          "id": "pv-gauge",
+          "type": "fhem-value",
+          "device": "PV_Wechselrichter",
+          "reading": "power_pv",
+          "unit": "W",
+          "title": "PV-Leistung",
+          "grid": {
+            "col": 1,
+            "row": 6,
+            "w": 12,
+            "h": 7
+          }
+        }
+      ]
+    },
+    {
+      "id": "gaestezimmer",
+      "title": "Gästezimmer",
+      "widgets": [
+        {
+          "id": "gaeste-contact",
+          "type": "smart-card",
+          "variant": "contact",
+          "device": "Gästezimmer_Sensor",
+          "reading": "state",
+          "openValue": "open",
+          "closedValue": "closed",
+          "title": "Fenster",
+          "grid": {
+            "col": 1,
+            "row": 2,
+            "w": 4,
+            "h": 4
+          }
+        },
+        {
+          "id": "gaeste-battery",
+          "type": "smart-card",
+          "variant": "battery",
+          "device": "Gästezimmer_Sensor",
+          "reading": "battery",
+          "unit": "%",
+          "title": "Batterie",
+          "grid": {
+            "col": 5,
+            "row": 2,
+            "w": 4,
+            "h": 4
+          }
+        },
+        {
+          "id": "aussen-weather",
+          "type": "weather",
+          "device": "Wetter_Ort",
+          "title": "Wetter",
+          "grid": {
+            "col": 9,
+            "row": 2,
+            "w": 4,
+            "h": 4
+          }
+        }
+      ]
+    }
+  ]
+}
