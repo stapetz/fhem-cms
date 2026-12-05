@@ -6,6 +6,22 @@
   ohne FHEM-Backend.
 - Automatischer Demo-Build und GitHub-Pages-Deployment fuer main.
 
+2026-12-05 - 1.19.1-dev: Premium-GitHub-Pages-Demo
+- Interaktive GitHub-Pages-Demo als Freeform-Seiten mit Liquid-Glass-Design,
+  Strandhintergrund und Containern (Refs #348).
+- Slideshow mit den bereitgestellten Bildern, fiktiver Messwert-Erzaehlung,
+  Licht-, Jalousie- und Raumklima-Kacheln.
+- Floorplan mit angehaengter Grundrissgrafik und Thermostat-, Ventil-,
+  Schalter-, Temperatur-, Jalousie- und Fenster-Pins.
+- Linien-, Stapel- und Tortengraphen mit simulierten Messwertverlaeufen sowie
+  Gauge- und Chart-Ausstellungen.
+- Vollstaendiges SolarFlow mit Dach-, Garage- und Garten-Ertrag sowie
+  Wettervorhersage fuer Oldenburg.
+- Freitextseite ueber fhem-cms mit Installation, fehlendem Zusatzserver und den
+  Befehlen update add sowie update all.
+- Seite Villa Kunterbunt mit vollstaendigem eingebettetem Free-HTML-Inhalt aus
+  dem angehaengten RTF.
+
 2026-12-04 - 1.19.0: Widget-Verbund und Anzeigeinstrument
 - S39 - Anzeigeinstrumente: Fortschrittsbalken und Gauge zeigen numerische
   Readings mit Bereich, Einheit und Farbverlauf; kein schreibender Rundregler.
