@@ -1,12 +1,21 @@
 export const PIN_HOLD_MS = 400;
 export const PIN_MOVE_LIMIT = 6;
 
-export function bindPinGesture(button, {tap, open, direct, enabled}) {
+export function bindCardGesture(button, {tap, open, direct, enabled}) {
   const abort = new AbortController();
   const options = {signal: abort.signal};
   let gesture = null;
   let timer = null;
   let suppressClick = false;
+  const embeddedControl = event => {
+    for (const target of event.composedPath()) {
+      if (target === button) break;
+      if (target.matches?.('button,input,select,textarea,a[href],[contenteditable="true"],[role="button"],[role="slider"]')) {
+        return true;
+      }
+    }
+    return false;
+  };
   const cancel = () => {
     clearTimeout(timer);
     timer = null;
@@ -22,6 +31,7 @@ export function bindPinGesture(button, {tap, open, direct, enabled}) {
     open();
   };
   button.addEventListener('pointerdown', event => {
+    if (embeddedControl(event)) return;
     if (gesture) {
       gesture.cancelled = true;
       clearTimeout(timer);
@@ -60,17 +70,36 @@ export function bindPinGesture(button, {tap, open, direct, enabled}) {
   }
   button.addEventListener('keydown', event => {
     if (event.key === 'Escape') cancel();
+    if (embeddedControl(event)) return;
     if (event.key === 'Enter' || event.key === ' ') suppressClick = false;
   }, options);
   button.addEventListener('contextmenu', event => {
     if (gesture) event.preventDefault();
   }, options);
   button.addEventListener('click', event => {
+    if (embeddedControl(event)) return;
     if (suppressClick && event.detail !== 0) {
       event.preventDefault();
       return;
     }
     if (enabled()) open();
   }, options);
+  const document = button.ownerDocument;
+  document?.addEventListener('pointerdown', event => {
+    if (gesture && event.pointerId !== gesture.id) cancel();
+  }, {...options, capture: true});
+  document?.addEventListener('scroll', cancel, {...options, capture: true, passive: true});
+  document?.addEventListener('visibilitychange', () => {
+    if (document.hidden) cancel();
+  }, options);
+  document?.addEventListener('freeze', cancel, options);
+  document?.addEventListener('keydown', event => {
+    if (event.key === 'Escape') cancel();
+  }, options);
+  for (const type of ['blur', 'pagehide', 'hashchange', 'popstate']) {
+    document?.defaultView?.addEventListener(type, cancel, options);
+  }
   return () => { cancel(); abort.abort(); };
 }
+
+export const bindPinGesture = bindCardGesture;

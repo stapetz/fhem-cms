@@ -21,6 +21,8 @@ export const WIDGET_PREVIEWS = {
     {variant:'device-status',device:'Vorschau',reading:'Activity'}],
   'climate-card': ['Zeigt Temperatur und Luftfeuchtigkeit eines Geräts; rein lesend.',
     {variant:'climate',device:'Vorschau',reading:'temperature',humidityReading:'humidity'}],
+  'cover-card': ['Zeigt die Position einer Beschattung und bietet Auf, Stopp, Ab und einen Positionsregler.',
+    {variant:'cover',device:'Vorschau',reading:'pct',positionCommand:'pct',upCommand:'up',stopCommand:'stop',downCommand:'down'}],
   'fhem-switch': ['Schaltet ein Gerät und zeigt seinen Zustand.',
     {device:'Vorschau',reading:'state',on:'on',off:'off',showLabel:true,label:'Licht'}],
   'light-card': ['Zeigt und schaltet ein geeignetes Licht oder Gerät.',
@@ -87,7 +89,7 @@ for (let index = 1; index <= 5; index++) Object.assign(readings, {
   [`${index}-timestamp`]:'24.11.26 12:00',[`${index}-duration`]:'00:01',
 });
 const snapshots = new Map([['Vorschau',[{name:'Vorschau',readings,
-  sets:'on:noArg off:noArg pct:slider,0,1,100 brightness:colorpicker,BRI,0,1,255 rgb:colorpicker,RGB color_temp:colorpicker,CT,153,1,500 preset:selectnumbers,0,1,15,0,lin mode:eco,comfort'}]]]);
+  sets:'on:noArg off:noArg up:noArg stop:noArg down:noArg pct:slider,0,1,100 brightness:colorpicker,BRI,0,1,255 rgb:colorpicker,RGB color_temp:colorpicker,CT,153,1,500 preset:selectnumbers,0,1,15,0,lin mode:eco,comfort'}]]]);
 const icon = 'data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"%3E%3Ccircle cx="16" cy="16" r="10" fill="%23f59e0b"/%3E%3C/svg%3E';
 const now = Math.floor(Date.now() / 1000);
 const services = {
@@ -121,7 +123,7 @@ export function createWidgetPreview(type, title) {
   const preview = WIDGET_PREVIEWS[type];
   if (!preview) throw new Error(`Widget-Vorschau fehlt: ${type}`);
   const [description, fields] = preview;
-  const storedType = ['contact-card', 'battery-card', 'device-status-card', 'climate-card'].includes(type)
+  const storedType = ['contact-card', 'battery-card', 'device-status-card', 'climate-card', 'cover-card'].includes(type)
     ? 'smart-card' : type === 'light-card' ? 'fhem-switch' : type;
   const config = {id:'preview',type:storedType,title,...structuredClone(fields)};
   const element = createWidgetElement(config, services, snapshots, true);

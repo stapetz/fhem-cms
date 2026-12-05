@@ -1,284 +1,101 @@
 {
-  "schemaVersion": 5,
-  "theme": "liquid-glass",
-  "settings": {
-    "layoutMode": "grid",
-    "gridColumns": 12,
-    "showFrames": true,
-    "titleAlign": "left"
-  },
-  "navigation": {
-    "orientation": "horizontal",
-    "grid": {
-      "col": 1,
-      "row": 1,
-      "w": 12,
-      "h": 1
-    }
-  },
-  "pages": [
+  "schemaVersion":7,
+  "theme":"liquid-glass",
+  "settings":{"layoutMode":"grid","gridColumns":12,"showFrames":true,"titleAlign":"left","sharedBackground":true,"liquidIntensity":82,"liquidTransparency":18},
+  "navigation":{"orientation":"horizontal","style":"cards","grid":{"col":1,"row":1,"w":12,"h":1}},
+  "pages":[
     {
-      "id": "wohnzimmer",
-      "title": "Wohnzimmer",
-      "widgets": [
-        {
-          "id": "wohnzimmer-light",
-          "type": "fhem-light",
-          "device": "Wohnzimmer_Decke",
-          "reading": "state",
-          "on": "on",
-          "off": "off",
-          "onValue": "on",
-          "offValue": "off",
-          "title": "Deckenlampe",
-          "subtitle": "Warmweiß",
-          "controls": {
-            "brightness": {
-              "reading": "pct",
-              "command": "pct"
-            },
-            "rgb": {
-              "reading": "rgb",
-              "command": "rgb"
-            },
-            "colorTemp": {
-              "reading": "color_temp",
-              "command": "color_temp"
-            }
-          },
-          "presets": [
-            {
-              "id": "lesen",
-              "label": "Lesen",
-              "on": true,
-              "brightness": 72,
-              "rgb": "FFBD66",
-              "colorTemp": 285
-            },
-            {
-              "id": "kino",
-              "label": "Kino",
-              "on": true,
-              "brightness": 24,
-              "rgb": "FF6B45",
-              "colorTemp": 220
-            },
-            {
-              "id": "nacht",
-              "label": "Nachtlicht",
-              "on": true,
-              "brightness": 8,
-              "rgb": "7A9FFF",
-              "colorTemp": 500
-            }
-          ],
-          "grid": {
-            "col": 1,
-            "row": 2,
-            "w": 4,
-            "h": 5
-          }
-        },
-        {
-          "id": "wohnzimmer-position",
-          "type": "fhem-value",
-          "device": "Wohnzimmer_Jalousie",
-          "reading": "position",
-          "unit": "%",
-          "title": "Jalousieposition",
-          "grid": {
-            "col": 5,
-            "row": 2,
-            "w": 4,
-            "h": 5
-          }
-        },
-        {
-          "id": "wohnzimmer-climate",
-          "type": "thermostat",
-          "device": "Wohnzimmer_Klima",
-          "readings": {
-            "actual": "temperature",
-            "target": "desired-temp"
-          },
-          "targetCommand": "desired-temp",
-          "title": "Raumklima",
-          "grid": {
-            "col": 9,
-            "row": 2,
-            "w": 4,
-            "h": 5
-          }
-        },
-        {
-          "id": "wohnzimmer-sensor",
-          "type": "smart-card",
-          "variant": "sensor",
-          "device": "Wohnzimmer_Klima",
-          "reading": "temperature",
-          "unit": "°C",
-          "title": "Temperatur",
-          "showTitle": true,
-          "grid": {
-            "col": 1,
-            "row": 7,
-            "w": 4,
-            "h": 3
-          }
-        },
-        {
-          "id": "wohnzimmer-clock",
-          "type": "fhem-clock",
-          "style": "digital-date",
-          "showSeconds": true,
-          "showDate": true,
-          "showWeekday": true,
-          "title": "Aktuelle Zeit",
-          "grid": {
-            "col": 5,
-            "row": 7,
-            "w": 4,
-            "h": 3
-          }
-        },
-        {
-          "id": "garten-light",
-          "type": "fhem-light",
-          "device": "Garten_Licht",
-          "reading": "state",
-          "on": "on",
-          "off": "off",
-          "onValue": "on",
-          "offValue": "off",
-          "title": "Gartenlicht",
-          "controls": {
-            "brightness": {
-              "reading": "pct",
-              "command": "pct"
-            },
-            "rgb": {
-              "reading": "rgb",
-              "command": "rgb"
-            }
-          },
-          "grid": {
-            "col": 9,
-            "row": 7,
-            "w": 4,
-            "h": 3
-          }
-        }
+      "id":"erlebnisse","title":"Erlebnisse","layoutMode":"freeform","canvas":{"width":1600,"height":1200},"background":"media/88888888888888888888888888888888.jpg",
+      "widgets":[
+        {"id":"hero-container","type":"fhem-container","title":"Ein Haus, das lebt","showTitle":true,"rect":{"x":80,"y":50,"w":1440,"h":210,"z":1}},
+        {"id":"hero-story","type":"text","html":"<h1>Smart Living am Puls der Energie</h1><p>Heute erzeugen die Anlagen <strong>4.840 W</strong>, davon fließen <strong>1.850 W</strong> ins Haus. Der Speicher lädt mit <strong>1.100 W</strong>; <strong>2.990 W</strong> werden ins Netz eingespeist.</p>","placement":{"parent":"hero-container","slot":"content","order":0,"size":{"width":12,"height":150}},"rect":{"x":110,"y":78,"w":1380,"h":150}},
+        {"id":"gallery-container","type":"fhem-container","title":"Momente","showTitle":true,"rect":{"x":80,"y":300,"w":720,"h":530,"z":2}},
+        {"id":"moment-slideshow","type":"fhem-slideshow","title":"Stimmen aus Nordwest und Süd","showTitle":true,"source":{"mode":"files","ids":["11111111111111111111111111111111","22222222222222222222222222222222","33333333333333333333333333333333","44444444444444444444444444444444","55555555555555555555555555555555","66666666666666666666666666666666","77777777777777777777777777777777","99999999999999999999999999999999","aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee","ffffffffffffffffffffffffffffffff","12121212121212121212121212121212"],"order":"manual"},"fit":"cover","background":"transparent","autoplay":true,"interval":5,"transition":"fade","arrows":true,"dots":true,"placement":{"parent":"gallery-container","slot":"content","order":0,"size":{"width":12,"height":460}},"rect":{"x":100,"y":350,"w":680,"h":460}},
+        {"id":"story-container","type":"fhem-container","title":"Der Tag in Zahlen","showTitle":true,"rect":{"x":840,"y":300,"w":680,"h":530,"z":2}},
+        {"id":"story-text","type":"text","html":"<h2>Ein Tag, der sich selbst versorgt</h2><p>Seit Sonnenaufgang hat die Dachanlage <strong>18,64 kWh</strong> geliefert. Garage und Gartenanlage tragen zusammen weitere <strong>9,12 kWh</strong> bei.</p><p>Die Batterie steht bei <strong>76 %</strong>. Bei der Raumtemperatur von <strong>21,4 °C</strong> und einer Luftfeuchte von <strong>46 %</strong> bleibt das Zuhause ruhig und behaglich.</p><p><strong>Fiktiver Messwert</strong>: Um 12:34 wurden <strong>4.840 W</strong> PV-Leistung gemessen. Das reale Kraftwerk spielt diese Demo-Konfiguration mit simulierten, anonymen Daten nach.</p>","placement":{"parent":"story-container","slot":"content","order":0,"size":{"width":12,"height":430}},"rect":{"x":870,"y":350,"w":620,"h":430}},
+        {"id":"demo-light","type":"fhem-light","device":"Wohnzimmer_Decke","reading":"state","on":"on","off":"off","onValue":"on","offValue":"off","title":"Deckenlampe","subtitle":"Warmweiß","controls":{"brightness":{"reading":"pct","command":"pct"},"rgb":{"reading":"rgb","command":"rgb"},"colorTemp":{"reading":"color_temp","command":"color_temp"}},"presets":[{"id":"lesen","label":"Lesen","on":true,"brightness":72,"rgb":"FFBD66","colorTemp":285},{"id":"kino","label":"Kino","on":true,"brightness":24,"rgb":"FF6B45","colorTemp":220},{"id":"nacht","label":"Nachtlicht","on":true,"brightness":8,"rgb":"7A9FFF","colorTemp":500}],"rect":{"x":80,"y":870,"w":360,"h":260}},
+        {"id":"demo-cover","type":"smart-card","variant":"cover","device":"Wohnzimmer_Jalousie","reading":"position","positionCommand":"pct","upCommand":"up","stopCommand":"stop","downCommand":"down","title":"Jalousie","rect":{"x":470,"y":870,"w":360,"h":260}},
+        {"id":"demo-climate","type":"thermostat","device":"Wohnzimmer_Klima","readings":{"actual":"temperature","target":"desired-temp"},"targetCommand":"desired-temp","title":"Raumklima","rect":{"x":860,"y":870,"w":360,"h":260}},
+        {"id":"demo-weather-mini","type":"smart-card","variant":"climate","device":"Wohnzimmer_Klima","reading":"temperature","humidityReading":"humidity","title":"Raum & Luft","rect":{"x":1250,"y":870,"w":270,"h":260}}
       ]
     },
     {
-      "id": "energie",
-      "title": "Energie",
-      "widgets": [
-        {
-          "id": "pv-value",
-          "type": "fhem-value",
-          "device": "PV_Wechselrichter",
-          "reading": "power_pv",
-          "unit": "W",
-          "title": "PV-Erzeugung",
-          "grid": {
-            "col": 1,
-            "row": 2,
-            "w": 4,
-            "h": 4
-          }
-        },
-        {
-          "id": "grid-value",
-          "type": "fhem-value",
-          "device": "PV_Wechselrichter",
-          "reading": "power_grid",
-          "unit": "W",
-          "title": "Netzleistung",
-          "grid": {
-            "col": 5,
-            "row": 2,
-            "w": 4,
-            "h": 4
-          }
-        },
-        {
-          "id": "battery-value",
-          "type": "fhem-value",
-          "device": "PV_Wechselrichter",
-          "reading": "battery_soc",
-          "unit": "%",
-          "title": "Speicher",
-          "grid": {
-            "col": 9,
-            "row": 2,
-            "w": 4,
-            "h": 4
-          }
-        },
-        {
-          "id": "pv-gauge",
-          "type": "fhem-value",
-          "device": "PV_Wechselrichter",
-          "reading": "power_pv",
-          "unit": "W",
-          "title": "PV-Leistung",
-          "grid": {
-            "col": 1,
-            "row": 6,
-            "w": 12,
-            "h": 7
-          }
-        }
+      "id":"energie","title":"Energie & Wetter","layoutMode":"freeform","canvas":{"width":1600,"height":1180},"background":"media/88888888888888888888888888888888.jpg",
+      "widgets":[
+        {"id":"solar-container","type":"fhem-container","title":"Energiezentrale","showTitle":true,"rect":{"x":60,"y":60,"w":1040,"h":1020,"z":1}},
+        {"id":"solar-energy","type":"fhem-solar-energy","title":"Solar und Energiefluss","readings":{"pv":{"device":"PV_Wechselrichter","reading":"power_pv"},"home":{"device":"Hausverbrauch","reading":"power"},"grid":{"device":"PV_Wechselrichter","reading":"power_grid"},"battery":{"device":"PV_Speicher","reading":"power"},"soc":{"device":"PV_Speicher","reading":"soc"},"status":{"device":"PV_Wechselrichter","reading":"system_status"}},"sections":[{"label":"Dach","readings":{"hour":{"device":"PV_Dach","reading":"hour"},"day":{"device":"PV_Dach","reading":"day"},"month":{"device":"PV_Dach","reading":"month"},"previousMonth":{"device":"PV_Dach","reading":"previousMonth"},"year":{"device":"PV_Dach","reading":"year"},"total":{"device":"PV_Dach","reading":"total"}}},{"label":"Garage","readings":{"hour":{"device":"PV_Garage","reading":"hour"},"day":{"device":"PV_Garage","reading":"day"},"month":{"device":"PV_Garage","reading":"month"},"previousMonth":{"device":"PV_Garage","reading":"previousMonth"},"year":{"device":"PV_Garage","reading":"year"},"total":{"device":"PV_Garage","reading":"total"}}},{"label":"Garten","readings":{"hour":{"device":"PV_Garten","reading":"hour"},"day":{"device":"PV_Garten","reading":"day"},"month":{"device":"PV_Garten","reading":"month"},"previousMonth":{"device":"PV_Garten","reading":"previousMonth"},"year":{"device":"PV_Garten","reading":"year"},"total":{"device":"PV_Garten","reading":"total"}}}],"powerUnit":"W","energyUnit":"kWh","gridSign":"export-positive","batterySign":"charge-positive","threshold":20,"deriveHome":false,"placement":{"parent":"solar-container","slot":"content","order":0,"size":{"width":12,"height":920}},"rect":{"x":80,"y":110,"w":1000,"h":920}},
+        {"id":"oldenburg-weather","type":"weather","title":"Wetter Oldenburg","config":{"dataSource":"brightsky","location":{"name":"Oldenburg","lat":53.1435,"lon":8.2146},"forecastDays":3,"showCurrentDetails":true},"rect":{"x":1140,"y":60,"w":400,"h":520}},
+        {"id":"battery-story","type":"text","html":"<h2>Speicherstand</h2><p>Aktuell <strong>76 %</strong>, Ladeleistung <strong>1.100 W</strong>. Die Batterie verschiebt Überschussenergie aus der Mittagsphase in den Abend.</p>","rect":{"x":1140,"y":620,"w":400,"h":250}},
+        {"id":"network-story","type":"text","html":"<h2>Netzbilanz</h2><p><strong>−2.990 W</strong> Einspeisung. Hausverbrauch <strong>1.850 W</strong>, PV-Erzeugung <strong>4.840 W</strong>, Speicherladung <strong>1.100 W</strong>.</p>","rect":{"x":1140,"y":900,"w":400,"h":180}}
       ]
     },
     {
-      "id": "gaestezimmer",
-      "title": "Gästezimmer",
-      "widgets": [
-        {
-          "id": "gaeste-contact",
-          "type": "smart-card",
-          "variant": "contact",
-          "device": "Gästezimmer_Sensor",
-          "reading": "state",
-          "openValue": "open",
-          "closedValue": "closed",
-          "title": "Fenster",
-          "grid": {
-            "col": 1,
-            "row": 2,
-            "w": 4,
-            "h": 4
-          }
-        },
-        {
-          "id": "gaeste-battery",
-          "type": "smart-card",
-          "variant": "battery",
-          "device": "Gästezimmer_Sensor",
-          "reading": "battery",
-          "unit": "%",
-          "title": "Batterie",
-          "grid": {
-            "col": 5,
-            "row": 2,
-            "w": 4,
-            "h": 4
-          }
-        },
-        {
-          "id": "aussen-weather",
-          "type": "weather",
-          "device": "Wetter_Ort",
-          "title": "Wetter",
-          "grid": {
-            "col": 9,
-            "row": 2,
-            "w": 4,
-            "h": 4
-          }
-        }
+      "id":"raume","title":"Räume & Details","layoutMode":"freeform","canvas":{"width":1600,"height":1000},"background":"media/88888888888888888888888888888888.jpg",
+      "widgets":[
+        {"id":"rooms-container","type":"fhem-container","title":"Intelligente Räume","showTitle":true,"rect":{"x":100,"y":80,"w":1400,"h":760,"z":1}},
+        {"id":"room-light","type":"fhem-light","device":"Wohnzimmer_Decke","reading":"state","on":"on","off":"off","onValue":"on","offValue":"off","title":"Wohnzimmerlicht","controls":{"brightness":{"reading":"pct","command":"pct"},"rgb":{"reading":"rgb","command":"rgb"}},"placement":{"parent":"rooms-container","slot":"content","order":0,"size":{"width":4,"height":520}},"rect":{"x":140,"y":170,"w":420,"h":520}},
+        {"id":"room-cover","type":"smart-card","variant":"cover","device":"Wohnzimmer_Jalousie","reading":"position","positionCommand":"pct","upCommand":"up","stopCommand":"stop","downCommand":"down","title":"Jalousie","placement":{"parent":"rooms-container","slot":"content","order":1,"size":{"width":4,"height":520}},"rect":{"x":590,"y":170,"w":420,"h":520}},
+        {"id":"room-climate","type":"thermostat","device":"Wohnzimmer_Klima","readings":{"actual":"temperature","target":"desired-temp"},"targetCommand":"desired-temp","title":"Raumklima","placement":{"parent":"rooms-container","slot":"content","order":2,"size":{"width":4,"height":520}},"rect":{"x":1040,"y":170,"w":420,"h":520}},
+        {"id":"rooms-footer","type":"text","html":"<h2>Typische Demo-Situation</h2><p><strong>Gartenlicht aus</strong>, Deckenlampe auf 72 %, Jalousie bei 42 % und Raumklima bei 21 °C. Die Werte bleiben lokal und lassen sich in der Live-Demo verändern.</p>","placement":{"parent":"rooms-container","slot":"footer","order":0,"size":{"width":12,"height":120}},"rect":{"x":140,"y":740,"w":1320,"h":120}}
+      ]
+    },
+    {
+      "id":"grundriss","title":"Grundriss","layoutMode":"freeform","canvas":{"width":1200,"height":800,"scaling":"width","mobileBehavior":"scale"},"renderAsPins":true,"overrideBackground":true,"background":"media/13131313131313131313131313131313.jpg",
+      "widgets":[
+        {"id":"floor-temp","type":"smart-card","variant":"sensor","device":"Wohnzimmer_Klima","reading":"temperature","unit":"°C","title":"Wohnzimmer","rect":{"x":120,"y":500,"w":180,"h":90},"position":{"centerX":24,"centerY":67}},
+        {"id":"floor-humidity","type":"smart-card","variant":"climate","device":"Wohnzimmer_Klima","reading":"temperature","humidityReading":"humidity","title":"Raumklima","rect":{"x":340,"y":520,"w":180,"h":100},"position":{"centerX":43,"centerY":70}},
+        {"id":"floor-light","type":"fhem-light","device":"Wohnzimmer_Decke","reading":"state","on":"on","off":"off","onValue":"on","offValue":"off","title":"Deckenlicht","controls":{"brightness":{"reading":"pct","command":"pct"}},"rect":{"x":540,"y":220,"w":180,"h":100},"position":{"centerX":56,"centerY":36}},
+        {"id":"floor-cover","type":"smart-card","variant":"cover","device":"Wohnzimmer_Jalousie","reading":"position","positionCommand":"pct","upCommand":"up","stopCommand":"stop","downCommand":"down","title":"Jalousie","rect":{"x":760,"y":180,"w":180,"h":100},"position":{"centerX":73,"centerY":28}},
+
+        {"id":"floor-window","type":"smart-card","variant":"contact","device":"Fenster_Buero","reading":"state","openValue":"open","closedValue":"closed","title":"Bürofenster","rect":{"x":820,"y":620,"w":180,"h":90},"position":{"centerX":76,"centerY":82}},
+        {"id":"floor-thermostat","type":"thermostat","device":"Wohnzimmer_Klima","readings":{"actual":"temperature","target":"desired-temp","valve":"valve","mode":"mode"},"targetCommand":"desired-temp","title":"Heizung","rect":{"x":610,"y":610,"w":180,"h":110},"position":{"centerX":58,"centerY":78}},
+        {"id":"floor-switch","type":"fhem-switch","variant":"light","device":"Garten_Licht","reading":"state","on":"on","off":"off","showLabel":true,"label":"Gartenlicht","rect":{"x":980,"y":380,"w":150,"h":90},"position":{"centerX":88,"centerY":48}}
+      ]
+    },
+    {
+      "id":"diagramme","title":"Diagramme","layoutMode":"freeform","canvas":{"width":1600,"height":1500},"background":"media/88888888888888888888888888888888.jpg",
+      "widgets":[
+        {"id":"graph-line","type":"fhem-graph","title":"Raumwerte als Linie","chartType":"line","aggregation":"last","range":"24h","granularity":"15m","showGrid":true,"showPieLabels":false,"axisLabelLeft":"Messwerte","series":[{"device":"Wohnzimmer_Klima","reading":"temperature","label":"Temperatur","source":"dblog","color":"#ff9f0a","axis":"left","lineStyle":"solid","lineWidth":5,"fill":true,"unit":"°C"},{"device":"Wohnzimmer_Klima","reading":"humidity","label":"Luftfeuchte","source":"dblog","color":"#64d2ff","axis":"right","lineStyle":"dashed","lineWidth":4,"fill":false,"unit":"%"}],"rect":{"x":60,"y":60,"w":720,"h":420}},
+        {"id":"graph-stack","type":"fhem-graph","title":"Energiegestapelter Verlauf","chartType":"stack","aggregation":"last","range":"24h","granularity":"1h","showGrid":true,"stackLinear":true,"series":[{"device":"PV_Wechselrichter","reading":"power_pv","label":"PV","source":"dblog","color":"#ffcc66","axis":"left","lineStyle":"solid","lineWidth":3},{"device":"Hausverbrauch","reading":"power","label":"Haus","source":"dblog","color":"#64d2ff","axis":"left","lineStyle":"solid","lineWidth":3},{"device":"PV_Wechselrichter","reading":"battery_power","label":"Speicher","source":"dblog","color":"#30d158","axis":"left","lineStyle":"solid","lineWidth":3}],"rect":{"x":820,"y":60,"w":720,"h":420}},
+        {"id":"graph-pie","type":"fhem-graph","title":"Energieverteilung als Torte","chartType":"pie","aggregation":"last","range":"24h","granularity":"1h","showGrid":false,"showPieLabels":true,"series":[{"device":"PV_Dach","reading":"day","label":"Dach","source":"dblog","color":"#ffcc66"},{"device":"PV_Garage","reading":"day","label":"Garage","source":"dblog","color":"#64d2ff"},{"device":"PV_Garten","reading":"day","label":"Garten","source":"dblog","color":"#30d158"}],"rect":{"x":60,"y":520,"w":480,"h":380}},
+        {"id":"chart-native","type":"fhem-chart","title":"PV-Verlauf","device":"PV_Wechselrichter","reading":"power_pv","source":"dblog","range":"24h","granularity":"1h","unit":"W","rect":{"x":580,"y":520,"w":480,"h":380}},
+        {"id":"gauge-pv","type":"fhem-gauge","title":"PV heute","device":"PV_Wechselrichter","reading":"power_pv","style":"semicircle","min":0,"max":8500,"unit":"W","colorStart":"#64d2ff","colorEnd":"#ffcc66","rect":{"x":1100,"y":520,"w":440,"h":380}},
+        {"id":"gauge-soc","type":"fhem-gauge","title":"Speicherladung","device":"PV_Speicher","reading":"soc","style":"circle","min":0,"max":100,"unit":"%","colorStart":"#30d158","colorEnd":"#64d2ff","rect":{"x":60,"y":940,"w":460,"h":380}},
+        {"id":"graph-stack2","type":"fhem-graph","title":"Raumenergie gestapelt","chartType":"stack","aggregation":"last","range":"7d","granularity":"1d","showGrid":true,"stackLinear":false,"series":[{"device":"Wohnzimmer_Klima","reading":"temperature","label":"Temperatur","source":"dblog","color":"#ff9f0a","axis":"left","lineStyle":"solid","lineWidth":4},{"device":"Wohnzimmer_Klima","reading":"humidity","label":"Feuchte","source":"dblog","color":"#64d2ff","axis":"right","lineStyle":"solid","lineWidth":4}],"rect":{"x":560,"y":940,"w":980,"h":380}}
+      ]
+    },
+    {
+      "id":"schau","title":"Widget-Schau","layoutMode":"freeform","canvas":{"width":1600,"height":1800},"background":"media/88888888888888888888888888888888.jpg",
+      "widgets":[
+        {"id":"table-show","type":"fhem-table","title":"Messübersicht","rows":[{"device":"Wohnzimmer_Klima","reading":"temperature","label":"Temperatur","unit":"°C"},{"device":"Wohnzimmer_Klima","reading":"humidity","label":"Luftfeuchte","unit":"%"},{"device":"PV_Wechselrichter","reading":"power_pv","label":"PV-Leistung","unit":"W"},{"device":"PV_Speicher","reading":"soc","label":"Speicher","unit":"%"}],"grid":{"col":1,"row":1,"w":4,"h":4},"rect":{"x":60,"y":60,"w":360,"h":300}},
+        {"id":"slider-show","type":"fhem-slider","title":"Helligkeitslimit","device":"Studio","reading":"pct","command":"pct","min":0,"max":100,"step":1,"rect":{"x":460,"y":60,"w":360,"h":300}},
+        {"id":"button-show","type":"fhem-button","title":"Demo Start","device":"Studio","command":"start","label":"Start","showLabel":true,"icon":"demo","rect":{"x":860,"y":60,"w":280,"h":300}},
+        {"id":"select-show","type":"fhem-select","title":"Betriebsart","device":"Studio","reading":"mode","command":"mode","mode":"dropdown","rect":{"x":1180,"y":60,"w":360,"h":300}},
+        {"id":"icon-show","type":"fhem-icon","title":"Status","device":"Studio","reading":"state","states":[{"value":"on","icon":"power","color":"#ffb300","label":"Aktiv"},{"value":"off","icon":"power","color":"#7f8c84","label":"Aus"}],"rect":{"x":60,"y":400,"w":260,"h":260}},
+        {"id":"switch-show","type":"fhem-switch","variant":"light","device":"Garten_Licht","reading":"state","on":"on","off":"off","showLabel":true,"label":"Gartenlicht","rect":{"x":360,"y":400,"w":260,"h":260}},
+        {"id":"contact-show","type":"smart-card","variant":"contact","device":"Fenster_Buero","reading":"state","openValue":"open","closedValue":"closed","title":"Fenster Büro","rect":{"x":660,"y":400,"w":260,"h":260}},
+        {"id":"battery-show","type":"smart-card","variant":"battery","device":"Studio","reading":"battery","unit":"%","title":"Batterie","rect":{"x":960,"y":400,"w":260,"h":260}},
+        {"id":"status-show","type":"smart-card","variant":"device-status","device":"Studio","reading":"Activity","title":"Gerätestatus","rect":{"x":1260,"y":400,"w":280,"h":260}},
+        {"id":"html-show","type":"fhem-html","title":"Live-Inhalt","html":"<section style='padding:16px'><h2>Freies HTML</h2><p>Aktuell: <strong>21,4 °C</strong></p></section>","devices":["Wohnzimmer_Klima"],"rect":{"x":60,"y":700,"w":500,"h":320}},
+        {"id":"text-show","type":"text","html":"<h2>Fiktiver Bericht</h2><p>Heute wurde um 12:34 eine <strong>Spitzenleistung von 4.840 W</strong> gemessen.</p><p>Die Tagesbilanz steht bei <strong>27,76 kWh</strong>.</p>","rect":{"x":600,"y":700,"w":500,"h":320}},
+        {"id":"clock-show","type":"fhem-clock","style":"analog","showSeconds":true,"showDate":true,"showWeekday":true,"title":"Analoguhr","rect":{"x":1140,"y":700,"w":400,"h":320}},
+        {"id":"link-show","type":"fhem-link","title":"Weitere Seiten","links":[{"id":"one","kind":"internal","page":"erlebnisse","text":"Zu den Erlebnissen","textPosition":"above","showText":true,"target":"self","grid":{"col":1,"row":1,"w":6,"h":3}}],"rect":{"x":60,"y":1060,"w":500,"h":280}},
+        {"id":"solarflow-show","type":"fhem-solarflow","title":"SolarFlow kompakt","device":"PV_Wechselrichter","readings":{"pv":"power_pv","home":"power_house","grid":"power_grid","battery":"battery_power","soc":"battery_soc"},"rect":{"x":600,"y":1060,"w":440,"h":280}},
+        {"id":"clock-show2","type":"fhem-clock","style":"digital-date","showSeconds":true,"showDate":true,"showWeekday":true,"title":"Datum & Uhr","rect":{"x":1080,"y":1060,"w":460,"h":280}},
+        {"id":"calllist-show","type":"fhem-calllist","title":"Anrufliste","device":"Studio","limit":5,"columns":["state","party","timestamp","duration"],"rect":{"x":60,"y":1380,"w":700,"h":320}},
+        {"id":"system-show","type":"system-monitor","title":"FHEM-System","systemDevice":"Studio","hiddenMetrics":[],"rect":{"x":800,"y":1380,"w":740,"h":320}}
+      ]
+    },
+    {
+      "id":"ueber","title":"Über fhem-cms","layoutMode":"freeform","canvas":{"width":1600,"height":1050},"background":"media/88888888888888888888888888888888.jpg",
+      "widgets":[
+        {"id":"about-card","type":"text","html":"<article style='max-width:1120px;margin:auto;padding:28px;border:1px solid rgba(255,255,255,.16);border-radius:20px;background:rgba(32,46,39,.82);backdrop-filter:blur(18px);box-shadow:0 24px 60px rgba(0,0,0,.28)'><h1>Über fhem-cms</h1><p><strong>fhem-cms</strong> verwandelt eine normale FHEM-Installation in eine persönliche, interaktive Hauszentrale. Geräte, Readings und FHEM-Daten werden direkt in frei gestalteten Dashboards, Grundrissen und detailreichen Kachelansichten sichtbar.</p><h2>Ohne zusätzlichen Server</h2><p>Für fhem-cms ist kein eigener Datenbank-, Backend- oder Node-Server erforderlich. Das System läuft direkt über die vorhandene FHEM-Umgebung und FHEMWEB. Nach der Installation werden Daten und Oberfläche über dieselbe Umgebung bereitgestellt.</p><h2>Einfach installieren</h2><p>Für eine Erstinstallation innerhalb einer normalen FHEM-Installation:</p><pre><code>update add https://raw.githubusercontent.com/stapetz/fhem-cms/main/controls_fhem-cms.txt</code></pre><p>Mit dem vollständigen Update aller verfügbaren CMS-Komponenten:</p><pre><code>update all https://raw.githubusercontent.com/stapetz/fhem-cms/main/controls_fhem-cms.txt</code></pre><h2>Gestalten, bedienen, erleben</h2><p>Raster, Freeform, Container, Widgetgruppen, interaktive Grundrisse, Sensor- und Smart-Cards, Thermostate, Licht, Beschattung, Diagramme, Slideshow, Wetter, Solarenergie und eigene Texte lassen sich zu einer Oberfläche kombinieren, die zu jedem Raum und zu jedem Device passt.</p><p>Die Änderungen bleiben bis zur Veröffentlichung im Entwurf. Vorschauen sind aktionsfrei; echte Gerätebefehle werden erst in der Live-Seite gesendet.</p></article>","rect":{"x":240,"y":90,"w":1120,"h":870}}
+      ]
+    },
+    {
+      "id":"villa","title":"Villa Kunterbunt","layoutMode":"freeform","canvas":{"width":1600,"height":1000},"background":"media/88888888888888888888888888888888.jpg",
+      "widgets":[
+        {"id":"villa-full","type":"fhem-html","title":"Villa Kunterbunt","html":"<iframe src='./villa-kunterbunt.html' title='Villa Kunterbunt' style='width:100%;height:100%;border:0'></iframe>","devices":[],"rect":{"x":0,"y":0,"w":1600,"h":1000}}
       ]
     }
   ]

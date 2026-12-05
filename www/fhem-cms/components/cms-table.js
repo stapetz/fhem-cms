@@ -6,6 +6,7 @@ import { dialogGroupStyles, titleVisibilityField } from '../js/dialog-groups.js'
 import { createManualFieldTracker, suggestedReading } from '../js/device-suggestions.js';
 import { updateWidgetDom } from '../js/widget-dom.js';
 import { formatDateDisplay } from '../js/date-display.js';
+import { pendingModeReading } from '../js/thermostat-mode.js';
 import { widgetInteractionCss, widgetTypographyCss } from '../js/widget-design.js';
 
 const MAX_ROWS = 40;
@@ -608,7 +609,9 @@ class FHEMCMSReadingsTable extends HTMLElement {
         numbers.push(number);
         units.add(row.unit || '');
       }
-      valueCell.textContent = item ? `${formatDateDisplay(item.readings[row.reading])}${row.unit ? ` ${row.unit}` : ''}` : '–';
+      const pendingMode = item ? pendingModeReading(row.reading, item.readings[row.reading]) : null;
+      valueCell.textContent = item ? `${pendingMode?.text || formatDateDisplay(item.readings[row.reading])}${row.unit ? ` ${row.unit}` : ''}` : '–';
+      if (pendingMode) valueCell.setAttribute('aria-label', `${valueCell.textContent}, Bestätigung ausstehend`);
       tr.append(deviceCell, valueCell);
       return tr;
     }));

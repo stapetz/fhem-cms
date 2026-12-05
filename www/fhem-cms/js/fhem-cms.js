@@ -1,12 +1,14 @@
 import { showCmsModal } from './modal-dialog.js';
 import { createWidgetElement, dataFor, devicesOf, groupSnapshots, isLiveWidget } from './widget-factory.js';
-import { FhemClient, isValidName } from './fhem-client.js';
+import { FhemClient, ICON_NAME, isValidName } from './fhem-client.js?v=demo1';
+import { openIconPicker } from './icon-picker.js';
 import { createCmsAdminMenuLinks } from './cms-admin-link.js';
 import { createEventMonitorLink } from './eventmonitor-link.js';
 import { readGridPreference, writeGridPreference } from './grid-preference.js';
 import { DevicePreview } from './device-preview.js';
 import { showDevBanner } from './environment-banner.js';
 import { createSchema5WidgetServices, createWidgetServices } from './widget-services.js';
+import { renderNavigationItem } from './navigation-item.js';
 import { listenForSettingsPreview } from './fcui-schema5-settings-preview.js';
 import {
   GRID_COLUMNS, GRID_COLUMN_CHOICES, LAYOUT_MODES, cellFromPoint, configureLayout, effectiveLayout, flowLayout,
@@ -592,7 +594,7 @@ export class CmsPage {
       const link = document.createElement('a');
       link.className = 'cms-nav-link';
       link.href = `#/${page.id}`;
-      link.textContent = this.navItem(page.id).label || page.title;
+      renderNavigationItem(link, page, this.navItem(page.id), name => this.client.iconUrl(name));
       if (page.id === this.page.id) {
         link.setAttribute('aria-current', 'page');
       }
@@ -665,8 +667,48 @@ export class CmsPage {
       ok.className = 'cms-button';
       ok.textContent = 'OK';
       actions.append(this.button('Abbrechen', () => finish(null)), ok);
+      let icon = item.icon || '';
+      const iconLabel = document.createElement('label');
+      iconLabel.textContent = 'Icon ';
+      const iconButton = document.createElement('button');
+      iconButton.type = 'button';
+      iconButton.setAttribute('aria-label', 'Navigationsicon auswählen');
+      const displayLabel = document.createElement('label');
+      displayLabel.textContent = 'Darstellung ';
+      const display = document.createElement('select');
+      for (const [value, text] of [['text', 'Text'], ['icon', 'Icon'], ['both', 'Icon und Text']]) {
+        const option = document.createElement('option');
+        option.value = value;
+        option.textContent = text;
+        display.append(option);
+      }
+      const updateIcon = () => {
+        iconButton.replaceChildren();
+        iconButton.title = icon ? `Icon ändern: ${icon}` : 'Icon auswählen';
+        if (icon) {
+          const glyph = document.createElement('span');
+          glyph.className = 'cms-nav-icon';
+          glyph.setAttribute('aria-hidden', 'true');
+          glyph.style.setProperty('--cms-nav-icon-url', `url(${JSON.stringify(this.client.iconUrl(icon))})`);
+          iconButton.append(glyph);
+        } else iconButton.textContent = '+';
+        for (const option of display.options) option.disabled = option.value !== 'text' && !icon;
+        if (!icon) display.value = 'text';
+      };
+      display.value = item.display || 'text';
+      updateIcon();
+      iconButton.addEventListener('click', async () => {
+        const chosen = await openIconPicker({services:{listIcons:() => this.client.listIcons(),
+          iconUrl:name => this.client.iconUrl(name)}, title:'Navigationsicon wählen'});
+        if (chosen === null || !dialog.open) return;
+        icon = chosen;
+        updateIcon();
+      });
+      iconLabel.append(iconButton);
+      displayLabel.append(display);
       form.append(
         labelled(`Beschriftung (leer = „${page.title}“)`, 'label', 'text', { maxLength: 64, value: item.label || '' }),
+        iconLabel, displayLabel,
         labelled('Breite in Pixel (leer = Standard)', 'width', 'number', { min: 40, max: 600, value: item.width || '' }),
         labelled('Höhe in Pixel (leer = Standard)', 'height', 'number', { min: 24, max: 200, value: item.height || '' }),
         error,
@@ -677,6 +719,13 @@ export class CmsPage {
         event.preventDefault();
         const label = inputs.label.value.trim();
         const result = {};
+        if ((icon && !ICON_NAME.test(icon)) || !['text', 'icon', 'both'].includes(display.value)
+          || (display.value !== 'text' && !icon)) {
+          error.textContent = 'Ungültige Icon-Darstellung';
+          return;
+        }
+        if (icon) result.icon = icon;
+        if (display.value !== 'text') result.display = display.value;
         if (label) {
           if (/[\u0000-\u001f\u007f]/.test(label)) {
             error.textContent = 'Die Beschriftung darf keine Steuerzeichen enthalten';
@@ -2050,7 +2099,7 @@ export class CmsPage {
 export async function startCmsDevice(client, startLegacy, startSchema5) {
   const format = await client.getLayoutFormat();
   if (format === 4) return startLegacy();
-  if ([5, 6].includes(format) && typeof startSchema5 === 'function') return startSchema5();
+  if ([5, 6, 7].includes(format) && typeof startSchema5 === 'function') return startSchema5();
   throw new Error(`Layoutformat ${format} kann hier nicht bearbeitet oder angezeigt werden`);
 }
 

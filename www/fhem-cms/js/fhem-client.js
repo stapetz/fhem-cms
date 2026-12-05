@@ -1,5 +1,8 @@
 import { validateAssetState } from './asset-contract.js';
 import { isValidSetCommand } from './set-command.js';
+import { validFtuiPath } from './ftui-import-parser.js';
+import { validateFuipMigration } from './fuip-import-parser.js';
+import { sourceStylesheetUrls } from './ftui-source-preview.js';
 
 const NAME_PATTERN = /^[A-Za-z0-9_.-]{1,128}(?![\s\S])/;
 
@@ -33,6 +36,10 @@ function toBase64(text) {
 // Dünner Client für FHEMWEB. Anmeldung, Rechte und CSRF-Schutz bleiben bei FHEMWEB.
 export const BACKUP_NAME = /^config\.json\.\d{8}-\d{6}(?:-\d+)?\.bak(?![\s\S])/;
 const STATE_TOKEN = /^[0-9a-f]{64}(?![\s\S])/;
+const ftuiRootValid = value => typeof value === 'string' && value.length <= 256
+  && /^[A-Za-z0-9_-][A-Za-z0-9_.-]{0,127}(?:\/[A-Za-z0-9_-][A-Za-z0-9_.-]{0,127}){0,3}(?![\s\S])/.test(value)
+  && !/^(?:fhem-cms|fhem-cms-data)(?:\/|$)/i.test(value);
+const ftuiRouteValid = value => ftuiRootValid(value) && !value.includes('/');
 
 export class FhemClient {
   constructor(cmsDevice, baseUrl = new URL('../../', window.location.href)) {
@@ -49,9 +56,84 @@ export class FhemClient {
     this.reconnectTimer = null;
     this.subscription = null;
     this.widgetTreeSupported = false;
+    this.demoMode = new URLSearchParams(window.location.search).get('demo') === 'true'
+      || window.location.hostname === 'stapetz.github.io';
+    this.demoDataUrl = new URL('../../../demo-data/demo-devices.json', import.meta.url);
+    this.demoConfigUrl = new URL('../../../demo-data/demo-config.json', import.meta.url);
+    this.demoLogsUrl = new URL('../../../demo-data/demo-logs.json', import.meta.url);
+    this.demoStorageKey = 'fhem_cms_demo_state_v1';
+    this.demoDevices = null;
+    this.demoState = null;
+    this.demoSubscriptions = new Set();
+  }
+
+  async #loadDemoData() {
+    if (!this.demoDevices) {
+      const [devicesResponse, configResponse] = await Promise.all([
+        fetch(this.demoDataUrl, {cache:'no-store'}),
+        fetch(this.demoConfigUrl, {cache:'no-store'}),
+      ]);
+      if (!devicesResponse.ok || !configResponse.ok) throw new Error('Demo-Daten konnten nicht geladen werden');
+      const devices = await devicesResponse.json();
+      const config = await configResponse.json();
+      if (!Array.isArray(devices.Results)) throw new Error('Ungültige Demo-Geräte');
+      this.demoDevices = structuredClone(devices.Results);
+      const stored = localStorage.getItem(this.demoStorageKey);
+      if (stored) {
+        try {
+          const parsed = JSON.parse(stored);
+          if (parsed?.live?.schemaVersion && parsed?.token) this.demoState = parsed;
+        } catch {}
+      }
+      if (!this.demoState) {
+        this.demoState = {live:config, draft:null, token:'0123456789abcdef'.repeat(4)};
+      }
+      this.demoInitLogSimulation();
+    }
+    return this.demoState;
+  }
+
+  #demoJsonlist(devspec) {
+    const results = this.demoDevices.filter((item) => {
+      if (!devspec || devspec === '.*') return true;
+      if (devspec.startsWith('TYPE=')) {
+        const types = devspec.split(',').map(value => value.slice(5)).filter(Boolean);
+        return types.includes(item.Internals?.TYPE);
+      }
+      const names = devspec.split(',').map(value => value.trim()).filter(Boolean);
+      return names.includes(item.Name);
+    });
+    return JSON.stringify({Arg:'jsonlist2',Results:structuredClone(results),totalResultsReturned:results.length});
+  }
+
+  #demoEmit(deviceName, reading, value) {
+    const device = this.demoDevices.find(item => item.Name === deviceName);
+    if (!device) return;
+    if (!device.Readings) device.Readings = {};
+    const timestamp = new Date().toISOString().replace('T',' ').slice(0,19);
+    device.Readings[reading] = {Value:String(value),Time:timestamp};
+    for (const subscription of this.demoSubscriptions) {
+      subscription.onEvent?.({device:deviceName,reading,value:String(value),time:timestamp});
+    }
+  }
+
+  demoInitLogSimulation() {
+    if (this.demoSimulationTimer) return;
+    this.demoSimulationTimer = window.setInterval(() => {
+      const pv = this.demoDevices.find(item => item.Name === 'PV_Wechselrichter');
+      if (!pv?.Readings?.power_pv) return;
+      const current = Number(pv.Readings.power_pv.Value) || 4200;
+      const nextPv = Math.max(0, Math.min(8500, current + Math.round((Math.random()-.5)*240)));
+      const house = 650 + Math.round(Math.random()*180);
+      this.#demoEmit('PV_Wechselrichter','power_pv',nextPv);
+      this.#demoEmit('PV_Wechselrichter','power_house',house);
+      this.#demoEmit('PV_Wechselrichter','power_grid',nextPv-house);
+    }, 3000);
   }
 
   async token() {
+    if (this.demoMode) return '';
+
     if (!this.csrfToken) {
       const url = new URL(this.endpoint);
       url.searchParams.set('XHR', '1');
@@ -62,6 +144,101 @@ export class FhemClient {
   }
 
   async command(cmd, allowRetry = true) {
+    if (this.demoMode) {
+      await this.#loadDemoData();
+      const parts = cmd.trim().split(/\s+/);
+      if (parts[0] === 'jsonlist2') return this.#demoJsonlist(parts.slice(1).join(' '));
+      if (parts[0] === 'get' && parts[1] === this.cmsDevice) {
+        const source = parts[2];
+        if (source === 'layoutformat') return JSON.stringify({schemaVersion:7,freeform:true,widgetTree:true,adminMenuEnabled:true});
+        if (source === 'version7state' || source === 'version6state' || source === 'version5state') return JSON.stringify(this.demoState);
+        if (source === 'status') return JSON.stringify({draft:this.demoState.draft !== null});
+        if (source === 'config') return JSON.stringify(this.demoState.live);
+        if (source === 'draft') return JSON.stringify(this.demoState.draft || this.demoState.live);
+        if (source === 'icons') return JSON.stringify([]);
+        if (source === 'assets') {
+          const response = await fetch(new URL('../../../demo-data/demo-assets.json', import.meta.url), {cache:'no-store'});
+          if (!response.ok) throw new Error('Demo-Assetkatalog konnte nicht geladen werden');
+          return JSON.stringify(await response.json());
+        }
+        if (source === 'weather') {
+          const now = new Date();
+          const day = offset => new Date(now.getTime() + offset * 86400000).toISOString();
+          const result = {
+            source:'brightsky', stationName:'Oldenburg', updatedAt:now.toISOString(),
+            current:{timestamp:now.toISOString(),temp:8.4,humidity:72,windSpeed:14,condition:'cloudy',icon:'cloudy'},
+            alerts:[], hourly:[],
+            daily:[
+              {date:day(0),tempMin:5.2,tempMax:9.8,precipitationSum:1.4,precipitationProbabilityMax:42,icon:'rain'},
+              {date:day(1),tempMin:3.8,tempMax:10.6,precipitationSum:0.2,precipitationProbabilityMax:18,icon:'partly-cloudy'},
+              {date:day(2),tempMin:4.1,tempMax:12.2,precipitationSum:0,precipitationProbabilityMax:8,icon:'sunny'},
+            ],
+          };
+          return JSON.stringify(result);
+        }
+        if (source === 'weatherstations') {
+          const now = new Date().toISOString();
+          return JSON.stringify({stations:[{id:'dwd:10315',name:'Oldenburg-Wersener Weg',distance:2200,temp:8.4,timestamp:now}]});
+        }
+        if (source === 'history') {
+          const device = parts[3];
+          const reading = parts[4];
+          const now = Date.now() / 1000;
+          const profiles = {
+            temperature:[19.8,20.1,20.6,20.9,21.2,21.4,21.1,20.8],
+            humidity:[58,56,53,49,47,46,48,52],
+            power_pv:[0,420,1450,2860,4210,4840,3920,2100],
+            power_house:[1180,1120,980,1250,1850,1680,1420,1360],
+            battery_soc:[62,64,68,71,74,76,75,73],
+            battery_power:[300,420,680,920,1100,980,760,520],
+          };
+          const values = profiles[reading] || profiles.temperature;
+          const points = values.map((value,index) => [now-(values.length-index)*900,value]);
+          return JSON.stringify({status:'done',points,summary:{last:values.at(-1),average:values.reduce((sum,value)=>sum+value,0)/values.length},truncated:false});
+        }
+      }
+      if (parts[0] === 'set' && parts[1] === this.cmsDevice) {
+        const action = parts[2];
+        if (action === 'publish') {
+          if (this.demoState.draft) this.demoState.live = structuredClone(this.demoState.draft);
+          this.demoState.draft = null;
+        } else if (action === 'discard') {
+          this.demoState.draft = null;
+        } else if (action === 'version7draft' || action === 'version6draft' || action === 'version5draft') {
+          const draftAction = parts[3];
+          const token = parts[4];
+          if (token !== this.demoState.token) return JSON.stringify({error:'Invalid state token'});
+          if (draftAction === 'publish') {
+            if (this.demoState.draft) this.demoState.live = structuredClone(this.demoState.draft);
+            this.demoState.draft = null;
+          } else if (draftAction === 'discard') {
+            this.demoState.draft = null;
+          } else if (draftAction === 'save' || draftAction === 'wizard-save') {
+            const payload = parts[5];
+            const config = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(payload), c => c.charCodeAt(0))));
+            this.demoState.draft = config;
+          }
+        }
+        localStorage.setItem(this.demoStorageKey, JSON.stringify(this.demoState));
+        return '';
+      }
+      if (parts[0] === 'set') {
+        const deviceName = parts[1]; const command = parts[2]; const value = parts[3];
+        const device = this.demoDevices.find(item => item.Name === deviceName);
+        if (!device) throw new Error('Demo-Device nicht verfügbar');
+        if (command === 'on') {this.#demoEmit(deviceName,'state','on'); if (device.Readings?.pct) this.#demoEmit(deviceName,'pct','100');}
+        else if (command === 'off') {this.#demoEmit(deviceName,'state','off'); if (device.Readings?.pct) this.#demoEmit(deviceName,'pct','0');}
+        else if (['pct','dim','brightness','power','ct','color_temp'].includes(command) && value !== undefined) {
+          const reading = command === 'brightness' ? 'brightness' : command === 'ct' || command === 'color_temp' ? 'color_temp' : command;
+          this.#demoEmit(deviceName,reading,value);
+          if (reading === 'pct' || reading === 'dim') this.#demoEmit(deviceName,'state',Number(value)>0?'on':'off');
+        } else if (command === 'rgb' && value) {this.#demoEmit(deviceName,'rgb',value); this.#demoEmit(deviceName,'state','on');}
+        else if (value !== undefined) this.#demoEmit(deviceName,command,value);
+        else this.#demoEmit(deviceName,'state',command);
+        return '';
+      }
+      return '';
+    }
     const body = new URLSearchParams({ cmd, XHR: '1' });
     const token = await this.token();
     if (token) {
@@ -84,6 +261,139 @@ export class FhemClient {
       throw new Error(`FHEMWEB antwortete mit HTTP ${response.status}`);
     }
     return text.trim();
+  }
+
+  async ftuiDevices() {
+    const result = await this.parseJsonResult(
+      await this.command(`get ${this.cmsDevice} ftuidevices`), 'FTUI-Device-Suche fehlgeschlagen');
+    if (!result || !Array.isArray(result.devices) || result.devices.length > 100
+      || result.devices.some(item => !item || !isValidName(item.name)
+        || !['HTTPSRV', 'FUIP'].includes(item.type)
+        || (item.alias !== undefined && (typeof item.alias !== 'string' || item.alias.length > 128 || /[\x00-\x1f\x7f]/.test(item.alias)))
+        || !['available', 'unsupported'].includes(item.status)
+        || (item.status === 'available'
+          ? item.type === 'FUIP' ? item.format !== 'FUIP'
+            : !ftuiRootValid(item.root) || !ftuiRouteValid(item.route)
+          : item.reason !== (item.type === 'FUIP' ? 'FUIP_NOT_SUPPORTED' : 'UNSAFE_DEVICE_SOURCE')))) {
+      throw new Error('FHEM lieferte eine ungültige FTUI-Device-Liste');
+    }
+    return result.devices;
+  }
+
+  async fuipMigration(device) {
+    if (!isValidName(device)) throw new Error('Ungültiges FUIP-Device');
+    return validateFuipMigration(await this.parseJsonResult(
+      await this.command(`get ${this.cmsDevice} fuipmigration ${device}`), 'FUIP-Import fehlgeschlagen'), device);
+  }
+
+  ftuiSourceUrl(route, path) {
+    if (!ftuiRouteValid(route) || !validFtuiPath(path)) throw new Error('Ungültiger FTUI-Seitenpfad');
+    const url = new URL(this.endpoint);
+    url.search = ''; url.hash = '';
+    url.pathname = `${url.pathname}/${[route, ...path.split('/')].map(encodeURIComponent).join('/')}`;
+    return url.href;
+  }
+
+  fuipSourceUrl(route, page) {
+    if (!ftuiRouteValid(route) || typeof page !== 'string' || !page || page.length > 128
+      || /[\x00-\x1f\x7f]/.test(page) || page.split('/').some(part => !part || ['.', '..'].includes(part))) {
+      throw new Error('Ungültiger FUIP-Seitenlink');
+    }
+    const url = new URL(this.endpoint);
+    url.search = ''; url.hash = '';
+    url.pathname = `${url.pathname}/${encodeURIComponent(route)}/page/${page.split('/').map(encodeURIComponent).join('/')}`;
+    return url.href;
+  }
+
+  async ftuiSources(root = '', device = '') {
+    if (typeof root !== 'string' || (root && !ftuiRouteValid(root))) {
+      throw new Error('Ungültiges FTUI-Verzeichnis');
+    }
+    if (typeof device !== 'string' || (device && (!isValidName(device) || root))) {
+      throw new Error('Ungültige FTUI-Device-Auswahl');
+    }
+    const text = await this.command(`get ${this.cmsDevice} ftuisources${device ? ` device ${device}` : root ? ` ${root}` : ''}`);
+    const result = await this.parseJsonResult(text, 'FTUI-Suche fehlgeschlagen');
+    if (!result || !Array.isArray(result.installations) || result.installations.length > 2
+      || (device && result.installations.length !== 1)
+      || result.installations.some(item => !item || typeof item.root !== 'string'
+        || !ftuiRootValid(item.root)
+        || (device ? item.device !== device || !ftuiRouteValid(item.route)
+          : item.root.includes('/') || item.route !== undefined || item.device !== undefined)
+        || !Array.isArray(item.pages) || item.pages.length > 500
+        || (item.details !== undefined && (!item.details || typeof item.details !== 'object' || Array.isArray(item.details)
+          || Object.entries(item.details).some(([path, metadata]) => !item.pages.includes(path)
+            || !metadata || !Number.isSafeInteger(metadata.bytes) || metadata.bytes < 0
+            || !Number.isSafeInteger(metadata.modified) || metadata.modified < 0 || metadata.modified > 253402300799)))
+        || item.pages.some(path => !validFtuiPath(path)))) {
+      throw new Error('FHEM lieferte eine ungültige FTUI-Seitenliste');
+    }
+    return result.installations;
+  }
+
+  async ftuiPage(root, path, route = root) {
+    if (!ftuiRootValid(root) || !ftuiRouteValid(route) || !validFtuiPath(path)) {
+      throw new Error('Ungültiger FTUI-Seitenpfad');
+    }
+    const url = this.ftuiSourceUrl(route, path);
+    return this.#readSourceText(url, 'FTUI-Seite');
+  }
+
+  async ftuiPagePreview(root, path, route = root) {
+    if (!ftuiRootValid(root)) throw new Error('Ungültiger FTUI-Quellpfad');
+    return this.#sourcePagePreview(this.ftuiSourceUrl(route, path), route);
+  }
+
+  async fuipPagePreview(route, page) {
+    return this.#sourcePagePreview(this.fuipSourceUrl(route, page), route);
+  }
+
+  async #sourcePagePreview(url, route) {
+    const html = await this.#readSourceText(url, 'Quellseite');
+    const prefix = `${new URL(this.endpoint).pathname}/${encodeURIComponent(route)}/`;
+    const styles = [];
+    let bytes = 0;
+    for (const cssUrl of sourceStylesheetUrls(html, url, prefix)) {
+      const css = await this.#readSourceText(cssUrl, 'Quellstylesheet');
+      bytes += new TextEncoder().encode(css).length;
+      if (bytes > 2097152) throw new Error('Quellstyles überschreiten 2 MiB');
+      styles.push(css);
+    }
+    return { html, styles };
+  }
+
+  async #readSourceText(url, label) {
+    const response = await fetch(url, { credentials: 'same-origin', cache: 'no-store', redirect: 'error' });
+    if (!response.ok) throw new Error(`${label} konnte nicht gelesen werden (HTTP ${response.status})`);
+    const size = Number(response.headers.get('content-length'));
+    if (size > 1048576) {
+      if (response.body) await response.body.cancel();
+      throw new Error(`${label} überschreitet 1 MiB`);
+    }
+    if (!response.body) throw new Error(`${label} konnte nicht gelesen werden`);
+    const reader = response.body.getReader();
+    const chunks = [];
+    let bytes = 0;
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        bytes += value.byteLength;
+        if (bytes > 1048576) {
+          await reader.cancel();
+          throw new Error(`${label} überschreitet 1 MiB`);
+        }
+        chunks.push(value);
+      }
+    } finally {
+      reader.releaseLock();
+    }
+    const decoder = new TextDecoder('utf-8', { fatal: true });
+    try {
+      return chunks.map((chunk, index) => decoder.decode(chunk, { stream: index < chunks.length - 1 })).join('');
+    } catch (error) {
+      throw new Error(`${label} ist nicht gültig UTF-8 kodiert`);
+    }
   }
 
   async jsonlist(devspec) {
@@ -344,6 +654,7 @@ export class FhemClient {
   }
 
   async listIcons() {
+    if (this.demoMode) return [];
     const text = await this.command(`get ${this.cmsDevice} icons`);
     let list;
     try {
@@ -696,6 +1007,13 @@ export class FhemClient {
 
   // Live-Hinweise per WebSocket; die Werte selbst werden anschließend neu gelesen.
   subscribe(devices, onEvent, onState) {
+    if (this.demoMode) {
+      const subscription = {names:new Set(devices),onEvent,onState};
+      this.demoSubscriptions.add(subscription);
+      onState('connected');
+      this.subscription = subscription;
+      return;
+    }
     this.unsubscribe();
     const names = new Set(devices.filter(isValidName));
     if (names.size === 0 || !('WebSocket' in window)) {
@@ -708,6 +1026,13 @@ export class FhemClient {
   }
 
   subscribeAll(onEvent, onState) {
+    if (this.demoMode) {
+      const subscription = {all:true,onEvent,onState};
+      this.demoSubscriptions.add(subscription);
+      onState('connected');
+      this.subscription = subscription;
+      return;
+    }
     this.unsubscribe();
     if (!('WebSocket' in window)) {
       onState('unavailable');

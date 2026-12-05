@@ -1,6 +1,7 @@
 import { showCmsModal } from '../js/modal-dialog.js';
 import { openPlaceholderPicker } from '../js/placeholder-picker.js';
 import { formatDateDisplay } from '../js/date-display.js';
+import { pendingModeReading } from '../js/thermostat-mode.js';
 import { openIconPicker } from '../js/icon-picker.js';
 import { fittedContentCss, fitWidgetContent } from '../js/widget-content-fit.js';
 import { actionIconUrl, actionPresentationFields, collectActionPresentation } from '../js/action-presentation.js';
@@ -251,6 +252,7 @@ class FHEMCMSSwitch extends HTMLElement {
     if (tile) {
       tile.toggleAttribute('data-stale', this.staleSince !== null);
     }
+    this.render();
   }
 
   readingValue() {
@@ -269,6 +271,10 @@ class FHEMCMSSwitch extends HTMLElement {
   currentState() {
     const raw = this.readingValue();
     const confirmed = raw === this.widgetConfig.on ? 'on' : raw === this.widgetConfig.off ? 'off' : null;
+    if (confirmed === null) {
+      if (this.pendingState !== null) this.clearPending();
+      return null;
+    }
     if (this.pendingState !== null) {
       if (confirmed === this.pendingState) {
         this.clearPending();
@@ -291,6 +297,7 @@ class FHEMCMSSwitch extends HTMLElement {
       return;
     }
     const state = this.currentState();
+    toggle.disabled = this.hasAttribute('view-only') && (state === null || this.staleSince !== null);
     toggle.setAttribute('role', state === null ? 'button' : 'switch');
     if (state === null) {
       toggle.removeAttribute('aria-checked');
@@ -315,7 +322,9 @@ class FHEMCMSSwitch extends HTMLElement {
     stateText.hidden = !showLabel || !this.widgetConfig.label || label === stateLabel;
     const raw = this.readingValue();
     const tile = this.shadowRoot.querySelector('[data-tile]');
-    tile.title = `${this.widgetConfig.device || ''}:${this.widgetConfig.reading || ''} = ${raw === null ? '–' : formatDateDisplay(raw)}`;
+    const pendingMode = pendingModeReading(this.widgetConfig.reading, raw);
+    tile.title = `${this.widgetConfig.device || ''}:${this.widgetConfig.reading || ''} = ${raw === null ? '–'
+      : pendingMode ? `${pendingMode.text} (Bestätigung ausstehend)` : formatDateDisplay(raw)}`;
     const titleShown = this.widgetConfig.showTitle !== false;
     tile.toggleAttribute('data-has-title', titleShown);
     this.shadowRoot.querySelector('[data-title]').textContent = title;
@@ -356,7 +365,9 @@ class FHEMCMSSwitch extends HTMLElement {
     if (!this.hasAttribute('view-only') || !this.widgetConfig || !this.services) {
       return;
     }
-    const target = this.currentState() === 'on' ? 'off' : 'on';
+    const state = this.currentState();
+    if (state === null || this.staleSince !== null) return;
+    const target = state === 'on' ? 'off' : 'on';
     const command = this.widgetConfig[target];
     this.pendingState = target;
     this.showMessage('');

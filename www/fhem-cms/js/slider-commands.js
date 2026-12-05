@@ -11,16 +11,51 @@ export function sliderReadingNumber(value) {
   return Number.isFinite(number) ? number : null;
 }
 
-export function sliderCommands(sets) {
+export function sliderValueNumber(value) {
+  if (typeof value !== 'string') return null;
+  const match = /^([-+]?(?:\d+(?:[.,]\d*)?|\.\d+))(?:\s*%|\s+[^\d\s][^\s]*)?$/.exec(value.trim());
+  if (!match) return null;
+  const number = Number(match[1].replace(',', '.'));
+  return Number.isFinite(number) ? number : null;
+}
+
+export function sliderManualCommands(sets) {
+  if (typeof sets !== 'string') return [];
+  return [...sets.split(/\s+/).map((token) => /^([A-Za-z0-9_.-]{1,128})(?::textField)?$/.exec(token)?.[1])
+    .filter(Boolean), ...sliderDeclaredRanges(sets).filter((range) => !validSliderRange(range)).map((range) => range.command)];
+}
+
+export function validSliderRange(range) {
+  if (!range || !['min', 'max', 'step'].every((field) => typeof range[field] === 'number'
+    && Number.isFinite(range[field]) && Math.abs(range[field]) <= 1000000000)) return false;
+  const count = (range.max - range.min) / range.step;
+  return range.step > 0 && range.max > range.min && Number.isFinite(count) && count <= 10000;
+}
+
+export function sliderDeclaredRanges(sets) {
   if (typeof sets !== 'string') return [];
   const result = [];
-  const pattern = /(?:^|\s)([A-Za-z0-9_.-]+):slider,([-+]?(?:\d+(?:\.\d*)?|\.\d+)),([-+]?(?:\d+(?:\.\d*)?|\.\d+)),([-+]?(?:\d+(?:\.\d*)?|\.\d+))(?=\s|$)/g;
+  const pattern = /(?:^|\s)([A-Za-z0-9_.-]{1,128}):slider,([-+]?(?:\d+(?:\.\d*)?|\.\d+)),([-+]?(?:\d+(?:\.\d*)?|\.\d+)),([-+]?(?:\d+(?:\.\d*)?|\.\d+))(?=\s|$)/g;
   for (const match of sets.matchAll(pattern)) {
     const [min, step, max] = match.slice(2).map(Number);
-    const count = (max - min) / step;
     if (![min, step, max].every(Number.isFinite) || step <= 0 || max <= min
-      || !Number.isFinite(count) || count > 10000) continue;
+      || !Number.isFinite((max - min) / step)) continue;
     result.push({ command: match[1], min, step, max });
   }
   return result;
+}
+
+export function sliderCommands(sets) {
+  return sliderDeclaredRanges(sets).filter(validSliderRange);
+}
+
+export function sliderRangeAllowed(range, sets, command) {
+  if (!validSliderRange(range) || !sliderManualCommands(sets).includes(command)) return false;
+  const declared = sliderDeclaredRanges(sets).find((item) => item.command === command);
+  if (!declared) return true;
+  const aligned = (value) => Math.abs(value - Math.round(value)) < 1e-7;
+  return range.min >= declared.min && range.max <= declared.max
+    && aligned((range.min - declared.min) / declared.step)
+    && aligned((range.max - declared.min) / declared.step)
+    && range.step >= declared.step && aligned(range.step / declared.step);
 }

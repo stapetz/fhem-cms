@@ -1,6 +1,6 @@
 import { showCmsModal } from '../js/modal-dialog.js';
 import { isValidName } from '../js/fhem-client.js';
-import { formatDateDisplay } from '../js/date-display.js';
+import { MODE_LABELS, thermostatMode } from '../js/thermostat-mode.js';
 import { widgetDesignCss, detailCardCss } from '../js/widget-design.js';
 import { dialogGroupStyles, titleVisibilityField } from '../js/dialog-groups.js';
 import { createManualFieldTracker, suggestedReading, thermostatTargetCommand } from '../js/device-suggestions.js';
@@ -49,10 +49,6 @@ function toNumber(value) {
   return Number.parseFloat(value);
 }
 
-const MODE_LABELS = {
-  auto: 'Auto', manual: 'Manuell', boost: 'Boost', day: 'Tag', night: 'Nacht',
-  eco: 'Eco', comfort: 'Komfort'
-};
 const MAX_MODES = ['auto', 'eco', 'comfort', 'boost', 'manual'];
 
 const escapeRegExp = (text) => text.replace(/[.*+?^${}()|[\]\\-]/g, '\\$&');
@@ -141,7 +137,7 @@ function thermostatControl(group, targetReading, selectedCommand) {
       if (match) {
         result.modeCommand = 'controlMode';
         result.modeDevice = item.name;
-        result.modes = (match[1] || match[2]).split(/[|,]/).filter((mode) => MODE_LABELS[mode]);
+        result.modes = (match[1] || match[2]).split(/[|,]/).filter((mode) => Object.hasOwn(MODE_LABELS, mode));
         break;
       }
     }
@@ -464,6 +460,7 @@ class FHEMCMSThermostat extends HTMLElement {
       this.sent = null;
       this.setStatus('');
     }
+    slider.setAttribute('aria-busy', String(this.pending || Boolean(this.sent)));
     if (!this.pending) {
       if (this.sent) {
         slider.value = String(control.values.length ? control.values.indexOf(this.sent.value) : this.sent.value);
@@ -484,6 +481,7 @@ class FHEMCMSThermostat extends HTMLElement {
     this.paintSlider(slider);
 
     const modeValue = read(config.readings.mode);
+    const modeDisplay = thermostatMode(modeValue);
     const select = root.querySelector('[data-mode-select]');
     const modeText = root.querySelector('[data-mode]');
     const canSetMode = Boolean(this.services) && control.modes.length > 0 && !this.staleSince;
@@ -499,16 +497,18 @@ class FHEMCMSThermostat extends HTMLElement {
         if (!control.modes.includes(modeValue)) {
           const unknown = document.createElement('option');
           unknown.value = '';
-          unknown.textContent = modeValue ? `Modus: ${modeValue}` : 'Betriebsart …';
+          unknown.textContent = modeDisplay.text || 'Betriebsart …';
           unknown.disabled = true;
           options.unshift(unknown);
         }
         select.replaceChildren(...options);
         select.value = control.modes.includes(modeValue) ? modeValue : '';
       }
+      select.setAttribute('aria-label', modeDisplay.pending ? 'Betriebsart, Bestätigung ausstehend' : 'Betriebsart');
       modeText.textContent = '';
     } else {
-      this.renderOptional('[data-mode]', 'Modus', modeValue, config.readings.mode);
+      modeText.textContent = config.readings.mode ? modeDisplay.text : '';
+      modeText.setAttribute('aria-label', modeDisplay.pending ? `${modeDisplay.text}, Bestätigung ausstehend` : modeDisplay.text);
     }
     const battery = config.readings.battery ? read(config.readings.battery) : undefined;
     const batteryBox = root.querySelector('[data-battery]');
@@ -545,11 +545,6 @@ class FHEMCMSThermostat extends HTMLElement {
     }
   }
 
-  renderOptional(selector, label, value, readingName) {
-    const element = this.shadowRoot.querySelector(selector);
-    element.textContent = readingName && value !== undefined && value !== '' ? `${label}: ${formatDateDisplay(value)}` : '';
-  }
-
   setStatus(message, isError = false) {
     const status = this.shadowRoot.querySelector('[data-status]');
     status.textContent = message;
@@ -568,10 +563,11 @@ class FHEMCMSThermostat extends HTMLElement {
     const value = this.control.values.length ? this.control.values[Number(slider.value)] : Number(slider.value);
     this.pendingTarget = {value, device: this.control.device, command: this.control.command};
     this.pending = true;
+    slider.setAttribute('aria-busy', 'true');
     this.paintSlider(slider);
     this.shadowRoot.querySelector('[data-target-out]').textContent = value.toFixed(1);
     this.shadowRoot.querySelector('[data-target-unit]').textContent = '°C';
-    this.setStatus('Wird gleich gesendet …');
+    this.setStatus('');
     window.clearTimeout(this.sendTimer);
     this.sendTimer = window.setTimeout(() => this.sendTarget(), SEND_DELAY_MS);
   }
@@ -584,16 +580,17 @@ class FHEMCMSThermostat extends HTMLElement {
     }
     this.modePending = true;
     select.disabled = true;
-    this.setStatus('Betriebsart wird gesendet …');
+    select.setAttribute('aria-busy', 'true');
+    this.setStatus('');
     try {
       await this.services.setCommand(control.modeDevice, control.modeCommand, select.value);
-      this.setStatus('Betriebsart gesendet, wartet auf Bestätigung des Geräts');
     } catch (error) {
       this.setStatus(error.message || 'Senden fehlgeschlagen', true);
     } finally {
       select.disabled = false;
       window.setTimeout(() => {
         this.modePending = false;
+        select.setAttribute('aria-busy', 'false');
         this.render();
       }, 3000);
     }
@@ -629,7 +626,6 @@ class FHEMCMSThermostat extends HTMLElement {
       await this.services.setTarget(this.widgetConfig, value, found ? found.device : this.widgetConfig.device, command);
       this.pending = false;
       this.sent = { value: Number.parseFloat(value), until: Date.now() + CONFIRM_WAIT_MS };
-      this.setStatus('Wert gesendet, wartet auf Bestätigung des Geräts');
     } catch (error) {
       this.pending = false;
       this.render();

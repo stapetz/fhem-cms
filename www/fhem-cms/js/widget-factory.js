@@ -10,6 +10,7 @@ import '../components/cms-table.js';
 import '../components/cms-slider.js';
 import '../components/cms-gauge.js';
 import '../components/cms-light-control.js';
+import '../components/cms-cover-card.js';
 import '../components/cms-slideshow.js';
 import '../components/cms-select.js';
 import '../components/cms-link.js';
@@ -142,7 +143,8 @@ export function isLiveWidget(widget) {
 }
 
 export function createWidgetElement(widget, services, snapshots, viewOnly) {
-  const tag = widget.type === 'fhem-switch' && widget.variant === 'light' ? 'cms-light-card' : tags.get(widget.type);
+  const tag = widget.type === 'fhem-switch' && widget.variant === 'light' ? 'cms-light-card'
+    : widget.type === 'smart-card' && widget.variant === 'cover' ? 'cms-cover-card' : tags.get(widget.type);
   const element = document.createElement(tag || 'p');
   if (tag) {
     element.services = services;

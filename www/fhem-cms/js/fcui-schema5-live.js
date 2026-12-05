@@ -31,8 +31,10 @@ export class Schema5LivePage {
     this.started = false;
     this.stopped = false;
     this.pending = false;
+    this.syncing = false;
     this.inFlight = null;
     this.refreshTimer = null;
+    this.refreshDelay = null;
     this.pollTimer = null;
   }
 
@@ -66,14 +68,27 @@ export class Schema5LivePage {
   }
 
   status() {
-    this.onStatus({ connection: this.connection, error: this.error, lastSuccess: this.lastSuccess });
+    this.onStatus({ connection: this.connection, error: this.error, lastSuccess: this.lastSuccess,
+      syncing: this.syncing });
+  }
+
+  resume() {
+    if (!this.started || this.stopped) return;
+    this.deviceRevision += 1;
+    this.syncing = true;
+    if (this.lastSuccess !== null) this.onUpdate(this.snapshots, this.lastSuccess);
+    this.status();
+    this.scheduleRefresh(0);
   }
 
   scheduleRefresh(delay = REFRESH_DEBOUNCE_MS) {
     if (!this.started || this.stopped) return;
+    if (this.refreshTimer !== null && this.refreshDelay === 0 && delay > 0) return;
     this.timers.clearTimeout(this.refreshTimer);
+    this.refreshDelay = delay;
     this.refreshTimer = this.timers.setTimeout(() => {
       this.refreshTimer = null;
+      this.refreshDelay = null;
       this.refresh().catch((error) => {
         if (this.stopped) return;
         this.stop();
@@ -102,7 +117,7 @@ export class Schema5LivePage {
       const reconnected = state === 'live' && this.connection !== 'live' && this.lastSuccess !== null;
       this.connection = state === 'live' ? 'live' : 'polling';
       this.status();
-      if (reconnected) this.scheduleRefresh();
+      if (reconnected) this.resume();
     });
   }
 
@@ -127,12 +142,14 @@ export class Schema5LivePage {
       this.snapshots = groupSnapshots(this.devices, results);
       this.lastSuccess = this.now();
       this.error = null;
+      this.syncing = false;
       this.onUpdate(this.snapshots, null);
       this.resubscribe();
       this.status();
     }, (error) => {
       if (this.stopped || generation !== this.generation || deviceRevision !== this.deviceRevision) return;
       this.error = (error instanceof Error ? error.message : String(error)) || 'Unbekannter Fehler';
+      this.syncing = false;
       this.onUpdate(this.snapshots, this.lastSuccess);
       this.status();
     }).finally(() => {

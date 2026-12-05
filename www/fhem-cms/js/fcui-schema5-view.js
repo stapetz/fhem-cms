@@ -7,6 +7,7 @@ import { observeSchema5Navigation } from './fcui-schema5-navigation-fit.js';
 import { navigationStyle, schema5PageBackground, setLiquidAppearance } from './fcui-schema5-appearance.js';
 import { cmsPageCanvas } from './fcui-freeform-layout.js';
 import { assetImageUrl } from './asset-contract.js';
+import { renderNavigationItem } from './navigation-item.js';
 
 export class Schema5View {
   constructor({ GridStack, root, status, config, client, services, browser = window, editing, onPageChange }) {
@@ -45,6 +46,9 @@ export class Schema5View {
       if (!this.active || !this.suspended || !event.persisted) return;
       this.browser.location.reload();
     };
+    this.onVisibilityChange = () => {
+      if (this.active && !this.suspended && !document.hidden) this.live?.resume();
+    };
   }
 
   pageFromHash() {
@@ -72,6 +76,7 @@ export class Schema5View {
     this.browser.addEventListener('hashchange', this.onHashChange);
     this.browser.addEventListener('pagehide', this.onPageHide);
     this.browser.addEventListener('pageshow', this.onPageShow);
+    document.addEventListener('visibilitychange', this.onVisibilityChange);
     try {
       await this.showPage(this.pageFromHash());
     } catch (error) {
@@ -104,13 +109,13 @@ export class Schema5View {
       const link = document.createElement('a');
       link.className = 'cms-nav-link';
       if (item.hidden === true) link.classList.add('cms-nav-hiddenpage');
+      link.href = `#/${page.id}`;
+      renderNavigationItem(link, page, item, this.services.iconUrl);
       if (editing && page.kiosk === true) {
         link.classList.add('cms-nav-kioskpage');
         link.title = 'Kioskseite: Live ohne Navigation';
         link.setAttribute('aria-label', `${item.label || page.title} (Kioskseite)`);
       }
-      link.href = `#/${page.id}`;
-      link.textContent = item.label || page.title;
       const width = config.navigation.itemWidth || item.width;
       const height = config.navigation.itemHeight || item.height;
       if (width) link.style.width = `min(calc(var(--cms-view-width) * ${Number(width) / 1200}), 100%)`;
@@ -187,11 +192,13 @@ export class Schema5View {
           view.update(snapshots, stale);
           this.modal?.view.update(snapshots, stale);
         },
-        ({ connection, error, lastSuccess }) => {
+        ({ connection, error, lastSuccess, syncing }) => {
           if (!this.active || generation !== this.generation) return;
           if (error) {
             const since = lastSuccess === null ? '' : ` · Anzeige veraltet seit ${new Date(lastSuccess).toLocaleTimeString('de-DE')}`;
             this.setStatus(`Daten nicht verfügbar: ${error}${since}`, true);
+          } else if (syncing) {
+            this.setStatus('Daten werden aktualisiert …');
           } else {
             this.setStatus(`Konfiguration geladen · ${connection === 'live' ? 'Live-Updates aktiv' : 'Aktualisierung alle 30 s'}`);
           }
@@ -288,6 +295,7 @@ export class Schema5View {
     this.browser.removeEventListener('hashchange', this.onHashChange);
     this.browser.removeEventListener('pagehide', this.onPageHide);
     this.browser.removeEventListener('pageshow', this.onPageShow);
+    document.removeEventListener('visibilitychange', this.onVisibilityChange);
     this.clearPage();
     document.documentElement.style.setProperty('--cms-page-image', 'none');
   }

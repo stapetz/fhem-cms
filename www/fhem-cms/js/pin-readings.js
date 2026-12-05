@@ -5,6 +5,7 @@ import { climateValue } from './climate-values.js';
 import { deviceStatus } from './device-status.js';
 import { formatSolarPower, normalizeSolarPower, parseSolarFlowNumber, solarPowerUnit } from './solar-power.js';
 import { gaugeReading } from './gauge.js';
+import { pendingModeReading, thermostatMode } from './thermostat-mode.js';
 
 export const PIN_READING_FIELDS = Object.freeze({
   thermostat: ['actual', 'target', 'valve', 'mode', 'battery'],
@@ -95,6 +96,11 @@ function pinReadingValue(widget, field, snapshots) {
   if (raw === null || raw === '') return {value: '–', unit: ''};
   const text = raw.replace(/[\u0000-\u001f\u007f]/g, '').slice(0, 256);
   if (!text) return {value: '–', unit: ''};
+  if (widget.type === 'fhem-select' && Object.hasOwn(widget.labels || {}, text)) {
+    return {value: formatDateDisplay(widget.labels[text]), unit: ''};
+  }
+  const pendingMode = pendingModeReading(field.reading, text);
+  if (pendingMode) return {value: pendingMode.text, unit: '', pending: true};
   if (widget.type === 'thermostat' && ['readings.actual', 'readings.target'].includes(field.key)
     && /^-?[0-9]+(\.[0-9]+)?$/.test(text.trim()) && Number.isFinite(Number(text))) {
     return {value: Number(text).toFixed(1), unit: '°C'};
@@ -104,14 +110,15 @@ function pinReadingValue(widget, field, snapshots) {
     return /^-?[0-9]+(\.[0-9]+)?$/.test(number) && Number.isFinite(Number(number))
       ? {value: String(Math.max(0, Math.min(100, Number(number)))), unit: '%'} : {value: '–', unit: ''};
   }
+  if (widget.type === 'thermostat' && field.key === 'readings.mode') {
+    const mode = thermostatMode(text);
+    return {value: mode.text || '–', unit: '', ...(mode.pending ? {pending: true} : {})};
+  }
   if (widget.type === 'fhem-slider') {
     const match = /^([-+]?(?:\d+(?:[.,]\d*)?|\.\d+))\s*%?$/.exec(text.trim());
     if (match && Number.isFinite(Number(match[1].replace(',', '.')))) {
       return {value: String(Number(match[1].replace(',', '.'))), unit: ''};
     }
-  }
-  if (widget.type === 'fhem-select' && Object.hasOwn(widget.labels || {}, text)) {
-    return {value: formatDateDisplay(widget.labels[text]), unit: ''};
   }
   if (widget.type === 'fhem-solarflow' || widget.type === 'fhem-solar-energy') {
     if (field.key === 'readings.status') return {value: formatDateDisplay(text), unit: ''};

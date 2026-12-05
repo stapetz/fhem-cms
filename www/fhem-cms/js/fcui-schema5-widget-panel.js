@@ -25,6 +25,8 @@ const WIDGET_TYPES = [
   ['battery-card', 'Batterie-Karte', 'battery', 4, 3, { variant: 'battery', device: '', reading: '' }],
   ['device-status-card', 'Gerätestatus-Karte', 'status', 4, 3, { variant: 'device-status', device: '', reading: '' }],
   ['climate-card', 'Raumklima-Karte', 'climate', 4, 3, { variant: 'climate', device: '', reading: '' }],
+  ['cover-card', 'Beschattungskarte', 'cover', 4, 5,
+    {variant:'cover', device:'', reading:'', positionCommand:'', upCommand:'', stopCommand:'', downCommand:''}],
   ['fhem-switch', 'Schalter', 's', 3, 2, { device: '', reading: 'state', on: 'on', off: 'off' }],
   ['light-card', 'Licht-/Schalter-Karte', 'light', 4, 3,
     { variant: 'light', device: '', reading: 'state', on: 'on', off: 'off', showLabel: true }],
@@ -327,7 +329,7 @@ export class Schema5WidgetPanel {
     const row = Math.max(Number(config.navigation.grid.row) + Number(config.navigation.grid.h),
       ...page.widgets.filter(widget => widget.grid).map((widget) => Number(widget.grid.row) + Number(widget.grid.h)));
     const scale = Number(config.settings.gridColumns) / 12;
-    const storedType = ['contact-card', 'battery-card', 'device-status-card', 'climate-card'].includes(type)
+    const storedType = ['contact-card', 'battery-card', 'device-status-card', 'climate-card', 'cover-card'].includes(type)
       ? 'smart-card' : type === 'light-card' ? 'fhem-switch' : type;
     const widget = { id: `${prefix}${number}`, type: storedType, ...structuredClone(fields),
       ...(this.#deviceFirst && this.#selectedDevice && type === 'thermostat'
@@ -505,7 +507,8 @@ export class Schema5WidgetPanel {
         if (title) title.after(label);
         else (form.querySelector('.config-group-fields') || form).prepend(label);
       }
-      if (widget.type !== 'smart-card' && !(widget.type === 'fhem-switch' && widget.variant === 'light')) {
+      if ((widget.type !== 'smart-card' || widget.variant === 'cover')
+        && !(widget.type === 'fhem-switch' && widget.variant === 'light')) {
         try {
           disposePreview = mountWidgetDialogPreview(item, widget, services, subtitleInput);
         } catch (error) {

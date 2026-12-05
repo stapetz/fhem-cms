@@ -1,5 +1,8 @@
 import { uniqueWidgetId } from './widget-ids.js';
 import { syncSharedFreeformSize } from './fcui-freeform-layout.js';
+import { ICON_NAME } from './fhem-client.js';
+import { openIconPicker } from './icon-picker.js';
+import { pageLiveUrl } from './page-live-url.js';
 
 function element(tag, text) {
   const result = document.createElement(tag);
@@ -10,6 +13,7 @@ function element(tag, text) {
 const FILE_NAME = /^[A-Za-z0-9_-]{1,64}$/;
 const FILE_NAME_HINT = 'Ungültiger Dateiname: erlaubt sind 1–64 Zeichen aus A–Z, a–z, 0–9, „_“ und „-“.';
 const CONTROL_CHARS = /[\x00-\x1f\x7f]/;
+let navigationUrlSequence = 0;
 
 /* Navigation bearbeiten: zentrale, kompakte Seitenverwaltung je Navigationspunkt.
    Reihenfolge (≡), Dateiname, Seitentitel, Beschriftung und Größen; neue Seiten
@@ -34,8 +38,10 @@ export class Schema5NavigationPanel {
   #closed = false;
   #requiresReload = false;
   #fitNavigation;
+  #services;
+  #iconPicker;
 
-  constructor({ root, controller, token, browser = window, onClose, fitNavigation }) {
+  constructor({ root, controller, token, browser = window, onClose, fitNavigation, services = {} }) {
     if (!root || root.children.length || !controller || typeof controller.snapshot !== 'function'
       || typeof controller.saveDraft !== 'function' || !browser || typeof browser.confirm !== 'function'
       || typeof onClose !== 'function') {
@@ -50,6 +56,7 @@ export class Schema5NavigationPanel {
     this.#token = token;
     this.#onClose = onClose;
     this.#fitNavigation = fitNavigation;
+    this.#services = services;
     this.#status = element('p');
     this.#status.setAttribute('role', 'status');
     this.#form = element('form');
@@ -105,6 +112,8 @@ export class Schema5NavigationPanel {
         file: page.id,
         title: page.title,
         label: item.label === undefined ? '' : String(item.label),
+        icon: item.icon || '',
+        display: item.display || 'text',
         width: item.width === undefined ? '' : String(item.width),
         height: item.height === undefined ? '' : String(item.height),
         show: item.hidden !== true,
@@ -147,7 +156,7 @@ export class Schema5NavigationPanel {
         this.#message(`Dateiname „${file}“ ist bereits vergeben.`, true);
         return;
       }
-      this.#rows.push({ page: { id: file, title, widgets: [] }, file, title, label: '', width: '', height: '', show: true, kiosk: false });
+      this.#rows.push({ page: { id: file, title, widgets: [] }, file, title, label: '', icon: '', display: 'text', width: '', height: '', show: true, kiosk: false });
       addTitle.value = '';
       addFile.value = '';
       this.#renderRows();
@@ -194,7 +203,7 @@ export class Schema5NavigationPanel {
   #values() {
     return JSON.stringify([this.#orientation.value, this.#sharedEnabled.checked,
       this.#shared.itemWidth.value, this.#shared.itemHeight.value,
-      this.#rows.map((row) => [row.file, row.title, row.label, row.width, row.height, row.show, row.kiosk])]);
+      this.#rows.map((row) => [row.file, row.title, row.label, row.width, row.height, row.show, row.kiosk, row.icon, row.display])]);
   }
 
   #moveRow(from, to) {
@@ -206,6 +215,8 @@ export class Schema5NavigationPanel {
   }
 
   #renderRows() {
+    this.#iconPicker?.abort();
+    this.#iconPicker = null;
     this.#rowsBox.replaceChildren();
     const head = element('div');
     head.className = 'cms-navedit-row cms-navedit-head';
@@ -224,11 +235,47 @@ export class Schema5NavigationPanel {
     duplicateSpace.className = 'cms-navedit-duplicatespace';
     const kioskHead = element('span', 'Im Kioskmodus anzeigen');
     kioskHead.className = 'cms-navedit-kiosk';
-    head.append(removeSpace, duplicateSpace, kioskHead);
+    const iconHead = element('span', 'Icon');
+    iconHead.className = 'cms-navedit-icon';
+    const displayHead = element('span', 'Darstellung');
+    displayHead.className = 'cms-navedit-display';
+    head.append(removeSpace, duplicateSpace, kioskHead, iconHead, displayHead);
     this.#rowsBox.append(head);
     this.#rows.forEach((row, index) => {
       const box = element('div');
       box.className = 'cms-navedit-row';
+      const urlGroup = element('div');
+      urlGroup.className = 'cms-navedit-kiosk-url';
+      const urlLabel = element('label', 'Live-URL nach Veröffentlichung');
+      const urlControls = element('div');
+      urlControls.className = 'cms-navedit-url-controls';
+      const urlInput = element('textarea');
+      urlInput.id = `cms-nav-live-url-${++navigationUrlSequence}`;
+      urlLabel.htmlFor = urlInput.id;
+      urlInput.rows = 3;
+      urlInput.readOnly = true;
+      urlInput.setAttribute('aria-label', `Live-URL für „${row.title || row.file}“`);
+      const copyUrl = element('button', 'URL kopieren');
+      copyUrl.type = 'button';
+      copyUrl.addEventListener('click', async () => {
+        try {
+          if (!pageLiveUrl(this.#browser.location?.href, row.file)
+            || typeof this.#browser.navigator?.clipboard?.writeText !== 'function') throw new Error('Zwischenablage nicht verfügbar');
+          await this.#browser.navigator.clipboard.writeText(urlInput.value);
+          this.#message('Live-URL kopiert.');
+        } catch {
+          this.#message('Kopieren fehlgeschlagen. Bitte die Live-URL manuell kopieren.', true);
+        }
+      });
+      urlControls.append(urlInput, copyUrl);
+      urlGroup.append(urlLabel, urlControls);
+      const updateUrl = () => {
+        const url = pageLiveUrl(this.#browser.location?.href, row.file);
+        urlGroup.hidden = !row.kiosk;
+        urlInput.value = url || 'Live-URL nicht verfügbar';
+        copyUrl.disabled = !url;
+      };
+      updateUrl();
       const grip = element('button', '≡');
       grip.type = 'button';
       grip.className = 'cms-navedit-grip';
@@ -255,6 +302,7 @@ export class Schema5NavigationPanel {
       ].map(([key, name, type, max]) => {
         const label = element('label');
         label.className = `cms-navedit-${key}`;
+        label.setAttribute('data-label', name);
         const input = element('input');
         input.setAttribute('aria-label', `${name} für „${row.title || row.file}“`);
         if (type === 'number') {
@@ -269,6 +317,7 @@ export class Schema5NavigationPanel {
         input.addEventListener('input', () => {
           row[key] = input.value;
           if (key === 'file') {
+            updateUrl();
             // Doppelte oder ungültige Dateinamen sofort melden, nicht erst beim Speichern.
             const duplicate = this.#rows.some((other) => other !== row && other.file === input.value);
             const invalid = !FILE_NAME.test(input.value);
@@ -286,6 +335,7 @@ export class Schema5NavigationPanel {
       });
       const showLabel = element('label');
       showLabel.className = 'cms-navedit-show';
+      showLabel.setAttribute('data-label', 'Anzeigen');
       const show = element('input');
       show.type = 'checkbox';
       show.checked = row.show;
@@ -297,6 +347,7 @@ export class Schema5NavigationPanel {
       showLabel.append(show);
       const kioskLabel = element('label');
       kioskLabel.className = 'cms-navedit-kiosk';
+      kioskLabel.setAttribute('data-label', 'Kiosk');
       const kiosk = element('input');
       kiosk.type = 'checkbox';
       kiosk.checked = row.kiosk;
@@ -304,6 +355,7 @@ export class Schema5NavigationPanel {
       kiosk.title = 'Im Kioskmodus anzeigen';
       kiosk.addEventListener('change', () => {
         row.kiosk = kiosk.checked;
+        updateUrl();
         this.#message(this.#values() !== this.#baseline ? 'Noch nicht gespeicherte Änderungen.' : '');
       });
       kioskLabel.append(kiosk);
@@ -346,12 +398,78 @@ export class Schema5NavigationPanel {
         const widgetIds = new Set(this.#rows.flatMap((entry) => entry.page.widgets.map((widget) => widget.id)));
         for (const widget of page.widgets) widget.id = uniqueWidgetId(widget.id, widgetIds);
         this.#rows.splice(index + 1, 0, {
-          page, file, title, label: '', width: row.width, height: row.height, show: row.show, kiosk: row.kiosk,
+          page, file, title, label: '', icon: row.icon, display: row.display, width: row.width, height: row.height, show: row.show, kiosk: row.kiosk,
         });
         this.#renderRows();
         this.#message('Noch nicht gespeicherte Änderungen.');
       });
-      box.append(grip, ...fields, showLabel, remove, duplicate, kioskLabel);
+      const iconLabel = element('div');
+      iconLabel.className = 'cms-navedit-icon';
+      iconLabel.setAttribute('data-label', 'Icon');
+      const iconButton = element('button');
+      iconButton.type = 'button';
+      iconButton.className = 'cms-navedit-icon-field';
+      iconButton.title = row.icon ? `Icon ändern: ${row.icon}` : 'Icon auswählen';
+      iconButton.setAttribute('aria-label', `Icon für „${row.title || row.file}“ auswählen`);
+      iconButton.setAttribute('aria-haspopup', 'dialog');
+      iconButton.setAttribute('aria-expanded', 'false');
+      iconButton.disabled = typeof this.#services.listIcons !== 'function' || typeof this.#services.iconUrl !== 'function';
+      const iconText = element('span', 'Wählen');
+      iconText.className = 'cms-navedit-icon-name';
+      iconButton.append(iconText);
+      const iconPreview = element('span');
+      iconPreview.className = 'cms-navedit-icon-preview';
+      iconPreview.title = row.icon || 'Kein Icon ausgewählt';
+      iconPreview.setAttribute('role', 'img');
+      iconPreview.setAttribute('aria-label', row.icon ? `Ausgewähltes Icon: ${row.icon}` : 'Kein Icon ausgewählt');
+      if (row.icon && typeof this.#services.iconUrl === 'function') {
+        const glyph = element('span');
+        glyph.className = 'cms-nav-icon';
+        glyph.setAttribute('aria-hidden', 'true');
+        glyph.style.setProperty('--cms-nav-icon-url', `url(${JSON.stringify(this.#services.iconUrl(row.icon))})`);
+        iconPreview.append(glyph);
+      } else {
+        iconPreview.classList?.add('is-empty');
+        iconPreview.textContent = '–';
+      }
+      iconButton.addEventListener('click', async () => {
+        try {
+          this.#iconPicker?.abort();
+          const picker = new AbortController();
+          this.#iconPicker = picker;
+          const icon = await openIconPicker({services:this.#services, title:`Icon für „${row.title || row.file}“`,
+            anchor:iconButton, signal:picker.signal, selected:row.icon});
+          if (this.#iconPicker === picker) this.#iconPicker = null;
+          if (icon === null || this.#closed || !this.#rows.includes(row)) return;
+          row.icon = icon;
+          if (!icon) row.display = 'text';
+          this.#renderRows();
+          this.#rowsBox.children[this.#rows.indexOf(row) + 1]?.querySelector?.('.cms-navedit-icon button')?.focus?.();
+          this.#message(this.#values() !== this.#baseline ? 'Noch nicht gespeicherte Änderungen.' : '');
+        } catch (error) {
+          this.#message(`Icon-Auswahl fehlgeschlagen: ${error.message || String(error)}`, true);
+        }
+      });
+      iconLabel.append(iconButton, iconPreview);
+      const displayLabel = element('label');
+      displayLabel.className = 'cms-navedit-display';
+      displayLabel.setAttribute('data-label', 'Darstellung');
+      const display = element('select');
+      display.setAttribute('aria-label', `Darstellung für „${row.title || row.file}“`);
+      for (const [value, text] of [['text', 'Text'], ['icon', 'Icon'], ['both', 'Icon und Text']]) {
+        const option = element('option', text);
+        option.value = value;
+        option.disabled = value !== 'text' && !row.icon;
+        display.append(option);
+      }
+      display.value = row.display;
+      display.addEventListener('change', () => {
+        row.display = display.value;
+        this.#message(this.#values() !== this.#baseline ? 'Noch nicht gespeicherte Änderungen.' : '');
+      });
+      displayLabel.append(display);
+      box.append(grip, ...fields.slice(0, 3), iconLabel, displayLabel, ...fields.slice(3),
+        showLabel, kioskLabel, duplicate, remove, urlGroup);
       this.#rowsBox.append(box);
     });
   }
@@ -417,6 +535,8 @@ export class Schema5NavigationPanel {
       if (row.label.length > 64 || CONTROL_CHARS.test(row.label)) {
         throw new Error(`Ungültige Beschriftung für „${row.file}“`);
       }
+      if ((row.icon && !ICON_NAME.test(row.icon)) || !['text', 'icon', 'both'].includes(row.display)
+        || (row.display !== 'text' && !row.icon)) throw new Error(`Ungültige Icon-Darstellung für „${row.file}“`);
       for (const [key, name, min, max] of [['width', 'Breite', 40, 600], ['height', 'Höhe', 24, 200]]) {
         const value = row[key];
         if (value === '') continue;
@@ -465,6 +585,8 @@ export class Schema5NavigationPanel {
     for (const row of this.#rows) {
       const item = { page: row.file };
       if (row.label) item.label = row.label;
+      if (row.icon) item.icon = row.icon;
+      if (row.display !== 'text') item.display = row.display;
       if (row.width !== '') item.width = Number(row.width);
       if (row.height !== '') item.height = Number(row.height);
       if (!row.show) item.hidden = true;
@@ -520,6 +642,8 @@ export class Schema5NavigationPanel {
   close() {
     if (this.#closed) return;
     this.#closed = true;
+    this.#iconPicker?.abort();
+    this.#iconPicker = null;
     this.#root.replaceChildren();
   }
 }

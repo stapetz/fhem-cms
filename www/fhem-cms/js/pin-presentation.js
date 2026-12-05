@@ -54,6 +54,8 @@ export function pinPresentation(widget, stale = false, snapshots = new Map(), se
     && ['contact', 'battery', 'device-status'].includes(widget.variant)
     ? allValues.filter(item => item.value === 'Unbekannt' || /^\d/.test(item.value))
       .map(item => ({...item, value:item.value.replace(/ · Batterie niedrig$/, '')})) : allValues;
+  const accessibleValues = allValues.map(item => item.pending
+    ? {...item, value: `${item.value}, Bestätigung ausstehend`} : item);
   return {
     label: widget.title || widget.config?.customTitle || widget.device || widget.id,
     ...(widget.subtitle ? {subtitle: widget.subtitle} : {}),
@@ -61,8 +63,8 @@ export function pinPresentation(widget, stale = false, snapshots = new Map(), se
     ...(widget.type === 'fhem-switch' && !allValues.length
       ? {accessibleValues: [{value: raw !== null && raw === widget.on ? 'An'
         : raw !== null && raw === widget.off ? 'Aus' : 'Zustand unbekannt', unit: ''}]}
-      : values.some((item, index) => item.value !== allValues[index]?.value)
-        || values.length !== allValues.length ? {accessibleValues: allValues} : {}),
+      : values.some((item, index) => item.value !== accessibleValues[index]?.value)
+        || values.length !== accessibleValues.length ? {accessibleValues} : {}),
     state: widget.type === 'fhem-switch' && raw === widget.on
       || widget.type === 'fhem-light' && raw === widget.onValue ? 'active' : 'normal',
     ...(widget.type === 'fhem-switch' && name

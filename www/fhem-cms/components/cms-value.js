@@ -2,6 +2,7 @@ import { showCmsModal } from '../js/modal-dialog.js';
 import { openPlaceholderPicker } from '../js/placeholder-picker.js';
 import { fittedContentCss, fitWidgetContent } from '../js/widget-content-fit.js';
 import { formatDateDisplay } from '../js/date-display.js';
+import { pendingModeReading } from '../js/thermostat-mode.js';
 
 import { unitInputCss, unitSuggestions } from '../js/unit-input.js';
 import { dialogGroupStyles, titleVisibilityField } from '../js/dialog-groups.js';
@@ -278,7 +279,10 @@ class FHEMCMSValue extends HTMLElement {
       return;
     }
     const raw = this.readingValue();
-    value.textContent = raw === null || raw === '' ? '–' : formatDateDisplay(raw);
+    const pendingMode = this.widgetConfig.type === 'fhem-value' ? pendingModeReading(this.widgetConfig.reading, raw) : null;
+    value.textContent = raw === null || raw === '' ? '–' : pendingMode?.text || formatDateDisplay(raw);
+    if (pendingMode) value.setAttribute('aria-label', `${pendingMode.text}, Bestätigung ausstehend`);
+    else value.removeAttribute('aria-label');
     this.shadowRoot.querySelector('[data-unit]').textContent =
       raw !== null && raw !== '' && this.widgetConfig.unit ? this.widgetConfig.unit : '';
     const tile = this.shadowRoot.querySelector('[data-tile]');

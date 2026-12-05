@@ -51,13 +51,13 @@ export class FHEMCMSLightControl extends LitElement {
   static styles = css`
     ${unsafeCSS(widgetDesignCss)}
     :host { display:block; min-width:0; min-height:0; color:var(--cms-text,inherit); }
-    .tile { box-sizing:border-box; gap:12px; padding:16px; }
+    .tile { box-sizing:border-box; gap:8px; padding:12px; }
     .tile[data-stale] { opacity:.72; border-style:dashed; }
     .tile header { align-items:flex-start; }
     .tile header h3 { font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","Segoe UI",Roboto,sans-serif; }
     .subtitle { flex:none; min-width:0; font-size:.75rem; line-height:1.2; font-weight:400;
       color:var(--cms-muted,#a5c9b2); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-    .body { display:grid; gap:12px; min-width:0; }
+    .body { display:grid; gap:8px; min-width:0; }
     .state-row { display:flex; align-items:center; justify-content:space-between; gap:8px; }
     .state { display:inline-flex; align-items:center; gap:8px; min-width:0; color:var(--cms-muted,#a5c9b2); }
     .state::before { content:""; width:12px; height:12px; flex:none; border-radius:50%; background:currentColor; opacity:.5; }
@@ -96,6 +96,15 @@ export class FHEMCMSLightControl extends LitElement {
       border-radius:50%; background:var(--cms-light-accent,#ffb300); box-shadow:0 0 0 1px var(--cms-frame,#7f8c84);
     }
     .details { justify-self:start; }
+    .presets { display:grid; grid-template-columns:repeat(auto-fit,minmax(48px,1fr)); max-height:48px; gap:8px; }
+    .preset { position:relative; min-width:48px; height:48px; padding:4px; display:grid; place-content:center; gap:2px; }
+    .preset[data-active="true"] { border:2px solid var(--cms-light-accent,#ffb300); box-shadow:0 0 0 2px var(--cms-accent,rgba(143,208,168,.35)); }
+    .preset-dot { width:18px; height:18px; border-radius:50%; background:var(--preset-color,#8fd0a8); border:1px solid var(--cms-frame,#7f8c84); }
+    .preset-label { max-width:5.5rem; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:.72rem; }
+    .preset-manager { display:grid; gap:8px; }
+    .preset-row { display:grid; grid-template-columns:minmax(48px,1fr) repeat(3,48px); gap:8px; align-items:center; }
+    .preset-row input { margin:0; }
+    .preset-row button { padding:8px; }
     .status { min-height:1.2em; margin:0; color:var(--cms-muted,#a5c9b2); font-size:.8rem; }
     .status[data-error] { color:var(--cms-danger,#ffb4a8); }
     dialog {
@@ -147,6 +156,7 @@ export class FHEMCMSLightControl extends LitElement {
     this.messageIsError = false;
     this.controlDrafts = new Map();
     this.sendTimers = new Map();
+    this.activePreset = '';
     this.isNew = false;
   }
 
@@ -243,7 +253,18 @@ export class FHEMCMSLightControl extends LitElement {
                 @input=${event => this.onControlInput('brightness', event.currentTarget.value)}
                 @change=${event => this.sendControl('brightness', event.currentTarget.value)}>
             </div>` : ''}
-          ${configuredColors ? html`
+          ${Array.isArray(config.presets) && config.presets.length ? html`
+            <div class="presets" aria-label="Lichtpresets">
+              ${config.presets.map(preset => html`<button type="button" class="preset" data-preset=${preset.id}
+                data-active=${this.activePreset === preset.id ? 'true' : 'false'}
+                aria-pressed=${this.activePreset === preset.id ? 'true' : 'false'}
+                title=${preset.label} ?disabled=${Boolean(this.stale) || !this.presetAllowed(preset)}
+                style=${`--preset-color:${rgbValue(preset.rgb) || '#8fd0a8'}`}
+                @click=${() => this.activatePreset(preset)}>
+                <span class="preset-dot" aria-hidden="true"></span><span class="preset-label">${preset.label}</span>
+              </button>`)}
+            </div>` : ''}
+          ${configuredColors || config.presets?.length ? html`
             <button class="details" type="button" data-open-colors ?disabled=${Boolean(this.stale)}
               @click=${this.openColorControls}>Farbe und Presets</button>` : ''}
           <p class="status" role="status" aria-live="polite" ?data-error=${this.messageIsError}>${status}</p>
@@ -278,6 +299,23 @@ export class FHEMCMSLightControl extends LitElement {
             </div>
           </fieldset>
           ${LIGHT_FEATURES.map(feature => this.renderFeatureConfig(feature))}
+          <fieldset class="config-group"><legend>Benutzer-Presets</legend>
+            <div class="config-group-fields"><button type="button" @click=${this.saveCurrentPreset}>Aktuellen Zustand als Preset speichern</button>
+              <div class="preset-manager">
+                ${(this.formDraft.presets || []).map((preset, index) => html`<div class="preset-row">
+                  <input aria-label="Presetname" maxlength="64" .value=${preset.label}
+                    @input=${event => this.updatePreset(index, 'label', event.currentTarget.value)}>
+                  <button type="button" title="Nach oben" aria-label="Nach oben" ?disabled=${index === 0}
+                    @click=${() => this.movePreset(index, -1)}>▲</button>
+                  <button type="button" title="Nach unten" aria-label="Nach unten"
+                    ?disabled=${index === (this.formDraft.presets || []).length - 1}
+                    @click=${() => this.movePreset(index, 1)}>▼</button>
+                  <button type="button" class="danger" title="Preset löschen" aria-label="Preset löschen"
+                    @click=${() => this.removePreset(index)}>×</button>
+                </div>`)}
+              </div>
+            </div>
+          </fieldset>
           <p class="error" data-error role="alert">${this.messageIsError ? this.message : ''}</p>
           <div class="actions">
             <button class="danger" type="button" ?hidden=${this.isNew} @click=${this.deleteWidget}>Entfernen</button>
@@ -387,6 +425,101 @@ export class FHEMCMSLightControl extends LitElement {
       ? `${value} (nicht verfügbar)` : value}));
   }
 
+  presetAllowed(preset) {
+    if (!preset || typeof preset !== 'object') return false;
+    if (preset.rgb) {
+      const mapping = this.config?.controls?.rgb;
+      if (!mapping || !this.supports('rgb', mapping.command)) return false;
+    }
+    if (preset.brightness !== undefined) {
+      const mapping = this.config?.controls?.brightness;
+      const range = mapping ? lightNumericRange(this.offers, mapping.command, 'brightness') : null;
+      const value = numericValue(String(preset.brightness));
+      if (!range || value === null || !lightValueOnStep(value, range)) return false;
+    }
+    if (preset.colorTemp !== undefined) {
+      const mapping = this.config?.controls?.colorTemp;
+      const range = mapping ? lightNumericRange(this.offers, mapping.command, 'colorTemp') : null;
+      const value = numericValue(String(preset.colorTemp));
+      if (!range || value === null || !lightValueOnStep(value, range)) return false;
+    }
+    return preset.on === undefined || typeof preset.on === 'boolean'
+      && this.supportsPower(preset.on ? this.config?.on : this.config?.off);
+  }
+
+  saveCurrentPreset() {
+    const presets = this.formDraft.presets || [];
+    if (presets.length >= 32) {
+      this.message = 'Es sind höchstens 32 Lichtpresets möglich';
+      this.messageIsError = true;
+      this.requestUpdate();
+      return;
+    }
+    const preset = {
+      id: `preset-${Date.now().toString(36)}-${presets.length + 1}`,
+      label: `Preset ${presets.length + 1}`,
+      on: this.stateKind === 'on',
+    };
+    const brightness = this.config?.controls?.brightness;
+    if (brightness) {
+      const range = lightNumericRange(this.offers, brightness.command, 'brightness');
+      const value = numericValue(this.controlValue('brightness'));
+      if (range && value !== null && lightValueOnStep(value, range)) preset.brightness = value;
+    }
+    const rgb = this.config?.controls?.rgb ? rgbValue(this.controlValue('rgb')) : '';
+    if (rgb) preset.rgb = rgb;
+    const colorTemp = this.config?.controls?.colorTemp;
+    if (colorTemp) {
+      const range = lightNumericRange(this.offers, colorTemp.command, 'colorTemp');
+      const value = numericValue(this.controlValue('colorTemp'));
+      if (range && value !== null && lightValueOnStep(value, range)) preset.colorTemp = value;
+    }
+    this.formDraft = {...this.formDraft, presets:[...presets, preset]};
+    this.message = '';
+    this.messageIsError = false;
+    this.requestUpdate();
+  }
+
+  updatePreset(index, field, value) {
+    const presets = structuredClone(this.formDraft.presets || []);
+    if (!presets[index]) return;
+    presets[index][field] = value;
+    this.formDraft = {...this.formDraft, presets};
+  }
+
+  removePreset(index) {
+    const presets = structuredClone(this.formDraft.presets || []);
+    presets.splice(index, 1);
+    this.formDraft = {...this.formDraft, presets};
+    this.requestUpdate();
+  }
+
+  movePreset(index, offset) {
+    const presets = structuredClone(this.formDraft.presets || []);
+    const target = index + offset;
+    if (target < 0 || target >= presets.length) return;
+    [presets[index], presets[target]] = [presets[target], presets[index]];
+    this.formDraft = {...this.formDraft, presets};
+    this.requestUpdate();
+  }
+
+  async activatePreset(preset) {
+    if (this.stale || !this.presetAllowed(preset)) {
+      this.message = 'Preset ist mit den aktuellen Gerätedaten nicht verfügbar';
+      this.messageIsError = true;
+      this.requestUpdate();
+      return;
+    }
+    this.activePreset = preset.id;
+    if (typeof preset.on === 'boolean') {
+      await this.sendCommand(preset.on ? this.config.on : this.config.off);
+    }
+    if (preset.brightness !== undefined) await this.sendControl('brightness', String(preset.brightness), true);
+    if (preset.rgb) await this.sendControl('rgb', preset.rgb, true);
+    if (preset.colorTemp !== undefined) await this.sendControl('colorTemp', String(preset.colorTemp), true);
+    this.requestUpdate();
+  }
+
   async openConfig({isNew = false} = {}) {
     this.isNew = isNew;
     this.message = '';
@@ -463,6 +596,7 @@ export class FHEMCMSLightControl extends LitElement {
       onValue: field('onValue').value,
       offValue: field('offValue').value,
       controls,
+      presets: structuredClone(this.formDraft.presets || []),
     };
   }
 
@@ -502,6 +636,29 @@ export class FHEMCMSLightControl extends LitElement {
     }
     const title = values.title;
     if (!validText(title, 64)) throw new Error('Ungültiger Titel');
+    if (!Array.isArray(values.presets) || values.presets.length > 32) {
+      throw new Error('Ungültige Preset-Liste');
+    }
+    const presetIds = new Set();
+    for (const preset of values.presets) {
+      if (!preset || !isValidName(preset.id) || presetIds.has(preset.id)
+        || !validText(preset.label, 64) || !preset.label.trim()) {
+        throw new Error('Presetname oder Preset-ID ist ungültig');
+      }
+      presetIds.add(preset.id);
+      if (Object.hasOwn(preset, 'on') && typeof preset.on !== 'boolean') {
+        throw new Error('Ungültiger Preset-Ein-/Aus-Zustand');
+      }
+      if (preset.rgb && !/^#?[0-9a-f]{6}$/i.test(preset.rgb)) {
+        throw new Error('Ungültiger Preset-Farbwert');
+      }
+      for (const field of ['brightness', 'colorTemp']) {
+        if (Object.hasOwn(preset, field)
+          && (typeof preset[field] !== 'number' || !Number.isFinite(preset[field]) || preset[field] < 0)) {
+          throw new Error(`Ungültiger Preset-Wert für ${field === 'brightness' ? 'Helligkeit' : 'Farbtemperatur'}`);
+        }
+      }
+    }
     const next = {
       id: this.config.id,
       type: 'fhem-light',
@@ -516,6 +673,7 @@ export class FHEMCMSLightControl extends LitElement {
     };
     if (title) next.title = title;
     if (form && !form.elements.showTitle.checked) next.showTitle = false;
+    if (values.presets.length) next.presets = values.presets;
     return next;
   }
 
@@ -596,6 +754,7 @@ export class FHEMCMSLightControl extends LitElement {
   }
 
   async togglePower() {
+    this.activePreset = '';
     const command = this.powerCommand(this.stateKind);
     if (!command) {
       this.message = 'Ein-/Aus-Befehl ist nicht verfügbar';
@@ -607,6 +766,7 @@ export class FHEMCMSLightControl extends LitElement {
   }
 
   onControlInput(feature, value) {
+    this.activePreset = '';
     this.controlDrafts.set(feature, value);
     this.message = '';
     this.messageIsError = false;
@@ -620,7 +780,8 @@ export class FHEMCMSLightControl extends LitElement {
     if (normalized) this.onControlInput('rgb', normalized);
   }
 
-  async sendControl(feature, value) {
+  async sendControl(feature, value, preserveActive = false) {
+    if (!preserveActive) this.activePreset = '';
     window.clearTimeout(this.sendTimers.get(feature));
     this.sendTimers.delete(feature);
     const mapping = this.config?.controls?.[feature];
@@ -658,7 +819,7 @@ export class FHEMCMSLightControl extends LitElement {
       }
     }
     this.controlDrafts.delete(feature);
-    this.message = 'Befehl wird gesendet';
+    this.message = '';
     this.messageIsError = false;
     this.requestUpdate();
     await this.sendCommand(command, safeValue);
@@ -678,7 +839,7 @@ export class FHEMCMSLightControl extends LitElement {
     }
     try {
       await this.services.setCommand(this.config.device, command, value);
-      this.message = 'Befehl gesendet; Bestätigung des Geräts steht aus';
+      this.message = '';
       this.messageIsError = false;
     } catch (error) {
       this.message = error.message || 'Senden fehlgeschlagen';

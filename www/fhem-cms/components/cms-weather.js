@@ -367,7 +367,7 @@ class FHEMCMSWeather extends HTMLElement {
         h3 { margin:0; font-size:clamp(.95rem,5cqi,1.3rem); overflow-wrap:anywhere; }
         .tile header h3 { font-size:clamp(1.4rem,4cqi,2rem); }
         .updated { margin-left:auto; max-width:100%; color:var(--cms-muted,#a5c9b2); font-size:.9em; overflow-wrap:anywhere; }
-        .badge { flex:none; border-radius:99px; padding:.15rem .45rem; font-size:.9em; font-weight:700; color:#241500; }
+        .badge { flex:none; min-width:48px; min-height:48px; border:0; border-radius:99px; padding:.15rem .45rem; font-size:.9em; font-weight:700; color:#241500; }
         .badge.minor { background:#ffeb3b; } .badge.moderate { background:#ff9800; }
         .badge.severe { background:#f44336; color:white; } .badge.extreme { background:#7e57c2; color:white; }
         .current { display:flex; flex-wrap:wrap; align-items:center; gap:clamp(.5rem,3cqi,1rem); min-width:0; padding:.5rem 0; }
@@ -472,7 +472,7 @@ class FHEMCMSWeather extends HTMLElement {
       </style>
       <article class="tile" data-tile>
         <button type="button" class="gear" data-open-config title="Widget konfigurieren" aria-label="DWD-Wetter konfigurieren">⚙</button>
-        <header><h3 data-title></h3><span data-alert-badge class="badge" hidden></span><span class="updated" data-updated></span></header>
+        <header><h3 data-title></h3><button type="button" data-alert-badge class="badge" aria-haspopup="dialog" hidden></button><span class="updated" data-updated></span></header>
         <p class="forecast-place" data-forecast-place hidden></p>
         <p class="message" data-message role="status">Wetterdaten werden geladen …</p>
         <div class="current" data-current hidden></div>
@@ -549,6 +549,7 @@ class FHEMCMSWeather extends HTMLElement {
     info.hidden = true;
     info.addEventListener('click', () => this.openDetails());
     this.shadowRoot.querySelector('header').append(info);
+    this.shadowRoot.querySelector('[data-alert-badge]').addEventListener('click', () => this.openDetails(true));
     this.shadowRoot.querySelector('[data-modal-close]').addEventListener('click', () => this.closeDetails());
     const modal = this.shadowRoot.querySelector('[data-modal]');
     modal.addEventListener('cancel', (event) => { event.preventDefault(); this.closeDetails(); });
@@ -698,11 +699,14 @@ class FHEMCMSWeather extends HTMLElement {
     const current = data?.current && typeof data.current === 'object' ? data.current : null;
     const alerts = Array.isArray(data?.alerts) ? data.alerts.filter(alert => alert && typeof alert === 'object') : [];
     const badge = this.shadowRoot.querySelector('[data-alert-badge]');
+    badge.disabled = !this.hasAttribute('view-only');
     if (config.showAlertsBanner && alerts.length) {
       const [label, severity] = iconForAlert(alerts[0]);
       badge.hidden = false;
       badge.className = `badge ${severity}`;
       badge.textContent = alerts.length > 1 ? `${alerts.length} Warnungen` : label;
+      badge.setAttribute('aria-label', `${badge.textContent} anzeigen`);
+      badge.title = 'Wetterwarnungen anzeigen';
     } else {
       badge.hidden = true;
       badge.textContent = '';
@@ -761,12 +765,14 @@ class FHEMCMSWeather extends HTMLElement {
     }
   }
 
-  openDetails() {
+  openDetails(alertsOnly = false) {
     const config = weatherConfig(this.widgetConfig);
-    if (!this.weatherData || !config.enableDetailPopup || !this.hasAttribute('view-only')) return;
+    if (!this.weatherData || !this.hasAttribute('view-only')
+      || (alertsOnly ? !config.showAlertsBanner || !Array.isArray(this.weatherData.alerts)
+        || !this.weatherData.alerts.some(alert => alert && typeof alert === 'object') : !config.enableDetailPopup)) return;
     const data = this.weatherData;
     const title = weatherTitle(this.widgetConfig);
-    this.shadowRoot.querySelector('[data-modal-title]').textContent = `${safeText(title, 160)} – Wetterdetails`;
+    this.shadowRoot.querySelector('[data-modal-title]').textContent = `${safeText(title, 160)} – ${alertsOnly ? 'Wetterwarnungen' : 'Wetterdetails'}`;
     const previousContent = this.shadowRoot.querySelector('[data-modal-content]');
     // A new scroll container cannot restore the position from the previous opening.
     const content = previousContent.cloneNode(false);
@@ -796,6 +802,12 @@ class FHEMCMSWeather extends HTMLElement {
       alertsSection.append(make('p', 'message', 'Keine aktiven Warnungen gemeldet.'));
     }
     content.append(alertsSection);
+
+    if (alertsOnly) {
+      content.append(make('p', 'source', 'Datenbasis: Deutscher Wetterdienst (DWD)'));
+      showCmsModal(this.shadowRoot.querySelector('[data-modal]'));
+      return;
+    }
 
     const current = data.current && typeof data.current === 'object' ? data.current : {};
     const currentSection = make('section', 'modal-section');

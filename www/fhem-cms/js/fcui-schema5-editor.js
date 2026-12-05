@@ -19,6 +19,7 @@ import { Schema5SettingsPreview } from './fcui-schema5-settings-preview.js';
 import { mountWizardDevicePreview } from './widget-dialog-preview.js';
 import { readGridPreference, writeGridPreference } from './grid-preference.js';
 import { validateVolvoGroups } from './volvoconnect.js';
+import { FtuiImportPanel } from './ftui-import-panel.js';
 import { placeWidgetTree, resizeWidgetTree } from './widget-tree-placement.js';
 
 export function createSchema5Editor({ GridStack, root, draftClient, liveClient, services, browser = window }) {
@@ -59,6 +60,7 @@ export class Schema5Editor {
   #arrange;
   #backup;
   #assets;
+  #ftuiImport;
   #gridToggle;
   #previewToggle;
   #publish;
@@ -168,6 +170,10 @@ export class Schema5Editor {
     this.#assets.type = 'button';
     this.#assets.textContent = 'Assetmanager';
     this.#assets.className = 'cms-button';
+    this.#ftuiImport = document.createElement('button');
+    this.#ftuiImport.type = 'button';
+    this.#ftuiImport.textContent = 'FTUI importieren …';
+    this.#ftuiImport.className = 'cms-button';
     this.#gridToggle = document.createElement('button');
     this.#gridToggle.type = 'button';
     this.#gridToggle.textContent = 'Raster anzeigen';
@@ -203,6 +209,7 @@ export class Schema5Editor {
     this.#setup.addEventListener('click', () => this.#openSetupWizard());
     this.#arrange.addEventListener('click', () => this.#arrangeWidgets());
     this.#backup.addEventListener('click', () => this.#openBackup());
+    this.#ftuiImport.addEventListener('click', () => this.#openFtuiImport());
     this.#assets.addEventListener('click', async () => {
       if (!this.#active || this.#suspended || this.#assets.disabled) return;
       this.#setActions(false, false);
@@ -302,6 +309,7 @@ export class Schema5Editor {
     this.#arrange.disabled = !enabled;
     this.#backup.disabled = !enabled;
     this.#assets.disabled = !enabled;
+    this.#ftuiImport.disabled = !enabled;
     this.#gridToggle.disabled = !enabled;
     this.#previewToggle.disabled = !enabled;
     this.#publish.disabled = !enabled || !hasDraft;
@@ -982,6 +990,43 @@ export class Schema5Editor {
     }
   }
 
+  #openFtuiImport() {
+    if (!this.#active || this.#suspended || !this.#view || this.#ftuiImport.disabled) return;
+    try {
+      const state = this.#controller.snapshot();
+      this.#generation += 1;
+      this.#setActions(false, false);
+      this.#view.stop();
+      this.#view = null;
+      this.#content.replaceChildren();
+      const container = this.#panelContainer('ftui-import');
+      this.#panel = new FtuiImportPanel({
+        root: container, controller: this.#controller, token: state.token, browser: this.#browser, services: this.#services,
+        services: { ...this.#services, ftuiDevices: () => this.#client.ftuiDevices(),
+          ftuiSources: (root, device) => this.#client.ftuiSources(root, device),
+          ftuiPage: (root, path, route) => this.#client.ftuiPage(root, path, route),
+          fuipMigration: device => this.#client.fuipMigration(device),
+          importDeviceMetadata: device => {
+            if (!/^[A-Za-z0-9_.-]{1,128}$/.test(device) || ['.', '..'].includes(device)) throw new Error('Ungültiges Mapping-Device');
+            return this.#client.jsonlist(device);
+          },
+          ftuiPagePreview: (root, path, route) => this.#client.ftuiPagePreview(root, path, route),
+          fuipPagePreview: (route, page) => this.#client.fuipPagePreview(route, page),
+          ftuiSourceUrl: (route, path) => this.#client.ftuiSourceUrl(route, path),
+          fuipSourceUrl: (route, page) => this.#client.fuipSourceUrl(route, page) },
+        onClose: ({ requiresReload }) => {
+          this.#panel = null;
+          Promise.resolve().then(() => requiresReload
+            ? this.#reload() : this.#display(this.#controller.snapshot(), this.#generation))
+            .catch(error => this.#error(error));
+        },
+      });
+    } catch (error) {
+      this.#content.replaceChildren();
+      this.#error(error);
+    }
+  }
+
   #openNavigation() {
     if (!this.#active || this.#suspended || !this.#view || this.#widgets.disabled) return;
     try {
@@ -994,7 +1039,7 @@ export class Schema5Editor {
       this.#content.replaceChildren();
       const container = this.#panelContainer('navigation');
       this.#panel = new Schema5NavigationPanel({
-        root: container, controller: this.#controller, token: state.token, browser: this.#browser,
+        root: container, controller: this.#controller, token: state.token, browser: this.#browser, services: this.#services,
         fitNavigation: (config) => this.#fitNavigation(config, view),
         onClose: ({ requiresReload }) => {
           this.#panel = null;

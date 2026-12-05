@@ -1,0 +1,14 @@
+{
+  "date": "2026-12-05",
+  "version": "1.19.1-dev",
+  "title": "Premium-GitHub-Pages-Demo",
+  "changes": [
+    "Interaktive GitHub-Pages-Demo als Freeform-Seiten mit Liquid-Glass-Design, Strandhintergrund und Containern (Refs #348).",
+    "Slideshow mit den bereitgestellten Bildern, fiktiver Messwert-Erzaehlung, Licht-, Jalousie- und Raumklima-Kacheln.",
+    "Floorplan mit angehaengter Grundrissgrafik und Thermostat-, Ventil-, Schalter-, Temperatur-, Jalousie- und Fenster-Pins.",
+    "Linien-, Stapel- und Tortengraphen mit simulierten Messwertverlaeufen sowie Gauge- und Chart-Ausstellungen.",
+    "Vollstaendiges SolarFlow mit Dach-, Garage- und Garten-Ertrag sowie Wettervorhersage fuer Oldenburg.",
+    "Freitextseite ueber fhem-cms mit Installation, fehlendem Zusatzserver und den Befehlen update add sowie update all.",
+    "Seite Villa Kunterbunt mit vollstaendigem eingebettetem Free-HTML-Inhalt aus dem angehaengten RTF."
+  ]
+}
