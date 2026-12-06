@@ -40,7 +40,7 @@ test('Solax readings expose PV strings, AC, battery, grid, and energy totals wit
   const solar = discoverReadingGroups([solax], 'solar')[0];
   assert.deepEqual(solar.values.map(({reading, value, unit}) => [reading, value, unit]), [
     ['pv_total_power', '104', 'W'], ['pv1Power', '32', 'W'], ['pv2Power', '72', 'W'],
-    ['acPower', '6.1', 'W'], ['batteryPower', '-5.0', 'W'], ['gridMeterPower', '-565', ''],
+    ['acPower', '6.1', 'W'], ['batteryPower', '-5.0', 'W'], ['gridMeterPower', '-565', 'W'],
     ['batterySOC', '12', '%'], ['energyToday', '0.2', 'kWh'], ['energyTotal', '54.0', 'kWh'],
     ['Solar_Energy_total', '4071.100', 'kWh'], ['energyConsumedTotal', '631', 'kWh'],
     ['energyFeedInTotal', '266', 'kWh'],
@@ -64,6 +64,10 @@ test('Solax direct and virtualSolar aliases expose source strings and energy sta
   assert.ok(solaxGroup.values.some(value => value.reading === 'grid_feed_in_power'));
   assert.equal(discoverBatteries([direct])[0].text, '12 %');
   assert.ok(virtualGroup.values.some(value => value.reading === 'EnergyGarage'));
+  assert.equal(virtualGroup.values.find(value => value.reading === 'EnergyGarage').label,
+    'Solarertrag Garage · Zählerstand');
+  assert.equal(virtualGroup.values.find(value => value.reading === 'EnergyDach').label,
+    'Solarertrag Dach · Zählerstand');
   assert.ok(virtualGroup.values.some(value => value.reading === 'statEnergyDachDay'));
   assert.ok(virtualGroup.values.some(value => value.reading === 'statEnergyDachYear'));
   assert.equal(discoverBatteries([direct])[0].text, '12 %');
@@ -74,24 +78,24 @@ test('switch groups require confirmed on/off capabilities and lamp groups use ex
     {name:'sw_12V_geraetehaus_Sw_04', alias:'12 V Schalter 4', fmTypes:['lamp','smarttogglebutton'],
       groups:['Schalter'], readings:{state:'off'}, sets:'on:noArg off:noArg toggle:noArg'},
     {name:'TaggedLamp', alias:'Lampe ohne Schaltangebot', fmTypes:['lamp'], readings:{brightness:'40'}},
-    {name:'Outlet', alias:'Steckdose', groups:['Schalter'], readings:{state:'on'}, sets:'on off'},
+    {name:'Outlet', alias:'Steckdose', genericDisplayType:'outlet', groups:['Schalter'], readings:{state:'on'}, sets:'on off'},
     {name:'Unknown', readings:{state:'unknown'}, sets:'on:noArg off:noArg'},
     {name:'NoOff', readings:{state:'off'}, sets:'on:noArg'},
   ];
   const switches = discoverReadingGroups(devices, 'switches');
   assert.deepEqual(switches.map(entry => entry.device), ['sw_12V_geraetehaus_Sw_04','Outlet']);
   assert.deepEqual(switches.map(entry => entry.values[0].value), ['Aus','Ein']);
+  assert.deepEqual(switches.map(entry => entry.control.reading), ['state','state']);
   const lights = discoverReadingGroups(devices, 'lights');
   assert.deepEqual(lights.map(entry => entry.device), ['sw_12V_geraetehaus_Sw_04','TaggedLamp']);
+  assert.equal(lights[0].deviceKind, 'light');
+  assert.equal(switches[1].deviceKind, 'plug');
   assert.equal(lights[1].control, null, 'lamp without confirmed on/off offers remains read-only');
   assert.equal(lights[1].values[0].value, '40');
 });
 
-test('generic FHEM groups show raw reading names without inferring semantics', () => {
+test('generic FHEM groups are rejected as widget topics', () => {
   const devices = [{name:'Outlet',alias:'Steckdose',room:'Haus',groups:['Schalter'],readings:{state:'off',power:'5 W'}},
     {name:'Sensor',groups:['Sensoren'],readings:{temperature:'21.2',humidity:'48'}}];
-  const switches = discoverReadingGroups(devices, 'fhem-group', 'Schalter');
-  assert.equal(switches.length, 1);
-  assert.deepEqual(switches[0].values.map(value => [value.reading,value.value]), [['power','5 W'],['state','off']]);
-  assert.throws(() => discoverReadingGroups(devices, 'fhem-group', ''), /FHEM-Gruppe/);
+  assert.throws(() => discoverReadingGroups(devices, 'fhem-group', 'Schalter'), /Gruppenauswahl/);
 });

@@ -1,0 +1,10 @@
+{
+  "date": "2026-12-06",
+  "version": "1.57.4-dev",
+  "title": "Solarwerte in Reading Groups klarer darstellen (Refs #356)",
+  "changes": [
+    "Solax-Leistung und Ertrag erhalten bestaetigte Einheiten.",
+    "Dach- und Garagen-Ertrag sind als Zaehler von Leistung getrennt.",
+    "Fehlende Teilanlagenleistung wird explizit als nicht verfuegbar markiert."
+  ]
+}
