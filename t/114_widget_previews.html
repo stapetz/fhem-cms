@@ -55,7 +55,7 @@ try {
   await settle();
   const cards = [...root.querySelectorAll('.cms-widget-choice-card')];
   const names = cards.map(card => card.querySelector('.cms-widget-choice').textContent);
-  check(cards.length === Object.keys(WIDGET_PREVIEWS).length - 1 && cards.length === 30
+  check(cards.length === Object.keys(WIDGET_PREVIEWS).length - 1 && cards.length === 31
     && !names.includes('Widget-Container'), 'every offered type has a preview; containers use their own action');
   check(JSON.stringify(names) === JSON.stringify([...names].sort((a,b) => a.localeCompare(b,'de'))),
     'widget names are sorted alphabetically');

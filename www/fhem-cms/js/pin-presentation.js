@@ -21,6 +21,7 @@ export const PIN_TYPES = Object.freeze({
   'fhem-calllist': {},
   weather: {},
   'system-monitor': {forceCard: true},
+  'battery-overview': {forceCard: true},
   'fhem-slider': {},
   'fhem-gauge': {forceCard: true},
   'fhem-select': {},

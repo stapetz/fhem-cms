@@ -70,6 +70,7 @@ export const WIDGET_PREVIEWS = {
     {config:{dataSource:'fhem_dwd',device:'Vorschau',forecastDays:3,showCurrentDetails:true}}],
   'system-monitor': ['Zeigt FHEM-Erreichbarkeit, Systemwerte und Status-Readings von Log-Devices.',
     {systemDevice:'Vorschau'}],
+  'battery-overview': ['Zeigt erkannte Batterie-Readings mit Status und Ladestand.', {}],
   text: ['Zeigt einen formatierten Textbaustein.',
     {html:'<h2>Willkommen</h2><p>Ein eigener Textbaustein.</p>'}],
   'fhem-container': ['Ordnet andere Widgets in benannten Inhaltsflächen an.',
@@ -93,6 +94,7 @@ const snapshots = new Map([['Vorschau',[{name:'Vorschau',readings,
 const icon = 'data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"%3E%3Ccircle cx="16" cy="16" r="10" fill="%23f59e0b"/%3E%3C/svg%3E';
 const now = Math.floor(Date.now() / 1000);
 const services = {
+  listAllDevices: async () => snapshots.get('Vorschau'),
   assetAction: async request => {
     if (request.op !== 'list') throw new Error('Assetänderungen sind in der Vorschau gesperrt');
     return {token:'0'.repeat(64),folders:[],assets:[],totalBytes:0,

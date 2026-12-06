@@ -1244,6 +1244,7 @@ sub FHEMCMS_ValidateConfig {
                             || $widget->{type} eq 'fhem-solar-energy' || $widget->{type} eq 'fhem-volvoconnect'
                             || $widget->{type} eq 'weather' || $widget->{type} eq 'fhem-graph'
                             || $widget->{type} eq 'system-monitor' || $widget->{type} eq 'smart-card' || $widget->{type} eq 'fhem-gauge'
+                            || $widget->{type} eq 'battery-overview'
                             || $widget->{type} eq 'fhem-light' || $widget->{type} eq 'fhem-slideshow'
                             || ($widgetTree && $widget->{type} eq 'fhem-container')))));
 
@@ -1290,6 +1291,8 @@ sub FHEMCMS_ValidateConfig {
                 $err = $widgetExact->($widget, 'Widget', ['id', 'type', 'config', 'grid'], []);
             } elsif ($widget->{type} eq 'system-monitor') {
                 $err = $widgetExact->($widget, 'Widget', ['id', 'type', 'systemDevice', 'grid'], ['title', 'showTitle', 'hiddenMetrics', 'metricMappings']);
+            } elsif ($widget->{type} eq 'battery-overview') {
+                $err = $widgetExact->($widget, 'Widget', ['id', 'type', 'grid'], ['title', 'showTitle']);
             } elsif ($widget->{type} eq 'fhem-icon') {
                 $err = $widgetExact->($widget, 'Widget', ['id', 'type', 'device', 'reading', 'states', 'grid'], ['title', 'showTitle']);
             } elsif ($widget->{type} eq 'fhem-table') {
@@ -1450,7 +1453,7 @@ sub FHEMCMS_ValidateConfig {
                         if (ref($widget->{hiddenMetrics}) ne 'ARRAY' || @{$widget->{hiddenMetrics}} > 21
                            || grep { !defined($_) || ref($_) || !$allowed{$_} || $seen{$_}++ } @{$widget->{hiddenMetrics}});
                 }
-            } elsif ($widget->{type} ne 'fhem-clock' && $widget->{type} ne 'fhem-slideshow' && $widget->{type} ne 'fhem-table' && $widget->{type} ne 'fhem-solar-energy'
+            } elsif ($widget->{type} ne 'battery-overview' && $widget->{type} ne 'fhem-clock' && $widget->{type} ne 'fhem-slideshow' && $widget->{type} ne 'fhem-table' && $widget->{type} ne 'fhem-solar-energy'
                 && $widget->{type} ne 'fhem-graph'
                 && $widget->{type} ne 'fhem-container'
                 && !($widget->{type} eq 'fhem-solarflow' && !exists($widget->{device}))) {
@@ -1467,7 +1470,8 @@ sub FHEMCMS_ValidateConfig {
                             || $widget->{label} =~ /[\x00-\x1f\x7f]/));
             }
             if ($widget->{type} eq 'text' || $widget->{type} eq 'fhem-html' || $widget->{type} eq 'fhem-link'
-                || $widget->{type} eq 'weather' || $widget->{type} eq 'system-monitor') {
+                || $widget->{type} eq 'weather' || $widget->{type} eq 'system-monitor'
+                || $widget->{type} eq 'battery-overview') {
                 # keine weiteren Felder
             } elsif ($widget->{type} eq 'fhem-button') {
                 return 'Ungueltiger Wert fuer command' if (!$isName->($widget->{command}));

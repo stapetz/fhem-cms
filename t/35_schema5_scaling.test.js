@@ -518,6 +518,7 @@ for (const [name, fixtures] of [
       ['64_widget_hierarchy.html', 80],
       ['44_placeholder_units.html', 384], ['45_solarflow_sizing.html', 868], ['46_unit_inputs.html', 998]]],
   ['long titles fit every widget preview', [['162_widget_titles.html', 250]]],
+  ['battery overview and reading groups load graph data on demand', [['163_reading_groups.html', 3]]],
   ['shared unit suggestions preserve free input and saved values',
     [['46_unit_inputs.html', 998]]],
   ['view and editor retain identical desktop geometry', [['47_view_editor_layout.html', 810]]],

@@ -39,8 +39,8 @@ try {
   const openPanel = () => new Schema5WidgetPanel({root,controller,services,pageId:'start',token:'test',onClose() {}});
   panel = openPanel();
   const names = [...root.querySelectorAll('.cms-widget-choice')].map(button => button.textContent);
-  check(names.length === 30 && names.includes('Anzeigeinstrument') && names.includes('Bild anzeigen / Slideshow')
-    && names.includes('Beschattungskarte'), 'All 30 widget choices, including Beschattungskarte, are covered');
+  check(names.length === 31 && names.includes('Batterieübersicht') && names.includes('Anzeigeinstrument') && names.includes('Bild anzeigen / Slideshow')
+    && names.includes('Beschattungskarte'), 'All 31 widget choices, including Batterieübersicht, are covered');
   panel.close();
   for (const name of names) {
     panel = openPanel();
@@ -107,7 +107,7 @@ try {
       +'brightness:colorpicker,BRI,0,1,255 rgb:colorpicker,RGB '
       +'color_temp:colorpicker,CT,153,1,500 preset:selectnumbers,0,1,15,0,lin'};
   for (const type of ['fhem-clock','fhem-slideshow','fhem-icon','fhem-table','fhem-solarflow','fhem-solar-energy',
-    'fhem-calllist','fhem-volvoconnect','weather','system-monitor','text','fhem-link','fhem-light','fhem-gauge']) {
+    'fhem-calllist','fhem-volvoconnect','weather','system-monitor','battery-overview','text','fhem-link','fhem-light','fhem-gauge']) {
     const config = {id:'existing',type,title:'Vorher',grid:{col:1,row:2,w:6,h:8},
       ...structuredClone(WIDGET_PREVIEWS[type][1])};
     live.pages[0].widgets = [config];

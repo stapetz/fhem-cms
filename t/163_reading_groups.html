@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="de"><meta charset="utf-8"><title>Reading Groups</title>
+<pre id="result">RUNNING</pre>
+<script type="module">
+import '../www/fhem-cms/components/cms-reading-groups.js';
+const output = document.querySelector('#result');
+let checks = 0, calls = 0;
+const check = (condition, message) => { if (!condition) throw new Error(message); checks++; };
+const wait = async predicate => {
+  for (let attempt = 0; attempt < 100; attempt++) {
+    if (predicate()) return;
+    await new Promise(resolve => setTimeout(resolve, 30));
+  }
+  throw new Error('Zeitüberschreitung');
+};
+const devices = [{name:'Room',alias:'Wohnzimmer',room:'Wohnzimmer',readings:{temperature:'21.2',humidity:'48',batteryPercent:'75'}},
+  {name:'Window',alias:'Fenster',readings:{battery:'nicht ok'}},
+  {name:'PV',alias:'Dach',readings:{power_pv:'1200 W',energy_pv:'4.5 kWh'}},
+  {name:'Mystery',readings:{battery:'3.2'}}];
+const services = {listAllDevices:async () => devices, history:async () => { calls++; return {points:[[100,1],[200,2]]}; },
+  saveWidget:async () => {}, deleteWidget:async () => {}};
+try {
+  const battery = document.createElement('cms-battery-overview');
+  battery.config = {id:'battery',type:'battery-overview',title:'Batterien'};
+  battery.services = services;
+  battery.setAttribute('view-only','');
+  battery.style.cssText = 'width:600px;height:400px';
+  document.body.append(battery);
+  await wait(() => battery.shadowRoot.querySelectorAll('.battery').length === 3);
+  const root = battery.shadowRoot;
+  check(root.querySelector('.good') && root.querySelector('.low') && root.querySelector('.unknown'), 'battery statuses use distinct icons');
+  check(root.textContent.includes('75 %') && root.textContent.includes('Batterie nicht OK')
+    && root.textContent.includes('Unbekannt'), 'battery values and unknown state remain explicit');
+  battery.services = {...services,listAllDevices:async () => { throw new Error('offline'); }};
+  await battery.refresh();
+  await battery.updateComplete;
+  check(root.querySelector('.tile').hasAttribute('data-stale') && root.textContent.includes('veraltet')
+    && root.textContent.includes('75 %'), 'refresh failure marks retained readings as stale');
+  battery.remove();
+  output.dataset.result = 'pass'; output.textContent = JSON.stringify({checks});
+} catch (error) { output.dataset.result = 'fail'; output.textContent = error.stack || error.message; }
+</script></html>

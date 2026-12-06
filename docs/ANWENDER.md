@@ -579,6 +579,18 @@ Die kopierte URL ohne Bearbeitungsmodus normal öffnen; ein zusätzlicher
 Kioskparameter ist nicht nötig. Kiosk blendet die CMS-Navigation aus,
 aktiviert aber nicht automatisch den Browser-Vollbildmodus.
 
+### Batterieübersicht
+
+Unter **Einfügen → Widget hinzufügen** zeigt die **Batterieübersicht** bekannte
+Batterie-Readings aller für den FHEMWEB-Zugang sichtbaren Geräte. Prozentwerte
+bis 20 % erscheinen rot, bis 50 % gelb, darüber grün. Bekannte Statuswerte
+wie `ok`, `low` und `nicht ok` erscheinen als Text; unbekannte Werte bleiben
+neutral. Einheitenlose Zahlen gelten nur bei eindeutig als Prozent benannten
+Readings wie `batteryPercent` und `batteryChargeLevel` als Prozentwerte. Eine
+Spannung oder ein nicht eindeutig zuordenbarer Wert erscheint als unbekannt.
+
+Die Geräteliste wird alle 60 Sekunden aktualisiert; bei Fehlern werden vorhandene Werte als veraltet markiert.
+
 ### FHEM- und Systemstatus
 
 Das Widget erstellt **niemals automatisch ein SYSMON-Device**. Wenn kein

@@ -1,0 +1,8 @@
+{
+  "date": "2026-12-06",
+  "version": "1.57.4-dev",
+  "title": "Batterieuebersicht (Refs #349)",
+  "changes": [
+    "Eine Batterieuebersicht zeigt erkannte Batterie-Readings mit Ladestand oder Status und kennzeichnet unbekannte Werte."
+  ]
+}

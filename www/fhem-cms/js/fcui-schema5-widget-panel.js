@@ -57,6 +57,7 @@ const WIDGET_TYPES = [
     showAlertsBanner: true, showCurrentDetails: true, enableDetailPopup: true,
   } }],
   ['system-monitor', 'FHEM- und Systemstatus', 'system', 6, 8, { systemDevice: '' }],
+  ['battery-overview', 'Batterieübersicht', 'batteries', 6, 8, {}],
   ['text', 'Textbaustein', 'x', 6, 2, { html: '' }],
   ['fhem-link', 'LinkWidget', 'k', 4, 3, { links: [] }],
 ];
