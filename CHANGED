@@ -18,7 +18,8 @@
 2026-12-06 - 1.57.4-dev: Reading Groups erweitert (Refs #350)
 - Reading Groups: Klima, Solar/Energie, Schalter und Lampen.
 - Listen/Kacheln per Symbol; Alias zuerst, Raum global optional.
-- Readings aktiv; Praezision global, Klimaverlauf standardmaessig an.
+- Reading-Namen optional (Default aus); Praezision global einstellbar.
+- Verlauf oeffnet cms-graph modal; Symbol nur bei numerischen Messwerten.
 - Tabellen zeigen Wert mit Einheit; Kacheln kompakter ausgerichtet.
 
 2026-12-06 - 1.57.4-dev: Demo-Darstellung
@@ -31,7 +32,7 @@
 
 2026-12-06 - 1.57.4-dev: Batterieuebersicht kompakter (Refs #349)
 - Kompakte Kacheln und Liste per Symbol; Batterien einzeln ausblendbar.
-- Geraetenamen kleiner; Raumangabe in Batteriekacheln entfernt.
+- Lange Geraetenamen gekuerzt; Raum aus Kacheln entfernt.
 - Gleiche Device-IDs erscheinen nur einmal.
 - batterySOC und battery_remain_capacity gelten als Prozent-Readings.
 
