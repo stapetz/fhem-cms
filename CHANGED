@@ -4,9 +4,16 @@
   und Diagramm zeigen ihre Zeitraumauswahl darunter.
 - Das Graph-Rastersymbol ist zentriert und bei Tortendiagrammen ausgeblendet.
 
-2026-12-06 - 1.57.4-dev: Reading Group (Refs #350)
-- Reading Groups zeigen erkannte Klima- oder Solarwerte als Tabelle oder
-  Kacheln und laden Verlaeufe erst beim Oeffnen.
+2026-12-06 - 1.57.4-dev: Numerische MAX-Setlisten im Schieberegler (Refs #351)
+- Gleichmaessige numerische Setlisten werden als Sliderbereich angeboten.
+- Unregelmaessige Setlisten bleiben ohne Slider.
+- Speichern schliesst den Dialog ohne Geraetebefehl.
+
+2026-12-06 - 1.57.4-dev: Reading Groups erweitert (Refs #350)
+- Reading Groups: Klima, Solar/Energie, Schalter, Lampen und FHEM-Gruppen.
+- Live-Ansicht wechselt Tabelle/Kacheln; Geraete und Readings ausblendbar.
+- Schalten nur bei bestaetigtem on/off-Zustand; Solar-Einheiten werden nicht
+  geraten.
 
 2026-12-06 - 1.57.4-dev: Demo-Darstellung
 - Die Demo verbessert Startseite, Grundriss und Widget-Schau und ergaenzt
@@ -15,6 +22,10 @@
 2026-12-06 - 1.57.4-dev: Demo und Widgetbeispiele (Refs #348)
 - Die Demo bietet einen direkten Wechsel zwischen Editor und Live-Ansicht sowie
   erweiterte Raum-, Energie- und Widgetbeispiele.
+
+2026-12-06 - 1.57.4-dev: Batterieuebersicht kompakter (Refs #349)
+- Kompakte Batteriezeilen; gleiche Device-IDs erscheinen nur einmal.
+- batterySOC und battery_remain_capacity gelten als Prozent-Readings.
 
 2026-12-06 - 1.57.4-dev: Batterieuebersicht (Refs #349)
 - Eine Batterieuebersicht zeigt erkannte Batterie-Readings mit Ladestand oder
