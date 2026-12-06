@@ -592,7 +592,8 @@ for (const [name, fixtures] of [
   ['FTUI import parser preserves bindings and keeps source documents inert',
     [['124_ftui_import_parser.html', 44]]],
   ['Navigation deletes populated pages only after confirmation and draft save',
-    [['125_page_delete.html', 18], ['125_page_delete.html?width=390', 18]]],
+    [['125_page_delete.html', 18], ['125_page_delete.html?width=1115', 18],
+      ['125_page_delete.html?width=834', 18], ['125_page_delete.html?width=390', 18]]],
   ['FTUI3 parser keeps directional bindings and transformations inert',
     [['126_ftui3_import_parser.html', 56]]],
   ['FTUI migration imports reviewed HTML pages as an append-only draft',
@@ -1971,6 +1972,7 @@ for (const [name, fixtures] of [
             width:fixture.includes('width=390') ? 390 : 1440,height:1000,deviceScaleFactor:1,mobile:false,
           })
           : fixture.startsWith('53_schema5_setup_wizard.html') || fixture.startsWith('57_settings_preview.html')
+            || fixture.startsWith('125_page_delete.html')
             || fixture.startsWith('120_system_monitor.html') || fixture.startsWith('140_asset_multiple.html')
             || fixture.startsWith('142_slideshow_widget.html')
           ? async command => {

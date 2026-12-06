@@ -124,7 +124,7 @@ for my $schema (5, 6) {
 }
 is(FHEMCMS_ValidateConfig($config, 6), undef, 'mixed pages, allowed overlap and exact canvas-edge placement');
 is($json->encode($config), $bytes, 'validation does not rewrite defaults or remembered grid positions');
-for my $schema (5, 6) {
+for my $schema (5, 6, 7) {
     my $candidate = $json->decode($bytes);
     pop(@{$candidate->{pages}});
     $candidate->{schemaVersion} = $schema;
@@ -137,6 +137,17 @@ for my $schema (5, 6) {
     for my $invalid (undef, '', 'other', 'tabs ', [], {}, JSON::PP::true) {
         $candidate->{navigation}{style} = $invalid;
         like(FHEMCMS_ValidateConfig($candidate, $schema), qr/Navigationsstil/, "schema $schema rejects invalid navigation style");
+    }
+    delete $candidate->{navigation}{style};
+    for my $display (qw(text icon both)) {
+        $candidate->{navigation}{items} = [{page => $candidate->{pages}[0]{id}, icon => 'light_light', display => $display}];
+        is(FHEMCMS_ValidateConfig($candidate, $schema), undef, "schema $schema accepts navigation icon $display");
+    }
+    for my $item ({icon => '../invalid', display => 'both'}, {display => 'icon'},
+        {icon => 'light_light', display => 'other'}, {icon => ''}, {icon => {}, display => 'both'}) {
+        $candidate->{navigation}{items} = [{page => $candidate->{pages}[0]{id}, %{$item}}];
+        like(FHEMCMS_ValidateConfig($candidate, $schema), qr/Navigations(?:icon|anzeige)/,
+            "schema $schema rejects invalid navigation icon settings");
     }
 }
 for my $enabled (JSON::PP::true, JSON::PP::false) {

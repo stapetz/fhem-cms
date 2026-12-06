@@ -151,6 +151,10 @@ for my $case (
 }
 $restored->{navigation}{items} = [{page => $restored->{pages}[0]{id}, label => 'Daheim', width => 120, height => 40}, ];
 is(FHEMCMS_ValidateConfig($restored), undef, 'accepts navigation items with label and size');
+{
+    local $restored->{navigation}{items} = [{page => $restored->{pages}[0]{id}, icon => 'light_light', display => 'both'}];
+    is(FHEMCMS_ValidateConfig($restored), undef, 'schema 4 accepts navigation icons');
+}
 for my $case (
     ['unknown page', [{page => 'nope'}], qr/unbekannte Seite/],
     ['duplicate item', [{page => $restored->{pages}[0]{id}}, {page => $restored->{pages}[0]{id}}], qr/Doppelter/],
