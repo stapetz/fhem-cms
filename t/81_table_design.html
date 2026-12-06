@@ -65,7 +65,7 @@ try {
       const titleStyle = getComputedStyle($('[data-title]'));
       check(getComputedStyle(tile).fontFamily === getComputedStyle(document.documentElement).fontFamily,
         `${theme}/${width}: shared system font stack`);
-      check(parseFloat(titleStyle.fontSize) >= 22.39 && parseFloat(titleStyle.fontSize) <= 32 && titleStyle.fontWeight === '700',
+      check(parseFloat(titleStyle.fontSize) >= 12 && parseFloat(titleStyle.fontSize) <= 32 && titleStyle.fontWeight === '700',
         `${theme}/${width}: title is bold and responsive`);
       const rowSize = parseFloat(getComputedStyle($('table')).fontSize);
       check(rowSize >= 16 && rowSize <= 24 && (width < 900 || rowSize >= 23),

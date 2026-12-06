@@ -72,7 +72,8 @@ try {
   const small = parseFloat(getComputedStyle(root.querySelector('table')).fontSize);
   measurements.push({ widget:'calllist', largeFont:large, smallFont:small });
   check(small >= 16 && small < large, `small text remains readable and scales: ${small}`);
-  check(parseFloat(getComputedStyle(root.querySelector('[data-title]')).fontSize) >= 22.39, 'title remains readable');
+  check(Math.abs(parseFloat(getComputedStyle(root.querySelector('[data-title]')).fontSize) - 12) < .1,
+    'title scales with the narrow widget');
   const html = create({type:'fhem-html', devices:[], html:'<p style="font-size:11px">Eigener Text</p>'});
   html.style.cssText = 'width:600px;height:300px';
   check(getComputedStyle(html.shadowRoot.querySelector('[data-content] p')).fontSize === '11px',

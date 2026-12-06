@@ -141,6 +141,7 @@ class FHEMCMSChart extends HTMLElement {
         ${unitInputCss}
         ${widgetDesignCss}
         .tile header { flex-wrap: wrap; }
+        .tile header h3[data-title] { flex: 0 0 100%; }
         .tile .controls { flex-wrap: wrap; min-width: 0; }
         .tile .controls select { width:auto; min-height:48px; max-width:100%; font-size:.75rem; }
         .tile .plot { flex: 1 0 160px; min-height: 160px; border-radius: 14px;

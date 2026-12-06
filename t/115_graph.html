@@ -70,6 +70,11 @@ try {
   check(root.querySelector('[data-title]').hidden && !root.querySelector('[data-title]').textContent,
     'missing title stays empty');
   graph.setAttribute('view-only', '');
+  const gridButton = root.querySelector('[data-grid]').getBoundingClientRect();
+  const gridIcon = root.querySelector('[data-grid] svg').getBoundingClientRect();
+  check(Math.abs(gridButton.left + gridButton.width / 2 - gridIcon.left - gridIcon.width / 2) < 1
+    && Math.abs(gridButton.top + gridButton.height / 2 - gridIcon.top - gridIcon.height / 2) < 1
+    && gridIcon.width >= 30, 'grid icon is centered and fills the touch target');
   const liveRangeBox = root.querySelector('[data-range]').getBoundingClientRect();
   const liveGranularityBox = root.querySelector('[data-granularity]').getBoundingClientRect();
   check(liveRangeBox.width <= 121 && liveGranularityBox.width <= 113
@@ -81,8 +86,11 @@ try {
   check(Math.abs(root.querySelector('.controls').getBoundingClientRect().right
     - root.querySelector('header').getBoundingClientRect().right) < 1,
     'untitled view-only time controls align to the right');
-  root.querySelector('[data-title]').textContent = 'Solaranlage';
+  root.querySelector('[data-title]').textContent = 'Solaranlage mit einem langen Titel';
   root.querySelector('[data-title]').hidden = false;
+  check(root.querySelector('[data-title]').getBoundingClientRect().bottom
+    <= root.querySelector('.controls').getBoundingClientRect().top,
+    'graph title is above the time controls');
   check(Math.abs(root.querySelector('.controls').getBoundingClientRect().right
     - root.querySelector('header').getBoundingClientRect().right) < 1,
     'time controls align to the right with a title');
@@ -181,6 +189,7 @@ try {
   check(writes === 0, 'preview does not save');
   form.elements.chartType.value = 'stack';
   form.elements.chartType.dispatchEvent(new Event('change', {bubbles:true}));
+  check(!root.querySelector('[data-grid-setting]').hidden, 'stack settings retain the grid option');
   check(root.querySelector('[data-aggregation]').hidden, 'pie aggregation hidden for stacks');
   check([...root.querySelectorAll('[data-line-only]')].every(control => control.hidden),
     'stack charts hide line styling, axis selection and fill without changing their values');
@@ -217,6 +226,7 @@ try {
   form.elements.aggregation.value = 'average';
   root.querySelector('[data-format]').value = 'round(2)';
   form.elements.chartType.dispatchEvent(new Event('change', {bubbles:true}));
+  check(root.querySelector('[data-grid-setting]').hidden, 'pie settings hide the grid option');
   check(!root.querySelector('[data-aggregation]').hidden, 'pie aggregation shown for pie charts');
   check([...form.elements.aggregation.options].map(option => option.value).join(',') === 'last,average,min,max',
     'pie aggregation offers last, average, minimum and maximum');
@@ -495,6 +505,7 @@ try {
     {points:[[1000,99]],summary:{last:99,average:99}}];
   const liveAggregation = root.querySelector('[data-live-aggregation]');
   graph.config = {...graph.config, chartType:'pie'};
+  check(root.querySelector('[data-grid]').hidden, 'pie chart hides the grid toggle');
   check(!liveAggregation.hidden && [...liveAggregation.options].map(option => option.value).join(',')
     === 'last,average,min,max', 'pie widget exposes all aggregation choices');
   graph.config = {...graph.config, chartType:'line'};

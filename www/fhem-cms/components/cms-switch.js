@@ -83,7 +83,7 @@ class FHEMCMSSwitch extends HTMLElement {
         ${fittedContentCss}
         .tile:has([data-switch-source]:not([hidden])) { padding: .5rem; gap: .25rem; }
         .tile:has([data-switch-source]:not([hidden])) header h3[data-title] {
-          font-size: clamp(1rem, 3cqw, 1.25rem); line-height: 1.2;
+          font-size: clamp(.75rem, 5cqi, 2rem); line-height: 1.2;
         }
         .tile:has([data-switch-source]:not([hidden])) .main { min-height: var(--cms-widget-main-height, 0px);
           flex: 1 1 var(--cms-widget-main-basis, 0px); }
@@ -623,7 +623,7 @@ class FHEMCMSLightCard extends FHEMCMSSwitch {
       .tile { padding: .5rem; gap: .25rem; }
       header { position: static; padding: 0 2.5rem 0 0; font-size: 1rem; }
       h3 { font-weight: 600; color: var(--cms-text, #edf4ef); }
-      .tile header h3[data-title] { font-size: clamp(1rem, 3cqw, 1.25rem); line-height: 1.2; }
+      .tile header h3[data-title] { font-size: clamp(.75rem, 5cqi, 2rem); line-height: 1.2; }
       .tile .main { justify-content: safe center; min-height: var(--cms-widget-main-height, 0px);
         flex: 1 1 var(--cms-widget-main-basis, 0px); }
       .toggle { min-width: 48px; min-height: 48px; justify-content: center; }

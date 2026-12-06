@@ -205,7 +205,8 @@ class FHEMCMSGraph extends HTMLElement {
           border-radius:.5rem; padding:.4rem; }
         button { cursor:pointer; min-height:44px; }
         button:focus-visible,select:focus-visible,input:focus-visible { outline:2px solid var(--cms-accent); outline-offset:2px; }
-        [data-grid] svg { width:20px; height:20px; display:block; fill:none; stroke:currentColor; stroke-width:1.6; }
+        [data-grid] { display:inline-grid; place-items:center; padding:0; }
+        [data-grid] svg { width:30px; height:30px; display:block; fill:none; stroke:currentColor; stroke-width:1.6; }
         :host([view-only]) [data-open-config] { display:none; }
         .plot { position:relative; flex:1; min-height:10rem; border-radius:.75rem; background:rgba(128,128,128,.08); }
         .plot svg { width:100%; height:100%; position:absolute; inset:0; touch-action:pan-y;
@@ -284,6 +285,7 @@ class FHEMCMSGraph extends HTMLElement {
         [hidden] { display:none !important; }
         ${unitInputCss}
         ${widgetDesignCss}
+        .tile header h3[data-title] { flex:0 0 100%; }
         .tile header .controls select[data-range] { width:7.5rem; font-size:.75rem; }
         .tile header .controls select[data-granularity] { width:7rem; font-size:.75rem; }
       </style>
@@ -306,7 +308,7 @@ class FHEMCMSGraph extends HTMLElement {
           <label>Zeitraum<select name="range"></select></label>
           <div class="granularity-grid">
             <label>Granularität<select name="granularity"></select></label>
-            <label>Raster anzeigen<input type="checkbox" name="showGrid"></label>
+            <label data-grid-setting>Raster anzeigen<input type="checkbox" name="showGrid"></label>
           </div>
           <label data-aggregation>Tortenwerte<select name="aggregation"></select></label>
           <label data-pie-labels>Bezeichner und Wert im Tortenstück einblenden<input type="checkbox" name="showPieLabels"></label>
@@ -362,6 +364,7 @@ class FHEMCMSGraph extends HTMLElement {
     $('[data-form]').addEventListener('change', () => {
       $('[data-aggregation]').hidden = $('[data-form]').elements.chartType.value !== 'pie';
       $('[data-pie-labels]').hidden = $('[data-form]').elements.chartType.value !== 'pie';
+      $('[data-grid-setting]').hidden = $('[data-form]').elements.chartType.value === 'pie';
       $('[data-stack-linear]').hidden = $('[data-form]').elements.chartType.value !== 'stack';
       this.updateRowControls();
       $('[data-config-from]').hidden = $('[data-config-to]').hidden = $('[data-form]').elements.range.value !== 'custom';
@@ -386,6 +389,7 @@ class FHEMCMSGraph extends HTMLElement {
     const aggregation = this.shadowRoot.querySelector('[data-live-aggregation]');
     aggregation.replaceChildren(...options(AGGREGATIONS, this.aggregation));
     aggregation.hidden = config.chartType !== 'pie';
+    this.shadowRoot.querySelector('[data-grid]').hidden = config.chartType === 'pie';
     this.shadowRoot.querySelector('[data-grid]').setAttribute('aria-pressed', String(this.showGrid));
     this.shadowRoot.querySelector('[data-live-custom]').hidden = !bounds;
     if (bounds) {
@@ -874,6 +878,7 @@ class FHEMCMSGraph extends HTMLElement {
     form.elements.aggregation.replaceChildren(...options(AGGREGATIONS, config.aggregation || 'last'));
     this.shadowRoot.querySelector('[data-aggregation]').hidden = form.elements.chartType.value !== 'pie';
     this.shadowRoot.querySelector('[data-pie-labels]').hidden = form.elements.chartType.value !== 'pie';
+    this.shadowRoot.querySelector('[data-grid-setting]').hidden = form.elements.chartType.value === 'pie';
     this.shadowRoot.querySelector('[data-stack-linear]').hidden = form.elements.chartType.value !== 'stack';
     form.elements.showPieLabels.checked = config.showPieLabels !== false;
     form.elements.stackLinear.checked = config.stackLinear === true;

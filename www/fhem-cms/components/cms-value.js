@@ -635,7 +635,7 @@ class FHEMCMSSensorCard extends FHEMCMSValue {
       .tile { padding: .5rem; gap: .25rem; }
       header { position: static; padding: 0 2.5rem 0 0; font-size: 1rem; }
       h3 { font-weight: 600; color: var(--cms-text, #edf4ef); }
-      .tile header h3[data-title] { font-size: clamp(1rem, 3cqw, 1.25rem); line-height: 1.2; }
+      .tile header h3[data-title] { font-size: clamp(.75rem, 5cqi, 2rem); line-height: 1.2; }
       .tile .main { justify-content: safe center; min-height: var(--cms-widget-main-height, 0px);
         flex: 1 1 var(--cms-widget-main-basis, 0px); }
       .fit-row { gap: .35em; }

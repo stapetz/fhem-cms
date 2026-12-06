@@ -44,6 +44,15 @@ in einer Zeile und verwendet den gemeinsamen Stil aus `dialog-groups.js`.
 Neue Widgets und Änderungen daran prüfen die Ausrichtung und das gespeicherte
 Ergebnis in Desktop- und Mobilansicht.
 
+Widgettitel nutzen die verfügbare Breite der Kachel und eine an deren Breite
+angepasste Schriftgröße. Mehrworttitel dürfen umbrechen, lange Einzelwörter
+werden bei Bedarf innerhalb der Kachel umgebrochen. Bedienelemente dürfen den
+Titel nicht auf eine schmale Spalte zusammendrücken; bei Graph und Diagramm
+stehen Zeitraum und Granularität unter dem Titel. Untertitel und Widgetinhalt
+bleiben getrennt und überdecken den Titel nicht. Diese Vorgabe gilt auch für
+neue Widgettypen, deren Vorschauen und kleine Kacheln. Browserregressionen
+prüfen lange Titel und Größenänderungen für alle registrierten Varianten.
+
 ### Widget-Auswahl und Vorschauen
 
 Jeder vorhandene und jeder kuenftige Widgettyp benoetigt in

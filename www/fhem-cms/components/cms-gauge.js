@@ -14,15 +14,15 @@ class FHEMCMSGauge extends LitElement {
   };
 
   static styles = css`
-    :host { display:block; min-width:0; min-height:0; height:100%; }
+    :host { display:block; min-width:0; min-height:0; height:100%; container-type:inline-size; }
     * { box-sizing:border-box; }
     .tile { display:flex; flex-direction:column; gap:4px; height:100%; min-height:0;
       padding:5%; container-type:size; border:1px solid var(--cms-frame,#7f8c84);
       border-radius:20px; background:var(--cms-surface,#202e27); color:var(--cms-text,#edf4ef); }
     .tile[data-stale] { opacity:.65; border-style:dashed; }
     header { min-width:0; }
-    h3 { margin:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font:inherit;
-      text-align:var(--cms-widget-title-align,left); }
+    header h3 { margin:0; min-width:0; font-size:clamp(.75rem,5cqi,2rem); line-height:1.2;
+      overflow-wrap:anywhere; text-align:var(--cms-widget-title-align,left); }
     .body { flex:1; min-height:0; display:flex; flex-direction:column; justify-content:center; gap:4px; }
     .number { text-align:center; font-size:clamp(12px, min(18cqh, 10cqw), 40px);
       font-variant-numeric:tabular-nums; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
