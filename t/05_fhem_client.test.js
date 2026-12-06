@@ -349,10 +349,12 @@ test('jsonlist exposes safe discovery hints and reports invalid metadata', async
   globalThis.fetch = async (url, options) => {
     if (!options.method) return new Response('', { headers: { 'X-FHEM-csrfToken': 'token' } });
     return new Response(JSON.stringify({Results:[
-      {Name:'Lamp', Attributes:{group:'Lampen, Büro, Lampen', genericDeviceType:'light', fm_type:'lamp,smarttogglebutton',
+      {Name:'Lamp', Attributes:{group:'Lampen, Büro, Lampen', genericDeviceType:'light', genericDisplayType:'light', fm_type:'lamp,smarttogglebutton',
         webCmd:'on:off'}, PossibleSets:'toggle', Readings:{state:{Value:'off'}}},
-      {Name:'Invalid', Attributes:{group:'Valid,\nInjected', genericDeviceType:'light\non', fm_type:'lamp\non'}, Readings:{}},
-      {Name:'TooLong', Attributes:{group:'a'.repeat(129), genericDeviceType:'b'.repeat(65)}, Readings:{}},
+      {Name:'Invalid', Attributes:{group:'Valid,\nInjected', genericDeviceType:'light\non',
+        genericDisplayType:'light\non', fm_type:'lamp\non'}, Readings:{}},
+      {Name:'TooLong', Attributes:{group:'a'.repeat(129), genericDeviceType:'b'.repeat(65),
+        genericDisplayType:'a'.repeat(65)}, Readings:{}},
       {Name:'TooMany', Attributes:{group:Array.from({length:51}, (_, i) => `g${i}`).join(',')}, Readings:{}},
     ]}));
   };
@@ -360,13 +362,15 @@ test('jsonlist exposes safe discovery hints and reports invalid metadata', async
   const [lamp, invalid, tooLong, tooMany] = await client.jsonlist('.*');
   assert.deepEqual(lamp.groups, ['Lampen', 'Büro']);
   assert.equal(lamp.genericDeviceType, 'light');
+  assert.equal(lamp.genericDisplayType, 'light');
   assert.deepEqual(lamp.fmTypes, ['lamp', 'smarttogglebutton']);
   assert.equal(lamp.sets, 'toggle', 'webCmd never adds available commands');
-  assert.deepEqual(invalid.metadataWarnings, ['group', 'genericDeviceType', 'fm_type']);
+  assert.deepEqual(invalid.metadataWarnings, ['group', 'genericDeviceType', 'genericDisplayType', 'fm_type']);
   assert.equal(Object.hasOwn(invalid, 'groups'), false);
   assert.equal(Object.hasOwn(invalid, 'genericDeviceType'), false);
+  assert.equal(Object.hasOwn(invalid, 'genericDisplayType'), false);
   assert.equal(Object.hasOwn(invalid, 'fmTypes'), false);
-  assert.deepEqual(tooLong.metadataWarnings, ['group', 'genericDeviceType']);
+  assert.deepEqual(tooLong.metadataWarnings, ['group', 'genericDeviceType', 'genericDisplayType']);
   assert.deepEqual(tooMany.metadataWarnings, ['group']);
 });
 

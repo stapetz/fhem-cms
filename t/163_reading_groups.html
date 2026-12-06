@@ -17,6 +17,7 @@ const wait = async predicate => {
 const devices = [{name:'Room',alias:'Wohnzimmer',room:'Wohnzimmer',groups:['Sensors'],readings:{temperature:'21.2',humidity:'48',batteryPercent:'75'}},
   {name:'Window',alias:'Fenster',readings:{battery:'nicht ok'}},
   {name:'PV',alias:'Dach',readings:{power_pv:'1200 W',energy_pv:'4.5 kWh'}},
+  {name:'GarageEnergy',alias:'Solar Garage',room:'Solar',readings:{EnergyGarage:'6000.946'}},
   {name:'Mystery',readings:{battery:'3.2'}}];
 const services = {actionsAllowed:true, listAllDevices:async () => devices, history:async () => { calls++; return {points:[[100,1],[200,2]]}; },
   saveWidget:async () => {}, deleteWidget:async () => {}};
@@ -46,22 +47,24 @@ try {
   await wait(() => group.shadowRoot.querySelector('.entry'));
   check(group.shadowRoot.textContent.includes('21.2 °C') && group.shadowRoot.textContent.includes('48 %'), 'climate readings shown');
   check(calls === 0 && !group.shadowRoot.querySelector('cms-graph'), 'no graph data requested before expansion');
-  const liveLayout = group.shadowRoot.querySelector('select[aria-label="Ansicht der Reading Group"]');
-  check(liveLayout?.value === 'tiles', 'live view starts with the configured layout');
-  liveLayout.value = 'table';
-  liveLayout.dispatchEvent(new Event('change', {bubbles:true}));
+  const liveLayout = group.shadowRoot.querySelector('[data-layout="table"]');
+  check(group.shadowRoot.querySelector('[data-layout="tiles"]')?.getAttribute('aria-pressed') === 'true',
+    'live view starts with the configured layout');
+  liveLayout.click();
   await group.updateComplete;
   const climateTable = group.shadowRoot.querySelector('table');
-  check(climateTable?.textContent.includes('21.2 °C') && climateTable.textContent.includes('48 %')
-    && !climateTable.textContent.includes('Temperatur:') && !climateTable.textContent.includes('Luftfeuchte:'),
-  'live table switch shows concise climate values');
+  const climateRows = [...(climateTable?.querySelectorAll('tbody tr') || [])];
+  check(climateRows.length === 2 && climateRows[0].children[2].textContent.trim() === '21.2'
+    && climateRows[0].children[3].textContent.trim() === '°C'
+    && climateRows[1].children[2].textContent.trim() === '48' && climateRows[1].children[3].textContent.trim() === '%',
+  'live list shows one reading per row with its device');
   group.config = {...group.config, hiddenItems:[{device:'Room',reading:'humidity'}]};
   await group.updateComplete;
-  check(group.shadowRoot.querySelector('table')?.textContent.includes('21.2 °C')
-    && !group.shadowRoot.querySelector('table')?.textContent.includes('48 %'), 'hidden readings are omitted from live data');
+  const hiddenRows = [...(group.shadowRoot.querySelectorAll('tbody tr') || [])];
+  check(hiddenRows.length === 1 && hiddenRows[0].textContent.includes('21.2')
+    && !hiddenRows[0].textContent.includes('humidity'), 'hidden readings are omitted from live data');
   group.config = {...group.config, hiddenItems:[]};
-  liveLayout.value = 'tiles';
-  liveLayout.dispatchEvent(new Event('change', {bubbles:true}));
+  group.shadowRoot.querySelector('[data-layout="tiles"]').click();
   await group.updateComplete;
   group.shadowRoot.querySelector('.entry button').click();
   await wait(() => calls === 2);
@@ -83,10 +86,23 @@ try {
   group.config = {...group.config,topic:'solar',layout:'tiles'};
   await group.updateComplete;
   check(group.shadowRoot.textContent.includes('1200 W') && group.shadowRoot.textContent.includes('4.5 kWh'), 'solar group renders known readings');
+  group.config = {...group.config,layout:'table'};
+  await group.updateComplete;
+  const solarRows = [...group.shadowRoot.querySelectorAll('tbody tr')].map(row => row.textContent.replace(/\s+/g,' ').trim());
+  check(solarRows.some(row => row.includes('PV-Gesamtleistung') && row.includes('1200') && row.includes('W')),
+    'solar list shows current PV power and its unit');
+  check(solarRows.some(row => row.includes('Solarertrag Garage · Zählerstand') && row.includes('6000.946'))
+    && solarRows.some(row => row.includes('PV-Leistung Garage') && row.includes('Nicht verfügbar')),
+  'area yield counters are distinct from unavailable area power');
+  group.config = {...group.config,layout:'tiles'};
+  await group.updateComplete;
   await group.openConfig();
   check(group.shadowRoot.querySelector('dialog').open, 'configuration dialog opens');
   const hideReading = group.shadowRoot.querySelector('input[data-hide-reading="power_pv"]');
-  check(Boolean(hideReading), 'configuration offers per-reading visibility checkboxes');
+  check(Boolean(hideReading) && !group.shadowRoot.querySelector('.source-device details'),
+    'configuration always exposes device and reading sources without expanding rows');
+  check(group.shadowRoot.querySelector('.source-id')?.textContent.includes('PV'),
+    'configuration names the source device');
   hideReading.checked = true;
   hideReading.dispatchEvent(new Event('change', {bubbles:true}));
   check(group.collectWidget().hiddenItems.some(item => item.device === 'PV' && item.reading === 'power_pv'),
@@ -97,25 +113,36 @@ try {
   check(!group.shadowRoot.querySelector('dialog').open, 'configuration cancels without writing');
   group.config = {...group.config,topic:'fhem-group',groupName:'Sensors',layout:'table',hiddenItems:[]};
   await group.updateComplete;
-  check(group.shadowRoot.querySelector('table')?.textContent.includes('temperature: 21.2')
-    && group.shadowRoot.querySelector('table')?.textContent.includes('humidity: 48'),
-  'generic group shows raw names and values from the chosen FHEM group');
+  check(group.shadowRoot.textContent.includes('FHEM-Gruppen werden nicht mehr automatisch zusammengefasst')
+    && !group.shadowRoot.querySelector('table'), 'legacy FHEM group is replaced by a reconfiguration notice');
   await group.openConfig();
-  check(group.shadowRoot.querySelector('select[name="groupName"]')?.value === 'Sensors',
-    'generic group selector retains the selected FHEM group');
+  check(group.shadowRoot.querySelector('select[name="topic"]')?.value === '',
+    'legacy group requires an explicit new topic choice');
   group.closeConfig();
-  const switchDevice = {name:'Outlet',alias:'Steckdose',room:'Haus',readings:{state:'off'},sets:'on:noArg off:noArg'};
+  const switchDevice = {name:'Outlet',alias:'Steckdose',room:'Haus',genericDisplayType:'outlet',
+    readings:{state:'off'},sets:'on:noArg off:noArg'};
   const sentCommands = [];
   const switches = document.createElement('cms-reading-group');
-  switches.config = {id:'switches',type:'reading-group',topic:'switches',layout:'table',showGraphs:false};
+  switches.config = {id:'switches',type:'reading-group',topic:'switches',layout:'table',showGraphs:false,showSwitches:true};
   switches.services = {...services,actionsAllowed:true,listAllDevices:async () => [switchDevice],
     setCommand:async (device,command) => { sentCommands.push([device,command]); switchDevice.readings.state = command; }};
   switches.setAttribute('view-only','');
   switches.style.cssText = 'width:600px;height:400px';
   document.body.append(switches);
   await wait(() => switches.shadowRoot.querySelector('table button'));
+  check(switches.shadowRoot.querySelector('.state-icon.plug.off')?.getAttribute('aria-label') === 'Steckdose ausgeschaltet',
+    'off outlet uses a muted plug icon with an accessible state');
+  await switches.openConfig();
+  const showSwitches = switches.shadowRoot.querySelector('input[name="showSwitches"]');
+  check(showSwitches?.checked, 'switch control visibility is configurable');
+  showSwitches.checked = false;
+  showSwitches.dispatchEvent(new Event('change', {bubbles:true}));
+  check(switches.collectWidget().showSwitches === false, 'switch control toggle is stored in the draft');
+  switches.closeConfig();
+  switches.config = {...switches.config,showSwitches:true};
+  await switches.updateComplete;
   switches.shadowRoot.querySelector('table button').click();
-  await wait(() => sentCommands.length === 1 && switches.shadowRoot.querySelector('table').textContent.includes('Ein'));
+  await wait(() => sentCommands.length === 1 && switches.shadowRoot.querySelector('.state-icon.plug.on'));
   check(JSON.stringify(sentCommands) === JSON.stringify([['Outlet','on']]), 'live group sends only the confirmed on command');
   battery.remove(); group.remove(); switches.remove();
   output.dataset.result = 'pass'; output.textContent = JSON.stringify({checks});

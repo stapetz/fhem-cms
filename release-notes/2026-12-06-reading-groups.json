@@ -3,8 +3,8 @@
   "version": "1.57.4-dev",
   "title": "Reading Groups erweitert (Refs #350)",
   "changes": [
-    "Reading Groups: Klima, Solar/Energie, Schalter, Lampen und FHEM-Gruppen.",
-    "Live-Ansicht wechselt Tabelle/Kacheln; Geraete und Readings ausblendbar.",
-    "Schalten nur bei bestaetigtem on/off-Zustand; Solar-Einheiten werden nicht geraten."
+    "Reading Groups: Klima, Solar/Energie, Schalter und Lampen.",
+    "Liste/Kacheln direkt umschaltbar; Quellen im Editor immer sichtbar.",
+    "Stecker- und Lampenicons zeigen bestaetigte Zustaende; Bedienung optional."
   ]
 }

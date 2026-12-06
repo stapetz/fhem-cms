@@ -1295,7 +1295,7 @@ sub FHEMCMS_ValidateConfig {
                 $err = $widgetExact->($widget, 'Widget', ['id', 'type', 'grid'], ['title', 'showTitle']);
             } elsif ($widget->{type} eq 'reading-group') {
                 $err = $widgetExact->($widget, 'Widget', ['id', 'type', 'topic', 'layout', 'showGraphs', 'grid'],
-                    ['title', 'showTitle', 'hiddenItems', 'groupName']);
+                    ['title', 'showTitle', 'hiddenItems', 'groupName', 'showSwitches']);
             } elsif ($widget->{type} eq 'fhem-icon') {
                 $err = $widgetExact->($widget, 'Widget', ['id', 'type', 'device', 'reading', 'states', 'grid'], ['title', 'showTitle']);
             } elsif ($widget->{type} eq 'fhem-table') {
@@ -1462,6 +1462,7 @@ sub FHEMCMS_ValidateConfig {
                 return 'Ungueltige Gruppendarstellung' if (!defined($widget->{layout}) || ref($widget->{layout})
                     || $widget->{layout} !~ /\A(?:table|tiles)\z/);
                 return 'Ungueltige Verlaufsauswahl' if (!$isBool->($widget->{showGraphs}));
+                return 'Ungueltige Schalterauswahl' if (exists($widget->{showSwitches}) && !$isBool->($widget->{showSwitches}));
                 if ($widget->{topic} eq 'fhem-group') {
                     return 'Ungueltige FHEM-Gruppe' if (!defined($widget->{groupName}) || ref($widget->{groupName})
                         || $widget->{groupName} !~ /\A[^\x00-\x1f\x7f]{1,64}\z/);

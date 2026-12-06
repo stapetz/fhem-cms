@@ -457,6 +457,15 @@ export class FhemClient {
             genericDeviceType = attributes.genericDeviceType;
           }
         }
+        let genericDisplayType;
+        if (attributes.genericDisplayType !== undefined) {
+          if (typeof attributes.genericDisplayType !== 'string'
+            || !['switch','outlet','light','blind','speaker','thermostat'].includes(attributes.genericDisplayType)) {
+            metadataWarnings.push('genericDisplayType');
+          } else {
+            genericDisplayType = attributes.genericDisplayType;
+          }
+        }
         let fmTypes;
         if (attributes.fm_type !== undefined) {
           if (typeof attributes.fm_type !== 'string' || attributes.fm_type.length > 512
@@ -473,6 +482,7 @@ export class FhemClient {
         }
         return { name: item.Name, alias, type, room, rooms, parent, readings, sets,
           ...(groups ? { groups } : {}), ...(genericDeviceType ? { genericDeviceType } : {}),
+          ...(genericDisplayType ? { genericDisplayType } : {}),
           ...(fmTypes ? { fmTypes } : {}),
           ...(metadataWarnings.length ? { metadataWarnings } : {}),
           ...(Object.keys(readingTimes).length ? { readingTimes } : {}) };

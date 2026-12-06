@@ -21,7 +21,7 @@ for my $schema (5, 6, 7) {
     for my $newWidget (
         {id => 'batteries', type => 'battery-overview', grid => {col => 1, row => 2, w => 4, h => 4}},
         {id => 'groups', type => 'reading-group', topic => 'temperature', layout => 'tiles',
-            showGraphs => JSON::PP::true, hiddenItems => [{device => 'Room', reading => ''},
+            showGraphs => JSON::PP::true, showSwitches => JSON::PP::false, hiddenItems => [{device => 'Room', reading => ''},
                 {device => 'Room', reading => 'humidity'}], grid => {col => 1, row => 2, w => 4, h => 4}},
         {id => 'switches', type => 'reading-group', topic => 'switches', layout => 'table',
             showGraphs => JSON::PP::false, grid => {col => 1, row => 2, w => 4, h => 4}},
@@ -34,7 +34,7 @@ for my $schema (5, 6, 7) {
         $groupConfig->{pages}[0]{widgets} = [$newWidget];
         is(FHEMCMS_ValidateConfig($groupConfig, $schema), undef, "schema $schema accepts $newWidget->{type}");
         if ($newWidget->{type} eq 'reading-group') {
-            for my $field ([topic => 'other'], [layout => 'other'], [showGraphs => 'yes']) {
+            for my $field ([topic => 'other'], [layout => 'other'], [showGraphs => 'yes'], [showSwitches => 'yes']) {
                 my $bad = $json->decode($json->encode($groupConfig));
                 $bad->{pages}[0]{widgets}[0]{$field->[0]} = $field->[1];
                 ok(defined(FHEMCMS_ValidateConfig($bad, $schema)), "schema $schema rejects invalid $field->[0]");

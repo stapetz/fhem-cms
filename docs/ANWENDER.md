@@ -594,25 +594,32 @@ als Prozent benannten Readings wie `batteryPercent`, `batteryChargeLevel`,
 nicht als Ladestand ausgegeben.
 
 Die **Reading Group** kann Raumklima, Solar-/Energiewerte, bestätigte
-Schalter/Steckdosen, explizit als Lampe markierte Geräte oder eine FHEM-Gruppe
-anzeigen. Die FHEM-Gruppe zeigt Readingnamen und Werte unverändert. Schalter
-werden nur erkannt, wenn das Reading `state` exakt `on`/`off` meldet und beide
-Set-Befehle angeboten werden; Lampen verwenden `fm_type=lamp` oder
+Schalter/Steckdosen oder explizit als Lampe markierte Geräte anzeigen. Eine
+generische FHEM-Gruppe wird nicht mehr automatisch in eine Widgetgruppe
+umgewandelt; bereits gespeicherte Widgets fordern zur Neuauswahl auf. Schalter
+werden nur erkannt, wenn ein bekanntes Zustands-Reading `on`/`off` meldet und
+beide Set-Befehle angeboten werden. Lampen verwenden `fm_type=lamp` oder
 `genericDeviceType=light`. Lampen dürfen zusätzlich in der Schaltergruppe
-erscheinen. Nur in der Liveansicht sind bestätigte Schalter schaltbar; Editor
+erscheinen. Bestätigte Zustände erscheinen als farbige Stecker- oder
+Lampensymbole; unbekannte Zustände werden nicht als Ein/Aus dargestellt. Ein
+separates Kontrollkästchen schaltet die Live-Schaltknöpfe ein oder aus. Editor
 und Vorschau bleiben schreibgeschützt.
 
-Die Darstellung im Widgetdialog ist die Voreinstellung. In der Liveansicht kann
-zwischen Tabelle und Kacheln gewechselt werden, ohne diese Voreinstellung zu
-ändern. Im Editor lassen sich einzelne Geräte oder Readings ausblenden. Bei
-Raumklima-Tabellen stehen nur Messwerte, nicht wiederholte Feldnamen neben jedem
-Wert. Solargruppen erkennen unter anderem PV-Gesamt- und Stringleistung,
-Haus-, Netz-, Batterie- und AC-Leistung sowie Tages-, Monats- und Gesamtenergie.
-Solar-Einheiten werden nur angezeigt, wenn sie im Readingwert enthalten sind;
-es wird keine Einheit oder Umrechnung erfunden. Bei Einzelkacheln lässt sich
-der Verlauf über das Diagrammsymbol pro Gerät öffnen; Logdaten werden erst dann
-abgefragt. Beide Widgets aktualisieren ihre Geräteliste alle 60 Sekunden; bei
-Fehlern werden vorhandene Werte als veraltet markiert.
+Die Standardansicht wird im Widgetdialog festgelegt; der Umschalter **Kacheln / Liste**
+steht direkt am Widget und funktioniert auch beim Bearbeiten. Im Dialog sind
+Quell-Device und jedes ausgewählte Reading ohne Aufklappen sichtbar. Einzelne
+Devices oder Readings lassen sich ausblenden. Die Liste enthält je Messwert eine
+eigene Zeile mit Device, lesbarer Messgröße, Quell-Reading, Wert und Einheit.
+Solargruppen unterscheiden aktuelle PV-Leistung von kumulierten Ertragszählern.
+Für `SolaxModbus`-Readings sind W, kWh und Prozent gemäß Moduldefinition
+zugeordnet; bei anderen Solarreadings wird eine Einheit nur aus dem Readingwert
+übernommen. Fehlende oder unbekannte Einheiten werden nicht geraten.
+`virtualSolar` liefert eine Gesamt-PV-Leistung, aber keine separate aktuelle
+Leistung für Dach und Garage; dafür werden nur die vorhandenen Ertragszähler
+gezeigt und die fehlende Leistung ausdrücklich markiert. Bei Einzelkacheln
+lässt sich der Verlauf über das Diagrammsymbol pro Gerät öffnen; Logdaten
+werden erst dann abgefragt. Beide Widgets aktualisieren ihre Geräteliste alle
+60 Sekunden; bei Fehlern werden vorhandene Werte als veraltet markiert.
 
 ### FHEM- und Systemstatus
 
