@@ -1955,6 +1955,18 @@ Fenstern schrumpfen die Punkte mit. Im Schema-5-Renderer entscheidet die
 tatsächlich benötigte Menübreite statt eines festen Bildschirm-Breakpoints
 über das ☰-Menü.
 
+Für jeden Navigationspunkt lässt sich ein Icon auswählen und als Darstellung
+**Text**, **Icon** oder **Icon und Text** festlegen. Das Icon steht links vom
+Text; reine Iconpunkte behalten ihren Seitennamen für Screenreader. Die
+Iconsuche öffnet sich direkt unter dem Iconfeld; die Trefferliste ist scrollbar.
+Das gewählte Icon erscheint neben dem Auswahlbutton; ohne Auswahl zeigt ein
+Platzhalter dessen Position.
+**Anzeigen** bestimmt, ob der Seitenlink in der gemeinsamen Navigation erscheint.
+**Kiosk** blendet dagegen die CMS-Navigation beim Live-Aufruf dieser Seite aus.
+Bei aktiviertem Kiosk zeigt der Dialog die direkte Live-URL mit Kopierfunktion.
+Neue oder umbenannte Seiten und die Kioskeinstellung gelten live erst nach
+Veröffentlichung; Kiosk ersetzt keine FHEMWEB-Zugriffskontrolle.
+
 Mit **Seite löschen** entfernen Sie eine Seite einschließlich ihrer Widgets.
 Bei belegten Seiten bestätigen Sie den Hinweis auf den Verlust der Widgets.
 Wenn Sie Widgets behalten möchten, verschieben Sie diese vorher mit dem ⇄-Symbol
