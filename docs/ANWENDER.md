@@ -605,21 +605,28 @@ Lampensymbole; unbekannte Zustände werden nicht als Ein/Aus dargestellt. Ein
 separates Kontrollkästchen schaltet die Live-Schaltknöpfe ein oder aus. Editor
 und Vorschau bleiben schreibgeschützt.
 
-Die Standardansicht wird im Widgetdialog festgelegt; der Umschalter **Kacheln / Liste**
-steht direkt am Widget und funktioniert auch beim Bearbeiten. Im Dialog sind
-Quell-Device und jedes ausgewählte Reading ohne Aufklappen sichtbar. Einzelne
-Devices oder Readings lassen sich ausblenden. Die Liste enthält je Messwert eine
-eigene Zeile mit Device, lesbarer Messgröße, Quell-Reading, Wert und Einheit.
+Die Standardansicht wird im Widgetdialog festgelegt; ein einzelnes Ansichtssymbol
+am Widget wechselt zwischen Kacheln und Liste. Das gilt auch für die
+Batterieübersicht. Im Dialog sind Quell-Device und jedes Reading ohne Aufklappen
+sichtbar. Alle Readings sind standardmäßig aktiviert; einzelne Devices oder
+Readings lassen sich gezielt abwählen. Der Alias, sonst der Device-Name, ist die
+Hauptbeschriftung. Räume können für alle Reading-Group-Einträge gemeinsam ein-
+oder ausgeblendet werden. Die Liste enthält je Messwert eine eigene Zeile mit
+Device, lesbarer Messgröße, Quell-Reading sowie Wert und Einheit direkt
+nebeneinander. Die Nachkommastellen sind global pro Widget einstellbar,
+voreingestellt ist eine. Batteriekacheln zeigen den Namen kleiner und keinen
+Raum; Batterien lassen sich im Dialog einzeln ausblenden.
 Solargruppen unterscheiden aktuelle PV-Leistung von kumulierten Ertragszählern.
 Für `SolaxModbus`-Readings sind W, kWh und Prozent gemäß Moduldefinition
 zugeordnet; bei anderen Solarreadings wird eine Einheit nur aus dem Readingwert
 übernommen. Fehlende oder unbekannte Einheiten werden nicht geraten.
 `virtualSolar` liefert eine Gesamt-PV-Leistung, aber keine separate aktuelle
 Leistung für Dach und Garage; dafür werden nur die vorhandenen Ertragszähler
-gezeigt und die fehlende Leistung ausdrücklich markiert. Bei Einzelkacheln
-lässt sich der Verlauf über das Diagrammsymbol pro Gerät öffnen; Logdaten
-werden erst dann abgefragt. Beide Widgets aktualisieren ihre Geräteliste alle
-60 Sekunden; bei Fehlern werden vorhandene Werte als veraltet markiert.
+gezeigt und die fehlende Leistung ausdrücklich markiert. Der Verlauf unter der
+Klimakachel ist anwählbar, standardmäßig aktiviert und erscheint in der
+Kachelansicht; Logdaten werden erst dort abgefragt. Beide Widgets aktualisieren
+ihre Geräteliste alle 60 Sekunden; bei Fehlern werden vorhandene Werte als
+veraltet markiert.
 
 ### FHEM- und Systemstatus
 

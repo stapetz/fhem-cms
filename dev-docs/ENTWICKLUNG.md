@@ -23,8 +23,12 @@ Reading Groups erkennen Klima- und Solarmesswerte, bestätigte Schalter und übe
 `fm_type=lamp`/`genericDeviceType=light` markierte Lampen. Die generische
 FHEM-`group`-Auswahl ist aus dem Editor entfernt; alte Konfigurationen bleiben
 lesbar und verlangen eine neue Themenwahl. Quellen zeigen Device-ID und jedes
-Reading offen im Dialog. Die Liste ist zeilenweise aufgebaut. Ein temporärer
-Kachel-/Listenumschalter steht auch im Editmodus direkt am Widget. Schaltknöpfe
+Reading offen im Dialog; Readings sind standardmäßig sichtbar und können explizit
+abgewählt werden. Gerätealias, ersatzweise Device-Name, ist der Haupttitel;
+Räume sind global ein-/ausblendbar. Eine globale Präzision startet bei einer
+Nachkommastelle. Die Liste ist zeilenweise aufgebaut, Wert und Einheit stehen
+inline. Ein temporärer Kachel-/Listenumschalter steht auch im Editmodus als
+einzelnes Icon am Widget. Schaltknöpfe
 sind separat konfigurierbar; Liveaktionen verlangen einen bekannten Zustand und
 bestätigte Set-Angebote und laufen nur mit `actionsAllowed`. Stecker und Lampen
 zeigen unterschiedliche farbige Zustandsicons. Editor und Vorschau bleiben

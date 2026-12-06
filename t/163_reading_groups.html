@@ -23,7 +23,7 @@ const services = {actionsAllowed:true, listAllDevices:async () => devices, histo
   saveWidget:async () => {}, deleteWidget:async () => {}};
 try {
   const battery = document.createElement('cms-battery-overview');
-  battery.config = {id:'battery',type:'battery-overview',title:'Batterien'};
+  battery.config = {id:'battery',type:'battery-overview',title:'Batterien',layout:'tiles',decimals:1};
   battery.services = services;
   battery.setAttribute('view-only','');
   battery.style.cssText = `width:${narrow ? 360 : 600}px;height:${narrow ? 600 : 400}px`;
@@ -33,11 +33,28 @@ try {
   check(root.querySelector('.good') && root.querySelector('.low') && root.querySelector('.unknown'), 'battery statuses use distinct icons');
   check(root.textContent.includes('75 %') && root.textContent.includes('Batterie nicht OK')
     && root.textContent.includes('Unbekannt'), 'battery values and unknown state remain explicit');
+  check(!root.querySelector('.battery .room') && root.querySelector('.battery-name'),
+    'battery tiles omit rooms and use compact device names');
+  check(getComputedStyle(root.querySelector('.battery-name')).fontSize < getComputedStyle(root.querySelector('.battery-value')).fontSize,
+    'battery device name is visually secondary to the value');
   battery.services = {...services,listAllDevices:async () => { throw new Error('offline'); }};
   await battery.refresh();
   await battery.updateComplete;
   check(root.querySelector('.tile').hasAttribute('data-stale') && root.textContent.includes('veraltet')
     && root.textContent.includes('75 %'), 'refresh failure marks retained readings as stale');
+  check(Boolean(root.querySelector('[data-layout-toggle]')), 'battery overview can switch between list and tiles');
+  root.querySelector('[data-layout-toggle]').click();
+  await battery.updateComplete;
+  check(root.querySelector('table')?.querySelectorAll('tbody tr').length === 3,
+    'battery list uses the selected layout');
+  await battery.openConfig();
+  const batteryVisibility = battery.shadowRoot.querySelector('input[data-hide-device="Room"]');
+  check(Boolean(batteryVisibility?.checked), 'each battery is shown by default');
+  batteryVisibility.checked = false;
+  batteryVisibility.dispatchEvent(new Event('change', {bubbles:true}));
+  check(battery.collectWidget().hiddenItems.some(item => item.device === 'Room'),
+    'individual batteries can be hidden');
+  battery.closeConfig();
   const group = document.createElement('cms-reading-group');
   group.config = {id:'group',type:'reading-group',topic:'temperature',layout:'tiles',showGraphs:true};
   group.services = services;
@@ -47,24 +64,26 @@ try {
   await wait(() => group.shadowRoot.querySelector('.entry'));
   check(group.shadowRoot.textContent.includes('21.2 °C') && group.shadowRoot.textContent.includes('48 %'), 'climate readings shown');
   check(calls === 0 && !group.shadowRoot.querySelector('cms-graph'), 'no graph data requested before expansion');
-  const liveLayout = group.shadowRoot.querySelector('[data-layout="table"]');
-  check(group.shadowRoot.querySelector('[data-layout="tiles"]')?.getAttribute('aria-pressed') === 'true',
-    'live view starts with the configured layout');
+  const liveLayout = group.shadowRoot.querySelector('[data-layout-toggle]');
+  check(liveLayout?.getAttribute('aria-label') === 'Listenansicht anzeigen',
+    'live view starts with the configured tile layout');
   liveLayout.click();
   await group.updateComplete;
   const climateTable = group.shadowRoot.querySelector('table');
   const climateRows = [...(climateTable?.querySelectorAll('tbody tr') || [])];
-  check(climateRows.length === 2 && climateRows[0].children[2].textContent.trim() === '21.2'
-    && climateRows[0].children[3].textContent.trim() === '°C'
-    && climateRows[1].children[2].textContent.trim() === '48' && climateRows[1].children[3].textContent.trim() === '%',
+  check(climateRows.length === 2 && climateRows[0].children[2].textContent.trim() === '21,2 °C'
+    && climateRows[1].children[2].textContent.trim() === '48,0 %',
   'live list shows one reading per row with its device');
+  check([...climateTable.querySelectorAll('thead th:not(.sr-only)')].map(cell => cell.textContent.trim()).join('|') === 'Gerät|Reading'
+    && climateRows[0].children[2].textContent.trim() === '21,2 °C',
+  'visible table headings omit separate value and unit columns');
   group.config = {...group.config, hiddenItems:[{device:'Room',reading:'humidity'}]};
   await group.updateComplete;
   const hiddenRows = [...(group.shadowRoot.querySelectorAll('tbody tr') || [])];
-  check(hiddenRows.length === 1 && hiddenRows[0].textContent.includes('21.2')
+  check(hiddenRows.length === 1 && hiddenRows[0].textContent.includes('21,2 °C')
     && !hiddenRows[0].textContent.includes('humidity'), 'hidden readings are omitted from live data');
   group.config = {...group.config, hiddenItems:[]};
-  group.shadowRoot.querySelector('[data-layout="tiles"]').click();
+  group.shadowRoot.querySelector('[data-layout-toggle]').click();
   await group.updateComplete;
   group.shadowRoot.querySelector('.entry button').click();
   await wait(() => calls === 2);
@@ -89,25 +108,43 @@ try {
   group.config = {...group.config,layout:'table'};
   await group.updateComplete;
   const solarRows = [...group.shadowRoot.querySelectorAll('tbody tr')].map(row => row.textContent.replace(/\s+/g,' ').trim());
-  check(solarRows.some(row => row.includes('PV-Gesamtleistung') && row.includes('1200') && row.includes('W')),
+  check(solarRows.some(row => row.includes('PV-Gesamtleistung') && row.includes('1.200,0 W')),
     'solar list shows current PV power and its unit');
-  check(solarRows.some(row => row.includes('Solarertrag Garage · Zählerstand') && row.includes('6000.946'))
+  check(solarRows.some(row => row.includes('Solarertrag Garage · Zählerstand') && row.includes('6.000,9'))
     && solarRows.some(row => row.includes('PV-Leistung Garage') && row.includes('Nicht verfügbar')),
   'area yield counters are distinct from unavailable area power');
-  group.config = {...group.config,layout:'tiles'};
+  group.config = {...group.config,layout:'table'};
   await group.updateComplete;
   await group.openConfig();
   check(group.shadowRoot.querySelector('dialog').open, 'configuration dialog opens');
+  check(group.shadowRoot.querySelector('input[name="showGraphs"]')?.checked
+    && !group.shadowRoot.querySelector('input[name="showGraphs"]')?.disabled,
+  'climate graph defaults on and remains selectable');
+  check(group.shadowRoot.querySelector('select[name="decimals"]')?.value === '1',
+    'reading precision defaults to one decimal place');
+  const roomToggle = group.shadowRoot.querySelector('input[name="showRoom"]');
+  check(Boolean(roomToggle?.checked), 'room visibility defaults on');
+  roomToggle.checked = false;
+  roomToggle.dispatchEvent(new Event('change', {bubbles:true}));
+  check(group.collectWidget().showRoom === false, 'room visibility is a global widget setting');
+  roomToggle.checked = true;
+  roomToggle.dispatchEvent(new Event('change', {bubbles:true}));
+  const decimals = group.shadowRoot.querySelector('select[name="decimals"]');
+  decimals.value = '2';
+  decimals.dispatchEvent(new Event('change', {bubbles:true}));
+  check(group.collectWidget().decimals === 2, 'decimal precision is configurable for the whole widget');
+  decimals.value = '1';
+  decimals.dispatchEvent(new Event('change', {bubbles:true}));
   const hideReading = group.shadowRoot.querySelector('input[data-hide-reading="power_pv"]');
-  check(Boolean(hideReading) && !group.shadowRoot.querySelector('.source-device details'),
-    'configuration always exposes device and reading sources without expanding rows');
+  check(Boolean(hideReading?.checked) && !group.shadowRoot.querySelector('.source-device details'),
+    'configuration shows checked reading sources without expanding rows');
   check(group.shadowRoot.querySelector('.source-id')?.textContent.includes('PV'),
     'configuration names the source device');
-  hideReading.checked = true;
+  hideReading.checked = false;
   hideReading.dispatchEvent(new Event('change', {bubbles:true}));
   check(group.collectWidget().hiddenItems.some(item => item.device === 'PV' && item.reading === 'power_pv'),
-    'hidden reading selection is included in the widget draft');
-  hideReading.checked = false;
+    'unchecking a reading hides it from the widget');
+  hideReading.checked = true;
   hideReading.dispatchEvent(new Event('change', {bubbles:true}));
   [...group.shadowRoot.querySelectorAll('dialog button[type=button]')].find(button => button.textContent === 'Abbrechen').click();
   check(!group.shadowRoot.querySelector('dialog').open, 'configuration cancels without writing');

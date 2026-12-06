@@ -1292,10 +1292,28 @@ sub FHEMCMS_ValidateConfig {
             } elsif ($widget->{type} eq 'system-monitor') {
                 $err = $widgetExact->($widget, 'Widget', ['id', 'type', 'systemDevice', 'grid'], ['title', 'showTitle', 'hiddenMetrics', 'metricMappings']);
             } elsif ($widget->{type} eq 'battery-overview') {
-                $err = $widgetExact->($widget, 'Widget', ['id', 'type', 'grid'], ['title', 'showTitle']);
+                $err = $widgetExact->($widget, 'Widget', ['id', 'type', 'grid'],
+                    ['title', 'showTitle', 'layout', 'decimals', 'hiddenItems']);
+                return 'Ungueltige Batterieansicht' if (exists($widget->{layout})
+                    && (!defined($widget->{layout}) || ref($widget->{layout}) || $widget->{layout} !~ /\A(?:table|tiles)\z/));
+                return 'Ungueltige Nachkommastellen' if (exists($widget->{decimals})
+                    && (!defined($widget->{decimals}) || ref($widget->{decimals})
+                        || $scalarJson->encode($widget->{decimals}) !~ /\A[0-3]\z/));
+                if (exists($widget->{hiddenItems})) {
+                    return 'Ungueltige ausgeblendete Batterien'
+                        if (ref($widget->{hiddenItems}) ne 'ARRAY' || @{$widget->{hiddenItems}} > 1000);
+                    my %seen;
+                    for my $item (@{$widget->{hiddenItems}}) {
+                        my $itemError = $exact->($item, 'Batterie-Ausblendregel', [qw(device reading)], []);
+                        return $itemError if (defined($itemError));
+                        return 'Ungueltige ausgeblendete Batterie'
+                            if (!$isName->($item->{device}) || !defined($item->{reading}) || ref($item->{reading})
+                                || $item->{reading} ne '' || $seen{$item->{device}}++);
+                    }
+                }
             } elsif ($widget->{type} eq 'reading-group') {
                 $err = $widgetExact->($widget, 'Widget', ['id', 'type', 'topic', 'layout', 'showGraphs', 'grid'],
-                    ['title', 'showTitle', 'hiddenItems', 'groupName', 'showSwitches']);
+                    ['title', 'showTitle', 'hiddenItems', 'groupName', 'showSwitches', 'showRoom', 'decimals']);
             } elsif ($widget->{type} eq 'fhem-icon') {
                 $err = $widgetExact->($widget, 'Widget', ['id', 'type', 'device', 'reading', 'states', 'grid'], ['title', 'showTitle']);
             } elsif ($widget->{type} eq 'fhem-table') {
@@ -1463,6 +1481,10 @@ sub FHEMCMS_ValidateConfig {
                     || $widget->{layout} !~ /\A(?:table|tiles)\z/);
                 return 'Ungueltige Verlaufsauswahl' if (!$isBool->($widget->{showGraphs}));
                 return 'Ungueltige Schalterauswahl' if (exists($widget->{showSwitches}) && !$isBool->($widget->{showSwitches}));
+                return 'Ungueltige Raumauswahl' if (exists($widget->{showRoom}) && !$isBool->($widget->{showRoom}));
+                return 'Ungueltige Nachkommastellen' if (exists($widget->{decimals})
+                    && (!defined($widget->{decimals}) || ref($widget->{decimals})
+                        || $scalarJson->encode($widget->{decimals}) !~ /\A[0-3]\z/));
                 if ($widget->{topic} eq 'fhem-group') {
                     return 'Ungueltige FHEM-Gruppe' if (!defined($widget->{groupName}) || ref($widget->{groupName})
                         || $widget->{groupName} !~ /\A[^\x00-\x1f\x7f]{1,64}\z/);

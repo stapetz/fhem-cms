@@ -29,6 +29,14 @@ Vor Änderungen prüfen:
 4. **Goal-Driven Execution:**
    - Vor der Implementierung klare Erfolgskriterien definieren. Aufgaben in prüfbare Ziele übersetzen (z. B. erst Test/Reproduktion, dann Fix) und iterieren, bis alle Prüfungen bestehen.
 
+5. **Kontext- und Kostensteuerung:**
+   - Unabhängige Issues oder Featurestränge getrennt bearbeiten und ihre Tests/Commits nicht vermischen.
+   - Nach einem abgeschlossenen Meilenstein und bei langem, thematisch gewachsenem Chat kurz einschätzen, ob ein neuer Chat den Kontext schlanker und fokussierter hält. Stefan proaktiv darauf hinweisen, aber den laufenden Auftrag nicht ohne seine Entscheidung abbrechen.
+   - Bei gewünschtem Chatwechsel eine knappe Übergabe mit Ziel, erledigten Änderungen, offenen Entscheidungen, Branch/Commit, relevanten Dateien und bestandenen/ausstehenden Tests vorbereiten. Keinen neuen Chat als bereits erstellt oder gestartet darstellen; der Agent kann die VS-Code-Chatoberfläche nicht selbst wechseln.
+   - Große Dateien, Logs und Toolausgaben nicht vollständig in den Chat übernehmen, wenn gezielte Ausschnitte genügen. Für GitHub-Status kurze `gh api --jq`-Abfragen bevorzugen; interaktive oder lang laufende Watch-Befehle nicht wiederholt offen halten.
+   - Einmalige Builds, Tests und Git-Befehle im bestehenden Chat-Terminal ausführen. Keine VS-Code-Taskdefinition/`tasks.json` für einen Einmalbefehl anlegen; Tasks nur für dauerhaft benötigte Dienste oder auf ausdrücklichen Wunsch erstellen.
+   - Geänderte Bereiche zuerst mit dem kleinsten passenden Test prüfen. Große Gesamtsuiten pro Änderungslauf höchstens einmal ausführen; nach erfolgreichem Abschluss keine redundanten Volltests starten.
+
 ---
 
 ## 3. Frontend-Checkliste (Lit, Web Components & UI)
