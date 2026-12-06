@@ -1088,6 +1088,28 @@ for (const [name, fixtures] of [
           await escape();
           assert.equal(await evaluate("document.querySelector('#wide').shadowRoot.querySelector('[data-modal]').open"), false,
             'Escape closes the actual weather details');
+          await evaluate(`(() => {
+            const widget = document.querySelector('#wide');
+            widget.widgetConfig.config.enableDetailPopup = false;
+            widget.render();
+            widget.shadowRoot.querySelector('[data-alert-badge]').focus();
+          })()`);
+          const warningState = await evaluate(`(() => {
+            const widget = document.querySelector('#wide');
+            const button = widget.shadowRoot.querySelector('[data-alert-badge]');
+            return {hidden:button.hidden, disabled:button.disabled, focused:widget.shadowRoot.activeElement === button,
+              alerts:widget.weatherData?.alerts?.length, banner:widget.widgetConfig.config.showAlertsBanner};
+          })()`);
+          assert.equal(warningState.focused, true, `Warning button accepts focus: ${JSON.stringify(warningState)}`);
+          await command('Input.dispatchKeyEvent',{type:'keyDown',key:'Enter',code:'Enter',text:'\r',windowsVirtualKeyCode:13});
+          await command('Input.dispatchKeyEvent',{type:'keyUp',key:'Enter',code:'Enter',windowsVirtualKeyCode:13});
+          assert.equal(await evaluate("document.querySelector('#wide').shadowRoot.querySelector('[data-modal]').open"), true,
+            'Enter opens warnings with the info button disabled');
+          await escape();
+          assert.equal(await evaluate("document.querySelector('#wide').shadowRoot.querySelector('[data-modal]').open"), false,
+            'Escape closes weather warnings');
+          assert.equal(await evaluate("document.querySelector('#wide').shadowRoot.activeElement?.hasAttribute('data-alert-badge')"), true,
+            'Closing weather warnings returns focus to the warning button');
           await evaluate("document.querySelector('#editor').openConfig()");
           await evaluate(`document.querySelector('#editor').shadowRoot.querySelector('[name=customTitle]').value='Unsaved'`);
           await escape();
