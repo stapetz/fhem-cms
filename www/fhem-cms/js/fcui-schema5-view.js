@@ -198,7 +198,7 @@ export class Schema5View {
             const since = lastSuccess === null ? '' : ` · Anzeige veraltet seit ${new Date(lastSuccess).toLocaleTimeString('de-DE')}`;
             this.setStatus(`Daten nicht verfügbar: ${error}${since}`, true);
           } else if (syncing) {
-            this.setStatus('Daten werden nach der Rückkehr aktualisiert …');
+            this.setStatus('Daten werden aktualisiert …');
           } else {
             this.setStatus(`Konfiguration geladen · ${connection === 'live' ? 'Live-Updates aktiv' : 'Aktualisierung alle 30 s'}`);
           }

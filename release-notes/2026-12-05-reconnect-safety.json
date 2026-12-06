@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-05",
+  "version": "1.57.4-dev",
+  "title": "Sichere Wiederverbindung (Refs #284)",
+  "changes": [
+    "Nach WebSocket-Wiederverbindung bleiben Werte bis zum frischen Abruf als veraltet gekennzeichnet.",
+    "Einfache Schalter senden bei unbekanntem oder veraltetem Zustand keinen Befehl."
+  ]
+}

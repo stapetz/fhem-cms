@@ -80,7 +80,8 @@ test('schema 5 live page refreshes, reconnects and ignores results after stop', 
     assert.equal(statuses.at(-1).error, 'Netzwerkfehler');
     subscriptions[1].state('live');
     assert.equal(statuses.at(-1).error, 'Netzwerkfehler', 'reconnection does not hide a failed refresh');
-    fireTimeout(300);
+    assert.equal(statuses.at(-1).syncing, true, 'reconnection waits for a new snapshot');
+    fireTimeout(0);
     now = 200;
     requests[2].resolve([{ name: 'Temp', readings: { state: 'new' } }]);
     await live.inFlight;
@@ -124,14 +125,38 @@ test('schema 5 live page refreshes, reconnects and ignores results after stop', 
     assert.equal(statuses.at(-1).syncing, false);
     subscriptions[2].state('polling');
     subscriptions[2].state('live');
-    fireTimeout(300);
+    fireTimeout(0);
     requests[7].resolve([{ name: 'Temp', readings: { state: 'reconnected' } }]);
     await live.inFlight;
     assert.equal(updates.at(-1).stale, null);
     assert.equal(statuses.at(-1).error, null);
+    const beforeReconnect = live.refresh();
+    subscriptions[2].state('polling');
+    subscriptions[2].state('live');
+    assert.equal(updates.at(-1).stale, 200, 'reconnecting marks existing values stale');
+    assert.equal(statuses.at(-1).syncing, true, 'reconnecting exposes synchronization');
+    for (let attempt = 0; attempt < 5; attempt++) {
+      subscriptions[2].state('polling');
+      subscriptions[2].state('live');
+    }
+    assert.equal(timeouts.size, 1, 'repeated reconnects share one immediate refresh');
+    assert.equal(subscriptions.length, 3, 'reconnect never creates an additional subscription');
+    fireTimeout(0);
+    assert.equal(requests.length, 9, 'reconnect never starts an overlapping request');
+    requests[8].resolve([{ name: 'Temp', readings: { state: 'before reconnect' } }]);
+    await beforeReconnect;
+    assert.equal(updates.at(-1).data.get('Temp')[0].readings.state, 'reconnected',
+      'a response requested before reconnect cannot clear stale values');
+    fireTimeout(0);
+    now = 300;
+    requests[9].resolve([{ name: 'Temp', readings: { state: 'after reconnect' } }]);
+    await live.inFlight;
+    assert.equal(updates.at(-1).data.get('Temp')[0].readings.state, 'after reconnect');
+    assert.equal(updates.at(-1).stale, null);
+    assert.equal(statuses.at(-1).syncing, false);
     [...intervals.values()][0].fn();
     fireTimeout(0);
-    assert.equal(requests.length, 9);
+    assert.equal(requests.length, 11);
     const late = live.inFlight;
     live.stop();
     live.stop();
@@ -142,7 +167,7 @@ test('schema 5 live page refreshes, reconnects and ignores results after stop', 
     const statusCount = statuses.length;
     subscriptions[2].event();
     subscriptions[2].state('live');
-    requests[8].resolve([{ name: 'Temp', readings: { state: 'late' } }]);
+    requests[10].resolve([{ name: 'Temp', readings: { state: 'late' } }]);
     await late;
     assert.equal(updates.length, updateCount);
     assert.equal(statuses.length, statusCount);
@@ -231,12 +256,12 @@ test('schema 5 live page refreshes, reconnects and ignores results after stop', 
     const integration = new Schema5LivePage(client, config.pages[0].widgets,
       (data, stale) => mounted.update(data, stale), (status) => integrationStatuses.push(status), timers, () => 300);
     const loaded = integration.start();
-    requests[9].resolve([{ name: 'Temp', readings: { state: 'bound' } }]);
+    requests[11].resolve([{ name: 'Temp', readings: { state: 'bound' } }]);
     await loaded;
     assert.equal(component.data[0].readings.state, 'bound');
     assert.equal(component.stale, null);
     const failed = integration.refresh();
-    requests[10].reject(new Error('offline'));
+    requests[12].reject(new Error('offline'));
     await failed;
     assert.equal(component.data[0].readings.state, 'bound');
     assert.equal(component.stale, 300);

@@ -117,7 +117,7 @@ export class Schema5LivePage {
       const reconnected = state === 'live' && this.connection !== 'live' && this.lastSuccess !== null;
       this.connection = state === 'live' ? 'live' : 'polling';
       this.status();
-      if (reconnected) this.scheduleRefresh();
+      if (reconnected) this.resume();
     });
   }
 

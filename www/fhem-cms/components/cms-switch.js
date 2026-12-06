@@ -251,6 +251,7 @@ class FHEMCMSSwitch extends HTMLElement {
     if (tile) {
       tile.toggleAttribute('data-stale', this.staleSince !== null);
     }
+    this.render();
   }
 
   readingValue() {
@@ -269,6 +270,10 @@ class FHEMCMSSwitch extends HTMLElement {
   currentState() {
     const raw = this.readingValue();
     const confirmed = raw === this.widgetConfig.on ? 'on' : raw === this.widgetConfig.off ? 'off' : null;
+    if (confirmed === null) {
+      if (this.pendingState !== null) this.clearPending();
+      return null;
+    }
     if (this.pendingState !== null) {
       if (confirmed === this.pendingState) {
         this.clearPending();
@@ -291,6 +296,7 @@ class FHEMCMSSwitch extends HTMLElement {
       return;
     }
     const state = this.currentState();
+    toggle.disabled = this.hasAttribute('view-only') && (state === null || this.staleSince !== null);
     toggle.setAttribute('role', state === null ? 'button' : 'switch');
     if (state === null) {
       toggle.removeAttribute('aria-checked');
@@ -356,7 +362,9 @@ class FHEMCMSSwitch extends HTMLElement {
     if (!this.hasAttribute('view-only') || !this.widgetConfig || !this.services) {
       return;
     }
-    const target = this.currentState() === 'on' ? 'off' : 'on';
+    const state = this.currentState();
+    if (state === null || this.staleSince !== null) return;
+    const target = state === 'on' ? 'off' : 'on';
     const command = this.widgetConfig[target];
     this.pendingState = target;
     this.showMessage('');

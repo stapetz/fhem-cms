@@ -12,6 +12,7 @@ import { defaultActionIcon } from '../www/fhem-cms/js/action-presentation.js';
 import { switchIconPair } from '../www/fhem-cms/components/cms-switch.js';
 import { pinPresentation } from '../www/fhem-cms/js/pin-presentation.js';
 import '../www/fhem-cms/components/cms-pin-badge.js';
+import { Schema5LivePage } from '../www/fhem-cms/js/fcui-schema5-live.js';
 
 const output = document.querySelector('#result');
 const fixture = document.querySelector('#fixture');
@@ -88,7 +89,17 @@ try {
       check(icon.style.getPropertyValue('--icon-url') !== off, 'On/off have different built-in symbols');
       host.data = snapshots('unknown').get('Lamp');
       check(control.hasAttribute('data-unknown') && control.title === 'Zustand unbekannt', 'Unknown state is explicit');
+      const before = commands.length;
+      control.click();
+      await host.toggle();
+      check(control.disabled && commands.length === before, 'Unknown state cannot send a switch command');
       host.data = snapshots('off').get('Lamp');
+      host.stale = Date.now();
+      control.click();
+      await host.toggle();
+      check(control.disabled && commands.length === before, 'Stale data blocks direct switch commands');
+      host.stale = null;
+      check(!control.disabled, 'Fresh known state restores the switch control');
     } else {
       check(icon.style.getPropertyValue('--icon-url').includes(encodeURIComponent('M4 7h15')), 'Toggle uses toggle arrows');
     }
@@ -96,6 +107,14 @@ try {
     await settle();
     check(JSON.stringify(commands.at(-1)) === JSON.stringify(['Lamp', type === 'fhem-button' ? 'toggle' : 'on']),
       'Original device and command sent');
+    if (type === 'fhem-switch') {
+      host.data = snapshots('unknown').get('Lamp');
+      const before = commands.length;
+      await host.toggle();
+      check(control.disabled && !control.hasAttribute('aria-checked') && commands.length === before,
+        'An unknown reading cancels optimistic switch state and blocks another command');
+      host.data = snapshots('off').get('Lamp');
+    }
     await host.openConfig();
     const form = $('[data-form]');
     check(form.elements.showLabel.value === 'false', 'Dialog opens with icon-only selection');
@@ -191,6 +210,52 @@ try {
     window.clearTimeout(host.feedbackTimer);
     window.clearTimeout(host.pendingTimer);
     window.clearTimeout(host.errorTimer);
+  }
+  const reconnectConfig = {type:'fhem-switch', id:'reconnect-switch', device:'Lamp', reading:'state', on:'on', off:'off'};
+  const reconnectSwitch = createWidgetElement(reconnectConfig, services, new Map(), true);
+  fixture.append(reconnectSwitch);
+  let stateChange;
+  let reads = 0;
+  const pendingRequests = [];
+  const reconnectClient = {
+    subscribe(names, event, state) { stateChange = state; state('live'); },
+    unsubscribe() {},
+    jsonlist() {
+      reads++;
+      return reads === 1 ? Promise.resolve([{...device, readings:{state:'off'}}])
+        : new Promise(resolve => pendingRequests.push(resolve));
+    },
+  };
+  const live = new Schema5LivePage(reconnectClient, [reconnectConfig], (data, stale) => {
+    reconnectSwitch.data = data.get('Lamp');
+    reconnectSwitch.stale = stale;
+  }, () => {});
+  try {
+    await live.start();
+    const control = reconnectSwitch.shadowRoot.querySelector('[data-toggle]');
+    check(!control.disabled, 'Fresh switch is enabled before reconnect');
+    const beforeReconnect = live.refresh();
+    stateChange('polling');
+    stateChange('live');
+    const before = commands.length;
+    check(control.disabled && reconnectSwitch.shadowRoot.querySelector('[data-tile]').hasAttribute('data-stale'),
+      'Reconnect immediately marks the switch stale and disables it');
+    control.click();
+    await reconnectSwitch.toggle();
+    check(commands.length === before, 'Reconnect prevents commands based on stale data');
+    await new Promise(resolve => setTimeout(resolve, 20));
+    pendingRequests.shift()([{...device, readings:{state:'on'}}]);
+    await beforeReconnect;
+    check(control.disabled && control.getAttribute('aria-checked') === 'false',
+      'A response from before reconnect cannot update or enable the switch');
+    await new Promise(resolve => setTimeout(resolve, 20));
+    pendingRequests.shift()([{...device, readings:{state:'on'}}]);
+    await live.inFlight;
+    check(!control.disabled && control.getAttribute('aria-checked') === 'true',
+      'A fresh response restores the switch with its confirmed state');
+  } finally {
+    live.stop();
+    reconnectSwitch.remove();
   }
   output.dataset.result = 'pass';
   output.textContent = JSON.stringify({ checks });
