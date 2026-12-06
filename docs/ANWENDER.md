@@ -593,14 +593,26 @@ als Prozent benannten Readings wie `batteryPercent`, `batteryChargeLevel`,
 `batterySOC` und `battery_remain_capacity` als Prozentwerte. Spannung wird
 nicht als Ladestand ausgegeben.
 
-Die **Reading Group** gruppiert bekannte Temperatur- und Feuchte-Readings oder
-Solarleistungs- und PV-Ertragsreadings nach Gerät. Wählen Sie im Widgetdialog
-das Thema und Tabelle oder Einzelkacheln. Bei Einzelkacheln lässt sich der
-Verlauf pro Gerät aufklappen; erst dann werden Logdaten abgefragt. Nicht
-protokollierte Readings oder Fehler erscheinen im Graphen. Solar-Einheiten
-werden nur angezeigt, wenn sie im Readingwert enthalten sind; es wird keine
-Einheit oder Umrechnung erfunden. Beide Widgets aktualisieren ihre Geräteliste
-alle 60 Sekunden; bei Fehlern werden vorhandene Werte als veraltet markiert.
+Die **Reading Group** kann Raumklima, Solar-/Energiewerte, bestätigte
+Schalter/Steckdosen, explizit als Lampe markierte Geräte oder eine FHEM-Gruppe
+anzeigen. Die FHEM-Gruppe zeigt Readingnamen und Werte unverändert. Schalter
+werden nur erkannt, wenn das Reading `state` exakt `on`/`off` meldet und beide
+Set-Befehle angeboten werden; Lampen verwenden `fm_type=lamp` oder
+`genericDeviceType=light`. Lampen dürfen zusätzlich in der Schaltergruppe
+erscheinen. Nur in der Liveansicht sind bestätigte Schalter schaltbar; Editor
+und Vorschau bleiben schreibgeschützt.
+
+Die Darstellung im Widgetdialog ist die Voreinstellung. In der Liveansicht kann
+zwischen Tabelle und Kacheln gewechselt werden, ohne diese Voreinstellung zu
+ändern. Im Editor lassen sich einzelne Geräte oder Readings ausblenden. Bei
+Raumklima-Tabellen stehen nur Messwerte, nicht wiederholte Feldnamen neben jedem
+Wert. Solargruppen erkennen unter anderem PV-Gesamt- und Stringleistung,
+Haus-, Netz-, Batterie- und AC-Leistung sowie Tages-, Monats- und Gesamtenergie.
+Solar-Einheiten werden nur angezeigt, wenn sie im Readingwert enthalten sind;
+es wird keine Einheit oder Umrechnung erfunden. Bei Einzelkacheln lässt sich
+der Verlauf über das Diagrammsymbol pro Gerät öffnen; Logdaten werden erst dann
+abgefragt. Beide Widgets aktualisieren ihre Geräteliste alle 60 Sekunden; bei
+Fehlern werden vorhandene Werte als veraltet markiert.
 
 ### FHEM- und Systemstatus
 

@@ -220,6 +220,22 @@ try {
   let invalidRange = false;
   try { slider.collectWidget(); } catch { invalidRange = true; }
   check(invalidRange, 'Invalid manual range cannot be saved');
+  const maxValues = ['eco', 'comfort', 'boost', 'auto', 'off',
+    ...Array.from({ length: 51 }, (_, index) => (5 + index / 2).toFixed(1)), 'on'].join(',');
+  const maxDevice = { name: 'th_Buero', alias: 'Büro', type: 'MAX', room: 'Haus->Büro',
+    readings: { desiredTemperature: '19.5', temperature: '19.6', externalTemp: '21.2' },
+    sets: `desiredTemperature:${maxValues}` };
+  slider.services = { ...slider.services, listAllDevices: async () => [...devices, maxDevice] };
+  slider.config = { ...slider.config, device: 'th_Buero', command: 'desiredTemperature', reading: 'desiredTemperature' };
+  slider.setDevice(maxDevice, 'desiredTemperature', 'desiredTemperature');
+  check(sliderForm.elements.command.value === 'desiredTemperature'
+    && sliderForm.elements.reading.value === 'desiredTemperature'
+    && sliderForm.elements.min.value === '' && sliderForm.elements.max.value === '',
+  'MAX thermostat offers its mixed numeric setpoint list without manual range fields');
+  await slider.saveConfig();
+  check(!slider.shadowRoot.querySelector('[data-dialog]').open && savedSlider.device === 'th_Buero'
+    && savedSlider.command === 'desiredTemperature' && !savedSlider.range && sent.length === 1,
+  'Saving the MAX slider closes the dialog without sending a device command');
   slider.closeConfig(false);
   slider.remove();
 

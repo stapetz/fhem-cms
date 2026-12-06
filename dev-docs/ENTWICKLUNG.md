@@ -19,19 +19,29 @@ erkannt; identische Geräte-IDs in einer Geräteliste erzeugen keine Duplikate.
 
 ### Reading Group (lokal, Refs #350)
 
-Reading Groups erkennen bekannte Klima- und Solar-Readings pro sichtbarem
-Device und bieten Tabelle oder Kacheln. Graphen werden je Kachel erst auf
-Anforderung erstellt und beim Schließen entfernt. Nur vom Reading mitgelieferte
-Solar-Einheiten werden angezeigt; keine Umrechnung wird angenommen. Geräte
-werden alle 60 Sekunden über den vorhandenen berechtigten Dienst aktualisiert;
-Fehler markieren alte Daten als veraltet. Vorschauen bleiben aktionsfrei.
+Reading Groups erkennen Klima- und Solarmesswerte, bestätigte Schalter, über
+`fm_type=lamp`/`genericDeviceType=light` markierte Lampen und frei gewählte
+FHEM-`group`-Attribute. Generische Gruppen zeigen Readingnamen und Werte roh;
+Lampen können zugleich in der Schaltergruppe erscheinen. Live-Schaltaktionen
+verlangen `state` exakt `on`/`off` sowie angebotene `on`-/`off`-Befehle und
+werden ausschließlich bei `actionsAllowed` angezeigt. Editor und Vorschau
+bleiben schreibgeschützt. Tabelle oder Kacheln sind Konfigurationsstandard;
+der Liveansichtswechsel bleibt temporär. `hiddenItems` blendet Geräte oder
+einzelne Readings aus und wird in Perl validiert. Solar erkennt zusätzlich
+SolaxDirect-PV-Strings, Haus-/Netz-/Batterieleistung, Energiesummen und
+`virtualSolar`-Periodenwerte. Solar-Einheiten stammen weiterhin ausschließlich
+aus dem Readingwert. Graphen werden erst auf Anforderung erstellt und beim
+Schließen entfernt. Geräte werden alle 60 Sekunden über den vorhandenen
+berechtigten Dienst aktualisiert; Fehler markieren alte Werte als veraltet.
 Die Demo zeigt beide Widgets sowie überarbeitete Startseite, Grundriss und
 Widget-Schau. Schema 5 bis 7 validieren und speichern die neuen Typen.
 
-Regression: `prove t/159_gauge_validation.t`, `node --test t/163_reading_groups.test.js t/161_demo_premium.test.js` und
+Regression: `prove t/159_gauge_validation.t`, `node --test t/05_fhem_client.test.js t/163_reading_groups.test.js t/161_demo_premium.test.js` und
 `node --test --test-name-pattern='battery overview and reading groups load graph data on demand|All widget configuration dialogs show previews' t/35_schema5_scaling.test.js`.
-Browserprüfung mit simulierten Geräten auf Desktop und bei 390 px; echte
-Device-Readings, Safari und reale Touchgeräte stehen zur Abnahme aus.
+Browserprüfung mit simulierten Geräten auf Desktop und bei 390 px; reale
+FHEM-Readings wurden für SolaxDirect, SolaxModbus, virtualSolar und MAX geprüft.
+Geräteaktionen wurden ausschließlich im Mock getestet; Safari und reale
+Touchgeräte stehen zur Abnahme aus.
 
 ### Demo und Graphsteuerung (lokal)
 

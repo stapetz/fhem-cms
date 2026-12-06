@@ -5,6 +5,7 @@
 import '../www/fhem-cms/components/cms-reading-groups.js';
 const output = document.querySelector('#result');
 let checks = 0, calls = 0;
+const narrow = new URLSearchParams(location.search).get('width') === '390';
 const check = (condition, message) => { if (!condition) throw new Error(message); checks++; };
 const wait = async predicate => {
   for (let attempt = 0; attempt < 100; attempt++) {
@@ -13,18 +14,18 @@ const wait = async predicate => {
   }
   throw new Error('Zeitüberschreitung');
 };
-const devices = [{name:'Room',alias:'Wohnzimmer',room:'Wohnzimmer',readings:{temperature:'21.2',humidity:'48',batteryPercent:'75'}},
+const devices = [{name:'Room',alias:'Wohnzimmer',room:'Wohnzimmer',groups:['Sensors'],readings:{temperature:'21.2',humidity:'48',batteryPercent:'75'}},
   {name:'Window',alias:'Fenster',readings:{battery:'nicht ok'}},
   {name:'PV',alias:'Dach',readings:{power_pv:'1200 W',energy_pv:'4.5 kWh'}},
   {name:'Mystery',readings:{battery:'3.2'}}];
-const services = {listAllDevices:async () => devices, history:async () => { calls++; return {points:[[100,1],[200,2]]}; },
+const services = {actionsAllowed:true, listAllDevices:async () => devices, history:async () => { calls++; return {points:[[100,1],[200,2]]}; },
   saveWidget:async () => {}, deleteWidget:async () => {}};
 try {
   const battery = document.createElement('cms-battery-overview');
   battery.config = {id:'battery',type:'battery-overview',title:'Batterien'};
   battery.services = services;
   battery.setAttribute('view-only','');
-  battery.style.cssText = 'width:600px;height:400px';
+  battery.style.cssText = `width:${narrow ? 360 : 600}px;height:${narrow ? 600 : 400}px`;
   document.body.append(battery);
   await wait(() => battery.shadowRoot.querySelectorAll('.battery').length === 3);
   const root = battery.shadowRoot;
@@ -40,11 +41,28 @@ try {
   group.config = {id:'group',type:'reading-group',topic:'temperature',layout:'tiles',showGraphs:true};
   group.services = services;
   group.setAttribute('view-only','');
-  group.style.cssText = 'width:600px;height:600px';
+  group.style.cssText = `width:${narrow ? 360 : 600}px;height:600px`;
   document.body.append(group);
   await wait(() => group.shadowRoot.querySelector('.entry'));
   check(group.shadowRoot.textContent.includes('21.2 °C') && group.shadowRoot.textContent.includes('48 %'), 'climate readings shown');
   check(calls === 0 && !group.shadowRoot.querySelector('cms-graph'), 'no graph data requested before expansion');
+  const liveLayout = group.shadowRoot.querySelector('select[aria-label="Ansicht der Reading Group"]');
+  check(liveLayout?.value === 'tiles', 'live view starts with the configured layout');
+  liveLayout.value = 'table';
+  liveLayout.dispatchEvent(new Event('change', {bubbles:true}));
+  await group.updateComplete;
+  const climateTable = group.shadowRoot.querySelector('table');
+  check(climateTable?.textContent.includes('21.2 °C') && climateTable.textContent.includes('48 %')
+    && !climateTable.textContent.includes('Temperatur:') && !climateTable.textContent.includes('Luftfeuchte:'),
+  'live table switch shows concise climate values');
+  group.config = {...group.config, hiddenItems:[{device:'Room',reading:'humidity'}]};
+  await group.updateComplete;
+  check(group.shadowRoot.querySelector('table')?.textContent.includes('21.2 °C')
+    && !group.shadowRoot.querySelector('table')?.textContent.includes('48 %'), 'hidden readings are omitted from live data');
+  group.config = {...group.config, hiddenItems:[]};
+  liveLayout.value = 'tiles';
+  liveLayout.dispatchEvent(new Event('change', {bubbles:true}));
+  await group.updateComplete;
   group.shadowRoot.querySelector('.entry button').click();
   await wait(() => calls === 2);
   check(group.shadowRoot.querySelector('.entry button').getAttribute('aria-expanded') === 'true', 'expanded state is accessible');
@@ -67,9 +85,39 @@ try {
   check(group.shadowRoot.textContent.includes('1200 W') && group.shadowRoot.textContent.includes('4.5 kWh'), 'solar group renders known readings');
   await group.openConfig();
   check(group.shadowRoot.querySelector('dialog').open, 'configuration dialog opens');
+  const hideReading = group.shadowRoot.querySelector('input[data-hide-reading="power_pv"]');
+  check(Boolean(hideReading), 'configuration offers per-reading visibility checkboxes');
+  hideReading.checked = true;
+  hideReading.dispatchEvent(new Event('change', {bubbles:true}));
+  check(group.collectWidget().hiddenItems.some(item => item.device === 'PV' && item.reading === 'power_pv'),
+    'hidden reading selection is included in the widget draft');
+  hideReading.checked = false;
+  hideReading.dispatchEvent(new Event('change', {bubbles:true}));
   [...group.shadowRoot.querySelectorAll('dialog button[type=button]')].find(button => button.textContent === 'Abbrechen').click();
   check(!group.shadowRoot.querySelector('dialog').open, 'configuration cancels without writing');
-  battery.remove(); group.remove();
+  group.config = {...group.config,topic:'fhem-group',groupName:'Sensors',layout:'table',hiddenItems:[]};
+  await group.updateComplete;
+  check(group.shadowRoot.querySelector('table')?.textContent.includes('temperature: 21.2')
+    && group.shadowRoot.querySelector('table')?.textContent.includes('humidity: 48'),
+  'generic group shows raw names and values from the chosen FHEM group');
+  await group.openConfig();
+  check(group.shadowRoot.querySelector('select[name="groupName"]')?.value === 'Sensors',
+    'generic group selector retains the selected FHEM group');
+  group.closeConfig();
+  const switchDevice = {name:'Outlet',alias:'Steckdose',room:'Haus',readings:{state:'off'},sets:'on:noArg off:noArg'};
+  const sentCommands = [];
+  const switches = document.createElement('cms-reading-group');
+  switches.config = {id:'switches',type:'reading-group',topic:'switches',layout:'table',showGraphs:false};
+  switches.services = {...services,actionsAllowed:true,listAllDevices:async () => [switchDevice],
+    setCommand:async (device,command) => { sentCommands.push([device,command]); switchDevice.readings.state = command; }};
+  switches.setAttribute('view-only','');
+  switches.style.cssText = 'width:600px;height:400px';
+  document.body.append(switches);
+  await wait(() => switches.shadowRoot.querySelector('table button'));
+  switches.shadowRoot.querySelector('table button').click();
+  await wait(() => sentCommands.length === 1 && switches.shadowRoot.querySelector('table').textContent.includes('Ein'));
+  check(JSON.stringify(sentCommands) === JSON.stringify([['Outlet','on']]), 'live group sends only the confirmed on command');
+  battery.remove(); group.remove(); switches.remove();
   output.dataset.result = 'pass'; output.textContent = JSON.stringify({checks});
 } catch (error) { output.dataset.result = 'fail'; output.textContent = error.stack || error.message; }
 </script></html>

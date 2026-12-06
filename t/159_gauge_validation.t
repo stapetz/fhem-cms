@@ -21,7 +21,14 @@ for my $schema (5, 6, 7) {
     for my $newWidget (
         {id => 'batteries', type => 'battery-overview', grid => {col => 1, row => 2, w => 4, h => 4}},
         {id => 'groups', type => 'reading-group', topic => 'temperature', layout => 'tiles',
-            showGraphs => JSON::PP::true, grid => {col => 1, row => 2, w => 4, h => 4}},
+            showGraphs => JSON::PP::true, hiddenItems => [{device => 'Room', reading => ''},
+                {device => 'Room', reading => 'humidity'}], grid => {col => 1, row => 2, w => 4, h => 4}},
+        {id => 'switches', type => 'reading-group', topic => 'switches', layout => 'table',
+            showGraphs => JSON::PP::false, grid => {col => 1, row => 2, w => 4, h => 4}},
+        {id => 'lights', type => 'reading-group', topic => 'lights', layout => 'tiles',
+            showGraphs => JSON::PP::false, grid => {col => 1, row => 2, w => 4, h => 4}},
+        {id => 'fhem-group', type => 'reading-group', topic => 'fhem-group', groupName => 'Schalter', layout => 'table',
+            showGraphs => JSON::PP::false, grid => {col => 1, row => 2, w => 4, h => 4}},
     ) {
         my $groupConfig = $json->decode($json->encode($config));
         $groupConfig->{pages}[0]{widgets} = [$newWidget];
@@ -31,6 +38,24 @@ for my $schema (5, 6, 7) {
                 my $bad = $json->decode($json->encode($groupConfig));
                 $bad->{pages}[0]{widgets}[0]{$field->[0]} = $field->[1];
                 ok(defined(FHEMCMS_ValidateConfig($bad, $schema)), "schema $schema rejects invalid $field->[0]");
+            }
+            my $generic = $json->decode($json->encode($groupConfig));
+            $generic->{pages}[0]{widgets}[0]{topic} = 'fhem-group';
+            $generic->{pages}[0]{widgets}[0]{groupName} = 'Schalter';
+            for my $groupName ('', "bad\nname", 'x' x 65) {
+                my $bad = $json->decode($json->encode($generic));
+                $bad->{pages}[0]{widgets}[0]{groupName} = $groupName;
+                ok(defined(FHEMCMS_ValidateConfig($bad, $schema)), "schema $schema rejects invalid FHEM group name");
+            }
+            for my $hiddenItems (
+                [{device => 'bad;device', reading => ''}],
+                [{device => 'Room', reading => 'bad;reading'}],
+                [{device => 'Room', reading => ''}, {device => 'Room', reading => ''}],
+                [{device => 'Room', reading => 'temperature', extra => 1}],
+            ) {
+                my $bad = $json->decode($json->encode($groupConfig));
+                $bad->{pages}[0]{widgets}[0]{hiddenItems} = $hiddenItems;
+                ok(defined(FHEMCMS_ValidateConfig($bad, $schema)), "schema $schema rejects invalid hidden group values");
             }
         }
     }
@@ -94,6 +119,7 @@ my $groupDraft = $json->decode($json->encode($stored->{draft}));
 $groupDraft->{pages}[0]{widgets} = [
     {id => 'batteries', type => 'battery-overview', grid => {col => 1, row => 2, w => 4, h => 4}},
     {id => 'groups', type => 'reading-group', topic => 'solar', layout => 'table', showGraphs => JSON::PP::false,
+        hiddenItems => [{device => 'PV', reading => 'energy_pv'}],
         grid => {col => 5, row => 2, w => 4, h => 4}},
 ];
 is(FHEMCMS_WriteVersion5Draft($dataDir, $groupDraft, $stored->{token}, 1), undef, 'saves reading group draft');

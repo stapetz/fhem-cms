@@ -457,8 +457,23 @@ export class FhemClient {
             genericDeviceType = attributes.genericDeviceType;
           }
         }
+        let fmTypes;
+        if (attributes.fm_type !== undefined) {
+          if (typeof attributes.fm_type !== 'string' || attributes.fm_type.length > 512
+            || /[\x00-\x1f\x7f]/.test(attributes.fm_type)) {
+            metadataWarnings.push('fm_type');
+          } else {
+            const values = attributes.fm_type.split(',').map(value => value.trim()).filter(Boolean);
+            if (values.length > 20 || values.some(value => !/^[A-Za-z0-9_-]{1,64}$/.test(value))) {
+              metadataWarnings.push('fm_type');
+            } else if (values.length) {
+              fmTypes = [...new Set(values)];
+            }
+          }
+        }
         return { name: item.Name, alias, type, room, rooms, parent, readings, sets,
           ...(groups ? { groups } : {}), ...(genericDeviceType ? { genericDeviceType } : {}),
+          ...(fmTypes ? { fmTypes } : {}),
           ...(metadataWarnings.length ? { metadataWarnings } : {}),
           ...(Object.keys(readingTimes).length ? { readingTimes } : {}) };
       });

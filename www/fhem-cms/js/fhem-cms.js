@@ -184,7 +184,7 @@ export class CmsPage {
       this.button('Status-Symbol', () => this.addWidget('fhem-icon')),
       this.button('Tabelle', () => this.addWidget('fhem-table')),
       this.button('Schieberegler', () => this.addWidget('fhem-slider')),
-      this.button('Wert auswählen', () => this.addWidget('fhem-select')),
+      this.button('Wert-Optionsliste (set)', () => this.addWidget('fhem-select')),
       this.button('Diagramm', () => this.addWidget('fhem-chart')),
       this.button('SolarFlow', () => this.addWidget('fhem-solarflow')),
       this.button('Textbaustein', () => this.addWidget('text'))
@@ -1383,14 +1383,14 @@ export class CmsPage {
   }
 
   services() {
-    return createWidgetServices({
+    return {...createWidgetServices({
       client: this.client,
       listDevices: () => this.listDevices(),
       listAllDevices: (options) => this.listAllDevices(options),
       listIcons: () => this.listIcons(),
       saveWidget: (widget) => this.saveWidget(widget),
       deleteWidget: (id) => this.deleteWidget(id)
-    });
+    }), actionsAllowed:VIEW_MODE && !PREVIEW_MODE};
   }
 
   async listDevices() {
@@ -2131,7 +2131,7 @@ async function startSchema5Device(client, shell, card, isSuspended) {
   workspace.className = 'cms-schema5-workspace';
   workspace.append(grid);
   shell.append(workspace);
-  const services = createSchema5WidgetServices(client);
+  const services = {...createSchema5WidgetServices(client), actionsAllowed:VIEW_MODE && !PREVIEW_MODE};
   if (SETTINGS_PREVIEW) {
     services.setCommand = services.setTarget = async () => { throw new Error('Geräteaktionen sind in der Vorschau deaktiviert'); };
   }

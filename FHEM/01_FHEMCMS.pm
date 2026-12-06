@@ -1294,7 +1294,8 @@ sub FHEMCMS_ValidateConfig {
             } elsif ($widget->{type} eq 'battery-overview') {
                 $err = $widgetExact->($widget, 'Widget', ['id', 'type', 'grid'], ['title', 'showTitle']);
             } elsif ($widget->{type} eq 'reading-group') {
-                $err = $widgetExact->($widget, 'Widget', ['id', 'type', 'topic', 'layout', 'showGraphs', 'grid'], ['title', 'showTitle']);
+                $err = $widgetExact->($widget, 'Widget', ['id', 'type', 'topic', 'layout', 'showGraphs', 'grid'],
+                    ['title', 'showTitle', 'hiddenItems', 'groupName']);
             } elsif ($widget->{type} eq 'fhem-icon') {
                 $err = $widgetExact->($widget, 'Widget', ['id', 'type', 'device', 'reading', 'states', 'grid'], ['title', 'showTitle']);
             } elsif ($widget->{type} eq 'fhem-table') {
@@ -1457,10 +1458,30 @@ sub FHEMCMS_ValidateConfig {
                 }
             } elsif ($widget->{type} eq 'reading-group') {
                 return 'Ungueltiges Gruppenthema' if (!defined($widget->{topic}) || ref($widget->{topic})
-                    || $widget->{topic} !~ /\A(?:temperature|solar)\z/);
+                    || $widget->{topic} !~ /\A(?:temperature|solar|switches|lights|fhem-group)\z/);
                 return 'Ungueltige Gruppendarstellung' if (!defined($widget->{layout}) || ref($widget->{layout})
                     || $widget->{layout} !~ /\A(?:table|tiles)\z/);
                 return 'Ungueltige Verlaufsauswahl' if (!$isBool->($widget->{showGraphs}));
+                if ($widget->{topic} eq 'fhem-group') {
+                    return 'Ungueltige FHEM-Gruppe' if (!defined($widget->{groupName}) || ref($widget->{groupName})
+                        || $widget->{groupName} !~ /\A[^\x00-\x1f\x7f]{1,64}\z/);
+                } elsif (exists($widget->{groupName})) {
+                    return 'Ungueltige FHEM-Gruppe' if (!defined($widget->{groupName}) || ref($widget->{groupName})
+                        || $widget->{groupName} ne '');
+                }
+                if (exists($widget->{hiddenItems})) {
+                    return 'Ungueltige ausgeblendete Gruppenwerte'
+                        if (ref($widget->{hiddenItems}) ne 'ARRAY' || @{$widget->{hiddenItems}} > 1000);
+                    my %seen;
+                    for my $item (@{$widget->{hiddenItems}}) {
+                        my $itemError = $exact->($item, 'Ausblendregel', [qw(device reading)], []);
+                        return $itemError if (defined($itemError));
+                        return 'Ungueltige ausgeblendete Gruppe'
+                            if (!$isName->($item->{device}) || !defined($item->{reading}) || ref($item->{reading})
+                                || ($item->{reading} ne '' && !$isName->($item->{reading}))
+                                || $seen{$item->{device} . "\0" . $item->{reading}}++);
+                    }
+                }
             } elsif ($widget->{type} ne 'battery-overview' && $widget->{type} ne 'fhem-clock' && $widget->{type} ne 'fhem-slideshow' && $widget->{type} ne 'fhem-table' && $widget->{type} ne 'fhem-solar-energy'
                 && $widget->{type} ne 'fhem-graph'
                 && $widget->{type} ne 'fhem-container'

@@ -1,8 +1,10 @@
 {
   "date": "2026-12-06",
   "version": "1.57.4-dev",
-  "title": "Reading Group (Refs #350)",
+  "title": "Reading Groups erweitert (Refs #350)",
   "changes": [
-    "Reading Groups zeigen erkannte Klima- oder Solarwerte als Tabelle oder Kacheln und laden Verlaeufe erst beim Oeffnen."
+    "Reading Groups: Klima, Solar/Energie, Schalter, Lampen und FHEM-Gruppen.",
+    "Live-Ansicht wechselt Tabelle/Kacheln; Geraete und Readings ausblendbar.",
+    "Schalten nur bei bestaetigtem on/off-Zustand; Solar-Einheiten werden nicht geraten."
   ]
 }
