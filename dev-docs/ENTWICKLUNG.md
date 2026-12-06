@@ -15,6 +15,22 @@ Prozentwerte nutzen Rot bis 20 %, Gelb bis 50 % und sonst Grün; `ok`, `low`
 und `nicht ok` bleiben lesbare Statuswerte. Einheitenlose Spannungen und
 nicht eindeutig als Prozent benannte numerische Readings bleiben unbekannt.
 
+### Reading Group (lokal, Refs #350)
+
+Reading Groups erkennen bekannte Klima- und Solar-Readings pro sichtbarem
+Device und bieten Tabelle oder Kacheln. Graphen werden je Kachel erst auf
+Anforderung erstellt und beim Schließen entfernt. Nur vom Reading mitgelieferte
+Solar-Einheiten werden angezeigt; keine Umrechnung wird angenommen. Geräte
+werden alle 60 Sekunden über den vorhandenen berechtigten Dienst aktualisiert;
+Fehler markieren alte Daten als veraltet. Vorschauen bleiben aktionsfrei.
+Die Demo zeigt beide Widgets sowie überarbeitete Startseite, Grundriss und
+Widget-Schau. Schema 5 bis 7 validieren und speichern die neuen Typen.
+
+Regression: `prove t/159_gauge_validation.t`, `node --test t/163_reading_groups.test.js t/161_demo_premium.test.js` und
+`node --test --test-name-pattern='battery overview and reading groups load graph data on demand|All widget configuration dialogs show previews' t/35_schema5_scaling.test.js`.
+Browserprüfung mit simulierten Geräten auf Desktop und bei 390 px; echte
+Device-Readings, Safari und reale Touchgeräte stehen zur Abnahme aus.
+
 ### Einheitliche direkte Quellenauswahl (Refs #342)
 
 In Widget-Konfigurationen öffnen Device- und Readingfelder ihre Auswahl
