@@ -96,6 +96,9 @@ class FHEMCMSSwitch extends HTMLElement {
         .label { white-space: nowrap; line-height: 1.1; }
         .label[hidden] { display: none; }
         .state { color: inherit; font-size: 0.75em; line-height: 1.1; white-space: nowrap; }
+        .toggle:not([data-unknown]) :is(.state-mark, .state):not([hidden]) {
+          display: var(--cms-switch-known-state-display, inline-block);
+        }
         .toggle:focus-visible { outline: 2px solid var(--cms-accent, #8fd0a8); outline-offset: 3px; }
         .toggle:disabled { cursor: default; }
         .glyph { display: inline-block; flex: none; width: 1.1em; height: 1.1em; background-color: var(--cms-icon-color);

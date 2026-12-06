@@ -94,6 +94,17 @@ try {
       await host.toggle();
       check(control.disabled && commands.length === before, 'Unknown state cannot send a switch command');
       host.data = snapshots('off').get('Lamp');
+      host.style.setProperty('--cms-switch-known-state-display', 'none');
+      host.config = {...host.config, showLabel:true, label:'Licht'};
+      check(getComputedStyle($('[data-state-mark]')).display === 'none'
+        && getComputedStyle($('[data-state]')).display === 'none'
+        && control.getAttribute('aria-label').includes('Aus'), 'compact known state retains an accessible label');
+      host.data = snapshots('unknown').get('Lamp');
+      check(getComputedStyle($('[data-state-mark]')).display !== 'none'
+        && getComputedStyle($('[data-state]')).display !== 'none', 'unknown state remains visible in compact presentation');
+      host.style.removeProperty('--cms-switch-known-state-display');
+      host.config = config;
+      host.data = snapshots('off').get('Lamp');
       host.stale = Date.now();
       control.click();
       await host.toggle();

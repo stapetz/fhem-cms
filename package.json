@@ -4,7 +4,8 @@
   "type": "module",
   "scripts": {
     "build": "node scripts/build-fcui.mjs",
-    "build:check": "node scripts/build-fcui.mjs --check"
+    "build:check": "node scripts/build-fcui.mjs --check",
+    "build:demo": "npm run build && node scripts/build-demo.mjs"
   },
   "dependencies": {
     "gridstack": "14.1.0",

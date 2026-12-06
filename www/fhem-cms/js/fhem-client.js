@@ -56,9 +56,85 @@ export class FhemClient {
     this.reconnectTimer = null;
     this.subscription = null;
     this.widgetTreeSupported = false;
+    const location = globalThis.window?.location;
+    this.demoMode = Boolean(location && (new URLSearchParams(location.search).get('demo') === 'true'
+      || location.hostname === 'stapetz.github.io'));
+    this.demoDataUrl = new URL('../../../demo-data/demo-devices.json', import.meta.url);
+    this.demoConfigUrl = new URL('../../../demo-data/demo-config.json', import.meta.url);
+    this.demoLogsUrl = new URL('../../../demo-data/demo-logs.json', import.meta.url);
+    this.demoStorageKey = 'fhem_cms_demo_state_v1';
+    this.demoDevices = null;
+    this.demoState = null;
+    this.demoSubscriptions = new Set();
+  }
+
+  async #loadDemoData() {
+    if (!this.demoDevices) {
+      const [devicesResponse, configResponse] = await Promise.all([
+        fetch(this.demoDataUrl, {cache:'no-store'}),
+        fetch(this.demoConfigUrl, {cache:'no-store'}),
+      ]);
+      if (!devicesResponse.ok || !configResponse.ok) throw new Error('Demo-Daten konnten nicht geladen werden');
+      const devices = await devicesResponse.json();
+      const config = await configResponse.json();
+      if (!Array.isArray(devices.Results)) throw new Error('Ungültige Demo-Geräte');
+      this.demoDevices = structuredClone(devices.Results);
+      const stored = localStorage.getItem(this.demoStorageKey);
+      if (stored) {
+        try {
+          const parsed = JSON.parse(stored);
+          if (parsed?.live?.schemaVersion && parsed?.token) this.demoState = parsed;
+        } catch {}
+      }
+      if (!this.demoState) {
+        this.demoState = {live:config, draft:null, token:'0123456789abcdef'.repeat(4)};
+      }
+      this.demoInitLogSimulation();
+    }
+    return this.demoState;
+  }
+
+  #demoJsonlist(devspec) {
+    const results = this.demoDevices.filter((item) => {
+      if (!devspec || devspec === '.*') return true;
+      if (devspec.startsWith('TYPE=')) {
+        const types = devspec.split(',').map(value => value.slice(5)).filter(Boolean);
+        return types.includes(item.Internals?.TYPE);
+      }
+      const names = devspec.split(',').map(value => value.trim()).filter(Boolean);
+      return names.includes(item.Name);
+    });
+    return JSON.stringify({Arg:'jsonlist2',Results:structuredClone(results),totalResultsReturned:results.length});
+  }
+
+  #demoEmit(deviceName, reading, value) {
+    const device = this.demoDevices.find(item => item.Name === deviceName);
+    if (!device) return;
+    if (!device.Readings) device.Readings = {};
+    const timestamp = new Date().toISOString().replace('T',' ').slice(0,19);
+    device.Readings[reading] = {Value:String(value),Time:timestamp};
+    for (const subscription of this.demoSubscriptions) {
+      subscription.onEvent?.({device:deviceName,reading,value:String(value),time:timestamp});
+    }
+  }
+
+  demoInitLogSimulation() {
+    if (this.demoSimulationTimer) return;
+    this.demoSimulationTimer = window.setInterval(() => {
+      const pv = this.demoDevices.find(item => item.Name === 'PV_Wechselrichter');
+      if (!pv?.Readings?.power_pv) return;
+      const current = Number(pv.Readings.power_pv.Value) || 4200;
+      const nextPv = Math.max(0, Math.min(8500, current + Math.round((Math.random()-.5)*240)));
+      const house = 650 + Math.round(Math.random()*180);
+      this.#demoEmit('PV_Wechselrichter','power_pv',nextPv);
+      this.#demoEmit('PV_Wechselrichter','power_house',house);
+      this.#demoEmit('PV_Wechselrichter','power_grid',nextPv-house);
+    }, 3000);
   }
 
   async token() {
+    if (this.demoMode) return '';
+
     if (!this.csrfToken) {
       const url = new URL(this.endpoint);
       url.searchParams.set('XHR', '1');
@@ -69,6 +145,107 @@ export class FhemClient {
   }
 
   async command(cmd, allowRetry = true) {
+    if (this.demoMode) {
+      await this.#loadDemoData();
+      const parts = cmd.trim().split(/\s+/);
+      if (parts[0] === 'jsonlist2') return this.#demoJsonlist(parts.slice(1).join(' '));
+      if (parts[0] === 'get' && parts[1] === this.cmsDevice) {
+        const source = parts[2];
+        if (source === 'layoutformat') return JSON.stringify({schemaVersion:7,freeform:true,widgetTree:true,adminMenuEnabled:true});
+        if (source === 'version7state' || source === 'version6state' || source === 'version5state') return JSON.stringify(this.demoState);
+        if (source === 'status') return JSON.stringify({draft:this.demoState.draft !== null});
+        if (source === 'config') return JSON.stringify(this.demoState.live);
+        if (source === 'draft') return JSON.stringify(this.demoState.draft || this.demoState.live);
+        if (source === 'icons') return JSON.stringify([]);
+        if (source === 'assets') {
+          const response = await fetch(new URL('../../../demo-data/demo-assets.json', import.meta.url), {cache:'no-store'});
+          if (!response.ok) throw new Error('Demo-Assetkatalog konnte nicht geladen werden');
+          return JSON.stringify(await response.json());
+        }
+        if (source === 'weather') {
+          const now = new Date();
+          const day = offset => new Date(now.getTime() + offset * 86400000).toISOString();
+          const result = {
+            source:'brightsky', stationName:'Oldenburg', updatedAt:now.toISOString(),
+            current:{timestamp:now.toISOString(),temp:8.4,humidity:72,windSpeed:14,condition:'cloudy',icon:'cloudy'},
+            alerts:[], hourly:[],
+            daily:[
+              {date:day(0),tempMin:5.2,tempMax:9.8,precipitationSum:1.4,precipitationProbabilityMax:42,icon:'rain'},
+              {date:day(1),tempMin:3.8,tempMax:10.6,precipitationSum:0.2,precipitationProbabilityMax:18,icon:'partly-cloudy'},
+              {date:day(2),tempMin:4.1,tempMax:12.2,precipitationSum:0,precipitationProbabilityMax:8,icon:'sunny'},
+            ],
+          };
+          return JSON.stringify(result);
+        }
+        if (source === 'weatherstations') {
+          const now = new Date().toISOString();
+          return JSON.stringify({stations:[{id:'dwd:10315',name:'Oldenburg-Wersener Weg',distance:2200,temp:8.4,timestamp:now}]});
+        }
+        if (source === 'history') {
+          const device = parts[3];
+          const reading = parts[4];
+          const now = Date.now() / 1000;
+          const profiles = {
+            temperature:[19.8,20.1,20.6,20.9,21.2,21.4,21.1,20.8],
+            humidity:[58,56,53,49,47,46,48,52],
+            power_pv:[0,420,1450,2860,4210,4840,3920,2100],
+            power_house:[1180,1120,980,1250,1850,1680,1420,1360],
+            battery_soc:[62,64,68,71,74,76,75,73],
+            battery_power:[300,420,680,920,1100,980,760,520],
+          };
+          const yields = {
+            PV_Dach:[12.3,15.1,14.4,17.2,16.3,19.1,18.64,17.8],
+            PV_Garten:[1.8,2.1,2.4,2.5,2.2,3.0,2.94,2.7],
+            PV_Garage:[4.2,4.7,5.1,5.6,5.0,6.4,6.18,5.8],
+          };
+          const values = (reading === 'day' && yields[device]) || profiles[reading] || profiles.temperature;
+          const interval = reading === 'day' && yields[device] ? 86400 : 900;
+          const points = values.map((value,index) => [now-(values.length-index-(interval === 86400 ? 1 : 0))*interval,value]);
+          return JSON.stringify({status:'done',points,summary:{last:values.at(-1),average:values.reduce((sum,value)=>sum+value,0)/values.length},truncated:false});
+        }
+      }
+      if (parts[0] === 'set' && parts[1] === this.cmsDevice) {
+        const action = parts[2];
+        if (action === 'publish') {
+          if (this.demoState.draft) this.demoState.live = structuredClone(this.demoState.draft);
+          this.demoState.draft = null;
+        } else if (action === 'discard') {
+          this.demoState.draft = null;
+        } else if (action === 'version7draft' || action === 'version6draft' || action === 'version5draft') {
+          const draftAction = parts[3];
+          const token = parts[4];
+          if (token !== this.demoState.token) return JSON.stringify({error:'Invalid state token'});
+          if (draftAction === 'publish') {
+            if (this.demoState.draft) this.demoState.live = structuredClone(this.demoState.draft);
+            this.demoState.draft = null;
+          } else if (draftAction === 'discard') {
+            this.demoState.draft = null;
+          } else if (draftAction === 'save' || draftAction === 'wizard-save') {
+            const payload = parts[5];
+            const config = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(payload), c => c.charCodeAt(0))));
+            this.demoState.draft = config;
+          }
+        }
+        localStorage.setItem(this.demoStorageKey, JSON.stringify(this.demoState));
+        return '';
+      }
+      if (parts[0] === 'set') {
+        const deviceName = parts[1]; const command = parts[2]; const value = parts[3];
+        const device = this.demoDevices.find(item => item.Name === deviceName);
+        if (!device) throw new Error('Demo-Device nicht verfügbar');
+        if (command === 'on') {this.#demoEmit(deviceName,'state','on'); if (device.Readings?.pct) this.#demoEmit(deviceName,'pct','100');}
+        else if (command === 'off') {this.#demoEmit(deviceName,'state','off'); if (device.Readings?.pct) this.#demoEmit(deviceName,'pct','0');}
+        else if (['pct','dim','brightness','power','ct','color_temp'].includes(command) && value !== undefined) {
+          const reading = command === 'brightness' ? 'brightness' : command === 'ct' || command === 'color_temp' ? 'color_temp' : command;
+          this.#demoEmit(deviceName,reading,value);
+          if (reading === 'pct' || reading === 'dim') this.#demoEmit(deviceName,'state',Number(value)>0?'on':'off');
+        } else if (command === 'rgb' && value) {this.#demoEmit(deviceName,'rgb',value); this.#demoEmit(deviceName,'state','on');}
+        else if (value !== undefined) this.#demoEmit(deviceName,command,value);
+        else this.#demoEmit(deviceName,'state',command);
+        return '';
+      }
+      return '';
+    }
     const body = new URLSearchParams({ cmd, XHR: '1' });
     const token = await this.token();
     if (token) {
@@ -484,6 +661,7 @@ export class FhemClient {
   }
 
   async listIcons() {
+    if (this.demoMode) return [];
     const text = await this.command(`get ${this.cmsDevice} icons`);
     let list;
     try {
@@ -692,9 +870,10 @@ export class FhemClient {
   }
 
   iconUrl(name) {
-    return ICON_NAME.test(name)
-      ? `${this.endpoint.pathname.replace(/\/+$/, '')}/icons/${name.split('/').map(encodeURIComponent).join('/')}`
-      : '';
+    if (!ICON_NAME.test(name)) return '';
+    const path = name.split('/').map(encodeURIComponent).join('/');
+    return this.demoMode ? new URL(`./icons/${path.endsWith('.svg') ? path : `${path}.svg`}`, window.location.href).pathname
+      : `${this.endpoint.pathname.replace(/\/+$/, '')}/icons/${path}`;
   }
 
   async listMedia() {
@@ -836,6 +1015,13 @@ export class FhemClient {
 
   // Live-Hinweise per WebSocket; die Werte selbst werden anschließend neu gelesen.
   subscribe(devices, onEvent, onState) {
+    if (this.demoMode) {
+      const subscription = {names:new Set(devices),onEvent,onState};
+      this.demoSubscriptions.add(subscription);
+      onState('connected');
+      this.subscription = subscription;
+      return;
+    }
     this.unsubscribe();
     const names = new Set(devices.filter(isValidName));
     if (names.size === 0 || !('WebSocket' in window)) {
@@ -848,6 +1034,13 @@ export class FhemClient {
   }
 
   subscribeAll(onEvent, onState) {
+    if (this.demoMode) {
+      const subscription = {all:true,onEvent,onState};
+      this.demoSubscriptions.add(subscription);
+      onState('connected');
+      this.subscription = subscription;
+      return;
+    }
     this.unsubscribe();
     if (!('WebSocket' in window)) {
       onState('unavailable');

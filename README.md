@@ -2,6 +2,11 @@
 
 Frontend zur Erstellung grafischer Oberflächen für FHEM, einschließlich freier Seiten und Inhalte wie in einem klassischen Content-Management-System.
 
+**Interaktive Live-Demo:** [stapetz.github.io/fhem-cms](https://stapetz.github.io/fhem-cms/?demo=true)
+zeigt Liquid-Glass-Freeform-Seiten, Bilder-Slideshow, Container, Licht-/Jalousie-/Klima-Kacheln,
+Drei-Tage-Wetter für Oldenburg und ein vollständiges SolarFlow mit mehreren Ertragskarten.
+Alle Demo-Änderungen bleiben lokal im Browser.
+
 **Aktuelle stabile Version: 1.19.0**
 
 ## Neu in 1.19.0

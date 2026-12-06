@@ -1,0 +1,28 @@
+{
+  "token":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "folders":[
+    {"id":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","name":"Reisen","parent":"root"},
+    {"id":"cccccccccccccccccccccccccccccccc","name":"Stadt","parent":"root"},
+    {"id":"dddddddddddddddddddddddddddddddd","name":"Natur","parent":"root"}
+  ],
+  "assets":[
+    {"id":"11111111111111111111111111111111","name":"Auckland bei Nacht.jpg","folder":"cccccccccccccccccccccccccccccccc","image":true,"bytes":1,"href":"media/11111111111111111111111111111111.jpg"},
+    {"id":"22222222222222222222222222222222","name":"Blaubeer-Cheesecake.jpg","folder":"root","image":true,"bytes":1,"href":"media/22222222222222222222222222222222.jpg"},
+    {"id":"33333333333333333333333333333333","name":"Oldenburg am Hafen.jpg","folder":"cccccccccccccccccccccccccccccccc","image":true,"bytes":1,"href":"media/33333333333333333333333333333333.jpg"},
+    {"id":"44444444444444444444444444444444","name":"Pferde im Sonnenlicht.jpg","folder":"dddddddddddddddddddddddddddddddd","image":true,"bytes":1,"href":"media/44444444444444444444444444444444.jpg"},
+    {"id":"55555555555555555555555555555555","name":"Abendstimmung.jpg","folder":"dddddddddddddddddddddddddddddddd","image":true,"bytes":1,"href":"media/55555555555555555555555555555555.jpg"},
+    {"id":"66666666666666666666666666666666","name":"Landschaft.jpg","folder":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","image":true,"bytes":1,"href":"media/66666666666666666666666666666666.jpg"},
+    {"id":"77777777777777777777777777777777","name":"Gebirge und See.jpg","folder":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","image":true,"bytes":1,"href":"media/77777777777777777777777777777777.jpg"},
+    {"id":"88888888888888888888888888888888","name":"Strand.jpg","folder":"root","image":true,"bytes":1,"href":"media/88888888888888888888888888888888.jpg"},
+    {"id":"99999999999999999999999999999999","name":"F1-Museum.jpg","folder":"cccccccccccccccccccccccccccccccc","image":true,"bytes":1,"href":"media/99999999999999999999999999999999.jpg"},
+    {"id":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","name":"Rennwagen.jpg","folder":"cccccccccccccccccccccccccccccccc","image":true,"bytes":1,"href":"media/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.jpg"},
+    {"id":"eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee","name":"BMW V1.jpg","folder":"cccccccccccccccccccccccccccccccc","image":true,"bytes":1,"href":"media/eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee.jpg"},
+    {"id":"ffffffffffffffffffffffffffffffff","name":"Museumspalast.jpg","folder":"cccccccccccccccccccccccccccccccc","image":true,"bytes":1,"href":"media/ffffffffffffffffffffffffffffffff.jpg"},
+    {"id":"12121212121212121212121212121212","name":"Klassiker.jpg","folder":"cccccccccccccccccccccccccccccccc","image":true,"bytes":1,"href":"media/12121212121212121212121212121212.jpg"},
+    {"id":"13131313131313131313131313131313","name":"Grundriss Wohnung.jpg","folder":"root","image":true,"bytes":1,"href":"media/13131313131313131313131313131313.jpg"},
+    {"id":"14141414141414141414141414141414","name":"Demohaus.png","folder":"root","image":true,"bytes":21490,"href":"media/14141414141414141414141414141414.png"},
+    {"id":"15151515151515151515151515151515","name":"Grundriss Demo.png","folder":"root","image":true,"bytes":393717,"href":"media/15151515151515151515151515151515.png"}
+  ],
+  "totalBytes":415221,
+  "policy":{"types":{"jpg":true,"jpeg":true,"png":true,"webp":true},"imageBytes":52428800,"documentBytes":52428800,"totalBytes":2147483648}
+}

@@ -133,6 +133,11 @@ test('icon URLs remain same-origin when FHEMWEB is at the web root', () => {
   assert.equal(root.iconUrl('light_on'), '/icons/light_on');
   assert.equal(nested.iconUrl('light_on'), '/fhem/icons/light_on');
   assert.equal(root.iconUrl('../invalid'), '');
+  globalThis.window = {location:{href:'https://stapetz.github.io/fhem-cms/?demo=true',
+    search:'?demo=true',hostname:'stapetz.github.io'}};
+  const demo = new FhemClient('cms', 'https://stapetz.github.io/');
+  assert.equal(demo.iconUrl('battery-full'), '/fhem-cms/icons/battery-full.svg');
+  assert.equal(demo.iconUrl('battery-full.svg'), '/fhem-cms/icons/battery-full.svg');
 });
 
 test('history waits for asynchronous DbLog results and surfaces worker errors', async () => {

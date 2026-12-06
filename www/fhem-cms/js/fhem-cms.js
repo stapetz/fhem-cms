@@ -1,6 +1,6 @@
 import { showCmsModal } from './modal-dialog.js';
 import { createWidgetElement, dataFor, devicesOf, groupSnapshots, isLiveWidget } from './widget-factory.js';
-import { FhemClient, ICON_NAME, isValidName } from './fhem-client.js';
+import { FhemClient, ICON_NAME, isValidName } from './fhem-client.js?v=demo1';
 import { openIconPicker } from './icon-picker.js';
 import { createCmsAdminMenuLinks } from './cms-admin-link.js';
 import { createEventMonitorLink } from './eventmonitor-link.js';
