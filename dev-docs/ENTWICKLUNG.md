@@ -78,6 +78,38 @@ Dateinamen verhindern das Kopieren. Der Hinweis auf die Veröffentlichung
 gilt insbesondere für neue oder umbenannte Seiten und Kioskeinstellungen.
 Schema 4 bis 7 validieren Iconnamen und verlangen für `icon`/`both` ein Icon.
 
+### Modusanzeige (lokal, Refs #345)
+
+Thermostatmodus und geeignete Wert-, Tabellen-, Status-, Auswahl- und Pin-
+Anzeigen zeigen erkennbare ausstehende Modi ohne technisches `set_`-Präfix;
+ausstehende Bestätigung bleibt zugänglich markiert. Rohwerte und frei
+gestaltete Platzhalter werden nicht verändert.
+
+Regression: `prove t/01_fhemcms.t t/91_schema6_validation.t`,
+`node --test t/14_schema5_view.test.js t/23_schema5_navigation.test.js t/105_pin_readings.test.js` und
+`node --test --test-name-pattern='thermostat picker and target commands|Navigation deletes populated pages' t/35_schema5_scaling.test.js`.
+Geprüft mit lokalen Fixtures auf Desktop und bei 390 px; Safari und reale
+Touchgeräte stehen zur Abnahme aus.
+
+### Seitenweite Meldungen für Gerätebefehle (lokal, Refs #345)
+
+Alle schreibenden Widgetdienste zeigen nach erfolgreicher Übergabe eines
+Set-Befehls vier Sekunden lang einen roten Hinweis links unten im sichtbaren
+Browserbereich. Der gemeinsame Dienst deckt Sollwerte, Modi, Schalter, Taster,
+Slider, Auswahl, Licht, Fahrzeugaktionen, freies HTML und direkte Floorplan-Pins
+ab. Der Hinweis nennt Device, Befehl und Wert und kennzeichnet die ausstehende
+Gerätebestätigung; sensible Befehlsargumente werden verdeckt. Gleichzeitige
+Meldungen ersetzen einander. Das VisualViewport berücksichtigt Scrollen und
+Bildschirmtastatur; Popover zeigt den Hinweis auch über modalen Dialogen.
+Sendehinweise entfallen in den Widgets, Fehler und veraltete Zustände bleiben
+sichtbar. Konfigurationsvorschauen senden keine Gerätebefehle.
+
+Regression: `node --test t/27_widget_services.test.js` und
+`node --test --test-name-pattern='thermostat picker and target commands|Discrete set lists|Combined light widget|VolvoConnect renders|Free HTML|Pin interactions use safe tap' t/35_schema5_scaling.test.js`.
+Geprüft mit simulierten Befehlen auf Desktop und bei 390 px, einschließlich
+Scrollen, Modal, Fehlermeldung und Vorschau. Echte Geräte, Safari und mobile
+Bildschirmtastaturen sind noch nicht geprüft.
+
 ### Einheitliche direkte Quellenauswahl (Refs #342)
 
 In Widget-Konfigurationen öffnen Device- und Readingfelder ihre Auswahl
