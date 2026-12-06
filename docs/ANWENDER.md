@@ -1625,7 +1625,8 @@ Unter **Widget hinzufügen → DWD-Wetter** wählen Sie die Quelle je nach Zweck
 Die Kachel zeigt je nach Einstellung aktuelles Wetter, bis zu acht
 Vorhersagetage und amtliche DWD-Warnungen. Das **ⓘ** am Widget öffnet verfügbare
 Messwerte, Warntexte, die Vorhersage für die nächsten 48 Stunden und
-bis zu zehn Tage. Die Stundenwerte stehen in einer Tabelle im vertikal
+bis zu zehn Tage. Ein Klick auf das Warnfeld öffnet die Warntexte auch dann,
+wenn das Informationssymbol ausgeschaltet ist. Die Stundenwerte stehen in einer Tabelle im vertikal
 scrollenden Detailfenster. Datum, Uhrzeit, Wetter und Temperatur bleiben als
 Kopfzeile bis zum Ende der Stundentabelle sichtbar. Über den Pfeil am Ende
 jeder Stundenzeile lassen sich die weiteren Wetterwerte aufklappen.

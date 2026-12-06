@@ -1978,6 +1978,13 @@ Wiederherstellung sowie funktionsfaehige Dialoge und Vorschauen.
 
 ## DWD-Wetterwidget (Refs #220)
 
+Das Warnfeld öffnet in der Liveansicht einen eigenen Warnungsdialog, unabhängig
+von der Einstellung für das allgemeine Detailfenster (Refs #343). Die vorhandene
+Warntextdarstellung und der Verfügbarkeitshinweis werden wiederverwendet; im
+Editor bleibt das Feld inaktiv. Regression: `node --test --test-name-pattern='DWD weather renders responsive tiles' t/35_schema5_scaling.test.js`
+prüft Desktop, Tablet, Smartphonebreite, Enter, Escape, Fokus und den Fall
+ohne Info-Symbol. Echte Touchgeräte und Safari sind noch nicht geprüft.
+
 `weather` speichert die Quellenauswahl und Anzeigeoptionen in `widget.config`.
 Der FHEMCMS-Get-Pfad erlaubt ausschließlich validierte Abfragen; Online-Daten
 kommen über `HttpUtils_NonblockingGet` von festen HTTPS-Zielen (Open-Meteo und
