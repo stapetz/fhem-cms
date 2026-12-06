@@ -35,23 +35,25 @@
 
 Die Oberfläche eignet sich für Desktop, Tablet und Smartphone. Mehrere Seiten, Themes und eine gemeinsame Navigation schaffen Ordnung; ein getrennter Entwurf erlaubt Änderungen, ohne die veröffentlichte Ansicht sofort zu verändern. Vertiefende Anleitungen stehen im [https://github.com/stapetz/fhem-cms/wiki/Home GitHub-Handbuch].
 
-== Neu in 1.18.0: Einrichtung und Bildgalerie ==
+== Neu in 1.19.0: Anzeigeinstrument und Container ==
+
+Das '''Anzeigeinstrument''' zeigt ein numerisches Reading als Balken oder Halbkreis. Bereich, Einheit und Verlaufsfarben sind einstellbar; ungültige Werte und bekannte Offline- oder veraltete Zustände werden gekennzeichnet. Die Anzeige liest nur und sendet keine Gerätebefehle; ein schreibender Rundregler ist noch nicht enthalten.
+
+'''Container''' ordnen Widgets in Kopf-, Inhalts- und Fußbereich an. Im Editor lassen sich einzelne Widgets direkt zwischen Seitenfläche und Containern verschieben; vorhandene Kinder weichen aus. Änderungen bleiben bis zur Veröffentlichung im Entwurf. Auf Grundrissseiten ist das Verschieben zwischen Container und Seitenfläche derzeit nicht verfügbar.
+
+Device- und Readingfelder öffnen ihre Suche direkt; die Reading-Suche findet auch Teile eines Namens. Widgets und Texteditor verwenden einen einheitlichen nativen Farbwähler; Transparenz ist separat einstellbar.
+
+== Seit 1.18.0: Einrichtung und Bildgalerie ==
 
 Der '''Einrichtungsassistent''' bietet Magic und eine geführte Raum-/Geräteauswahl. Widgetvorschläge lassen sich pro Gerät überschreiben; echte aktionsfreie Vorschauen zeigen die Darstellung. Freeform-Zielgerät, Theme und spätere Layoutdichte greifen ineinander. Solange die Erstinstallation nur als Entwurf besteht, kann sie mit bestätigter vollständiger Ersetzung neu erstellt werden. Nach Veröffentlichung verschwindet der Assistent aus dem Einfügen-Menü.
 
-'''Bild anzeigen / Slideshow''' stellt ein einzelnes Bild oder eine Folge aus lokalen Assets dar. Feste Bildauswahl und dynamische Ordner, Überblendungen, Wischen, Pfeile und Punkte sind möglich. Mehrere Widgets spielen unabhängig; die Auswahl zeigt Vorschaubilder, Dateinamen, Ordner und Wiedergabenummern. Die Hintergrundfarbe wird direkt im nativen Farbwähler gewählt; Transparenz ist separat einstellbar. Die Abspieldauer erscheint nur bei aktivem Autoplay neben dessen Checkbox.
+'''Bild anzeigen / Slideshow''' stellt ein einzelnes Bild oder eine Folge aus lokalen Assets dar. Feste Bildauswahl und dynamische Ordner, Überblendungen, Wischen, Pfeile und Punkte sind möglich. Mehrere Widgets spielen unabhängig; die Auswahl zeigt Vorschaubilder, Dateinamen, Ordner und Wiedergabenummern. Die Abspieldauer erscheint nur bei aktivem Autoplay neben dessen Checkbox.
 
 Assetrichtlinien liegen je CMS in der '''globalen CMS-Administration → Assetmanager verwalten'''. Dateiaktionen bleiben sofort wirksam; Seitenentwürfe enthalten keine Sicherung der Assetdateien. Die Navigation lässt sich direkt am Element auswählen und vergrößern. Energiequellen besitzen explizite Einheiten, Flussrichtungen und lesbare Details.
 
 Bebilderte Anleitungen mit animierten Abläufen (2,5 Sekunden je Bild):
 * [https://github.com/stapetz/fhem-cms/wiki/Einrichtungsassistent Einrichtungsassistent Schritt für Schritt]
 * [https://github.com/stapetz/fhem-cms/wiki/Bild-anzeigen-und-Slideshow Bild anzeigen / Slideshow]
-
-== Anzeigeinstrument und Container ==
-
-Das '''Anzeigeinstrument''' zeigt ein numerisches Reading als Balken oder Halbkreis. Bereich, Einheit und Verlaufsfarben sind einstellbar; ungültige Werte und bekannte Offline- oder veraltete Zustände werden gekennzeichnet. Die Anzeige liest nur und sendet keine Gerätebefehle; ein schreibender Rundregler ist noch nicht enthalten.
-
-'''Container''' ordnen Widgets in Kopf-, Inhalts- und Fußbereich an. Im Editor lassen sich einzelne Widgets direkt zwischen Seitenfläche und Containern verschieben; vorhandene Kinder weichen aus. Änderungen bleiben bis zur Veröffentlichung im Entwurf. Auf Grundrissseiten ist das Verschieben zwischen Container und Seitenfläche derzeit nicht verfügbar.
 
 __TOC__
 
