@@ -28,6 +28,8 @@ class Element {
     const classes = new Set();
     this.classList = {
       toggle(name, enabled) { if (enabled) classes.add(name); else classes.delete(name); },
+      add(...names) { names.forEach(name => classes.add(name)); },
+      remove(...names) { names.forEach(name => classes.delete(name)); },
       contains(name) { return classes.has(name); },
     };
     this.style = {
@@ -463,6 +465,7 @@ test('editor connects view and grid draft, and suspends in-flight writes on page
     const navTools = navWrapper.children.find(child => child.className === 'cms-widget-tools');
     navTools.children[0].fire('click');
     const navigationPanel = content.children[0];
+    assert.ok(navigationPanel, `Navigationsdialog: ${root.children[1].textContent}`);
     assert.equal(navigationPanel.children[0].textContent, 'Navigation bearbeiten');
     assert.equal(edit.disabled, true);
     navigationPanel.children[4].children[0].fire('click');
@@ -698,6 +701,7 @@ print JSON::PP->new->utf8->canonical->encode({result => $result, error => $error
     const navWrapper2 = content.children[0].children[0];
     navWrapper2.children.find(child => child.className === 'cms-widget-tools').children[0].fire('click');
     const navPanel = content.children[0];
+    assert.ok(navPanel, `Navigationsdialog: ${status.textContent}`);
     const addSection = navPanel.children[3].children[3];
     addSection.children[0].children[0].value = 'Zweite';
     addSection.children[1].children[0].value = 'second';

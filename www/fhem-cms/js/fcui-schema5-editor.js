@@ -1039,7 +1039,7 @@ export class Schema5Editor {
       this.#content.replaceChildren();
       const container = this.#panelContainer('navigation');
       this.#panel = new Schema5NavigationPanel({
-        root: container, controller: this.#controller, token: state.token, browser: this.#browser,
+        root: container, controller: this.#controller, token: state.token, browser: this.#browser, services: this.#services,
         fitNavigation: (config) => this.#fitNavigation(config, view),
         onClose: ({ requiresReload }) => {
           this.#panel = null;

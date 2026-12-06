@@ -8,6 +8,8 @@
 <script type="module">
 import { Schema5NavigationPanel } from '../www/fhem-cms/js/fcui-schema5-navigation.js';
 import { Schema5DraftController } from '../www/fhem-cms/js/fcui-schema5-draft.js';
+import { Schema5View } from '../www/fhem-cms/js/fcui-schema5-view.js';
+import { CmsPage } from '../www/fhem-cms/js/fhem-cms.js';
 let checks = 0;
 const check = (value, message) => { if (!value) throw new Error(message); checks++; };
 try {
@@ -23,7 +25,7 @@ try {
     ],
   };
   let state = { live: structuredClone(live), draft: null, token: 'a'.repeat(64) };
-  let writes = 0, confirmed = false, prompt = '', rejectSave = false;
+  let writes = 0, confirmed = false, prompt = '', rejectSave = false, copiedUrl = '', rejectClipboard = false;
   const controller = new Schema5DraftController({
     read: async () => structuredClone(state),
     save: async (draft, token) => {
@@ -37,11 +39,53 @@ try {
   });
   await controller.reload();
   const root = document.querySelector('#panel');
+  const iconUrl = () => 'data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"%3E%3Cpath d="M0 0h10v10H0z"/%3E%3C/svg%3E';
+  const services = {listIcons:async () => ['home', ...Array.from({length:100}, (_, index) => `icon_${index}`)], iconUrl};
+  const browser = {confirm: message => { prompt = message; return confirmed; },
+    location:{href:'https://example.test/fhem/fhem-cms/CMS/index.html?mode=edit&cms-device=mobile&lang=de#/start'},
+    navigator:{clipboard:{writeText:async value => { if (rejectClipboard) throw new Error('denied'); copiedUrl = value; }}}};
   const mount = () => new Schema5NavigationPanel({
     root, controller, token: state.token,
-    browser: { confirm: message => { prompt = message; return confirmed; } }, onClose: () => {},
+    browser, onClose: () => {}, services,
   });
   let panel = mount();
+  const firstRow = root.querySelector('.cms-navedit-row:not(.cms-navedit-head)');
+  const kioskCheckbox = firstRow.querySelector('.cms-navedit-kiosk input');
+  const kioskUrl = firstRow.querySelector('.cms-navedit-kiosk-url');
+  check(kioskUrl.hidden, 'Kiosk URL is hidden when kiosk mode is off');
+  kioskCheckbox.checked = true;
+  kioskCheckbox.dispatchEvent(new Event('change', {bubbles:true}));
+  const urlInput = kioskUrl.querySelector('textarea');
+  const copyUrl = kioskUrl.querySelector('button');
+  check(!kioskUrl.hidden && urlInput.readOnly && urlInput.value === 'https://example.test/fhem/fhem-cms/CMS/index.html?lang=de#/start',
+    'Kiosk selection reveals the correct read-only live URL');
+  copyUrl.click();
+  await new Promise(resolve => setTimeout(resolve, 0));
+  check(copiedUrl === urlInput.value && root.querySelector('[role=status]').textContent.includes('kopiert'),
+    'Kiosk URL can be copied without saving');
+  rejectClipboard = true;
+  copyUrl.click();
+  await new Promise(resolve => setTimeout(resolve, 0));
+  check(root.querySelector('[role=status]').textContent.includes('manuell kopieren'),
+    'Clipboard failure leaves the URL available for manual copying');
+  rejectClipboard = false;
+  const filename = firstRow.querySelector('.cms-navedit-file input');
+  filename.value = 'new-page';
+  filename.dispatchEvent(new Event('input',{bubbles:true}));
+  check(urlInput.value.endsWith('#/new-page'), 'Kiosk URL follows an unsaved page filename');
+  filename.value = 'bad;page';
+  filename.dispatchEvent(new Event('input',{bubbles:true}));
+  check(copyUrl.disabled && urlInput.value === 'Live-URL nicht verfügbar', 'Invalid filenames cannot generate or copy a URL');
+  filename.value = 'start';
+  filename.dispatchEvent(new Event('input',{bubbles:true}));
+  const kioskBounds = kioskUrl.getBoundingClientRect();
+  check([...kioskUrl.querySelectorAll('textarea,button')].every(control => {
+    const rect = control.getBoundingClientRect();
+    return rect.left >= kioskBounds.left - 1 && rect.right <= kioskBounds.right + 1;
+  }), 'Kiosk URL and copy action fit inside the navigation entry');
+  kioskCheckbox.checked = false;
+  kioskCheckbox.dispatchEvent(new Event('change', {bubbles:true}));
+  check(kioskUrl.hidden && writes === 0, 'Disabling kiosk hides its URL without saving');
   const buttons = () => [...root.querySelectorAll('.cms-navedit-remove')];
   check(!buttons()[1].disabled, 'populated page deletion enabled');
   buttons()[1].click();
@@ -84,6 +128,190 @@ try {
   check(root.querySelector('.cms-panel-save').disabled, 'uncertain state cannot be saved again');
   check(JSON.stringify(state.live) === JSON.stringify(live), 'failed save leaves live intact');
   panel.close();
+  rejectSave = false;
+  state = { live: structuredClone(live), draft: null, token: 'd'.repeat(64) };
+  await controller.reload();
+  panel = mount();
+  const row = () => root.querySelectorAll('.cms-navedit-row:not(.cms-navedit-head)')[0];
+  const chooseIcon = async () => {
+    row().querySelector('.cms-navedit-icon button').click();
+    for (let attempt = 0; attempt < 50 && !document.querySelector('.cms-ip-dialog .grid button'); attempt++) {
+      await new Promise(resolve => setTimeout(resolve, 10));
+    }
+    document.querySelector('.cms-ip-dialog .grid button').click();
+    await new Promise(resolve => setTimeout(resolve, 0));
+  };
+  check(row().querySelector('.cms-navedit-display select option[value=icon]').disabled,
+    'Icon-only mode is unavailable without an icon');
+  const emptyPreview = row().querySelector('.cms-navedit-icon-preview');
+  const emptySize = emptyPreview.getBoundingClientRect();
+  check(emptyPreview.classList.contains('is-empty') && emptyPreview.getAttribute('aria-label') === 'Kein Icon ausgewählt'
+    && emptySize.width === 48 && emptySize.height === 48, 'Empty icon has a fixed visible placeholder');
+  row().querySelector('.cms-navedit-icon button').click();
+  document.querySelector('.cms-ip-dialog [data-cancel]').click();
+  await new Promise(resolve => setTimeout(resolve, 0));
+  check(!row().querySelector('.cms-nav-icon') && writes === 1, 'Cancelling icon picker leaves the form unchanged');
+  await chooseIcon();
+  check(row().querySelector('.cms-navedit-icon .cms-nav-icon') && writes === 1,
+    'Picking an icon updates the draft form without saving');
+  const selectedPreview = row().querySelector('.cms-navedit-icon-preview');
+  check(selectedPreview.getBoundingClientRect().width === emptySize.width
+    && selectedPreview.getBoundingClientRect().height === emptySize.height
+    && selectedPreview.querySelector('.cms-nav-icon') && !selectedPreview.classList.contains('is-empty')
+    && getComputedStyle(selectedPreview.querySelector('.cms-nav-icon')).maskImage !== 'none'
+    && selectedPreview.getAttribute('aria-label') === 'Ausgewähltes Icon: home'
+    && !row().querySelector('.cms-navedit-icon-field .cms-nav-icon'),
+  'Selected icon appears beside the button without shifting the placeholder');
+  check(document.activeElement === row().querySelector('.cms-navedit-icon button'),
+    'Icon selection returns keyboard focus to its button');
+  row().querySelector('.cms-navedit-icon button').click();
+  for (let attempt = 0; attempt < 50 && !row().querySelector('.cms-ip-inline .grid button'); attempt++) {
+    await new Promise(resolve => setTimeout(resolve, 10));
+  }
+  const search = row().querySelector('.cms-ip-inline [data-filter]');
+  check(row().querySelector('.cms-ip-inline .grid button').getAttribute('aria-pressed') === 'true',
+    'Previously selected icon remains marked in the inline picker');
+  search.value = 'missing';
+  search.dispatchEvent(new Event('input', {bubbles:true}));
+  check(!row().querySelector('.cms-ip-inline .grid button'), 'Inline picker filters icons');
+  search.dispatchEvent(new KeyboardEvent('keydown', {key:'Escape', bubbles:true, cancelable:true}));
+  await new Promise(resolve => setTimeout(resolve, 0));
+  check(!row().querySelector('.cms-ip-inline') && document.activeElement === row().querySelector('.cms-navedit-icon button'),
+    'Escape closes inline search and returns focus to the field');
+  let mode = row().querySelector('.cms-navedit-display select');
+  mode.value = 'both';
+  mode.dispatchEvent(new Event('change', {bubbles:true}));
+  row().querySelector('.cms-navedit-duplicate').click();
+  const duplicate = root.querySelectorAll('.cms-navedit-row:not(.cms-navedit-head)')[1];
+  check(duplicate.querySelector('.cms-navedit-icon .cms-nav-icon')
+    && duplicate.querySelector('.cms-navedit-display select').value === 'both',
+  'Duplicating a page preserves its icon and display mode');
+  row().querySelector('.cms-navedit-icon button').click();
+  document.querySelector('.cms-ip-dialog [data-clear]').click();
+  await new Promise(resolve => setTimeout(resolve, 0));
+  check(row().querySelector('.cms-navedit-display select').value === 'text'
+    && row().querySelector('.cms-navedit-display select option[value=both]').disabled,
+  'Removing an icon returns to text-only display');
+  check(row().querySelector('.cms-navedit-icon-preview').classList.contains('is-empty')
+    && row().querySelector('.cms-navedit-icon-preview').getBoundingClientRect().width === emptySize.width,
+  'Removing an icon restores the fixed placeholder');
+  root.querySelector('.cms-panel-close').click();
+  check(state.draft === null, 'Cancelling icon changes keeps the draft unchanged');
+  panel = mount();
+  await chooseIcon();
+  mode = row().querySelector('.cms-navedit-display select');
+  mode.value = 'both';
+  mode.dispatchEvent(new Event('change', {bubbles:true}));
+  const bounds = row().getBoundingClientRect();
+  check([...row().querySelectorAll('input,select,textarea,button')].every(control => {
+    const rect = control.getBoundingClientRect();
+    return !rect.width || rect.left >= bounds.left - 1 && rect.right <= bounds.right + 1;
+  }), 'Navigation controls fit inside their row');
+  check(['file','title','label','width','height','show','kiosk','icon','display'].every(name => {
+    const field = row().querySelector(`.cms-navedit-${name}`);
+    return getComputedStyle(field, '::before').content !== 'none'
+      && getComputedStyle(field, '::before').content !== 'normal';
+  }), 'Every navigation field has its own visible label');
+  const fieldBounds = [...row().querySelectorAll('[data-label]')].map(field => field.getBoundingClientRect());
+  check(fieldBounds.every((first, index) => fieldBounds.slice(index + 1).every(second =>
+    first.right <= second.left + 1 || second.right <= first.left + 1
+      || first.bottom <= second.top + 1 || second.bottom <= first.top + 1)),
+  'Field labels and inputs do not overlap');
+  const iconText = row().querySelector('.cms-navedit-icon-name');
+  check(iconText.scrollWidth <= iconText.clientWidth + 1, 'Icon field text fits without clipping');
+  root.querySelector('.cms-panel-save').click();
+  for (let attempt = 0; attempt < 100 && root.children.length; attempt++) await new Promise(resolve => setTimeout(resolve, 10));
+  check(state.draft.navigation.items[0].icon === 'home' && state.draft.navigation.items[0].display === 'both',
+    'Icon and display mode persist in the draft');
+  check(JSON.stringify(state.live) === JSON.stringify(live), 'Icon changes do not alter live');
+  const view = new Schema5View({GridStack:{}, root:document.createElement('main'), status:document.createElement('p'),
+    config:state.draft, client:{}, services, browser:window});
+  for (const [display, icons, text] of [['text', 0, 'Start'], ['icon', 1, ''], ['both', 1, 'Start']]) {
+    const candidate = structuredClone(state.draft);
+    candidate.navigation.items[0].display = display;
+    const link = view.navigation('start', candidate).querySelector('a');
+    check(link.querySelectorAll('.cms-nav-icon').length === icons && link.textContent === text
+      && link.getAttribute('aria-label') === 'Start', `${display} navigation retains the accessible page name`);
+  }
+  for (const style of ['classic', 'tabs', 'underline', 'cards']) {
+    const candidate = structuredClone(state.draft);
+    candidate.navigation.style = style;
+    const nav = view.navigation('start', candidate);
+    check(nav.dataset.navStyle === style && nav.querySelector('.cms-nav-icon'), `Icon renders in ${style} navigation`);
+    nav.setAttribute('data-open', '');
+    document.body.append(nav);
+    const icon = nav.querySelector('.cms-nav-icon');
+    const text = nav.querySelector('.cms-nav-text');
+    check(icon.getBoundingClientRect().width > 0 && getComputedStyle(icon).maskImage !== 'none'
+      && icon.getBoundingClientRect().right <= text.getBoundingClientRect().left,
+    `Visible icon sits left of the text in ${style} navigation`);
+    nav.remove();
+  }
+  const kiosk = structuredClone(state.draft);
+  kiosk.pages[0].kiosk = true;
+  check(view.navigation('start', kiosk, true).querySelector('a').getAttribute('aria-label').includes('Kioskseite'),
+    'Icon navigation preserves the kiosk accessibility hint');
+  const outer = document.createElement('dialog');
+  outer.className = 'cms-editor-panel cms-editor-dialog';
+  document.body.append(outer);
+  outer.showModal();
+  const modalPanel = new Schema5NavigationPanel({root:outer, controller, token:state.token,
+    browser:{confirm:() => true}, services, onClose:() => {}});
+  const modalRow = outer.querySelector('.cms-navedit-row:not(.cms-navedit-head)');
+  const boundsOf = selector => modalRow.querySelector(selector).getBoundingClientRect();
+  if (getComputedStyle(modalRow).gridTemplateAreas.startsWith('"grip')) {
+    check(Math.abs(boundsOf('.cms-navedit-grip').top - boundsOf('.cms-navedit-file input').top) < 1,
+      'Drag handle aligns with the filename input');
+  }
+  const iconBounds = boundsOf('.cms-navedit-icon-field');
+  const displayBounds = boundsOf('.cms-navedit-display select');
+  const widthBounds = boundsOf('.cms-navedit-width input');
+  const heightBounds = boundsOf('.cms-navedit-height input');
+  check([iconBounds,displayBounds,widthBounds,heightBounds].every(rect => Math.abs(rect.height - iconBounds.height) < 1)
+    && Math.abs(iconBounds.top - displayBounds.top) < 1 && Math.abs(widthBounds.top - heightBounds.top) < 1,
+  'Icon, display and size fields have equal heights and aligned rows in the real dialog');
+  const modalIconText = modalRow.querySelector('.cms-navedit-icon-name');
+  check(iconBounds.width >= 48 && modalIconText.scrollWidth <= modalIconText.clientWidth + 1,
+    'Icon selection button is touch-sized and its label fits in the real dialog');
+  outer.querySelector('.cms-navedit-icon button').click();
+  const iconField = outer.querySelector('.cms-navedit-icon button');
+  const inlinePicker = outer.querySelector('.cms-ip-inline');
+  check(outer.open && inlinePicker && iconField.nextElementSibling === inlinePicker
+    && inlinePicker.getBoundingClientRect().top >= iconField.getBoundingClientRect().bottom,
+    'Icon picker opens directly below the field in the navigation editor');
+  check(iconField.getAttribute('aria-expanded') === 'true' && inlinePicker.querySelector('[data-filter]') === document.activeElement,
+    'Inline icon search opens with focus and accessible expanded state');
+  for (let attempt = 0; attempt < 50 && !inlinePicker.querySelector('.grid button'); attempt++) {
+    await new Promise(resolve => setTimeout(resolve, 10));
+  }
+  check(inlinePicker.getBoundingClientRect().bottom <= outer.getBoundingClientRect().bottom + 1,
+    'Icon search with many results stays visible inside the editor');
+  const pickerBounds = inlinePicker.getBoundingClientRect();
+  check([...inlinePicker.querySelectorAll('.actions button')].every(button => {
+    const rect = button.getBoundingClientRect();
+    return rect.top >= pickerBounds.top && rect.bottom <= pickerBounds.bottom;
+  }) && inlinePicker.querySelector('.grid').scrollHeight > inlinePicker.querySelector('.grid').clientHeight,
+  'Icon list scrolls while both actions remain visible');
+  inlinePicker.querySelector('[data-cancel]').click();
+  await new Promise(resolve => setTimeout(resolve, 0));
+  check(outer.open && outer.querySelector('.cms-nav-icon'), 'Cancelling nested picker keeps the saved selection and editor open');
+  outer.querySelector('.cms-navedit-icon button').click();
+  check(outer.querySelector('.cms-ip-inline'), 'Inline picker reopens after cancellation');
+  modalPanel.close();
+  check(!outer.querySelector('.cms-ip-inline'), 'Closing the navigation editor removes its inline picker');
+  outer.close();
+  outer.remove();
+  const legacy = Object.create(CmsPage.prototype);
+  legacy.client = services;
+  legacy.closeMenus = () => {};
+  const legacyResult = legacy.askNavItem({title:'Start'}, {icon:'home', display:'both'});
+  const legacyDialog = document.querySelector('dialog.cms-dialog');
+  check(legacyDialog.querySelector('.cms-nav-icon') && legacyDialog.querySelector('select').value === 'both',
+    'Legacy navigation editor restores icon and display');
+  legacyDialog.querySelector('select').value = 'icon';
+  legacyDialog.querySelector('button[type=submit]').click();
+  check(JSON.stringify(await legacyResult) === JSON.stringify({icon:'home',display:'icon'}),
+    'Legacy navigation editor saves icon-only mode');
   document.querySelector('#result').textContent = JSON.stringify({ checks });
   document.querySelector('#result').dataset.result = 'pass';
 } catch (error) {

@@ -7,6 +7,7 @@ import { observeSchema5Navigation } from './fcui-schema5-navigation-fit.js';
 import { navigationStyle, schema5PageBackground, setLiquidAppearance } from './fcui-schema5-appearance.js';
 import { cmsPageCanvas } from './fcui-freeform-layout.js';
 import { assetImageUrl } from './asset-contract.js';
+import { renderNavigationItem } from './navigation-item.js';
 
 export class Schema5View {
   constructor({ GridStack, root, status, config, client, services, browser = window, editing, onPageChange }) {
@@ -108,13 +109,13 @@ export class Schema5View {
       const link = document.createElement('a');
       link.className = 'cms-nav-link';
       if (item.hidden === true) link.classList.add('cms-nav-hiddenpage');
+      link.href = `#/${page.id}`;
+      renderNavigationItem(link, page, item, this.services.iconUrl);
       if (editing && page.kiosk === true) {
         link.classList.add('cms-nav-kioskpage');
         link.title = 'Kioskseite: Live ohne Navigation';
         link.setAttribute('aria-label', `${item.label || page.title} (Kioskseite)`);
       }
-      link.href = `#/${page.id}`;
-      link.textContent = item.label || page.title;
       const width = config.navigation.itemWidth || item.width;
       const height = config.navigation.itemHeight || item.height;
       if (width) link.style.width = `min(calc(var(--cms-view-width) * ${Number(width) / 1200}), 100%)`;

@@ -5,6 +5,7 @@ import { CMS_THEMES, NAVIGATION_STYLES, navigationStyle, schema5PageBackground }
 import { ASSET_IMAGE, assetImageUrl, assetPathText, validateAssetState } from './asset-contract.js';
 import { LIQUID_DEFAULTS } from './fcui-schema5-appearance.js';
 import { FREEFORM_DEVICE_GROUPS, deviceSize } from './device-preview.js';
+import { pageLiveUrl } from './page-live-url.js';
 
 function element(tag, text) {
   const result = document.createElement(tag);
@@ -82,16 +83,8 @@ export class Schema5PagePanel {
     const urlInput = element('input');
     urlInput.type = 'text';
     urlInput.readOnly = true;
-    const href = browser.location?.href;
-    if (href) {
-      const url = new URL(href);
-      url.searchParams.delete('mode');
-      url.searchParams.delete('cms-device');
-      url.hash = `/${page.id}`;
-      urlInput.value = url.href;
-    } else {
-      urlInput.value = 'Live-URL nicht verfügbar';
-    }
+    const href = pageLiveUrl(browser.location?.href, page.id);
+    urlInput.value = href || 'Live-URL nicht verfügbar';
     urlLabel.append(urlInput);
     const copyUrl = element('button', 'Live-URL kopieren');
     copyUrl.type = 'button';

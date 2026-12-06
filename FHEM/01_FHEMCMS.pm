@@ -1105,7 +1105,7 @@ sub FHEMCMS_ValidateConfig {
                 : ();
             my %seenItem;
             for my $item (@{$items}) {
-                $err = $exact->($item, 'Navigationseintrag', ['page'], ['label', 'width', 'height', 'hidden']);
+                $err = $exact->($item, 'Navigationseintrag', ['page'], ['label', 'width', 'height', 'hidden', 'icon', 'display']);
                 return $err if ($err);
                 return 'Navigationseintrag verweist auf eine unbekannte Seite'
                     if (ref($item->{page}) || !defined($item->{page}) || !$known{$item->{page}});
@@ -1114,6 +1114,13 @@ sub FHEMCMS_ValidateConfig {
                     if (exists($item->{label}) && (ref($item->{label}) || !defined($item->{label})
                         || length($item->{label}) < 1 || length($item->{label}) > 64
                         || $item->{label} =~ /[\x00-\x1f\x7f]/));
+                return 'Ungueltiges Navigationsicon'
+                    if (exists($item->{icon}) && (ref($item->{icon}) || !defined($item->{icon})
+                        || $item->{icon} !~ $FHEMCMS_ICON_NAME));
+                return 'Ungueltige Navigationsanzeige'
+                    if (exists($item->{display}) && (ref($item->{display}) || !defined($item->{display})
+                        || $item->{display} !~ /\A(?:text|icon|both)\z/
+                        || ($item->{display} ne 'text' && !exists($item->{icon}))));
                 return 'Ungueltige Breite'
                     if (exists($item->{width}) && !$isInt->($item->{width}, 40, 600));
                 return 'Ungueltige Hoehe'

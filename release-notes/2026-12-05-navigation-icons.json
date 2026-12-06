@@ -1,0 +1,12 @@
+{
+  "date": "2026-12-05",
+  "version": "1.57.4-dev",
+  "title": "Icons fuer Navigationseintraege (Refs #344)",
+  "changes": [
+    "Jeder Navigationspunkt kann ein Icon sowie Text, Icon oder beides anzeigen.",
+    "Iconlinks behalten einen zugaenglichen Seitennamen; bestehende Navigationen bleiben unveraendert.",
+    "Der responsive Navigationsdialog bietet eine Iconsuche direkt unter dem Iconfeld.",
+    "Kioskseiten zeigen ihre direkte Live-URL mit Kopierfunktion im Navigationsdialog.",
+    "Der Verschiebegriff ist ausgerichtet; Icons erscheinen neben der Auswahl mit festem Platzhalter."
+  ]
+}
