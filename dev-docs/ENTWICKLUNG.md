@@ -55,6 +55,29 @@ Regression: `node --test --test-name-pattern='long titles fit every widget previ
 und `node --test t/161_demo_premium.test.js`. Die Browsertests verwenden
 Vorschau-Fixtures; Safari und reale Touchgeräte sind nicht geprüft.
 
+### Navigationsicons (lokal, Refs #344)
+
+Navigationseinträge speichern optional `icon` und `display` (`text`, `icon`,
+`both`); ohne diese Felder bleibt die bisherige Textdarstellung erhalten.
+Icon und Text können unabhängig gewählt werden; reine Iconlinks behalten
+Seitennamen und Kiosk-Hinweise für Screenreader. Iconauswahl und Änderungen
+bleiben bis zum Speichern lokal; Duplikate übernehmen die Darstellung.
+Der Navigationsdialog erhält seine Icondienste vom Editor; jedes Feld besitzt
+eine lesbare Beschriftung in einem responsiven Raster. Die Iconsuche öffnet
+sich unter dem jeweiligen Feld, markiert die Auswahl und schließt bei Escape,
+Abbruch oder Ende des Editors. Eine scrollbare Trefferliste hält die Aktionen
+auch bei vielen Icons sichtbar. Automatisierte Browserprüfungen decken den
+echten Editor und Dialogbreiten auf Desktop, Tablet und Smartphone ab.
+Die Eingabefelder jeder Rasterzeile sind gleich hoch und ausgerichtet. Für
+den Verschiebegriff gilt dieselbe Ausrichtung; eine feste Vorschaufläche zeigt
+das gewählte Icon neben dem Auswahlbutton oder einen Platzhalter ohne Icon. Für
+aktivierte Kioskseiten zeigt die Navigationseinstellung die direkte Live-URL
+mit Kopierfunktion; Dateinamenänderungen aktualisieren den Pfad unmittelbar.
+Die URL-Bildung teilt sich der Dialog mit den Seiteneinstellungen. Ungültige
+Dateinamen verhindern das Kopieren. Der Hinweis auf die Veröffentlichung
+gilt insbesondere für neue oder umbenannte Seiten und Kioskeinstellungen.
+Schema 4 bis 7 validieren Iconnamen und verlangen für `icon`/`both` ein Icon.
+
 ### Einheitliche direkte Quellenauswahl (Refs #342)
 
 In Widget-Konfigurationen öffnen Device- und Readingfelder ihre Auswahl
