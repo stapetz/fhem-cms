@@ -1695,6 +1695,15 @@ Eine vor der Rückkehr gestartete Antwort wird nicht als aktueller Stand
 Fehlerhinweis erhalten; nach erfolgreicher Wiederverbindung werden sie erneut
 abgefragt.
 
+Auch beim Übergang vom Polling zur wiederhergestellten WebSocket-Verbindung
+werden vorhandene Snapshots sofort als veraltet markiert. Vor dem Übergang
+gestartete Antworten werden verworfen; wiederholte Verbindungswechsel teilen
+sich einen sofortigen Folgeabruf ohne parallele Anfragen oder zusätzliche
+Abonnements. Der einfache Schalter sperrt unbekannte und veraltete Zustände;
+ein unbekanntes Reading hebt auch einen erwarteten Zwischenzustand auf.
+Die Browser-Fixture `t/39_action_presentation.html` prüft den vollständigen
+Ablauf mit simuliertem Schalter und ohne echte Gerätebefehle.
+
 Der Offline-Test `node --test t/13_schema5_live.test.js t/14_schema5_view.test.js t/05_fhem_client.test.js`
 prüft Wiederaufnahme, laufende Abfragen, Fehler und Wiederverbindung sowie die
 bestehende Bündelung: 100 aufeinanderfolgende Ereignisse vor Ablauf des

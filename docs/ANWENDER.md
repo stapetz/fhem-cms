@@ -16,6 +16,9 @@ FHEMWEB-Inform-Endpunkt: `ws://` bei HTTP, `wss://` bei HTTPS.
 bleibt das CMS bedienbar und liest Gerätewerte per HTTP-Polling alle 30 Sekunden
 neu ein. WebSocket-Ereignisse lösen ein früheres Nachladen aus; das regelmäßige
 Polling bleibt auch bei bestehender WebSocket-Verbindung aktiv.
+Nach einer Wiederverbindung kennzeichnet das CMS vorhandene Werte bis zum
+erfolgreichen erneuten Abruf als veraltet. Ein Schalter mit unbekanntem oder
+veraltetem Zustand sendet keinen Befehl.
 
 Dieses HTTP-Polling ist **nicht FHEMWEB-Longpoll**; einen eigenen Longpoll-Transport
 verwendet das CMS nicht. Eine vorhandene Longpoll-Einstellung allein verlangt
