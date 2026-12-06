@@ -110,6 +110,23 @@ Geprüft mit simulierten Befehlen auf Desktop und bei 390 px, einschließlich
 Scrollen, Modal, Fehlermeldung und Vorschau. Echte Geräte, Safari und mobile
 Bildschirmtastaturen sind noch nicht geprüft.
 
+### Schieberegler für freie numerische Set-Befehle (lokal)
+
+Die Device-Auswahl filtert nicht nach Slider-Metadaten. Freie Set-Befehle
+(ohne Werteliste oder `textField`) erfordern einen ausdrücklich konfigurierten
+numerischen Bereich mit Schrittweite. Bei FHEM-Sliderbereichen mit mehr als
+10.000 Schritten ist ein Teilbereich innerhalb der gemeldeten Grenzen und
+Schrittweite konfigurierbar. Andere Slider übernehmen weiterhin den FHEM-Bereich.
+Readings mit Einheit wie `4300 W` sind als aktuelle Werte nutzbar. Fehlende
+Befehle, ungültige Bereiche und veraltete Daten sperren die Bedienung.
+Das CMS kann bei freien Befehlen nicht erkennen, ob sie Zahlen akzeptieren;
+Device-Befehl und Grenzen müssen anhand der Gerätedokumentation gewählt werden.
+
+Regression: `node --test t/70_device_first.test.js` und
+`node --test --test-name-pattern='Device-Widgetdialoge schlagen passende|Gauge displays readings' t/35_schema5_scaling.test.js`,
+`prove t/01_fhemcms.t t/159_gauge_validation.t`. Die Browser-Fixture verwendet
+simulierte Befehle; ein Schreibtest am realen Wechselrichter steht aus.
+
 ### Einheitliche direkte Quellenauswahl (Refs #342)
 
 In Widget-Konfigurationen öffnen Device- und Readingfelder ihre Auswahl
