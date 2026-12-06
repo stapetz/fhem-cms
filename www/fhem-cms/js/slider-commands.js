@@ -45,8 +45,30 @@ export function sliderDeclaredRanges(sets) {
   return result;
 }
 
+function numericOptionRanges(sets) {
+  if (typeof sets !== 'string') return [];
+  const declared = new Set(sliderDeclaredRanges(sets).map(range => range.command));
+  const result = [];
+  for (const token of sets.split(/\s+/)) {
+    const match = /^([A-Za-z0-9_.-]{1,128}):([A-Za-z0-9_.+-]+(?:,[A-Za-z0-9_.+-]+)+)$/.exec(token);
+    if (!match || declared.has(match[1])) continue;
+    const values = match[2].split(',').filter(value => /^[-+]?(?:\d+(?:\.\d*)?|\.\d+)$/.test(value))
+      .map(Number).sort((left, right) => left - right);
+    if (values.length < 2 || values.some(value => !Number.isFinite(value))) continue;
+    const unique = [...new Set(values)];
+    if (unique.length !== values.length) continue;
+    const [min, next] = unique;
+    const step = next - min;
+    const count = (unique.at(-1) - min) / step;
+    if (step <= 0 || !Number.isFinite(count) || count > 10000
+      || unique.some((value, index) => Math.abs(value - (min + index * step)) > 1e-7)) continue;
+    result.push({command:match[1], min, step, max:unique.at(-1)});
+  }
+  return result;
+}
+
 export function sliderCommands(sets) {
-  return sliderDeclaredRanges(sets).filter(validSliderRange);
+  return [...sliderDeclaredRanges(sets).filter(validSliderRange), ...numericOptionRanges(sets).filter(validSliderRange)];
 }
 
 export function sliderRangeAllowed(range, sets, command) {

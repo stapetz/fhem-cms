@@ -106,13 +106,13 @@ class FHEMCMSSelect extends HTMLElement {
       </style>
       <article class="tile" data-tile>
         <header><h3 data-title></h3></header>
-        <button type="button" class="gear" data-open-config title="Widget konfigurieren" aria-label="Auswahl-Widget konfigurieren">⚙</button>
+        <button type="button" class="gear" data-open-config title="Widget konfigurieren" aria-label="Wert-Optionsliste konfigurieren">⚙</button>
         <div class="choices" data-choices></div>
         <p class="status" data-status role="status" aria-live="polite"></p>
       </article>
       <dialog data-dialog aria-labelledby="select-dialog-title">
         <form method="dialog" data-form novalidate>
-          <h3 id="select-dialog-title">Auswahl-Widget konfigurieren</h3>
+          <h3 id="select-dialog-title">Wert-Optionsliste (set) konfigurieren</h3>
           <details class="config-group" open><summary>Allgemein</summary>
             <div class="config-group-fields">
               <label>Titel (optional)<input name="title" type="text" maxlength="64" autocomplete="off"></label>

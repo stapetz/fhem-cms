@@ -141,6 +141,14 @@ test('shared slider detection preserves signed ranges and rejects malformed or u
   }
 });
 
+test('MAX mixed mode and numeric options expose only a regular numeric slider range', () => {
+  const temperatureOptions = ['eco', 'comfort', 'boost', 'auto', 'off',
+    ...Array.from({length:51}, (_, index) => (5 + index / 2).toFixed(1)), 'on'].join(',');
+  assert.deepEqual(sliderCommands(`desiredTemperature:${temperatureOptions} mode:auto,manual`),
+    [{command:'desiredTemperature', min:5, step:0.5, max:30}]);
+  assert.deepEqual(sliderCommands('desiredTemperature:5,5.5,6.25,7'), []);
+});
+
 test('manual slider commands and numeric readings require safe unambiguous input', () => {
   assert.deepEqual(sliderManualCommands('gridExportLimitWrite level:textField stop:noArg mode:on,off bad;command'),
     ['gridExportLimitWrite', 'level']);

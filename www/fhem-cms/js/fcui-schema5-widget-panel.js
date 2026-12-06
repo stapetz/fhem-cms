@@ -44,7 +44,7 @@ const WIDGET_TYPES = [
     {device:'', reading:'', style:'bar', min:0, max:100, colorStart:'#0a84ff', colorEnd:'#30d158'}],
   ['fhem-light', 'Lichtsteuerung', 'lamp', 5, 6,
     { device: '', reading: '', on: '', off: '', onValue: 'on', offValue: 'off', controls: {} }],
-  ['fhem-select', 'Wert auswählen', 'q', 4, 4, { device: '', command: '', reading: '', mode: 'dropdown' }],
+  ['fhem-select', 'Wert-Optionsliste (set)', 'q', 4, 4, { device: '', command: '', reading: '', mode: 'dropdown' }],
   ['fhem-chart', 'Diagramm', 'g', 6, 10, { device: '', reading: '' }],
   ['fhem-graph', 'Graph', 'graph', 6, 10, {series: [], chartType:'line', aggregation:'last', range:'24h', granularity:'auto'}],
   ['fhem-calllist', 'Anrufliste', 'a', 6, 6, { device: '', limit: 5, columns: ['state', 'party', 'timestamp', 'duration'] }],
