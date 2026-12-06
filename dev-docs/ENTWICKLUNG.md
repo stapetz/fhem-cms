@@ -1848,7 +1848,15 @@ und Funktionsfelder erlaubt. Pins zeigen den explizit zugeordneten Status,
 öffnen aber die normale Widgetkarte statt unvollständige Aktionen auszuführen.
 
 Die Tile-Vorschau und die Widgetdialog-Vorschau verwenden dieselbe Komponente;
-Dialogvorschau und Auswahlvorschau bleiben ohne Schreibzugriff. Live-Updates
+Dialogvorschau und Auswahlvorschau bleiben ohne Schreibzugriff.
+Die Beschattungskarte verwendet `variant: cover` als eigene `smart-card`-Variante.
+Sie verlangt `device`, `reading`, `positionCommand`, `upCommand`, `stopCommand` und
+`downCommand` sowie vier paarweise verschiedene gültige Befehlsnamen. Fahrbefehle
+werden nur für bestätigte `noArg`- beziehungsweise bekannte Auf-/Ab-/Stoppangebote
+zugelassen; Positionsbefehle nur für numerisch passende `slider,min,step,max`-Sets.
+Vor jedem Schreibzugriff werden Live-Gerätedaten, Erreichbarkeit und Angebote erneut
+geprüft. Stopp hat Vorrang vor laufenden Fahraktionen, Vorschau und Dialog bleiben
+schreibfrei. Freiform, Raster und Grundriss-Pin verwenden denselben Konfigurationsvertrag. Live-Updates
 aktualisieren die bestehende Instanz. Regressionen:
 `node --test t/135_light_widget.test.js` und `prove t/135_light_widget_validation.t`;
 Browserprüfung:
