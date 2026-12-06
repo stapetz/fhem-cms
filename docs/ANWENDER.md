@@ -611,13 +611,16 @@ Batterieübersicht. Im kompakten Dialog sind Quell-Device und jedes Reading ohne
 Aufklappen sichtbar. Alle Readings sind standardmäßig aktiviert; einzelne
 Devices oder Readings lassen sich gezielt abwählen. Der Alias, sonst der
 Device-Name, ist die Hauptbeschriftung. Räume können für alle Reading-Group-
-Einträge gemeinsam ein- oder ausgeblendet werden. Reading-Namen auf Kacheln
-sind optional und standardmäßig ausgeblendet; Raum- und Reading-Namen lassen
-sich nebeneinander einstellen. Die Liste enthält je Messwert eine eigene Zeile
-mit Device, lesbarer Messgröße, Quell-Reading sowie Wert und Einheit direkt
-nebeneinander. Die Nachkommastellen sind global pro Widget einstellbar,
-voreingestellt ist eine. Lange Namen werden in Kacheln gekürzt und bleiben per
-Titel vollständig lesbar. Batterien lassen sich einzeln ausblenden.
+Einträge gemeinsam ein- oder ausgeblendet werden. Reading-Namen sind in
+Kacheln und Listen optional und standardmäßig ausgeblendet; Raum- und
+Reading-Namen lassen sich nebeneinander einstellen. Die Liste enthält je
+Messwert eine eigene Zeile mit Device sowie Wert und Einheit direkt
+nebeneinander. Die Nachkommastellen der Reading Group sind global einstellbar,
+voreingestellt ist eine. Lange Namen werden gekürzt und bleiben per Titel
+vollständig lesbar. Batteriekacheln zeigen den Alias klein in der ersten Zeile
+und den zugehörigen Batteriestatus darunter. So ist „Batterie niedrig“ immer
+einem Device-Alias zugeordnet. Batterien lassen sich einzeln ausblenden; eine
+Nachkommastelleneinstellung gibt es dort nicht.
 Solargruppen unterscheiden aktuelle PV-Leistung von kumulierten Ertragszählern.
 Für `SolaxModbus`-Readings sind W, kWh und Prozent gemäß Moduldefinition
 zugeordnet; bei anderen Solarreadings wird eine Einheit nur aus dem Readingwert

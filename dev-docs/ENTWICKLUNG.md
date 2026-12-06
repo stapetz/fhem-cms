@@ -16,6 +16,9 @@ und `nicht ok` bleiben lesbare Statuswerte. Einheitenlose Spannungen und
 nicht eindeutig als Prozent benannte numerische Readings bleiben unbekannt.
 `batterySOC` und `battery_remain_capacity` werden als explizite Prozentwerte
 erkannt; identische Geräte-IDs in einer Geräteliste erzeugen keine Duplikate.
+Kacheln zeigen den Alias als kleine erste Zeile und den Status darunter, damit
+ein niedriger Ladestand dem jeweiligen Device zugeordnet bleibt. Das Widget
+hat keine Nachkommastelleneinstellung.
 
 ### Reading Group (lokal, Refs #350)
 
@@ -26,9 +29,10 @@ lesbar und verlangen eine neue Themenwahl. Quellen zeigen Device-ID und jedes
 Reading offen im Dialog; Readings sind standardmäßig sichtbar und können explizit
 abgewählt werden. Gerätealias, ersatzweise Device-Name, ist der Haupttitel;
 Räume sind global ein-/ausblendbar. Eine globale Präzision startet bei einer
-Nachkommastelle. Reading-Namen auf Kacheln sind optional (Default aus) und
-stehen im Dialog neben der Raumoption. Die Liste ist zeilenweise aufgebaut,
-Wert und Einheit stehen inline. Lange Aliase werden in Kacheln ellipsiert.
+Nachkommastelle für Reading Groups. Reading-Namen in Kacheln und Listen sind
+optional (Default aus) und stehen im Dialog neben der Raumoption. Die Liste ist
+zeilenweise aufgebaut, Wert und Einheit stehen inline. Lange Aliase werden in
+Kacheln ellipsiert.
 Ein temporärer Kachel-/Listenumschalter steht auch im Editmodus als einzelnes
 Icon am Widget. Schaltknöpfe
 sind separat konfigurierbar; Liveaktionen verlangen einen bekannten Zustand und

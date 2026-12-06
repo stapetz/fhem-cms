@@ -4,7 +4,7 @@
   "title": "Batterieuebersicht kompakter (Refs #349)",
   "changes": [
     "Kompakte Kacheln und Liste per Symbol; Batterien einzeln ausblendbar.",
-    "Lange Geraetenamen gekuerzt; Raum aus Kacheln entfernt.",
+    "Kacheln: Alias oben, Batteriestatus darunter; lange Namen gekuerzt.",
     "Gleiche Device-IDs erscheinen nur einmal.",
     "batterySOC und battery_remain_capacity gelten als Prozent-Readings."
   ]

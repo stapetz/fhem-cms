@@ -5,7 +5,7 @@
   "changes": [
     "Reading Groups: Klima, Solar/Energie, Schalter und Lampen.",
     "Listen/Kacheln per Symbol; Alias zuerst, Raum global optional.",
-    "Reading-Namen optional (Default aus); Praezision global einstellbar.",
+    "Reading-Namen in Kacheln und Liste optional; Praezision gruppenweit.",
     "Verlauf oeffnet cms-graph modal; Symbol nur bei numerischen Messwerten.",
     "Tabellen zeigen Wert mit Einheit; Kacheln kompakter ausgerichtet."
   ]

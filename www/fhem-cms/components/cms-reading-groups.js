@@ -25,14 +25,13 @@ class FHEMCMSReadingGroups extends LitElement {
       text-overflow:ellipsis; white-space:nowrap; }
     .room { color:var(--cms-muted,#a5c9b2); font-size:.78rem; line-height:1.2; overflow:hidden;
       text-overflow:ellipsis; white-space:nowrap; }
-    .entry.battery-card { display:flex; align-items:center; gap:8px; }
-    .battery { display:flex; align-items:center; gap:8px; min-width:0; }
-    .battery-identity { min-width:0; flex:1; }
-    .entry .battery-name { margin:0; font-size:.88rem; line-height:1.2; font-weight:500; overflow:hidden;
-      text-overflow:ellipsis; white-space:nowrap; }
-    .battery-icon { width:22px; height:22px; flex:none; background:currentColor;
+    .entry.battery-card { display:grid; grid-template-columns:minmax(0,1fr); align-content:center; gap:4px; }
+    .entry .battery-name { min-width:0; margin:0; color:var(--cms-muted,#a5c9b2); font-size:.74rem; line-height:1.15;
+      font-weight:500; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    .battery-state { display:flex; align-items:center; gap:6px; min-width:0; }
+    .battery-icon { width:18px; height:18px; flex:none; background:currentColor;
       mask:var(--icon) center / contain no-repeat; -webkit-mask:var(--icon) center / contain no-repeat; }
-    .battery-value { font-size:.95rem; line-height:1; white-space:nowrap; }
+    .battery-value { min-width:0; font-size:.9rem; line-height:1.15; white-space:normal; text-align:left; overflow-wrap:anywhere; }
     .good { color:var(--cms-success,#30d158); } .medium { color:var(--cms-warning,#ffd60a); }
     .low { color:var(--cms-danger,#ff453a); } .unknown { color:var(--cms-muted,#a5c9b2); }
     .values { display:grid; gap:4px; }
@@ -42,7 +41,7 @@ class FHEMCMSReadingGroups extends LitElement {
       text-overflow:ellipsis; white-space:nowrap; }
     strong { font-size:.98rem; font-variant-numeric:tabular-nums; text-align:right; white-space:nowrap; }
     .truncated-name { display:block; min-width:0; max-width:24ch; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-    table { width:100%; border-collapse:collapse; table-layout:auto; }
+    table { width:100%; border-collapse:collapse; table-layout:fixed; }
     th,td { text-align:left; padding:4px 6px; border-bottom:1px solid var(--cms-border,#43564a); overflow-wrap:anywhere; }
     .measurement { font-variant-numeric:tabular-nums; white-space:nowrap; }
     .sr-only { position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap; border:0; }
@@ -204,10 +203,7 @@ class FHEMCMSReadingGroups extends LitElement {
     if (title.length > 64 || /[\x00-\x1f\x7f]/.test(title)) throw new Error('Ungültiger Titel');
     const widget = {...this.config, title, showTitle:this.draft.showTitle !== false};
     if (!['table','tiles'].includes(this.draft.layout)) throw new Error('Ungültige Darstellung');
-    if (!Number.isInteger(this.draft.decimals) || this.draft.decimals < 0 || this.draft.decimals > 3) {
-      throw new Error('Ungültige Nachkommastellen');
-    }
-    Object.assign(widget, {layout:this.draft.layout, decimals:this.draft.decimals,
+    Object.assign(widget, {layout:this.draft.layout,
       hiddenItems:Array.isArray(this.draft.hiddenItems) ? this.draft.hiddenItems : []});
     if (widget.type === 'reading-group') {
       if (!['temperature','solar','switches','lights'].includes(this.draft.topic)
@@ -217,12 +213,15 @@ class FHEMCMSReadingGroups extends LitElement {
       if (typeof this.draft.showSwitches !== 'boolean') throw new Error('Ungültige Schalterauswahl');
       if (typeof this.draft.showRoom !== 'boolean') throw new Error('Ungültige Raumauswahl');
       if (typeof this.draft.showReadingNames !== 'boolean') throw new Error('Ungültige Reading-Namensauswahl');
+      if (!Number.isInteger(this.draft.decimals) || this.draft.decimals < 0 || this.draft.decimals > 3) {
+        throw new Error('Ungültige Nachkommastellen');
+      }
       Object.assign(widget, {topic:this.draft.topic, layout:this.draft.layout, showGraphs:this.draft.showGraphs === true,
         showSwitches:this.draft.showSwitches === true, showRoom:this.draft.showRoom === true,
-        showReadingNames:this.draft.showReadingNames === true});
+        showReadingNames:this.draft.showReadingNames === true, decimals:this.draft.decimals});
       delete widget.groupName;
       if (!['temperature','solar'].includes(widget.topic)) widget.showGraphs = false;
-    }
+    } else delete widget.decimals;
     return widget;
   }
 
@@ -371,21 +370,24 @@ class FHEMCMSReadingGroups extends LitElement {
     const raw = entry.level === 'good' ? 'ok' : entry.level === 'medium' ? '40 %'
       : entry.level === 'low' ? 'low' : '';
     const icon = automaticWidgetIcon({type:'smart-card',variant:'battery',reading:'battery'}, raw);
-    return html`<span class="battery"><span class="battery-icon ${entry.level}" aria-hidden="true"
-      style=${`--icon:url("${icon}")`}></span><strong class="battery-value">${entry.text}</strong></span>`;
+    return html`<div class="battery-state" title=${entry.reading} aria-label="${entry.text}; Reading ${entry.reading}">
+      <span class="battery-icon ${entry.level}" aria-hidden="true" style=${`--icon:url("${icon}")`}></span>
+      <strong class="battery-value">${entry.text}</strong></div>`;
   }
 
   renderBattery(entry) {
-    return html`<div class="entry battery-card"><div class="battery-identity"><h4 class="battery-name" title=${entry.label}>${entry.label}</h4></div>
+    return html`<div class="entry battery-card"><h4 class="battery-name" title=${entry.label}>${entry.label}</h4>
       ${this.renderBatteryState(entry)}</div>`;
   }
 
   renderTable(entries, battery) {
+    const showReadingNames = !battery && this.config.showReadingNames === true;
     const controls = !battery && ['switches','lights'].includes(this.config.topic)
       && this.config.showSwitches !== false && this.services?.actionsAllowed === true;
     return html`${!battery && this.config.topic === 'solar' ? html`<p class="table-note">
         Aktuelle Leistung erscheint nur, wenn das jeweilige Device ein PV-Leistungsreading liefert. Ertragswerte sind Zählerstände.</p>` : ''}
-      <table><thead><tr><th>Gerät</th><th>Reading</th><th class="sr-only">Messwert</th>${controls ? html`<th>Steuerung</th>` : ''}</tr></thead>
+      <table><thead><tr><th>Gerät</th><th class=${showReadingNames ? '' : 'sr-only'}>Reading</th>
+        <th class="measurement-heading" aria-hidden="true"><span class="sr-only">Messwert</span></th>${controls ? html`<th>Steuerung</th>` : ''}</tr></thead>
         <tbody>${battery ? entries.map(entry => html`<tr><td><span class="truncated-name" title=${entry.label}>${entry.label}</span></td><td><code>${entry.reading}</code></td>
           <td class="measurement">${this.renderBatteryState(entry)}</td></tr>`)
           : entries.flatMap(entry => {
@@ -402,7 +404,7 @@ class FHEMCMSReadingGroups extends LitElement {
             }
             return values.map(value => html`<tr><td>${entry.label}${this.config.showRoom !== false && entry.room
               ? html`<small class="room">${entry.room}</small>` : ''}</td>
-              <td title=${value.reading || 'Für dieses Device nicht geliefert'}>${value.label}
+              <td class=${showReadingNames ? '' : 'sr-only'} title=${value.reading || 'Für dieses Device nicht geliefert'}>${value.label}
                 ${value.reading ? html`<small class="reading-id">${value.reading}</small>` : ''}</td>
               <td class="measurement">${entry.control && value.reading === entry.control.reading
                 ? this.renderSwitchState(entry) : `${this.formatValue(value.value)}${value.unit ? ` ${value.unit}` : ''}`}</td>
@@ -469,9 +471,9 @@ class FHEMCMSReadingGroups extends LitElement {
         <div class="config-grid"><label>Standardansicht<select name="layout" .value=${this.draft.layout || 'tiles'}
           @change=${event => { this.draft = {...this.draft,layout:event.target.value}; }}>
           <option value="tiles">Kacheln</option><option value="table">Liste</option></select></label>
-        <label>Nachkommastellen<select name="decimals"
+        ${!battery ? html`<label>Nachkommastellen<select name="decimals"
           @change=${event => { this.draft = {...this.draft,decimals:Number(event.target.value)}; }}>
-          ${[0,1,2,3].map(value => html`<option value=${value} ?selected=${value === (this.draft.decimals ?? 1)}>${value}</option>`)}</select></label></div>
+          ${[0,1,2,3].map(value => html`<option value=${value} ?selected=${value === (this.draft.decimals ?? 1)}>${value}</option>`)}</select></label>` : ''}</div>
         ${!battery ? html`<div class="inline-options"><label class="check"><input type="checkbox" name="showRoom" .checked=${this.draft.showRoom !== false}
           @change=${event => { this.draft = {...this.draft,showRoom:event.target.checked}; }}>Raum anzeigen</label>
           ${['temperature','solar'].includes(this.draft.topic) ? html`<label class="check"><input type="checkbox" name="showReadingNames" .checked=${this.draft.showReadingNames === true}

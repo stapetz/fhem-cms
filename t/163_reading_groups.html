@@ -27,18 +27,25 @@ const services = {actionsAllowed:true, listAllDevices:async () => devices,
   saveWidget:async () => {}, deleteWidget:async () => {}};
 try {
   const battery = document.createElement('cms-battery-overview');
-  battery.config = {id:'battery',type:'battery-overview',title:'Batterien',layout:'tiles',decimals:1};
+  battery.config = {id:'battery',type:'battery-overview',title:'Batterien',layout:'tiles'};
   battery.services = services;
   battery.setAttribute('view-only','');
   battery.style.cssText = `width:${narrow ? 360 : 600}px;height:${narrow ? 600 : 400}px`;
   document.body.append(battery);
-  await wait(() => battery.shadowRoot.querySelectorAll('.battery').length === 4);
+  await wait(() => battery.shadowRoot.querySelectorAll('.battery-card').length === 4);
   const root = battery.shadowRoot;
   check(root.querySelector('.good') && root.querySelector('.low') && root.querySelector('.unknown'), 'battery statuses use distinct icons');
   check(root.textContent.includes('75 %') && root.textContent.includes('Batterie nicht OK')
     && root.textContent.includes('Unbekannt'), 'battery values and unknown state remain explicit');
-  check(!root.querySelector('.battery .room') && root.querySelector('.battery-name'),
+  const lowBatteryCard = [...root.querySelectorAll('.battery-card')].find(card => card.textContent.includes('Batterie nicht OK'));
+  check(lowBatteryCard?.querySelector('.battery-name')?.textContent === 'Fenster'
+    && lowBatteryCard.querySelector('.battery-state')?.textContent.includes('Batterie nicht OK'),
+  'low battery state is visibly tied to its device alias');
+  check(!root.querySelector('.battery-card .room') && root.querySelector('.battery-name'),
     'battery tiles omit rooms and use compact device names');
+  check(root.querySelector('.battery-card .battery-name') === root.querySelector('.battery-card').firstElementChild
+    && root.querySelector('.battery-card .battery-state') === root.querySelector('.battery-card').children[1],
+  'battery tiles place the alias above a separate state line');
   check(getComputedStyle(root.querySelector('.battery-name')).fontSize < getComputedStyle(root.querySelector('.battery-value')).fontSize,
     'battery device name is visually secondary to the value');
   check(getComputedStyle(root.querySelector('.battery-name')).textOverflow === 'ellipsis'
@@ -55,6 +62,8 @@ try {
   check(root.querySelector('table')?.querySelectorAll('tbody tr').length === 4,
     'battery list uses the selected layout');
   await battery.openConfig();
+  check(!battery.shadowRoot.querySelector('select[name="decimals"]'),
+    'battery configuration does not offer unused decimal precision');
   const batteryVisibility = battery.shadowRoot.querySelector('input[data-hide-device="Room"]');
   check(Boolean(batteryVisibility?.checked), 'each battery is shown by default');
   batteryVisibility.checked = false;
@@ -90,9 +99,21 @@ try {
   check(climateRows.length === 2 && climateRows[0].children[2].textContent.trim() === '21,2 °C'
     && climateRows[1].children[2].textContent.trim() === '48,0 %',
   'live list shows one reading per row with its device');
-  check([...climateTable.querySelectorAll('thead th:not(.sr-only)')].map(cell => cell.textContent.trim()).join('|') === 'Gerät|Reading'
+  check([...climateTable.querySelectorAll('thead th:not(.sr-only):not(.measurement-heading)')]
+    .map(cell => cell.textContent.trim()).join('|') === 'Gerät'
+    && climateRows[0].children[1].classList.contains('sr-only')
     && climateRows[0].children[2].textContent.trim() === '21,2 °C',
-  'visible table headings omit separate value and unit columns');
+  'unchecked reading names are hidden in list view while value and unit remain visible');
+  const headerRule = climateTable.querySelector('.measurement-heading').getBoundingClientRect();
+  check(headerRule.right >= climateTable.getBoundingClientRect().right - 1,
+    'table header rule extends through the final value column');
+  group.config = {...group.config,showReadingNames:true};
+  await group.updateComplete;
+  check([...group.shadowRoot.querySelectorAll('thead th:not(.sr-only):not(.measurement-heading)')]
+    .map(cell => cell.textContent.trim()).join('|') === 'Gerät|Reading',
+  'enabling reading names restores the list heading');
+  group.config = {...group.config,showReadingNames:false};
+  await group.updateComplete;
   group.config = {...group.config, hiddenItems:[{device:'Room',reading:'humidity'}]};
   await group.updateComplete;
   const hiddenRows = [...(group.shadowRoot.querySelectorAll('tbody tr') || [])];
