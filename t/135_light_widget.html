@@ -17,6 +17,7 @@ import { createWidgetPreview } from '../www/fhem-cms/js/widget-preview.js';
 import { blueprintDevices, remapBlueprintDevice } from '../www/fhem-cms/js/fcui-schema5-blueprints.js';
 import { lightConfigDefaults } from '../www/fhem-cms/js/light-widget.js';
 import { setLiquidAppearance } from '../www/fhem-cms/js/fcui-schema5-appearance.js';
+import { createWidgetServices } from '../www/fhem-cms/js/widget-services.js';
 
 const output = document.querySelector('#result');
 const checks = [];
@@ -33,6 +34,7 @@ const config = {
     colorTemp:{reading:'color_temp',command:'color_temp'},
     preset:{reading:'preset',command:'preset'},
   },
+  presets:[{id:'preset-reading',label:'Lesen',on:true,brightness:128,rgb:'FCFFE3',colorTemp:300}],
   grid:{col:1,row:2,w:5,h:6},
 };
 const device = {
@@ -42,12 +44,13 @@ const device = {
     +'color_temp:colorpicker,CT,153,1,500 preset:selectnumbers,0,1,15,0,lin',
 };
 const calls = [];
-const services = {
-  setCommand:async (...args) => { calls.push(args); },
+const services = createWidgetServices({
+  client:{setCommand:async (...args) => { calls.push(args); }},
+  listDevices:async () => [device], listIcons:async () => [],
   listAllDevices:async () => [device],
   saveWidget:async () => {},
   deleteWidget:async () => {},
-};
+});
 const snapshots = new Map([[device.name,[device]]]);
 const host = createWidgetElement(config, services, snapshots, true);
 host.style.cssText = 'display:block;width:100%;height:280px';
@@ -157,10 +160,26 @@ try {
   check(calls.length === beforeTemp, 'out-of-range color temperature is rejected');
   await host.sendControl('preset','2');
   check(calls.at(-1)?.join('|') === `${device.name}|preset|2`, 'preset values are limited to offered options');
+  const customPreset = host.shadowRoot.querySelector('[data-preset=preset-reading]');
+  check(customPreset && customPreset.getAttribute('aria-pressed') === 'false',
+    'custom preset is rendered and initially inactive');
+  await host.activatePreset(config.presets[0]);
+  check(customPreset.getAttribute('aria-pressed') === 'true'
+    && calls.at(-1)?.join('|') === `${device.name}|color_temp|300`,
+  'custom preset activates the stored power and light values');
+  await host.onControlInput('brightness','129');
+  check(host.activePreset === ''
+    && host.shadowRoot.querySelector('[data-preset=preset-reading]').getAttribute('aria-pressed') === 'false',
+  'manual control clears the custom preset active state');
+  window.clearTimeout(host.sendTimers.get('brightness'));
+  host.controlDrafts.delete('brightness');
   await host.togglePower();
   check(calls.at(-1)?.slice(0,2).join('|') === `${device.name}|on`
     && calls.at(-1)[2] === undefined, 'off state invokes the configured on command');
-  check($('[role=status]').textContent.includes('Bestätigung'), 'sent command remains pending device confirmation');
+  check(document.querySelector('[data-cms-command-toast]')?.shadowRoot.textContent.includes(`${device.name} · on`),
+    'Light controls use the page-wide command toast');
+  check(!$('[role=status]').textContent.includes('gesendet') && host.stateKind === 'off',
+    'sent command does not overwrite the confirmed device state or add a widget message');
 
   const updated = {...device,readings:{...device.readings,brightness:'200',state:'on'}};
   host.data = [updated];
@@ -190,6 +209,12 @@ try {
   await host.openConfig();
   const configDialog = $('[data-config]');
   check(configDialog.open, 'configuration dialog opens for the selected device');
+  check(configDialog.querySelector('[data-config-form]').textContent.includes('Benutzer-Presets'),
+  'configuration dialog includes custom preset management');
+  configDialog.querySelector('[data-config-form] button')?.scrollIntoView();
+  host.saveCurrentPreset();
+  check(host.formDraft.presets.length === 2 && host.formDraft.presets.at(-1).brightness === 200,
+    'save current state adds a validated preset snapshot');
   const titleOption = configDialog.querySelector('[name="showTitle"]');
   const titleLabel = titleOption.closest('label');
   const titleBox = titleOption.getBoundingClientRect();

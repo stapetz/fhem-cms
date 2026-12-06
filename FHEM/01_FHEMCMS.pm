@@ -1269,7 +1269,7 @@ sub FHEMCMS_ValidateConfig {
             } elsif ($widget->{type} eq 'fhem-light') {
                 $err = $widgetExact->($widget, 'Widget',
                     ['id', 'type', 'device', 'reading', 'on', 'off', 'onValue', 'offValue', 'controls', 'grid'],
-                    ['title', 'showTitle']);
+                    ['title', 'subtitle', 'showTitle', 'presets']);
             } elsif ($widget->{type} eq 'fhem-button') {
                 $err = $widgetExact->($widget, 'Widget', ['id', 'type', 'device', 'command', 'grid'],
                     ['title', 'showTitle', 'label', 'icon', 'showLabel']);
@@ -1730,6 +1730,43 @@ sub FHEMCMS_ValidateConfig {
                     for my $field (qw(reading command)) {
                         return "Ungueltiger Wert fuer controls.$feature.$field"
                             if (!$isName->($controls->{$feature}{$field}));
+                    }
+                }
+                if (exists $widget->{presets}) {
+                    return 'Ungueltige Lichtpresets' if (ref($widget->{presets}) ne 'ARRAY');
+                    return 'Zu viele Lichtpresets' if (@{$widget->{presets}} > 32);
+                    my %presetIds;
+                    for my $preset (@{$widget->{presets}}) {
+                        return 'Ungueltiges Lichtpreset' if (ref($preset) ne 'HASH');
+                        return 'Ungueltige Lichtpreset-ID' if (!$isName->($preset->{id}));
+                        return 'Doppelte Lichtpreset-ID' if ($presetIds{$preset->{id}}++);
+                        for my $key (keys %{$preset}) {
+                            return 'Unbekanntes Lichtpreset-Feld'
+                                if ($key !~ /\A(?:id|label|icon|on|brightness|rgb|colorTemp)\z/);
+                        }
+                        return 'Ungueltiger Lichtpreset-Titel'
+                            if (!defined($preset->{label}) || ref($preset->{label})
+                                || length($preset->{label}) < 1 || length($preset->{label}) > 64
+                                || $preset->{label} =~ /[\x00-\x1f\x7f]/);
+                        return 'Ungueltige Lichtpreset-Farbe'
+                            if (exists $preset->{rgb} && (ref($preset->{rgb})
+                                || $preset->{rgb} !~ /\A#?[0-9A-Fa-f]{6}\z/));
+                        for my $field ('brightness', 'colorTemp') {
+                            if (exists $preset->{$field}) {
+                                return "Ungueltiger Lichtpreset-Wert fuer $field"
+                                    if (ref($preset->{$field}) || $preset->{$field} !~ /\A(?:\d+(?:\.\d*)?|\.\d+)\z/
+                                        || $preset->{$field} < 0);
+                            }
+                        }
+                        if (exists $preset->{on}) {
+                            my $onRef = ref($preset->{on});
+                            return 'Ungueltiger Lichtpreset-Status'
+                                if ($onRef ne 'JSON::PP::Boolean' && $onRef ne '');
+                        }
+                        if (exists $preset->{icon}) {
+                            return 'Ungueltiges Lichtpreset-Icon'
+                                if (ref($preset->{icon}) || $preset->{icon} !~ /\A[A-Za-z0-9_.-]{1,64}\z/);
+                        }
                     }
                 }
             } elsif ($widget->{type} eq 'fhem-select') {
