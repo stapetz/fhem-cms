@@ -1263,7 +1263,6 @@ shutdown restart</pre>
     message.textContent = '';
     try {
       await this.services.setCommand(this.widgetConfig.device, command);
-      message.textContent = 'Befehl gesendet. Die Bestätigung erfolgt über die Fahrzeug-Readings.';
     } catch (error) {
       message.textContent = `Befehl fehlgeschlagen: ${error.message}`;
     } finally { this.busy = false; if (this.isConnected) this.render(); }

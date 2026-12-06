@@ -87,7 +87,7 @@ try {
   check(actionCalls.length === 1, 'repeated clicks are ignored while the command is pending');
   resolveAction();
   await new Promise(resolve => setTimeout(resolve, 20));
-  check(actionHost.shadowRoot.querySelector('[data-cms-action-status]').textContent === 'Befehl gesendet.',
+  check(actionHost.shadowRoot.querySelector('[data-cms-action-status]').hidden,
     'successful set action reports completion');
   await new Promise(resolve => setTimeout(resolve, 500));
   check(!actionButton.classList.contains('fhem-cms-sending'), 'sending feedback is temporary');

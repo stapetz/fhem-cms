@@ -1,6 +1,7 @@
 import { showCmsModal } from '../js/modal-dialog.js';
 import { openPlaceholderPicker } from '../js/placeholder-picker.js';
 import { formatDateDisplay } from '../js/date-display.js';
+import { pendingModeReading } from '../js/thermostat-mode.js';
 import { openIconPicker } from '../js/icon-picker.js';
 import { fittedContentCss, fitWidgetContent } from '../js/widget-content-fit.js';
 import { actionIconUrl, actionPresentationFields, collectActionPresentation } from '../js/action-presentation.js';
@@ -321,7 +322,9 @@ class FHEMCMSSwitch extends HTMLElement {
     stateText.hidden = !showLabel || !this.widgetConfig.label || label === stateLabel;
     const raw = this.readingValue();
     const tile = this.shadowRoot.querySelector('[data-tile]');
-    tile.title = `${this.widgetConfig.device || ''}:${this.widgetConfig.reading || ''} = ${raw === null ? '–' : formatDateDisplay(raw)}`;
+    const pendingMode = pendingModeReading(this.widgetConfig.reading, raw);
+    tile.title = `${this.widgetConfig.device || ''}:${this.widgetConfig.reading || ''} = ${raw === null ? '–'
+      : pendingMode ? `${pendingMode.text} (Bestätigung ausstehend)` : formatDateDisplay(raw)}`;
     const titleShown = this.widgetConfig.showTitle !== false;
     tile.toggleAttribute('data-has-title', titleShown);
     this.shadowRoot.querySelector('[data-title]').textContent = title;

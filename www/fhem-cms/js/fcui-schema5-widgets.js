@@ -98,7 +98,6 @@ export function mountSchema5Widgets(GridStack, root, config, pageId, navigation,
         }
         element.busy = true;
         element.setAttribute('aria-busy', 'true');
-        element.feedback = 'Befehl wird gesendet';
         try {
           const action = pinCommand(widget, currentSnapshots);
           if (!action) {
@@ -106,7 +105,6 @@ export function mountSchema5Widgets(GridStack, root, config, pageId, navigation,
             return;
           }
           await services.setCommand(action.device, action.command);
-          if (element.isConnected) element.feedback = 'Befehl gesendet';
         } catch (error) {
           if (element.isConnected && !destroyed) {
             element.feedback = 'Schalten fehlgeschlagen';

@@ -1,6 +1,7 @@
 import { openAssetManager } from './asset-manager.js';
+import { showWidgetCommandToast } from './widget-command-toast.js';
 
-export function createWidgetServices({ client, listDevices, listAllDevices, listIcons, saveWidget, deleteWidget }) {
+export function createWidgetServices({ client, listDevices, listAllDevices, listIcons, saveWidget, deleteWidget, notifyCommand = showWidgetCommandToast }) {
   if (!client || [listDevices, listAllDevices, listIcons, saveWidget, deleteWidget]
     .some((service) => typeof service !== 'function')) {
     throw new Error('Vollständige Widget-Dienste erforderlich');
@@ -50,9 +51,17 @@ export function createWidgetServices({ client, listDevices, listAllDevices, list
     },
     listIcons,
     iconUrl: (name) => client.iconUrl(name),
-    setCommand: (device, command, value) => client.setCommand(device, command, value),
-    setTarget: (widget, value, device, command = widget.readings.target) =>
-      client.setReading(device || widget.device, command, value),
+    setCommand: async (device, command, value) => {
+      const result = await client.setCommand(device, command, value);
+      try { notifyCommand(device, command, value); } catch {}
+      return result;
+    },
+    setTarget: async (widget, value, device, command = widget.readings.target) => {
+      const target = device || widget.device;
+      const result = await client.setReading(target, command, value);
+      try { notifyCommand(target, command, value); } catch {}
+      return result;
+    },
     listMedia: () => client.listMedia(),
     logReadings: (device, source) => client.logReadings(device, source),
     logDevices: (source, signal) => client.logDevices(source, signal),

@@ -4,6 +4,9 @@
 <pre id="result">RUNNING</pre>
 <script type="module">
 import '../www/fhem-cms/components/cms-thermostat.js';
+import { createWidgetServices } from '../www/fhem-cms/js/widget-services.js';
+import { readOnlyWidgetServices } from '../www/fhem-cms/js/widget-dialog-preview.js';
+import { createWidgetElement } from '../www/fhem-cms/js/widget-factory.js';
 
 const result = document.querySelector('#result');
 const checks = [];
@@ -237,6 +240,160 @@ try {
   check(commands.length === 8, 'Unknown MAX set options never send a target');
   widget.closeDialog(true);
   widget.remove();
+  const writes = [];
+  let failWrite = false;
+  const client = {
+    setCommand: async (...args) => { if (failWrite) throw new Error('offline'); writes.push(args); },
+    setReading: async (...args) => { if (failWrite) throw new Error('offline'); writes.push(args); },
+  };
+  const noop = async () => {};
+  const services = createWidgetServices({client, listDevices:noop, listAllDevices:noop, listIcons:noop,
+    saveWidget:noop, deleteWidget:noop});
+  const thermostat = document.createElement('cms-thermostat');
+  thermostat.setAttribute('view-only', '');
+  thermostat.services = services;
+  thermostat.config = {...original, device:'NewClimate', readings:{actual:'temperature', target:'desiredTemperature', mode:'mode'}};
+  document.body.append(thermostat);
+  thermostat.data = [{...devices[1], readings:{...devices[1].readings, mode:'manual'}}];
+  const mode = thermostat.shadowRoot.querySelector('[data-mode-select]');
+  for (const [raw, expected] of [['set_manual','Manuell'], ['set_manuel','Manuell'], ['set_auto','Auto'],
+    ['set_boost','Boost'], ['manual','Manuell'], ['custom','custom'], ['set_constructor','constructor']]) {
+    thermostat.data = [{...devices[1], readings:{...devices[1].readings, mode:raw}}];
+    check(mode.selectedOptions[0].textContent === expected && !mode.selectedOptions[0].textContent.includes('set_'),
+      `${raw} is presented as mode only`);
+    if (raw.startsWith('set_')) check(mode.selectedOptions[0].disabled
+      && mode.getAttribute('aria-label').includes('Bestätigung ausstehend'), 'Unconfirmed mode is not presented as confirmed');
+  }
+  thermostat.data = [{...devices[1], sets:'desiredTemperature:10,22,25',
+    readings:{...devices[1].readings, mode:'set_manual'}}];
+  check(thermostat.shadowRoot.querySelector('[data-mode]').textContent === 'Manuell'
+    && thermostat.shadowRoot.querySelector('[data-mode]').getAttribute('aria-label').includes('Bestätigung ausstehend'),
+  'Read-only mode also excludes the prefix and indicates pending state');
+  thermostat.data = [{...devices[1], readings:{...devices[1].readings, mode:'manual'}}];
+  mode.value = 'boost';
+  await thermostat.onModeChange();
+  let toast = document.querySelector('[data-cms-command-toast]');
+  check(toast?.shadowRoot.textContent.includes('NewClimate · controlMode boost')
+    && toast.shadowRoot.textContent.includes('Bestätigung offen'), 'Mode write opens a page toast with its unconfirmed command');
+  check(mode.value === 'boost' && !thermostat.shadowRoot.querySelector('[data-status]').textContent.includes('gesendet'),
+    'Mode field contains only the chosen mode without a send message');
+  const target = thermostat.shadowRoot.querySelector('[data-slider]');
+  target.value = '2';
+  await thermostat.sendTarget();
+  toast = document.querySelector('[data-cms-command-toast]');
+  check(toast.shadowRoot.textContent.includes('NewClimate · desiredTemperature 25.0')
+    && !thermostat.shadowRoot.querySelector('[data-status]').textContent.includes('gesendet'),
+  'Target write updates the same page toast without a widget message');
+  check(toast.shadowRoot.querySelector('[role=status]') && toast.matches(':popover-open'),
+    'Toast is a live region in the browser top layer');
+  document.body.style.minHeight = '2500px';
+  window.scrollTo(0, 1000);
+  const rect = toast.getBoundingClientRect();
+  check(rect.left >= 0 && rect.left <= 16 && rect.bottom <= window.innerHeight && rect.bottom >= window.innerHeight - 20,
+    'Toast stays at the bottom left of the visible viewport after scrolling');
+  const dialog = document.createElement('dialog');
+  document.body.append(dialog);
+  dialog.showModal();
+  await services.setCommand('Lamp', 'on');
+  check(dialog.open && toast.matches(':popover-open') && toast.shadowRoot.textContent.includes('Lamp · on'),
+    'Other widget commands use the same toast above an open modal');
+  dialog.close();
+  dialog.remove();
+  const lamp = {name:'Lamp', readings:{state:'off', pct:'40', mode:'auto'},
+    sets:'on:noArg off:noArg toggle:noArg pct:slider,0,1,100 mode:auto,eco'};
+  const lampSnapshots = new Map([['Lamp', [lamp]]]);
+  const grid = {col:1,row:1,w:4,h:2};
+  const modeSnapshot = new Map([['ModeDevice', [{name:'ModeDevice', readings:{state:'set_manual', mode:'set_auto'}}]]]);
+  const modeValue = createWidgetElement({id:'mode-value', type:'fhem-value', device:'ModeDevice', reading:'state', grid}, services, modeSnapshot, true);
+  document.body.append(modeValue);
+  check(modeValue.shadowRoot.querySelector('[data-value]').textContent === 'Manuell'
+    && modeValue.shadowRoot.querySelector('[data-value]').getAttribute('aria-label').includes('Bestätigung ausstehend'),
+  'Value widget formats pending mode while retaining an accessible pending state');
+  modeValue.remove();
+  const modeTable = createWidgetElement({id:'mode-table', type:'fhem-table', rows:[{device:'ModeDevice',reading:'mode'}], grid}, services, modeSnapshot, true);
+  document.body.append(modeTable);
+  check(modeTable.shadowRoot.querySelector('[data-rows] tr td:last-child').textContent === 'Auto'
+    && modeTable.shadowRoot.querySelector('[data-rows] tr td:last-child').getAttribute('aria-label').includes('Bestätigung ausstehend'),
+  'Table formats pending mode without modifying the source reading');
+  check(modeSnapshot.get('ModeDevice')[0].readings.mode === 'set_auto', 'Mode formatting leaves source readings unchanged');
+  modeTable.remove();
+  const modeIcon = createWidgetElement({id:'mode-icon', type:'fhem-icon', device:'ModeDevice', reading:'state', states:[], grid}, services, modeSnapshot, true);
+  document.body.append(modeIcon);
+  check(!modeIcon.shadowRoot.querySelector('[data-state]').textContent.includes('set_')
+    && modeIcon.shadowRoot.querySelector('[data-accessible]').textContent.includes('Bestätigung ausstehend'),
+  'Status icon hides the pending prefix without confirming the state');
+  modeIcon.remove();
+  const modeSelectionData = new Map([['ModeDevice', [{name:'ModeDevice', readings:{mode:'set_manual'}, sets:'mode:auto,manual'}]]]);
+  const modeSelection = createWidgetElement({id:'mode-select', type:'fhem-select', device:'ModeDevice', reading:'mode',
+    command:'mode', mode:'dropdown', grid}, services, modeSelectionData, true);
+  document.body.append(modeSelection);
+  check(modeSelection.shadowRoot.querySelector('select[data-selection]').selectedOptions[0].textContent === 'Manuell'
+    && modeSelection.shadowRoot.querySelector('[data-choices]').getAttribute('aria-busy') === 'true'
+    && !modeSelection.shadowRoot.querySelector('[data-status]').textContent, 'Selection shows the pending mode without claiming confirmation');
+  modeSelection.remove();
+  const invalidModeSlider = createWidgetElement({id:'invalid-mode-slider', type:'fhem-slider', device:'ModeDevice',
+    reading:'state', command:'pct', grid}, services, modeSnapshot, true);
+  document.body.append(invalidModeSlider);
+  check(invalidModeSlider.shadowRoot.querySelector('[data-value]').textContent === 'Manuell'
+    && invalidModeSlider.shadowRoot.querySelector('[data-slider]').disabled,
+  'Slider does not expose a pending prefix or enable nonnumeric data');
+  invalidModeSlider.remove();
+  const modeSwitch = createWidgetElement({id:'mode-switch',type:'fhem-switch',device:'ModeDevice',reading:'state',on:'on',off:'off',grid},
+    services, modeSnapshot, true);
+  document.body.append(modeSwitch);
+  check(!modeSwitch.shadowRoot.querySelector('[data-tile]').title.includes('set_')
+    && modeSwitch.shadowRoot.querySelector('[data-tile]').title.includes('Bestätigung ausstehend'),
+  'Switch tooltip does not expose a pending mode prefix');
+  modeSwitch.remove();
+  const actionWidget = config => {
+    const element = createWidgetElement({...config, grid}, services, lampSnapshots, true);
+    document.body.append(element);
+    return element;
+  };
+  const button = actionWidget({id:'button',type:'fhem-button',device:'Lamp',command:'toggle'});
+  await button.push();
+  check(toast.shadowRoot.textContent.includes('Lamp · toggle'), 'Button writes use the page toast');
+  button.remove();
+  const switchWidget = actionWidget({id:'switch',type:'fhem-switch',device:'Lamp',reading:'state',on:'on',off:'off'});
+  await switchWidget.toggle();
+  check(toast.shadowRoot.textContent.includes('Lamp · on'), 'Switch writes use the page toast');
+  switchWidget.remove();
+  const sliderWidget = actionWidget({id:'slider',type:'fhem-slider',device:'Lamp',reading:'pct',command:'pct'});
+  sliderWidget.shadowRoot.querySelector('[data-slider]').value = '60';
+  await sliderWidget.sendValue();
+  check(toast.shadowRoot.textContent.includes('Lamp · pct 60')
+    && !sliderWidget.shadowRoot.querySelector('[data-status]').textContent.includes('gesendet'),
+  'Slider writes use the page toast without a widget message');
+  sliderWidget.remove();
+  const selectWidget = actionWidget({id:'select',type:'fhem-select',device:'Lamp',reading:'mode',command:'mode',mode:'dropdown'});
+  await selectWidget.sendValue('eco');
+  check(toast.shadowRoot.textContent.includes('Lamp · mode eco'), 'Selection writes use the page toast');
+  selectWidget.remove();
+  const htmlWidget = actionWidget({id:'html',type:'fhem-html',devices:['Lamp'],
+    html:'<button set-device="Lamp" set-cmd="on">An</button>'});
+  await htmlWidget.sendSetCommand(htmlWidget.shadowRoot.querySelector('[set-device]'));
+  check(toast.shadowRoot.textContent.includes('Lamp · on')
+    && htmlWidget.shadowRoot.querySelector('[data-cms-action-status]').hidden,
+  'Free HTML actions use the page toast without a widget message');
+  htmlWidget.remove();
+  await services.setCommand('Lamp', 'password secret');
+  check(!toast.shadowRoot.textContent.includes('secret') && toast.shadowRoot.textContent.includes('[geschützt]'),
+    'Sensitive command arguments are not exposed in the toast');
+  const nativeTimeout = window.setTimeout;
+  let expireToast;
+  window.setTimeout = (callback, delay, ...args) => delay === 4000
+    ? (expireToast = callback, 0) : nativeTimeout(callback, delay, ...args);
+  await services.setCommand('Lamp', 'off');
+  window.setTimeout = nativeTimeout;
+  check(typeof expireToast === 'function', 'Command toast schedules its automatic dismissal');
+  expireToast();
+  check(!document.querySelector('[data-cms-command-toast]'), 'Command toast is removed after its display interval');
+  failWrite = true;
+  await services.setCommand('Lamp', 'off').catch(() => {});
+  check(!document.querySelector('[data-cms-command-toast]'), 'Failed writes do not show a sent toast');
+  await readOnlyWidgetServices(services).setCommand('Lamp', 'on').catch(() => {});
+  check(!document.querySelector('[data-cms-command-toast]'), 'Configuration previews cannot write or show a sent toast');
+  thermostat.remove();
   result.textContent = JSON.stringify({checks: checks.length});
   result.dataset.result = 'pass';
 } catch (error) {

@@ -5,6 +5,7 @@ import { dialogGroupStyles, titleVisibilityField } from '../js/dialog-groups.js'
 import { widgetHierarchyCss } from '../js/widget-content-fit.js';
 import { createManualFieldTracker, suggestedChoice, suggestedReading } from '../js/device-suggestions.js';
 import { sliderCommands, sliderReadingNumber } from '../js/slider-commands.js';
+import { pendingModeReading } from '../js/thermostat-mode.js';
 import { widgetInteractionCss } from '../js/widget-design.js';
 
 const SEND_DELAY_MS = 1500;
@@ -293,6 +294,7 @@ class FHEMCMSlider extends HTMLElement {
     const slider = this.shadowRoot.querySelector('[data-slider]');
     const reading = this.currentReading();
     const current = sliderReadingNumber(reading);
+    const pendingMode = pendingModeReading(this.widgetConfig.reading, reading);
     let value = current;
     if (this.sent) {
       if (current === this.sent.value || Date.now() > this.sent.until) {
@@ -305,8 +307,11 @@ class FHEMCMSlider extends HTMLElement {
       : this.widgetConfig.title || this.widgetConfig.device || 'Schieberegler';
     this.shadowRoot.querySelector('[data-reading]').textContent = this.widgetConfig.reading || '';
     this.shadowRoot.querySelector('[data-value]').textContent = value === null
-      ? (reading || '–')
+      ? (pendingMode?.text || reading || '–')
       : String(value);
+    const valueOutput = this.shadowRoot.querySelector('[data-value]');
+    if (pendingMode) valueOutput.setAttribute('aria-label', `${pendingMode.text}, Bestätigung ausstehend`);
+    else valueOutput.removeAttribute('aria-label');
     this.shadowRoot.querySelector('[data-min]').textContent = range ? String(range.min) : '–';
     this.shadowRoot.querySelector('[data-max]').textContent = range ? String(range.max) : '–';
     if (range) {
@@ -318,11 +323,10 @@ class FHEMCMSlider extends HTMLElement {
       }
     }
     slider.disabled = !range || value === null || !this.services || this.staleSince !== null;
+    slider.setAttribute('aria-busy', String(this.pending || Boolean(this.sent)));
     const status = this.shadowRoot.querySelector('[data-status]');
     status.textContent = this.error || (this.staleSince
       ? `Veraltet seit ${new Date(this.staleSince).toLocaleTimeString('de-DE')}`
-      : this.sent
-        ? 'Wert gesendet, wartet auf Bestätigung des Geräts'
       : value === null
         ? (this.snapshot ? 'Reading enthält keinen numerischen Wert' : 'Keine Daten für dieses Device')
         : '');
@@ -334,8 +338,9 @@ class FHEMCMSlider extends HTMLElement {
     const slider = this.shadowRoot.querySelector('[data-slider]');
     this.error = '';
     this.pending = true;
+    slider.setAttribute('aria-busy', 'true');
     this.shadowRoot.querySelector('[data-value]').textContent = slider.value;
-    this.shadowRoot.querySelector('[data-status]').textContent = 'Wird gleich gesendet …';
+    this.shadowRoot.querySelector('[data-status]').textContent = '';
     window.clearTimeout(this.sendTimer);
     this.sendTimer = window.setTimeout(() => this.sendValue(), SEND_DELAY_MS);
   }
@@ -353,7 +358,6 @@ class FHEMCMSlider extends HTMLElement {
       await this.services.setCommand(this.widgetConfig.device, this.widgetConfig.command, slider.value);
       this.sent = { value, until: Date.now() + CONFIRM_WAIT_MS };
       this.error = '';
-      this.shadowRoot.querySelector('[data-status]').textContent = 'Wert gesendet, wartet auf Bestätigung des Geräts';
     } catch (error) {
       this.error = error.message || 'Senden fehlgeschlagen';
       this.shadowRoot.querySelector('[data-tile]').setAttribute('data-error', '');

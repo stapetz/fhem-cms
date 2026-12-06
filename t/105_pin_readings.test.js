@@ -142,6 +142,16 @@ test('Pin live projection handles stale, unavailable, zero, channels, dates and 
   assert.deepEqual(pinReadingValues({...thermostat, readings: {actual: 'humidity', target: 'target'}},
     snapshots()), [{value: '54.0', unit: '°C'}]);
   assert.deepEqual(pinReadingValues(thermostat, snapshots({temperature: 'off'})), [{value: 'off', unit: ''}]);
+  const modeWidget = {...thermostat, readings: {...thermostat.readings, mode: 'mode'},
+    showOnPin: {'readings.actual': false, 'readings.mode': true}};
+  assert.deepEqual(pinReadingValues(modeWidget, snapshots({mode: 'set_manual'})),
+    [{value: 'Manuell', unit: '', pending: true}]);
+  assert.equal(pinPresentation(modeWidget, false, snapshots({mode: 'set_manual'})).accessibleValues[0].value,
+    'Manuell, Bestätigung ausstehend');
+  assert.deepEqual(pinReadingValues({...value, reading:'state'}, snapshots({state:'set_manual'})),
+    [{value:'Manuell', unit:'', pending:true}]);
+  assert.deepEqual(pinReadingValues({...value, reading:'state'}, snapshots({state:'set_temperature'})),
+    [{value:'set_temperature', unit:''}]);
 });
 
 test('Pin source normalization covers table, both solar contracts, sections, slider and select', () => {

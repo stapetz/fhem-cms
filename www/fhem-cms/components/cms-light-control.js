@@ -658,7 +658,7 @@ export class FHEMCMSLightControl extends LitElement {
       }
     }
     this.controlDrafts.delete(feature);
-    this.message = 'Befehl wird gesendet';
+    this.message = '';
     this.messageIsError = false;
     this.requestUpdate();
     await this.sendCommand(command, safeValue);
@@ -678,7 +678,7 @@ export class FHEMCMSLightControl extends LitElement {
     }
     try {
       await this.services.setCommand(this.config.device, command, value);
-      this.message = 'Befehl gesendet; Bestätigung des Geräts steht aus';
+      this.message = '';
       this.messageIsError = false;
     } catch (error) {
       this.message = error.message || 'Senden fehlgeschlagen';

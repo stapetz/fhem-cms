@@ -8,6 +8,7 @@
 <script type="module">
 import { mountSchema5Widgets } from '../www/fhem-cms/js/fcui-schema5-widgets.js';
 import { pinPresentation } from '../www/fhem-cms/js/pin-presentation.js';
+import { createWidgetServices } from '../www/fhem-cms/js/widget-services.js';
 
 const root = document.querySelector('#root'), result = document.querySelector('#result');
 const params = new URLSearchParams(location.search);
@@ -27,11 +28,13 @@ const config = {
       {id: 'light', type: 'fhem-switch', variant:'light', title:'Lampe', device:'Demo', reading:'state', on:'on', off:'off', showLabel:true},
     ].map((widget, index) => ({...widget, rect: {x: index === 3 ? 1050 : 150 + index * 350, y: 200, w: 200, h: 180}}))}],
 };
-const services = {setCommand: async (device, command) => {
+const noop = async () => {};
+const services = createWidgetServices({listDevices:noop, listAllDevices:noop, listIcons:noop,
+  saveWidget:noop, deleteWidget:noop, client:{setCommand: async (device, command) => {
   writes.push({device, command});
   if (pending) await new Promise(resolve => {finishCommand = resolve;});
   if (failure) throw new Error('Nicht berechtigt');
-}};
+}}});
 const mount = () => {
   view = mountSchema5Widgets(null, root, config, 'home', document.createElement('nav'), services, snapshots('off'));
 };
@@ -110,7 +113,11 @@ try {
     await tap('switch');
     check(writes.length === (blocked ? 0 : 1), 'short switch tap sends exactly one configured action only live');
     check(!root.querySelector('dialog'), 'short tap has no popup');
-    if (!blocked) check(writes[0].device === 'Demo' && writes[0].command === 'on', 'off state sends configured on');
+    if (!blocked) {
+      check(writes[0].device === 'Demo' && writes[0].command === 'on', 'off state sends configured on');
+      check(document.querySelector('[data-cms-command-toast]')?.shadowRoot.textContent.includes('Demo · on'),
+        'direct pin action shows the page-wide command toast');
+    } else check(!document.querySelector('[data-cms-command-toast]'), 'settings preview does not show a command toast');
     view.update(snapshots('on'));
     await tap('switch');
     if (!blocked) check(writes.at(-1).command === 'off', 'fresh state sends configured off');

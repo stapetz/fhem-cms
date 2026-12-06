@@ -1,6 +1,7 @@
 import { showCmsModal } from '../js/modal-dialog.js';
 import { isValidName } from '../js/fhem-client.js';
 import { formatDateDisplay } from '../js/date-display.js';
+import { pendingModeReading } from '../js/thermostat-mode.js';
 import { widgetDesignCss } from '../js/widget-design.js';
 import { updateWidgetDom } from '../js/widget-dom.js';
 import { openPlaceholderPicker } from '../js/placeholder-picker.js';
@@ -211,7 +212,9 @@ class FHEMCMSSelect extends HTMLElement {
   }
 
   optionLabel(value) {
-    return formatDateDisplay(labelFor(value, this.widgetConfig?.labels));
+    const label = labelFor(value, this.widgetConfig?.labels);
+    return label === value ? pendingModeReading(this.widgetConfig?.reading, value)?.text || formatDateDisplay(label)
+      : formatDateDisplay(label);
   }
 
   render() {
@@ -220,7 +223,8 @@ class FHEMCMSSelect extends HTMLElement {
     const command = this.currentCommand();
     const values = command?.values || [];
     const reading = this.currentReading();
-    const selected = reading !== null && values.includes(reading) ? reading : '';
+    const pendingMode = pendingModeReading(this.widgetConfig.reading, reading);
+    const selected = reading !== null && !pendingMode && values.includes(reading) ? reading : '';
     if (this.sent && selected === this.sent.value) {
       this.sent = null;
       window.clearTimeout(this.confirmTimer);
@@ -228,6 +232,7 @@ class FHEMCMSSelect extends HTMLElement {
 
     const mode = this.widgetConfig.mode === 'buttons' ? 'buttons' : 'dropdown';
     choices.dataset.mode = mode;
+    choices.setAttribute('aria-busy', String(this.pending || Boolean(this.sent) || Boolean(pendingMode)));
     const nextChoices = document.createDocumentFragment();
     const enabled = this.hasAttribute('view-only') && typeof this.services?.setCommand === 'function'
       && Boolean(command) && this.staleSince === null && !this.pending;
@@ -252,7 +257,8 @@ class FHEMCMSSelect extends HTMLElement {
       select.setAttribute('aria-label', this.widgetConfig.title || 'Wert auswählen');
       const placeholder = document.createElement('option');
       placeholder.value = '';
-      placeholder.textContent = values.length ? 'Wert auswählen …' : 'Keine Werteliste verfügbar';
+      placeholder.textContent = pendingMode?.text || (values.length ? 'Wert auswählen …' : 'Keine Werteliste verfügbar');
+      if (pendingMode) placeholder.setAttribute('aria-label', `${pendingMode.text}, Bestätigung ausstehend`);
       select.append(placeholder);
       for (const value of values) {
         const option = document.createElement('option');
@@ -275,23 +281,19 @@ class FHEMCMSSelect extends HTMLElement {
     status.setAttribute('role', this.error ? 'alert' : 'status');
     status.textContent = this.error || (this.staleSince
       ? `Veraltet seit ${new Date(this.staleSince).toLocaleTimeString('de-DE')}`
-      : this.pending
-        ? 'Wert wird gesendet …'
-        : this.sent
-          ? 'Wert gesendet, wartet auf Bestätigung des Geräts'
-          : !this.snapshot
+      : !this.snapshot
             ? 'Keine Daten für dieses Device'
             : !command
               ? 'Der Set-Befehl ist nicht verfügbar oder enthält keine gültige Werteliste'
               : reading === null
                 ? 'Das konfigurierte Reading ist nicht verfügbar'
-                : !selected
+                : !selected && !pendingMode
                   ? 'Der aktuelle Reading-Wert ist nicht in der angebotenen Werteliste'
                   : !this.hasAttribute('view-only')
                     ? 'Steuerung ist im Bearbeitungsmodus gesperrt'
                     : '');
     this.shadowRoot.querySelector('[data-tile]').toggleAttribute('data-error',
-      Boolean(this.error) || Boolean(this.staleSince) || !command || (reading !== null && !selected));
+      Boolean(this.error) || Boolean(this.staleSince) || !command || (reading !== null && !selected && !pendingMode));
   }
 
   async sendValue(value) {

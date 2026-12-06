@@ -115,13 +115,11 @@ class FHEMCMSHtml extends HTMLElement {
     this.mapRuntime = null;
     this.mapLoading = false;
     this.mapError = '';
-    this.actionStatusTimer = null;
   }
 
   async sendSetCommand(action) {
     if (action.getAttribute('aria-busy') === 'true') return;
     const status = this.shadowRoot.querySelector('[data-cms-action-status]');
-    window.clearTimeout(this.actionStatusTimer);
     status.hidden = true;
     status.removeAttribute('data-error');
     status.textContent = '';
@@ -138,16 +136,11 @@ class FHEMCMSHtml extends HTMLElement {
         throw new Error('FHEM-Kommunikation ist nicht verfügbar.');
       }
       await this.services.setCommand(action.getAttribute('set-device'), action.getAttribute('set-cmd'));
-      status.textContent = 'Befehl gesendet.';
-      this.actionStatusTimer = window.setTimeout(() => {
-        status.hidden = true;
-        status.textContent = '';
-      }, 2000);
     } catch (error) {
       status.textContent = `Befehl fehlgeschlagen: ${error instanceof Error ? error.message : 'Unbekannter Fehler'}`;
       status.setAttribute('data-error', '');
-    } finally {
       status.hidden = false;
+    } finally {
       action.removeAttribute('aria-busy');
       window.setTimeout(() => action.classList.remove('fhem-cms-sending'), 450);
     }
@@ -356,7 +349,6 @@ class FHEMCMSHtml extends HTMLElement {
   }
 
   disconnectedCallback() {
-    window.clearTimeout(this.actionStatusTimer);
     queueMicrotask(() => {
       if (this.isConnected) return;
       for (const controller of this.vehicleMaps.values()) controller.destroy();

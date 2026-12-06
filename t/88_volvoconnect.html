@@ -20,6 +20,7 @@ import { blueprintDevices, remapBlueprintDevice } from '../www/fhem-cms/js/fcui-
 import { setLiquidAppearance } from '../www/fhem-cms/js/fcui-schema5-appearance.js';
 import { GridStack } from '../www/fhem-cms/js/fcui-runtime.js';
 import { mountSchema5Widgets } from '../www/fhem-cms/js/fcui-schema5-widgets.js';
+import { createWidgetServices } from '../www/fhem-cms/js/widget-services.js';
 
 const output = document.querySelector('#result');
 let checks = 0;
@@ -46,9 +47,10 @@ for (const [prefix] of volvoGroups) values[`${prefix}_exampleValue`] = 'Test';
 const snapshots = () => new Map([['Car', [{ name:'Car', type:'VolvoConnect', readings:{...values},
   sets:'lock unlock climate:noArg climate_stop:noArg charge_start charge_stop horn' }]]]);
 const saved = [], commands = [];
-const services = { GridStack, listAllDevices:async () => [{name:'Car',type:'VolvoConnect',readings:values}],
+const services = { ...createWidgetServices({client:{setCommand:async (...args) => commands.push(args)},
+  listDevices:async () => [], listIcons:async () => [], listAllDevices:async () => [{name:'Car',type:'VolvoConnect',readings:values}],
   saveWidget:async value => saved.push(value), deleteWidget:async () => {},
-  setCommand:async (...args) => commands.push(args) };
+  }), GridStack };
 const host = createWidgetElement(widget, services, snapshots(), true);
 mount.append(host);
 const $ = selector => host.shadowRoot.querySelector(selector);
@@ -250,7 +252,10 @@ try {
     await host.sendAction('invalid');
     check(commands.length === 0, 'nonallowlisted command is rejected');
     await host.sendAction('lock');
-    check(commands.length === 1 && commands[0].join() === 'Car,lock', 'action uses normal command service without confirmation');
+    check(commands.length === 1 && commands[0][0] === 'Car' && commands[0][1] === 'lock'
+      && commands[0][2] === undefined, 'action uses normal command service without confirmation');
+    check(document.querySelector('[data-cms-command-toast]')?.shadowRoot.textContent.includes('Car · lock')
+      && !$('[data-action-message]').textContent, 'vehicle action uses the page toast without a dialog message');
     services.setCommand = async () => { throw new Error('test failure'); };
     await host.sendAction('lock');
     check($('[data-action-message]').textContent.includes('test failure'), 'action errors are visible');
