@@ -32,6 +32,7 @@
 
 2026-12-06 - 1.57.4-dev: Batterieuebersicht kompakter (Refs #349)
 - Kompakte Kacheln und Liste per Symbol; Batterien einzeln ausblendbar.
+- Dialogauswahl je Batterie einzeilig mit Checkbox, Device und Alias.
 - Kacheln: Alias oben, Batteriestatus darunter; lange Namen gekuerzt.
 - Gleiche Device-IDs erscheinen nur einmal.
 - batterySOC und battery_remain_capacity gelten als Prozent-Readings.
