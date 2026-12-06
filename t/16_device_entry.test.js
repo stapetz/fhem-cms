@@ -57,7 +57,12 @@ test('device entry dispatches validated formats and displays format errors', asy
     await startCmsDevice({ getLayoutFormat: async () => 5 }, () => { started += 1; },
       () => { started5 += 1; });
     assert.equal(started5, 1);
-    for (const format of [5, 6]) {
+    for (const format of [6, 7]) {
+      await startCmsDevice({ getLayoutFormat: async () => format }, () => { started += 1; },
+        () => { started5 += 1; });
+    }
+    assert.equal(started5, 3, 'schemas 5 to 7 use the schema editor');
+    for (const format of [5, 6, 7]) {
       await assert.rejects(startCmsDevice({ getLayoutFormat: async () => format }, () => { started += 1; }),
         /Layoutformat .* nicht/);
     }
