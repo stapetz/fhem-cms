@@ -18,6 +18,8 @@ class FHEMCMSReadingGroups extends LitElement {
     * { box-sizing:border-box; }
     :host([view-only]) [data-open-config] { display:none; }
     .tile { overflow:auto; }
+    header { display:flex; align-items:center; gap:8px; min-width:0; }
+    header h3 { flex:1; min-width:0; margin:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
     .entries { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,132px),1fr)); gap:4px; }
     .entry { min-width:0; padding:8px; border:1px solid var(--cms-border,#43564a); border-radius:8px;
       font-size:.9rem; container-type:inline-size; }
@@ -56,6 +58,7 @@ class FHEMCMSReadingGroups extends LitElement {
       stroke-linecap:round; stroke-linejoin:round; }
     .live-layout { display:flex; justify-content:flex-end; margin:4px 0; }
     .layout-toggle { display:grid; place-items:center; width:48px; height:48px; min-height:48px; padding:0; }
+    header .layout-toggle { margin-left:auto; }
     .layout-toggle svg { width:21px; height:21px; fill:none; stroke:currentColor; stroke-width:1.8;
       stroke-linecap:round; stroke-linejoin:round; }
     .state-icon { display:inline-grid; place-items:center; width:48px; height:48px; border-radius:12px;
@@ -73,6 +76,11 @@ class FHEMCMSReadingGroups extends LitElement {
     .source-list { display:grid; gap:2px; max-height:12rem; overflow:auto; padding:2px; }
     .source-device { display:grid; gap:2px; padding:3px 0; border-bottom:1px solid var(--cms-border,#43564a); }
     .source-device h4 { margin:0; font-size:.82rem; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    .battery-source { display:block; }
+    .battery-source-row { display:flex; align-items:center; gap:8px; min-width:0; min-height:36px; }
+    .battery-source-row input { width:20px; min-width:20px; min-height:20px; height:20px; flex:none; }
+    .battery-source-device { min-width:0; max-width:55%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    .battery-source-alias { flex:1; min-width:0; color:var(--cms-muted,#a5c9b2); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
     .source-id { color:var(--cms-muted,#a5c9b2); font: .68em ui-monospace,monospace; overflow-wrap:anywhere; }
     .source-reading { display:grid; grid-template-columns:24px minmax(0,1fr); align-items:center; gap:5px; min-height:36px; }
     .source-reading input { width:20px; min-height:20px; height:20px; }
@@ -412,6 +420,12 @@ class FHEMCMSReadingGroups extends LitElement {
           })}</tbody></table>`;
   }
 
+  renderLayoutToggle(label, icon) {
+    return html`<button class="layout-toggle" type="button" data-layout-toggle aria-label=${label}
+      title=${label} @click=${() => { this.viewLayout = (this.viewLayout || this.config.layout || 'tiles') === 'tiles' ? 'table' : 'tiles'; }}>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d=${icon}/></svg></button>`;
+  }
+
   renderGroup(group) {
     const switchGroup = ['switches','lights'].includes(this.config.topic);
     return html`<div class="entry"><h4 title=${group.label}>${group.label}</h4>${this.config.showRoom !== false && group.room ? html`<div class="room">${group.room}</div>` : ''}
@@ -436,13 +450,13 @@ class FHEMCMSReadingGroups extends LitElement {
     const layoutIcon = nextLayout === 'table'
       ? 'M4 5h16M4 12h16M4 19h16M8 3v4M16 10v4M10 17v4'
       : 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z';
-    return html`<article class="tile" ?data-stale=${Boolean(this.error && this.devices.length)}><header><h3 data-title ?hidden=${this.config.showTitle === false}>${title}</h3></header>
+    const layoutToggle = this.renderLayoutToggle(layoutLabel, layoutIcon);
+    return html`<article class="tile" ?data-stale=${Boolean(this.error && this.devices.length)}><header><h3 data-title ?hidden=${this.config.showTitle === false}>${title}</h3>
+      ${battery ? layoutToggle : ''}</header>
       <div data-common-subtitle ?hidden=${!this.config.subtitle}>${this.config.subtitle || ''}</div>
       <button type="button" data-open-config aria-label="Widget konfigurieren" @click=${() => this.openConfig()}>⚙</button>
       ${this.actionError ? html`<p class="status" role="alert">${this.actionError}</p>` : ''}
-      <div class="live-layout"><button class="layout-toggle" type="button" data-layout-toggle aria-label=${layoutLabel}
-        title=${layoutLabel} @click=${() => { this.viewLayout = nextLayout; }}>
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d=${layoutIcon}/></svg></button></div>
+      ${!battery ? html`<div class="live-layout">${layoutToggle}</div>` : ''}
       ${this.error ? html`<p class="status" role="status">${this.error}</p>` : ''}
       ${legacyGroup ? html`<p class="status" role="status">FHEM-Gruppen werden nicht mehr automatisch zusammengefasst. Bitte in der Konfiguration ein Thema wählen.</p>` : ''}
       ${this.loading ? html`<p class="status" role="status">Gerätedaten werden geladen …</p>`
@@ -483,11 +497,11 @@ class FHEMCMSReadingGroups extends LitElement {
           @change=${event => { this.draft = {...this.draft,showSwitches:event.target.checked}; }}>
           Schaltknopf anzeigen</label>` : ''}
         <fieldset class="hidden-items"><legend>${battery ? 'Batterien anzeigen' : 'Geräte und Readings anzeigen'}</legend><div class="source-list">
-          ${battery ? discoverBatteries(this.devices).map(entry => html`<section class="source-device">
-            <h4 class="battery-name" title=${entry.label}>${entry.label}</h4><code class="source-id">Device: ${entry.device}</code>
-            <label class="source-reading"><input type="checkbox" data-hide-device=${entry.device}
+          ${battery ? discoverBatteries(this.devices).map(entry => html`<section class="source-device battery-source">
+            <label class="battery-source-row" title=${`${entry.device} (${entry.label})`}><input type="checkbox" data-hide-device=${entry.device}
               .checked=${!(this.draft.hiddenItems || []).some(item => item.device === entry.device && item.reading === '')}
-              @change=${event => this.toggleHidden(entry.device, '', !event.target.checked)}><span>${entry.text}</span></label>
+              @change=${event => this.toggleHidden(entry.device, '', !event.target.checked)}>
+              <span class="battery-source-device">${entry.device}</span><span class="battery-source-alias">(${entry.label})</span></label>
           </section>`)
             : ['temperature','solar','switches','lights'].includes(this.draft.topic)
               ? discoverReadingGroups(this.devices, this.draft.topic).map(entry => html`<section class="source-device">

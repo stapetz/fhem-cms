@@ -20,7 +20,8 @@ const devices = [{name:'Room',alias:'Wohnzimmer',room:'Wohnzimmer',groups:['Sens
   {name:'PV',alias:'Dach',readings:{power_pv:'1200 W',energy_pv:'4.5 kWh'}},
   {name:'GarageEnergy',alias:'Solar Garage',room:'Solar',readings:{EnergyGarage:'6000.946'}},
   {name:'Mystery',readings:{battery:'3.2'}}];
-const services = {actionsAllowed:true, listAllDevices:async () => devices,
+const deviceRefreshes = [];
+const services = {actionsAllowed:true, listAllDevices:async options => { deviceRefreshes.push(options); return devices; },
   logReadings:async device => ({source:'dblog',readings:device === 'Room' ? ['temperature','humidity']
     : device === 'PV' ? ['power_pv','energy_pv'] : []}),
   history:async (device,reading) => { calls++; return {points:[[100,1],[200,2]],unit:{temperature:'°C',humidity:'%',power_pv:'W',energy_pv:'kWh'}[reading]}; },
@@ -43,6 +44,8 @@ try {
   'low battery state is visibly tied to its device alias');
   check(!root.querySelector('.battery-card .room') && root.querySelector('.battery-name'),
     'battery tiles omit rooms and use compact device names');
+  check(root.querySelector('[data-layout-toggle]')?.parentElement.localName === 'header'
+    && !root.querySelector('.live-layout'), 'battery layout toggle sits in the title row');
   check(root.querySelector('.battery-card .battery-name') === root.querySelector('.battery-card').firstElementChild
     && root.querySelector('.battery-card .battery-state') === root.querySelector('.battery-card').children[1],
   'battery tiles place the alias above a separate state line');
@@ -51,6 +54,13 @@ try {
   check(getComputedStyle(root.querySelector('.battery-name')).textOverflow === 'ellipsis'
     && getComputedStyle(root.querySelector('.battery-name')).whiteSpace === 'nowrap',
   'long battery names stay on one line and truncate');
+  devices.push({name:'New_Battery',alias:'Newly added sensor',readings:{batteryPercent:'82'}});
+  await battery.refresh();
+  await battery.updateComplete;
+  check(root.querySelectorAll('.battery-card').length === 5
+    && root.textContent.includes('Newly added sensor')
+    && deviceRefreshes.some(options => options?.refresh === true),
+  'new FHEM battery devices are discovered by the automatic refresh');
   battery.services = {...services,listAllDevices:async () => { throw new Error('offline'); }};
   await battery.refresh();
   await battery.updateComplete;
@@ -59,13 +69,19 @@ try {
   check(Boolean(root.querySelector('[data-layout-toggle]')), 'battery overview can switch between list and tiles');
   root.querySelector('[data-layout-toggle]').click();
   await battery.updateComplete;
-  check(root.querySelector('table')?.querySelectorAll('tbody tr').length === 4,
+  check(root.querySelector('table')?.querySelectorAll('tbody tr').length === 5,
     'battery list uses the selected layout');
   await battery.openConfig();
   check(!battery.shadowRoot.querySelector('select[name="decimals"]'),
     'battery configuration does not offer unused decimal precision');
   const batteryVisibility = battery.shadowRoot.querySelector('input[data-hide-device="Room"]');
   check(Boolean(batteryVisibility?.checked), 'each battery is shown by default');
+  const batterySourceRow = batteryVisibility.closest('.battery-source-row');
+  check(getComputedStyle(batterySourceRow).display === 'flex'
+    && batterySourceRow.children[0] === batteryVisibility
+    && batterySourceRow.children[1].textContent === 'Room'
+    && batterySourceRow.children[2].textContent === '(Wohnzimmer)',
+  'battery selection is one compact checkbox, Device, alias-in-parentheses row');
   batteryVisibility.checked = false;
   batteryVisibility.dispatchEvent(new Event('change', {bubbles:true}));
   check(battery.collectWidget().hiddenItems.some(item => item.device === 'Room'),

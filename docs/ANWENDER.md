@@ -620,7 +620,8 @@ voreingestellt ist eine. Lange Namen werden gekürzt und bleiben per Titel
 vollständig lesbar. Batteriekacheln zeigen den Alias klein in der ersten Zeile
 und den zugehörigen Batteriestatus darunter. So ist „Batterie niedrig“ immer
 einem Device-Alias zugeordnet. Batterien lassen sich einzeln ausblenden; eine
-Nachkommastelleneinstellung gibt es dort nicht.
+Nachkommastelleneinstellung gibt es dort nicht. Die Auswahl im Dialog zeigt
+Checkbox, Device und Alias kompakt in einer Zeile.
 Solargruppen unterscheiden aktuelle PV-Leistung von kumulierten Ertragszählern.
 Für `SolaxModbus`-Readings sind W, kWh und Prozent gemäß Moduldefinition
 zugeordnet; bei anderen Solarreadings wird eine Einheit nur aus dem Readingwert
