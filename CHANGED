@@ -4,16 +4,21 @@
   und Diagramm zeigen ihre Zeitraumauswahl darunter.
 - Das Graph-Rastersymbol ist zentriert und bei Tortendiagrammen ausgeblendet.
 
+2026-12-06 - 1.57.4-dev: Solarwerte in Reading Groups klarer darstellen (Refs
+#356)
+- Solax-Leistung und Ertrag erhalten bestaetigte Einheiten.
+- Dach- und Garagen-Ertrag sind als Zaehler von Leistung getrennt.
+- Fehlende Teilanlagenleistung wird explizit als nicht verfuegbar markiert.
+
 2026-12-06 - 1.57.4-dev: Numerische MAX-Setlisten im Schieberegler (Refs #351)
 - Gleichmaessige numerische Setlisten werden als Sliderbereich angeboten.
 - Unregelmaessige Setlisten bleiben ohne Slider.
 - Speichern schliesst den Dialog ohne Geraetebefehl.
 
 2026-12-06 - 1.57.4-dev: Reading Groups erweitert (Refs #350)
-- Reading Groups: Klima, Solar/Energie, Schalter, Lampen und FHEM-Gruppen.
-- Live-Ansicht wechselt Tabelle/Kacheln; Geraete und Readings ausblendbar.
-- Schalten nur bei bestaetigtem on/off-Zustand; Solar-Einheiten werden nicht
-  geraten.
+- Reading Groups: Klima, Solar/Energie, Schalter und Lampen.
+- Liste/Kacheln direkt umschaltbar; Quellen im Editor immer sichtbar.
+- Stecker- und Lampenicons zeigen bestaetigte Zustaende; Bedienung optional.
 
 2026-12-06 - 1.57.4-dev: Demo-Darstellung
 - Die Demo verbessert Startseite, Grundriss und Widget-Schau und ergaenzt

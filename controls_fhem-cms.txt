@@ -1,4 +1,4 @@
-UPD 2026-12-06_12:34:01 268233 FHEM/01_FHEMCMS.pm
+UPD 2026-12-06_13:57:21 268378 FHEM/01_FHEMCMS.pm
 UPD 2026-11-26_22:59:41 12916 FHEM/lib/FHEMCMS/Admin.pm
 UPD 2026-12-02_18:25:05 35038 FHEM/lib/FHEMCMS/Assets.pm
 UPD 2026-11-29_12:57:27 8156 FHEM/lib/FHEMCMS/FTUI.pm
@@ -22,7 +22,7 @@ UPD 2026-12-06_08:49:53 19644 www/fhem-cms/components/cms-icon.js
 UPD 2026-12-06_08:50:31 39806 www/fhem-cms/components/cms-light-control.js
 UPD 2026-12-04_21:55:38 29905 www/fhem-cms/components/cms-link.js
 UPD 2026-12-01_09:25:21 7763 www/fhem-cms/components/cms-pin-badge.js
-UPD 2026-12-06_12:34:01 20408 www/fhem-cms/components/cms-reading-groups.js
+UPD 2026-12-06_13:57:21 25084 www/fhem-cms/components/cms-reading-groups.js
 UPD 2026-12-06_12:34:01 24248 www/fhem-cms/components/cms-select.js
 UPD 2026-12-06_08:53:43 22902 www/fhem-cms/components/cms-slider.js
 UPD 2026-12-06_08:54:49 22675 www/fhem-cms/components/cms-slideshow.js
@@ -82,7 +82,7 @@ UPD 2026-12-02_16:39:57 8298 www/fhem-cms/js/fcui-freeform-layout.js
 UPD 2026-12-04_21:55:38 16258 www/fhem-cms/js/fcui-freeform-view.js
 UPD 2026-11-13_17:56:27 150460 www/fhem-cms/js/fcui-map-runtime.js
 UPD 2026-11-08_15:33:41 3422 www/fhem-cms/js/fcui-migration-controller.js
-UPD 2026-12-06_12:34:01 52127 www/fhem-cms/js/fcui-migration-preview.js
+UPD 2026-12-06_13:57:21 52383 www/fhem-cms/js/fcui-migration-preview.js
 UPD 2026-11-08_15:33:41 2186 www/fhem-cms/js/fcui-migration-transport.js
 UPD 2026-12-01_09:25:21 112017 www/fhem-cms/js/fcui-runtime.js
 UPD 2026-12-02_16:39:58 2116 www/fhem-cms/js/fcui-schema5-appearance.js
@@ -104,7 +104,7 @@ UPD 2026-12-06_08:47:49 15072 www/fhem-cms/js/fcui-schema5-view.js
 UPD 2026-12-06_12:34:01 32245 www/fhem-cms/js/fcui-schema5-widget-panel.js
 UPD 2026-12-03_18:23:17 6178 www/fhem-cms/js/fcui-schema5-widget-session.js
 UPD 2026-12-06_08:49:53 33152 www/fhem-cms/js/fcui-schema5-widgets.js
-UPD 2026-12-06_12:34:01 51894 www/fhem-cms/js/fhem-client.js
+UPD 2026-12-06_13:57:21 52394 www/fhem-cms/js/fhem-client.js
 UPD 2026-12-06_12:34:01 84277 www/fhem-cms/js/fhem-cms.js
 UPD 2026-11-22_10:25:12 10205 www/fhem-cms/js/freehtml-css.js
 UPD 2026-11-22_10:40:34 18238 www/fhem-cms/js/freehtml-diagnostics.js
@@ -138,7 +138,7 @@ UPD 2026-12-04_21:55:38 4775 www/fhem-cms/js/pin-reading-options.js
 UPD 2026-12-06_08:49:53 8356 www/fhem-cms/js/pin-readings.js
 UPD 2026-11-27_22:03:07 2652 www/fhem-cms/js/pin-widget-popup.js
 UPD 2026-12-04_21:55:38 19007 www/fhem-cms/js/placeholder-picker.js
-UPD 2026-12-06_12:34:01 9897 www/fhem-cms/js/reading-groups.js
+UPD 2026-12-06_13:55:34 9975 www/fhem-cms/js/reading-groups.js
 UPD 2026-12-04_21:55:38 5464 www/fhem-cms/js/reading-picker.js
 UPD 2026-12-04_21:55:38 45573 www/fhem-cms/js/richtext.js
 UPD 2026-11-13_11:48:14 1419 www/fhem-cms/js/select-commands.js
