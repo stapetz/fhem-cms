@@ -8,6 +8,13 @@ Die Bestandsaufnahme und Gruppierung der Widget-Konfigurationsdialoge steht in
 
 ## Führendes Zielbild und bisheriger Stand
 
+### Batterieübersicht (lokal, Refs #349)
+
+Die Batterieübersicht erkennt bekannte Batterie-Readings automatisch. Explizite
+Prozentwerte nutzen Rot bis 20 %, Gelb bis 50 % und sonst Grün; `ok`, `low`
+und `nicht ok` bleiben lesbare Statuswerte. Einheitenlose Spannungen und
+nicht eindeutig als Prozent benannte numerische Readings bleiben unbekannt.
+
 ### Einheitliche direkte Quellenauswahl (Refs #342)
 
 In Widget-Konfigurationen öffnen Device- und Readingfelder ihre Auswahl
