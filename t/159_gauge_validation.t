@@ -22,7 +22,8 @@ for my $schema (5, 6, 7) {
         {id => 'batteries', type => 'battery-overview', layout => 'tiles', decimals => 1,
             hiddenItems => [{device => 'Window', reading => ''}], grid => {col => 1, row => 2, w => 4, h => 4}},
         {id => 'groups', type => 'reading-group', topic => 'temperature', layout => 'tiles',
-            showGraphs => JSON::PP::true, showSwitches => JSON::PP::false, hiddenItems => [{device => 'Room', reading => ''},
+            showGraphs => JSON::PP::true, showSwitches => JSON::PP::false, showReadingNames => JSON::PP::false,
+            hiddenItems => [{device => 'Room', reading => ''},
                 {device => 'Room', reading => 'humidity'}], grid => {col => 1, row => 2, w => 4, h => 4}},
         {id => 'switches', type => 'reading-group', topic => 'switches', layout => 'table',
             showGraphs => JSON::PP::false, grid => {col => 1, row => 2, w => 4, h => 4}},
@@ -44,7 +45,7 @@ for my $schema (5, 6, 7) {
         }
         if ($newWidget->{type} eq 'reading-group') {
             for my $field ([topic => 'other'], [layout => 'other'], [showGraphs => 'yes'],
-                [showSwitches => 'yes'], [showRoom => 'yes'], [decimals => 4]) {
+                [showSwitches => 'yes'], [showRoom => 'yes'], [showReadingNames => 'yes'], [decimals => 4]) {
                 my $bad = $json->decode($json->encode($groupConfig));
                 $bad->{pages}[0]{widgets}[0]{$field->[0]} = $field->[1];
                 ok(defined(FHEMCMS_ValidateConfig($bad, $schema)), "schema $schema rejects invalid $field->[0]");

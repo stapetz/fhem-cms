@@ -1313,7 +1313,7 @@ sub FHEMCMS_ValidateConfig {
                 }
             } elsif ($widget->{type} eq 'reading-group') {
                 $err = $widgetExact->($widget, 'Widget', ['id', 'type', 'topic', 'layout', 'showGraphs', 'grid'],
-                    ['title', 'showTitle', 'hiddenItems', 'groupName', 'showSwitches', 'showRoom', 'decimals']);
+                    ['title', 'showTitle', 'hiddenItems', 'groupName', 'showSwitches', 'showRoom', 'showReadingNames', 'decimals']);
             } elsif ($widget->{type} eq 'fhem-icon') {
                 $err = $widgetExact->($widget, 'Widget', ['id', 'type', 'device', 'reading', 'states', 'grid'], ['title', 'showTitle']);
             } elsif ($widget->{type} eq 'fhem-table') {
@@ -1482,6 +1482,7 @@ sub FHEMCMS_ValidateConfig {
                 return 'Ungueltige Verlaufsauswahl' if (!$isBool->($widget->{showGraphs}));
                 return 'Ungueltige Schalterauswahl' if (exists($widget->{showSwitches}) && !$isBool->($widget->{showSwitches}));
                 return 'Ungueltige Raumauswahl' if (exists($widget->{showRoom}) && !$isBool->($widget->{showRoom}));
+                return 'Ungueltige Reading-Namensauswahl' if (exists($widget->{showReadingNames}) && !$isBool->($widget->{showReadingNames}));
                 return 'Ungueltige Nachkommastellen' if (exists($widget->{decimals})
                     && (!defined($widget->{decimals}) || ref($widget->{decimals})
                         || $scalarJson->encode($widget->{decimals}) !~ /\A[0-3]\z/));
@@ -2980,10 +2981,12 @@ sub FHEMCMS_ScanFileLog {
                 last FILE;
             }
             next if (index($line, " $device ") < 0);
-            next if ($line !~ /\A(\d{4})-(\d{2})-(\d{2})_(\d{2}):(\d{2}):(\d{2})(?:\.\d+)?\s+\Q$device\E\s+([A-Za-z0-9_.-]+):\s*(\S+)/);
+            next if ($line !~ /\A(\d{4})-(\d{2})-(\d{2})_(\d{2}):(\d{2}):(\d{2})(?:\.\d+)?\s+\Q$device\E\s+([A-Za-z0-9_.-]+):\s*([^\r\n]+)/);
             my $epoch = eval { Time::Local::timelocal($6, $5, $4, $3, $2 - 1, $1) };
             next if (!defined($epoch) || $epoch < $from || $epoch > $to);
-            $onLine->($epoch, $7, $8);
+            my $value = $8;
+            $value =~ s/\s+\z//;
+            $onLine->($epoch, $7, $value);
         }
         return (0, 'FileLog-Datei konnte nicht gelesen werden') if ($file =~ /\.gz\z/ && $fh->error());
         close($fh) or return (0, 'FileLog-Datei konnte nicht geschlossen werden');
@@ -3008,6 +3011,21 @@ sub FHEMCMS_ReadingNumber {
     return undef if (!defined($value) || $value !~ /\A\s*([-+]?\d+(?:\.\d+)?(?:[eE][-+]?\d+)?)/);
     my $number = $1 + 0;
     return POSIX::isfinite($number) ? $number : undef;
+}
+
+sub FHEMCMS_HistoryUnit {
+    my ($unit) = @_;
+    return undef if (!defined($unit) || ref($unit));
+    $unit =~ s/\A\s+|\s+\z//g;
+    my %allowed = map { $_ => 1 } ('%', 'W', 'kW', 'Wh', 'kWh', 'C', '°C', 'V', 'mV', 'A', 'mA', 'hPa', 'bar', 'mm', 'km/h', 'min', 's');
+    return $allowed{$unit} ? $unit : undef;
+}
+
+sub FHEMCMS_ReadingUnit {
+    my ($value) = @_;
+    return undef if (!defined($value) || ref($value)
+        || $value !~ /\A\s*[-+]?[0-9]+(?:\.[0-9]+)?(?:[eE][-+]?[0-9]+)?\s+(.+?)\s*\z/);
+    return FHEMCMS_HistoryUnit($1);
 }
 
 # Liefert die Quelle fuer ein Device/Reading: ('dblog', $hash), ('filelog', $hash) oder (undef, Fehlertext).
@@ -3143,7 +3161,8 @@ sub FHEMCMS_HistoryRows {
                 $rowLimitReached = 1;
                 return;
             }
-            push(@rows, [$_[0], $number]);
+            my $unit = FHEMCMS_ReadingUnit($_[2]);
+            push(@rows, defined($unit) ? [$_[0], $number, $unit] : [$_[0], $number]);
         });
         return (undef, 0, $scanError) if ($scanError);
         $truncated ||= $rowLimitReached;
@@ -3162,7 +3181,8 @@ sub FHEMCMS_HistoryRows {
             $truncated = 1;
             last;
         }
-        push(@rows, [$epoch, $number]);
+        my $unit = FHEMCMS_HistoryUnit($row->{unit} // $row->{UNIT}) // FHEMCMS_ReadingUnit($row->{value});
+        push(@rows, defined($unit) ? [$epoch, $number, $unit] : [$epoch, $number]);
     }
     return (\@rows, $truncated, undef);
 }
@@ -3226,10 +3246,11 @@ sub FHEMCMS_HistoryData {
         $_ = sprintf('%.4f', $_) + 0 for (@{$point}[1 .. 3]);
     }
 
+    my %units = map { $_->[2] => 1 } grep { defined($_->[2]) } @rows;
     return (JSON::PP->new->utf8->canonical->encode({
         source => $kind, from => $from, to => $to, step => $step, rows => scalar(@rows),
         truncated => ($truncated ? JSON::PP::true : JSON::PP::false), points => \@points,
-        summary => $summary,
+        summary => $summary, (keys(%units) == 1 ? (unit => (keys %units)[0]) : ()),
     }), undef);
 }
 

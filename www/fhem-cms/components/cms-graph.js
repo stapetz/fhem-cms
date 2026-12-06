@@ -415,6 +415,8 @@ class FHEMCMSGraph extends HTMLElement {
               || !Number.isFinite(point[0]) || !Number.isFinite(point[1]))) {
             throw new Error(`Ungültige Verlaufsdaten für ${row.device}: ${row.reading}`);
           }
+          if (row.historyUnit === true && typeof result.unit === 'string'
+            && result.unit.length <= 16 && /^[\w%°/.-]+$/.test(result.unit)) row.unit = result.unit;
           if (config.chartType === 'pie' && result.points.length && !result.summary) {
             throw new Error(`Auswertung für ${row.device}: ${row.reading} nicht verfügbar`);
           }
@@ -441,7 +443,7 @@ class FHEMCMSGraph extends HTMLElement {
     status.removeAttribute('data-error');
     spinner.hidden = false;
     try {
-      const current = {...config, range:this.range, granularity:this.granularity,
+      const current = {...config, series:config.series.map(row => ({...row})), range:this.range, granularity:this.granularity,
         aggregation:this.aggregation, showGrid:this.showGrid};
       validate(current);
       const data = await this.fetchData(current, () => request === this.request && this.isConnected);

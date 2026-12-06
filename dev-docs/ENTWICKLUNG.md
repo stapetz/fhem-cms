@@ -26,9 +26,11 @@ lesbar und verlangen eine neue Themenwahl. Quellen zeigen Device-ID und jedes
 Reading offen im Dialog; Readings sind standardmäßig sichtbar und können explizit
 abgewählt werden. Gerätealias, ersatzweise Device-Name, ist der Haupttitel;
 Räume sind global ein-/ausblendbar. Eine globale Präzision startet bei einer
-Nachkommastelle. Die Liste ist zeilenweise aufgebaut, Wert und Einheit stehen
-inline. Ein temporärer Kachel-/Listenumschalter steht auch im Editmodus als
-einzelnes Icon am Widget. Schaltknöpfe
+Nachkommastelle. Reading-Namen auf Kacheln sind optional (Default aus) und
+stehen im Dialog neben der Raumoption. Die Liste ist zeilenweise aufgebaut,
+Wert und Einheit stehen inline. Lange Aliase werden in Kacheln ellipsiert.
+Ein temporärer Kachel-/Listenumschalter steht auch im Editmodus als einzelnes
+Icon am Widget. Schaltknöpfe
 sind separat konfigurierbar; Liveaktionen verlangen einen bekannten Zustand und
 bestätigte Set-Angebote und laufen nur mit `actionsAllowed`. Stecker und Lampen
 zeigen unterschiedliche farbige Zustandsicons. Editor und Vorschau bleiben
@@ -36,10 +38,13 @@ schreibgeschützt. `hiddenItems` blendet Geräte oder einzelne Readings aus und
 wird in Perl validiert. Solax-Readings enthalten bestätigte Einheiten aus der
 Moduldefinition. `virtualSolar` liefert Gesamt-PV-Leistung und Zählerstände für
 Dach/Garage, jedoch keine separate aktuelle Leistung je Teilanlage; das UI zeigt
-diese fehlende Quelle ausdrücklich statt Werte zu erfinden. Graphen werden erst
-auf Anforderung erstellt und beim Schließen entfernt. Geräte werden alle 60
-Sekunden über den vorhandenen berechtigten Dienst aktualisiert; Fehler markieren
-alte Werte als veraltet.
+diese fehlende Quelle ausdrücklich statt Werte zu erfinden. Das Verlaufsicon
+erscheint nur bei numerischen Messwerten. Es öffnet `cms-graph` in einem großen
+Modal mit Zeitraum, Granularität und Hover-Tooltip; Daten werden erst beim Öffnen
+geladen und Graph/Timer beim Schließen freigegeben. Batterie-Devices bleiben
+einzeln über `hiddenItems` ausblendbar; lange Namen werden abgeschnitten, nicht
+umgebrochen. Geräte werden alle 60 Sekunden über den vorhandenen berechtigten
+Dienst aktualisiert; Fehler markieren alte Werte als veraltet.
 Die Demo zeigt beide Widgets sowie überarbeitete Startseite, Grundriss und
 Widget-Schau. Schema 5 bis 7 validieren und speichern die neuen Typen.
 

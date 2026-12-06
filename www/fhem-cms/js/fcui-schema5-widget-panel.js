@@ -59,7 +59,7 @@ const WIDGET_TYPES = [
   ['system-monitor', 'FHEM- und Systemstatus', 'system', 6, 8, { systemDevice: '' }],
   ['battery-overview', 'Batterieübersicht', 'batteries', 6, 8, {layout:'tiles', decimals:1}],
   ['reading-group', 'Reading Group', 'readings', 6, 8,
-    {topic:'temperature', layout:'tiles', showGraphs:true, showRoom:true, showSwitches:true, decimals:1}],
+    {topic:'temperature', layout:'tiles', showGraphs:true, showRoom:true, showReadingNames:false, showSwitches:true, decimals:1}],
   ['text', 'Textbaustein', 'x', 6, 2, { html: '' }],
   ['fhem-link', 'LinkWidget', 'k', 4, 3, { links: [] }],
 ];

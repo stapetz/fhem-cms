@@ -8,8 +8,8 @@ import '../components/cms-graph.js';
 class FHEMCMSReadingGroups extends LitElement {
   static properties = {
     config:{attribute:false}, services:{attribute:false}, devices:{state:true},
-    error:{state:true}, actionError:{state:true}, loading:{state:true}, draft:{state:true}, openDevices:{state:true},
-    pendingDevices:{state:true}, viewLayout:{state:true},
+    error:{state:true}, actionError:{state:true}, loading:{state:true}, draft:{state:true},
+    pendingDevices:{state:true}, viewLayout:{state:true}, activeGraph:{state:true}, loggedReadings:{state:true},
   };
 
   static styles = css`
@@ -19,21 +19,29 @@ class FHEMCMSReadingGroups extends LitElement {
     :host([view-only]) [data-open-config] { display:none; }
     .tile { overflow:auto; }
     .entries { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,132px),1fr)); gap:4px; }
-    .entry { min-width:0; padding:5px; border:1px solid var(--cms-border,#43564a); border-radius:8px; }
-    .entry h4 { margin:0 0 2px; font-size:.72em; line-height:1.15; overflow-wrap:anywhere; }
-    .room { color:var(--cms-muted,#a5c9b2); font-size:.65em; line-height:1.1; overflow-wrap:anywhere; }
-    .battery { display:flex; align-items:center; gap:5px; }
-    .battery-icon { width:20px; height:20px; flex:none; background:currentColor;
+    .entry { min-width:0; padding:8px; border:1px solid var(--cms-border,#43564a); border-radius:8px;
+      font-size:.9rem; container-type:inline-size; }
+    .entry h4 { min-width:0; margin:0 0 4px; font-size:.95rem; line-height:1.2; overflow:hidden;
+      text-overflow:ellipsis; white-space:nowrap; }
+    .room { color:var(--cms-muted,#a5c9b2); font-size:.78rem; line-height:1.2; overflow:hidden;
+      text-overflow:ellipsis; white-space:nowrap; }
+    .entry.battery-card { display:flex; align-items:center; gap:8px; }
+    .battery { display:flex; align-items:center; gap:8px; min-width:0; }
+    .battery-identity { min-width:0; flex:1; }
+    .entry .battery-name { margin:0; font-size:.88rem; line-height:1.2; font-weight:500; overflow:hidden;
+      text-overflow:ellipsis; white-space:nowrap; }
+    .battery-icon { width:22px; height:22px; flex:none; background:currentColor;
       mask:var(--icon) center / contain no-repeat; -webkit-mask:var(--icon) center / contain no-repeat; }
-    .battery-name { margin:0; font-size:.7em; line-height:1.1; font-weight:500; }
-    .battery-value { font-size:.85em; line-height:1; }
+    .battery-value { font-size:.95rem; line-height:1; white-space:nowrap; }
     .good { color:var(--cms-success,#30d158); } .medium { color:var(--cms-warning,#ffd60a); }
     .low { color:var(--cms-danger,#ff453a); } .unknown { color:var(--cms-muted,#a5c9b2); }
-    .values { display:grid; gap:2px; }
-    .values div { display:grid; grid-template-columns:minmax(0,1fr) max-content; align-items:baseline; gap:4px;
-      text-align:left; line-height:1.15; }
-    .values span { min-width:0; text-align:left; overflow-wrap:anywhere; }
-    strong { font-variant-numeric:tabular-nums; text-align:right; white-space:nowrap; }
+    .values { display:grid; gap:4px; }
+    .values div { display:flex; align-items:baseline; justify-content:flex-end; gap:8px; min-width:0; line-height:1.2; }
+    .values div.with-label { justify-content:space-between; }
+    .values span { min-width:0; color:var(--cms-muted,#a5c9b2); font-size:.78rem; overflow:hidden;
+      text-overflow:ellipsis; white-space:nowrap; }
+    strong { font-size:.98rem; font-variant-numeric:tabular-nums; text-align:right; white-space:nowrap; }
+    .truncated-name { display:block; min-width:0; max-width:24ch; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
     table { width:100%; border-collapse:collapse; table-layout:auto; }
     th,td { text-align:left; padding:4px 6px; border-bottom:1px solid var(--cms-border,#43564a); overflow-wrap:anywhere; }
     .measurement { font-variant-numeric:tabular-nums; white-space:nowrap; }
@@ -63,15 +71,24 @@ class FHEMCMSReadingGroups extends LitElement {
     .state-icon.switch { --state-color:var(--cms-accent,#8fd0a8); }
     .switch-state-cell { width:64px; }
     .table-note { margin:4px 0; color:var(--cms-muted,#a5c9b2); font-size:.82em; }
-    .source-list { display:grid; gap:4px; max-height:16rem; overflow:auto; padding:2px; }
-    .source-device { display:grid; gap:2px; padding:4px 0; border-bottom:1px solid var(--cms-border,#43564a); }
-    .source-device h4 { margin:0; font-size:.8em; overflow-wrap:anywhere; }
+    .source-list { display:grid; gap:2px; max-height:12rem; overflow:auto; padding:2px; }
+    .source-device { display:grid; gap:2px; padding:3px 0; border-bottom:1px solid var(--cms-border,#43564a); }
+    .source-device h4 { margin:0; font-size:.82rem; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
     .source-id { color:var(--cms-muted,#a5c9b2); font: .68em ui-monospace,monospace; overflow-wrap:anywhere; }
     .source-reading { display:grid; grid-template-columns:24px minmax(0,1fr); align-items:center; gap:5px; min-height:36px; }
     .source-reading input { width:20px; min-height:20px; height:20px; }
     .source-reading span { min-width:0; overflow-wrap:anywhere; font-size:.8em; }
-    .hidden-items { display:grid; gap:4px; max-height:19rem; overflow:auto; padding:6px;
+    .hidden-items { display:grid; gap:4px; max-height:14rem; overflow:auto; padding:6px;
       border:1px solid var(--cms-border,#43564a); border-radius:8px; }
+    .config-grid,.inline-options { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px 10px; }
+    .config-grid label { min-width:0; }
+    .inline-options { gap:4px 10px; }
+    .graph-dialog { width:min(96vw,76rem); height:min(88vh,56rem); max-height:94vh; overflow:hidden; padding:8px; }
+    .graph-dialog cms-graph { display:block; width:100%; height:calc(100% - 8px); min-height:0; --cms-widget-height:100%; }
+    @media (max-width:480px) {
+      .entries { grid-template-columns:repeat(auto-fit,minmax(min(100%,145px),1fr)); }
+      .config-grid,.inline-options { grid-template-columns:1fr; }
+    }
     .status { margin:0; color:var(--cms-muted,#a5c9b2); }
     [data-common-subtitle] { color:var(--cms-muted,#a5c9b2); font-size:.75rem; overflow-wrap:anywhere; }
     dialog { width:min(94vw,36rem); max-height:90vh; overflow:auto; padding:12px;
@@ -94,9 +111,11 @@ class FHEMCMSReadingGroups extends LitElement {
     this.actionError = '';
     this.loading = true;
     this.draft = {};
-    this.openDevices = new Set();
     this.pendingDevices = new Set();
     this.viewLayout = '';
+    this.activeGraph = null;
+    this.loggedReadings = new Map();
+    this.logGeneration = 0;
     this.generation = 0;
   }
 
@@ -107,6 +126,7 @@ class FHEMCMSReadingGroups extends LitElement {
 
   disconnectedCallback() {
     this.generation++;
+    this.logGeneration++;
     clearTimeout(this.timer);
     super.disconnectedCallback();
   }
@@ -114,11 +134,16 @@ class FHEMCMSReadingGroups extends LitElement {
   willUpdate(changed) {
     const previous = changed.get('config');
     if (previous) {
-      if (['topic','groupName','layout','showGraphs'].some(key => previous[key] !== this.config[key])) {
-        this.openDevices = new Set();
-      }
+      if (this.activeGraph && (previous.topic !== this.config.topic || previous.groupName !== this.config.groupName)) this.closeGraph();
       if (previous.topic !== this.config.topic || previous.groupName !== this.config.groupName
         || previous.layout !== this.config.layout) this.viewLayout = '';
+    }
+  }
+
+  updated(changed) {
+    const previous = changed.get('config');
+    if (previous && (previous.topic !== this.config.topic || previous.showGraphs !== this.config.showGraphs)) {
+      void this.refreshLoggedReadings(this.devices);
     }
   }
 
@@ -132,13 +157,8 @@ class FHEMCMSReadingGroups extends LitElement {
       if (!Array.isArray(devices)) throw new Error('Ungültige Geräteliste');
       if (!this.isConnected || generation !== this.generation) return;
       this.devices = devices;
-      if (this.openDevices.size && this.config.type === 'reading-group'
-        && ['temperature','solar'].includes(this.config.topic || 'temperature')) {
-        const available = new Set(discoverReadingGroups(devices, this.config.topic || 'temperature',
-          this.config.groupName).map(group => group.device));
-        this.openDevices = new Set([...this.openDevices].filter(device => available.has(device)));
-      }
       this.error = '';
+      void this.refreshLoggedReadings(devices);
     } catch (error) {
       if (!this.isConnected || generation !== this.generation) return;
       this.error = 'Gerätedaten nicht verfügbar oder veraltet.';
@@ -148,6 +168,35 @@ class FHEMCMSReadingGroups extends LitElement {
         this.timer = setTimeout(() => this.refresh(), 60000);
       }
     }
+  }
+
+  async refreshLoggedReadings(devices) {
+    const generation = ++this.logGeneration;
+    if (this.config.type !== 'reading-group' || this.config.showGraphs === false
+      || !['temperature','solar'].includes(this.config.topic)
+      || typeof this.services?.logReadings !== 'function') {
+      this.loggedReadings = new Map();
+      return;
+    }
+    const groups = this.visibleGroups(discoverReadingGroups(devices, this.config.topic, this.config.groupName));
+    const pending = groups.filter(group => group.values.some(value => value.reading)).slice(0, 100);
+    const logged = new Map();
+    let next = 0;
+    const worker = async () => {
+      while (next < pending.length && generation === this.logGeneration) {
+        const group = pending[next++];
+        try {
+          const result = await this.services.logReadings(group.device, 'auto');
+          if (generation === this.logGeneration && Array.isArray(result?.readings)) {
+            logged.set(group.device, new Set(result.readings));
+          }
+        } catch {
+          if (generation === this.logGeneration) logged.set(group.device, new Set());
+        }
+      }
+    };
+    await Promise.all(Array.from({length:Math.min(3, pending.length)}, worker));
+    if (generation === this.logGeneration && this.isConnected) this.loggedReadings = logged;
   }
 
   collectWidget() {
@@ -167,8 +216,10 @@ class FHEMCMSReadingGroups extends LitElement {
       }
       if (typeof this.draft.showSwitches !== 'boolean') throw new Error('Ungültige Schalterauswahl');
       if (typeof this.draft.showRoom !== 'boolean') throw new Error('Ungültige Raumauswahl');
+      if (typeof this.draft.showReadingNames !== 'boolean') throw new Error('Ungültige Reading-Namensauswahl');
       Object.assign(widget, {topic:this.draft.topic, layout:this.draft.layout, showGraphs:this.draft.showGraphs === true,
-        showSwitches:this.draft.showSwitches === true, showRoom:this.draft.showRoom === true});
+        showSwitches:this.draft.showSwitches === true, showRoom:this.draft.showRoom === true,
+        showReadingNames:this.draft.showReadingNames === true});
       delete widget.groupName;
       if (!['temperature','solar'].includes(widget.topic)) widget.showGraphs = false;
     }
@@ -180,7 +231,8 @@ class FHEMCMSReadingGroups extends LitElement {
     this.draft = {title:this.config.title || '', showTitle:this.config.showTitle !== false,
       topic:this.config.topic || 'temperature', layout:this.config.layout || 'tiles', showGraphs:this.config.showGraphs !== false,
       decimals:Number.isInteger(this.config.decimals) ? this.config.decimals : 1,
-      showRoom:this.config.showRoom !== false, showSwitches:this.config.showSwitches !== false,
+      showRoom:this.config.showRoom !== false, showReadingNames:this.config.showReadingNames === true,
+      showSwitches:this.config.showSwitches !== false,
       hiddenItems:Array.isArray(this.config.hiddenItems) ? [...this.config.hiddenItems] : []};
     this.dialogError = '';
     await this.updateComplete;
@@ -211,12 +263,6 @@ class FHEMCMSReadingGroups extends LitElement {
       this.dialogError = error.message || 'Löschen fehlgeschlagen';
       this.requestUpdate();
     }
-  }
-
-  toggleGraph(device) {
-    const open = new Set(this.openDevices);
-    if (open.has(device)) open.delete(device); else open.add(device);
-    this.openDevices = open;
   }
 
   toggleHidden(device, reading, hidden) {
@@ -285,9 +331,27 @@ class FHEMCMSReadingGroups extends LitElement {
   graphConfig(group) {
     return {id:`${this.config.id}-graph`, type:'fhem-graph', title:group.label, chartType:'line',
       aggregation:'last', range:'24h', granularity:'auto', showGrid:true,
-      series:group.values.map((value, index) => ({device:group.device, reading:value.reading,
-        label:value.label, ...(value.unit ? {unit:value.unit} : {}), source:'auto', color:index ? '#64d2ff' : '#ff9f0a',
+      series:group.values.filter(value => this.loggedReadings.get(group.device)?.has(value.reading)).map((value, index) => ({device:group.device, reading:value.reading,
+        label:value.label, ...(value.unit ? {unit:value.unit} : {}), historyUnit:true, source:'auto', color:index ? '#64d2ff' : '#ff9f0a',
         axis:index ? 'right' : 'left'}))};
+  }
+
+  hasGraphData(group) {
+    const readings = this.loggedReadings.get(group.device);
+    return Boolean(readings && group.values.some(value => readings.has(value.reading)));
+  }
+
+  async openGraph(group) {
+    this.activeGraph = group;
+    await this.updateComplete;
+    const dialog = this.shadowRoot.querySelector('[data-graph-dialog]');
+    if (dialog && !dialog.open) showCmsModal(dialog);
+  }
+
+  closeGraph() {
+    const dialog = this.shadowRoot.querySelector('[data-graph-dialog]');
+    if (dialog?.open) dialog.close();
+    this.activeGraph = null;
   }
 
   formatValue(value) {
@@ -312,8 +376,8 @@ class FHEMCMSReadingGroups extends LitElement {
   }
 
   renderBattery(entry) {
-    return html`<div class="entry battery"><div><h4 class="battery-name">${entry.label}</h4>
-      <code class="source-id">${entry.device}</code></div>${this.renderBatteryState(entry)}</div>`;
+    return html`<div class="entry battery-card"><div class="battery-identity"><h4 class="battery-name" title=${entry.label}>${entry.label}</h4></div>
+      ${this.renderBatteryState(entry)}</div>`;
   }
 
   renderTable(entries, battery) {
@@ -322,7 +386,7 @@ class FHEMCMSReadingGroups extends LitElement {
     return html`${!battery && this.config.topic === 'solar' ? html`<p class="table-note">
         Aktuelle Leistung erscheint nur, wenn das jeweilige Device ein PV-Leistungsreading liefert. Ertragswerte sind Zählerstände.</p>` : ''}
       <table><thead><tr><th>Gerät</th><th>Reading</th><th class="sr-only">Messwert</th>${controls ? html`<th>Steuerung</th>` : ''}</tr></thead>
-        <tbody>${battery ? entries.map(entry => html`<tr><td>${entry.label}</td><td><code>${entry.reading}</code></td>
+        <tbody>${battery ? entries.map(entry => html`<tr><td><span class="truncated-name" title=${entry.label}>${entry.label}</span></td><td><code>${entry.reading}</code></td>
           <td class="measurement">${this.renderBatteryState(entry)}</td></tr>`)
           : entries.flatMap(entry => {
             const values = entry.values.map(value => ({...value}));
@@ -347,15 +411,13 @@ class FHEMCMSReadingGroups extends LitElement {
   }
 
   renderGroup(group) {
-    const expanded = this.openDevices.has(group.device);
     const switchGroup = ['switches','lights'].includes(this.config.topic);
-    return html`<div class="entry"><h4>${group.label}</h4>${this.config.showRoom !== false && group.room ? html`<div class="room">${group.room}</div>` : ''}
-      ${switchGroup && group.control ? this.renderSwitchState(group) : html`<div class="values">${group.values.map(value => html`<div><span>${value.label}</span>
+    return html`<div class="entry"><h4 title=${group.label}>${group.label}</h4>${this.config.showRoom !== false && group.room ? html`<div class="room">${group.room}</div>` : ''}
+      ${switchGroup && group.control ? this.renderSwitchState(group) : html`<div class="values">${group.values.map(value => html`<div class=${this.config.showReadingNames === true ? 'with-label' : ''}>
+        ${this.config.showReadingNames === true ? html`<span title=${value.label}>${value.label}</span>` : ''}
         <strong>${this.formatValue(value.value)}${value.value === '–' || !value.unit ? '' : ` ${value.unit}`}</strong></div>`)}</div>`}
-      ${this.config.showGraphs === true && ['temperature','solar'].includes(this.config.topic) ? html`<button class="graph-toggle" type="button" aria-label=${expanded ? 'Verlauf schließen' : 'Verlauf anzeigen'}
-        title=${expanded ? 'Verlauf schließen' : 'Verlauf anzeigen'} aria-expanded=${String(expanded)}
-        @click=${() => this.toggleGraph(group.device)}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19V5m0 14h16M7 15l4-4 3 2 6-7"/></svg></button>
-        ${expanded ? html`<div class="history"><cms-graph compact view-only .config=${this.graphConfig(group)} .services=${this.services}></cms-graph></div>` : ''}` : ''}
+      ${this.config.showGraphs === true && ['temperature','solar'].includes(this.config.topic) && this.hasGraphData(group) ? html`<button class="graph-toggle" type="button" aria-label="Verlauf für ${group.label} öffnen"
+        title="Verlauf öffnen" @click=${() => this.openGraph(group)}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19V5m0 14h16M7 15l4-4 3 2 6-7"/></svg></button>` : ''}
       ${this.renderControl(group)}</div>`;
   }
 
@@ -386,6 +448,11 @@ class FHEMCMSReadingGroups extends LitElement {
         : layout === 'table' ? this.renderTable(entries, battery)
           : html`<div class="entries">${entries.map(entry => battery ? this.renderBattery(entry) : this.renderGroup(entry))}</div>`}
     </article>
+    <dialog class="graph-dialog" data-graph-dialog aria-label="Verlauf für ${this.activeGraph?.label || ''}"
+      @cancel=${event => { event.preventDefault(); this.closeGraph(); }} @close=${() => { this.activeGraph = null; }}>
+      ${this.activeGraph ? html`<cms-graph view-only .config=${this.graphConfig(this.activeGraph)}
+        .services=${this.services}></cms-graph>` : ''}
+    </dialog>
     <dialog data-dialog aria-label="Widget konfigurieren" @cancel=${() => { if (this.isNew) this.dispatchEvent(new CustomEvent('cms-widget-cancel', {bubbles:true,composed:true})); }}>
       <form @submit=${event => this.save(event)}><h2>${battery ? 'Batterien' : 'Reading Group'} konfigurieren</h2>
         <label>Titel<input name="title" maxlength="64" .value=${this.draft.title || ''}
@@ -399,28 +466,30 @@ class FHEMCMSReadingGroups extends LitElement {
           <option value="solar">Solar und Energie</option><option value="switches">Schalter und Steckdosen</option>
           <option value="lights">Lampen</option></select></label>`}
         ${this.draft.topic === 'fhem-group' ? html`<p class="status" role="status">Die gespeicherte FHEM-Gruppe wurde entfernt. Bitte ein neues Thema wählen.</p>` : ''}
-        <label>Standardansicht<select name="layout" .value=${this.draft.layout || 'tiles'}
+        <div class="config-grid"><label>Standardansicht<select name="layout" .value=${this.draft.layout || 'tiles'}
           @change=${event => { this.draft = {...this.draft,layout:event.target.value}; }}>
           <option value="tiles">Kacheln</option><option value="table">Liste</option></select></label>
         <label>Nachkommastellen<select name="decimals"
           @change=${event => { this.draft = {...this.draft,decimals:Number(event.target.value)}; }}>
-          ${[0,1,2,3].map(value => html`<option value=${value} ?selected=${value === (this.draft.decimals ?? 1)}>${value}</option>`)}</select></label>
-        ${!battery ? html`<label class="check"><input type="checkbox" name="showRoom" .checked=${this.draft.showRoom !== false}
-          @change=${event => { this.draft = {...this.draft,showRoom:event.target.checked}; }}>Raum anzeigen</label>` : ''}
+          ${[0,1,2,3].map(value => html`<option value=${value} ?selected=${value === (this.draft.decimals ?? 1)}>${value}</option>`)}</select></label></div>
+        ${!battery ? html`<div class="inline-options"><label class="check"><input type="checkbox" name="showRoom" .checked=${this.draft.showRoom !== false}
+          @change=${event => { this.draft = {...this.draft,showRoom:event.target.checked}; }}>Raum anzeigen</label>
+          ${['temperature','solar'].includes(this.draft.topic) ? html`<label class="check"><input type="checkbox" name="showReadingNames" .checked=${this.draft.showReadingNames === true}
+            @change=${event => { this.draft = {...this.draft,showReadingNames:event.target.checked}; }}>Reading-Namen anzeigen</label>` : ''}</div>` : ''}
         ${['switches','lights'].includes(this.draft.topic) ? html`<label class="check"><input type="checkbox" name="showSwitches"
           .checked=${this.draft.showSwitches !== false}
           @change=${event => { this.draft = {...this.draft,showSwitches:event.target.checked}; }}>
           Schaltknopf anzeigen</label>` : ''}
         <fieldset class="hidden-items"><legend>${battery ? 'Batterien anzeigen' : 'Geräte und Readings anzeigen'}</legend><div class="source-list">
           ${battery ? discoverBatteries(this.devices).map(entry => html`<section class="source-device">
-            <h4 class="battery-name">${entry.label}</h4><code class="source-id">Device: ${entry.device}</code>
+            <h4 class="battery-name" title=${entry.label}>${entry.label}</h4><code class="source-id">Device: ${entry.device}</code>
             <label class="source-reading"><input type="checkbox" data-hide-device=${entry.device}
               .checked=${!(this.draft.hiddenItems || []).some(item => item.device === entry.device && item.reading === '')}
               @change=${event => this.toggleHidden(entry.device, '', !event.target.checked)}><span>${entry.text}</span></label>
           </section>`)
             : ['temperature','solar','switches','lights'].includes(this.draft.topic)
               ? discoverReadingGroups(this.devices, this.draft.topic).map(entry => html`<section class="source-device">
-                <h4>${entry.label}</h4><code class="source-id">Device: ${entry.device}${this.draft.showRoom && entry.room ? ` · ${entry.room}` : ''}</code>
+                <h4 title=${entry.label}>${entry.label}</h4><code class="source-id">Device: ${entry.device}${this.draft.showRoom && entry.room ? ` · ${entry.room}` : ''}</code>
                 <label class="source-reading"><input type="checkbox" data-hide-device=${entry.device}
                   .checked=${!(this.draft.hiddenItems || []).some(item => item.device === entry.device && item.reading === '')}
                   @change=${event => this.toggleHidden(entry.device, '', !event.target.checked)}><span>Gerät anzeigen</span></label>
@@ -433,7 +502,7 @@ class FHEMCMSReadingGroups extends LitElement {
         </div></fieldset>
         ${!battery && ['temperature','solar'].includes(this.draft.topic) ? html`<label class="check"><input type="checkbox" name="showGraphs" .checked=${this.draft.showGraphs !== false}
           @change=${event => { this.draft = {...this.draft,showGraphs:event.target.checked}; }}>
-          Verlauf unter Kachel anzeigen</label><small class="status">Der Graph erscheint in der Kachelansicht.</small>` : ''}
+          Verlauf-Icon anzeigen</label><small class="status">Öffnet den vollständigen Graphen.</small>` : ''}
         <p role="alert">${this.dialogError || ''}</p><div class="actions">
           ${this.isNew ? '' : html`<button type="button" @click=${() => this.deleteWidget()}>Löschen</button>`}
           <button type="button" @click=${() => this.closeConfig()}>Abbrechen</button><button type="submit">Speichern</button>

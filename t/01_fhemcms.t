@@ -1171,7 +1171,19 @@ like(FHEMCMS_Get({NAME => $name}, $name, 'icons'), qr/\["lamp","sub\/door"\]/, '
     my $dbHistory = JSON::PP::decode_json(FHEMCMS_Get({NAME => $name}, $name, 'history', 'Meter', 'power', '24h'));
     is($dbHistory->{source}, 'dblog', 'history prefers DbLog');
     is($dbHistory->{points}[0][1], 12.5, 'history parses numeric DbLog values');
+    is($dbHistory->{unit}, 'W', 'history preserves units returned with DbLog values');
     is(scalar(@{$dbHistory->{points}}), 1, 'history ignores unusable DbLog rows');
+
+    my $unitLogPath = File::Spec->catfile($logDir, 'unit.log');
+    open(my $unitLogFile, '>', $unitLogPath) or die "open unit log: $!";
+    my $unitTimestamp = POSIX::strftime('%Y-%m-%d_%H:%M:%S', localtime($now - 60));
+    print {$unitLogFile} "$unitTimestamp Meter power: 12.5 W\n";
+    close($unitLogFile) or die "close unit log: $!";
+    my $unitFileLog = {NAME => 'UnitLog', TYPE => 'FileLog', logfile => $unitLogPath};
+    my ($unitRows, undef, $unitError) = FHEMCMS_HistoryRows($name, 'filelog', $unitFileLog,
+        'Meter', 'power', $now - 3600, $now);
+    is($unitError, undef, 'FileLog history with a unit parses successfully');
+    is_deeply($unitRows, [[$now - 60, 12.5, 'W']], 'FileLog value and unit are retained together');
 
     my $timeoutPending = JSON::PP::decode_json(FHEMCMS_Get({NAME => $name}, $name, 'history', 'Meter', 'voltage', '24h'));
     is($timeoutPending->{status}, 'pending', 'a second chart query can be scheduled independently');
