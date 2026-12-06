@@ -4,7 +4,7 @@ import { openPlaceholderPicker } from '../js/placeholder-picker.js';
 import { dialogGroupStyles, titleVisibilityField } from '../js/dialog-groups.js';
 import { widgetHierarchyCss } from '../js/widget-content-fit.js';
 import { createManualFieldTracker, suggestedChoice, suggestedReading } from '../js/device-suggestions.js';
-import { sliderCommands, sliderReadingNumber } from '../js/slider-commands.js';
+import { sliderCommands, sliderDeclaredRanges, sliderManualCommands, sliderRangeAllowed, sliderValueNumber } from '../js/slider-commands.js';
 import { pendingModeReading } from '../js/thermostat-mode.js';
 import { widgetInteractionCss } from '../js/widget-design.js';
 
@@ -117,8 +117,13 @@ class FHEMCMSlider extends HTMLElement {
                 <span class="device-row"><input name="device" readonly required placeholder="Noch kein Device gewählt">
                   <button type="button" data-pick-device>Auswählen …</button></span>
               </label>
-              <label>Set-Befehl mit Slider<select name="command" required></select></label>
+              <label>Set-Befehl<select name="command" required></select></label>
               <p class="hint" data-range-hint></p>
+              <div data-manual-range hidden>
+                <label>Minimum<input name="min" type="number" step="any"></label>
+                <label>Maximum<input name="max" type="number" step="any"></label>
+                <label>Schrittweite<input name="step" type="number" step="any"></label>
+              </div>
               <label>Reading für den aktuellen Wert<select name="reading" required></select></label>
               <span class="hint" data-alias></span>
             </div>
@@ -133,7 +138,10 @@ class FHEMCMSlider extends HTMLElement {
     $('[data-open-config]').addEventListener('click', () => this.openConfig());
     $('[data-pick-device]').addEventListener('click', () => this.pickDevice());
     $('[name="device"]').addEventListener('click', () => this.pickDevice());
-    $('[name="command"]').addEventListener('change', () => this.updateRangeHint());
+    $('[name="command"]').addEventListener('change', () => {
+      for (const field of ['min', 'max', 'step']) $('[data-form]').elements[field].value = '';
+      this.updateRangeHint();
+    });
     $('[data-slider]').addEventListener('input', () => this.onSliderInput());
     $('[data-cancel]').addEventListener('click', () => this.closeConfig(false));
     $('[data-delete]').addEventListener('click', () => this.deleteWidget());
@@ -182,18 +190,21 @@ class FHEMCMSlider extends HTMLElement {
     form.elements.title.value = this.widgetConfig.title || '';
     form.elements.showTitle.checked = this.widgetConfig.showTitle !== false;
     form.elements.device.value = this.widgetConfig.device || '';
+    for (const field of ['min', 'max', 'step']) {
+      form.elements[field].value = this.widgetConfig.range?.[field] ?? '';
+    }
     this.shadowRoot.querySelector('[data-delete]').hidden = isNew;
-    this.shadowRoot.querySelector('[data-error]').textContent = '';
+    this.shadowRoot.querySelector('[data-form] [data-error]').textContent = '';
     try {
       const devices = await this.services.listAllDevices();
       const device = devices.find((item) => item.name === this.widgetConfig.device) || null;
       this.setDevice(device, this.widgetConfig.command || undefined, this.widgetConfig.reading || undefined);
       this.shadowRoot.querySelector('[data-alias]').textContent = device?.alias || '';
       if (this.widgetConfig.device && !device) {
-        this.shadowRoot.querySelector('[data-error]').textContent = 'Das konfigurierte Device ist nicht verfügbar.';
+        this.shadowRoot.querySelector('[data-form] [data-error]').textContent = 'Das konfigurierte Device ist nicht verfügbar.';
       }
     } catch (error) {
-      this.shadowRoot.querySelector('[data-error]').textContent = `Devices konnten nicht geladen werden: ${error.message}`;
+      this.shadowRoot.querySelector('[data-form] [data-error]').textContent = `Devices konnten nicht geladen werden: ${error.message}`;
     }
     showCmsModal(this.shadowRoot.querySelector('[data-dialog]'));
   }
@@ -204,7 +215,7 @@ class FHEMCMSlider extends HTMLElement {
       this.sourcePicker = new AbortController();
       const form = this.shadowRoot.querySelector('[data-form]');
       const source = await openPlaceholderPicker({services:this.services, signal:this.sourcePicker.signal, ownerDialog:form.closest('dialog'),
-        widgetSource:true, sourceUnit:false, accept:item => sliderCommands(item.sets).length > 0,
+        widgetSource:true, sourceUnit:false,
         initial:{device:form.elements.device.value, reading:form.elements.reading.value}});
       if (source && this.isConnected && this.shadowRoot.querySelector('[data-dialog]').open) {
         this.setDevice(
@@ -215,15 +226,19 @@ class FHEMCMSlider extends HTMLElement {
         form.dispatchEvent(new Event('change', {bubbles:true}));
       }
     } catch (error) {
-      this.shadowRoot.querySelector('[data-error]').textContent = `Device-Auswahl fehlgeschlagen: ${error.message}`;
+      this.shadowRoot.querySelector('[data-form] [data-error]').textContent = `Device-Auswahl fehlgeschlagen: ${error.message}`;
     }
   }
 
   setDevice(device, selectedCommand, selectedReading) {
     this.device = device;
     const form = this.shadowRoot.querySelector('[data-form]');
+    if (form.elements.device.value !== (device?.name || '')) {
+      for (const field of ['min', 'max', 'step']) form.elements[field].value = '';
+    }
     form.elements.device.value = device?.name || '';
-    const commands = sliderCommands(device?.sets);
+    const commands = [...sliderCommands(device?.sets), ...sliderManualCommands(device?.sets)
+      .map((command) => ({ command }))];
     const commandSelect = form.elements.command;
     const suggestedCommand = suggestedChoice(
       commands.map((item) => item.command),
@@ -264,15 +279,23 @@ class FHEMCMSlider extends HTMLElement {
   updateRangeHint() {
     const command = this.shadowRoot.querySelector('[name="command"]').value;
     const range = sliderCommands(this.device?.sets).find((item) => item.command === command);
+    const manual = sliderManualCommands(this.device?.sets).includes(command);
+    const declared = sliderDeclaredRanges(this.device?.sets).find((item) => item.command === command);
+    this.shadowRoot.querySelector('[data-manual-range]').hidden = !manual || Boolean(range);
     this.shadowRoot.querySelector('[data-range-hint]').textContent = range
       ? `Bereich ${range.min} bis ${range.max}, Schritt ${range.step}`
-      : 'Dieses Device bietet keinen gültigen Slider-Set-Befehl.';
+      : declared ? `FHEM-Bereich ${declared.min} bis ${declared.max}, Schritt ${declared.step}. Teilbereich festlegen.`
+      : manual ? 'Bereich und Schrittweite für den numerischen Set-Befehl festlegen.'
+        : 'Bitte einen verfügbaren Set-Befehl wählen.';
   }
 
   currentRange() {
     const group = Array.isArray(this.snapshot) ? this.snapshot : [];
     const item = group.find((device) => device.name === this.widgetConfig.device) || group[0];
-    return sliderCommands(item?.sets).find((range) => range.command === this.widgetConfig.command) || null;
+    const offered = sliderCommands(item?.sets).find((range) => range.command === this.widgetConfig.command);
+    if (offered) return offered;
+    return sliderRangeAllowed(this.widgetConfig.range, item?.sets, this.widgetConfig.command)
+      ? this.widgetConfig.range : null;
   }
 
   currentReading() {
@@ -293,8 +316,8 @@ class FHEMCMSlider extends HTMLElement {
     const range = this.currentRange();
     const slider = this.shadowRoot.querySelector('[data-slider]');
     const reading = this.currentReading();
-    const current = sliderReadingNumber(reading);
     const pendingMode = pendingModeReading(this.widgetConfig.reading, reading);
+    const current = sliderValueNumber(reading);
     let value = current;
     if (this.sent) {
       if (current === this.sent.value || Date.now() > this.sent.until) {
@@ -349,7 +372,8 @@ class FHEMCMSlider extends HTMLElement {
     const range = this.currentRange();
     const slider = this.shadowRoot.querySelector('[data-slider]');
     const value = parseNumber(slider.value);
-    if (!range || value === null || value < range.min || value > range.max) {
+    if (!range || !this.services || this.staleSince !== null || slider.disabled
+      || value === null || value < range.min || value > range.max) {
       this.pending = false;
       this.render();
       return;
@@ -376,8 +400,15 @@ class FHEMCMSlider extends HTMLElement {
     if (!isValidName(device) || !isValidName(command) || !isValidName(reading)) {
       throw new Error('Bitte Device, Slider-Set-Befehl und Reading wählen.');
     }
-    if (!sliderCommands(this.device?.sets).some((item) => item.command === command)) {
-      throw new Error('Der ausgewählte Set-Befehl bietet keinen gültigen Slider-Bereich.');
+    const offered = sliderCommands(this.device?.sets).some((item) => item.command === command);
+    const manual = sliderManualCommands(this.device?.sets).includes(command);
+    if (!offered && !manual) throw new Error('Der ausgewählte Set-Befehl ist nicht verfügbar.');
+    let range;
+    if (!offered) {
+      range = Object.fromEntries(['min', 'max', 'step'].map((field) => [field, parseNumber(form.elements[field].value)]));
+      if (!sliderRangeAllowed(range, this.device?.sets, command)) {
+        throw new Error('Bitte einen gültigen Bereich und eine positive Schrittweite innerhalb der Gerätegrenzen eingeben.');
+      }
     }
     if (title.length > 64 || /[\u0000-\u001f\u007f]/.test(title)) {
       throw new Error('Ungültiger Titel');
@@ -393,6 +424,7 @@ class FHEMCMSlider extends HTMLElement {
     if (title) {
       next.title = title;
     }
+    if (range) next.range = range;
     if (!form.elements.showTitle.checked) {
       next.showTitle = false;
     }
@@ -408,7 +440,7 @@ class FHEMCMSlider extends HTMLElement {
       this.isNew = false;
       this.closeConfig(false);
     } catch (error) {
-      this.shadowRoot.querySelector('[data-error]').textContent = error.message || 'Speichern fehlgeschlagen';
+      this.shadowRoot.querySelector('[data-form] [data-error]').textContent = error.message || 'Speichern fehlgeschlagen';
     } finally {
       save.disabled = false;
     }
@@ -422,7 +454,7 @@ class FHEMCMSlider extends HTMLElement {
       await this.services.deleteWidget(this.widgetConfig.id);
       this.closeConfig(true);
     } catch (error) {
-      this.shadowRoot.querySelector('[data-error]').textContent = `Entfernen fehlgeschlagen: ${error.message}`;
+      this.shadowRoot.querySelector('[data-form] [data-error]').textContent = `Entfernen fehlgeschlagen: ${error.message}`;
     }
   }
 

@@ -233,7 +233,7 @@ try {
     const deviceSearch = picker.querySelector('[data-device]');
     deviceSearch.value = '';
     deviceSearch.dispatchEvent(new Event('input',{bubbles:true}));
-    check(picker.querySelectorAll('[data-device-list] [role=option]').length === (type === 'fhem-icon' || (type === 'fhem-switch' && !variant) ? 2 : 1),
+    check(picker.querySelectorAll('[data-device-list] [role=option]').length === (type === 'fhem-icon' || type === 'fhem-slider' || (type === 'fhem-switch' && !variant) ? 2 : 1),
       `${type}: combined picker preserves device capability filtering`);
     check(picker.querySelector('[data-unit]').closest('label').hidden && picker.querySelector('.filter').hidden,
       `${type}: unsupported unit and filter controls are hidden`);

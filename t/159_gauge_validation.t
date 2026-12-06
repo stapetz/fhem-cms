@@ -18,6 +18,14 @@ for my $schema (5, 6, 7) {
         navigation => {orientation => 'horizontal', grid => {col => 1, row => 1, w => 12, h => 1}},
         pages => [{id => 'start', title => 'Start', widgets => [$json->decode($json->encode($widget))]}]};
     is(FHEMCMS_ValidateConfig($config, $schema), undef, "schema $schema accepts gauge");
+    my $slider = {id => 'slider', type => 'fhem-slider', device => 'SolaxWR', command => 'gridExportLimitWrite',
+        reading => 'gridExportLimit', range => {min => 0, max => 5000, step => 1},
+        grid => {col => 1, row => 2, w => 4, h => 4}};
+    my $sliderConfig = $json->decode($json->encode($config));
+    $sliderConfig->{pages}[0]{widgets} = [$slider];
+    is(FHEMCMS_ValidateConfig($sliderConfig, $schema), undef, "schema $schema accepts manual slider range");
+    $slider->{range}{step} = 0;
+    ok(defined(FHEMCMS_ValidateConfig($sliderConfig, $schema)), "schema $schema rejects invalid slider range");
     for my $change (
         sub { $_[0]{min} = $_[0]{max} },
         sub { $_[0]{min} = 1000000001 },

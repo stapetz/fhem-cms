@@ -1314,7 +1314,7 @@ sub FHEMCMS_ValidateConfig {
                 $err = $widgetExact->($widget, 'Widget', ['id', 'type', 'readings', 'grid'],
                     ['title', 'showTitle', 'device', 'unit', 'powerUnits', 'gridSign', 'batterySign', 'invertGrid', 'invertBattery', 'threshold', 'deriveHome']);
             } elsif ($widget->{type} eq 'fhem-slider') {
-                $err = $widgetExact->($widget, 'Widget', ['id', 'type', 'device', 'command', 'reading', 'grid'], ['title', 'showTitle']);
+                $err = $widgetExact->($widget, 'Widget', ['id', 'type', 'device', 'command', 'reading', 'grid'], ['title', 'showTitle', 'range']);
             } elsif ($widget->{type} eq 'fhem-select') {
                 $err = $widgetExact->($widget, 'Widget', ['id', 'type', 'device', 'command', 'reading', 'mode', 'grid'],
                     ['title', 'showTitle', 'labels']);
@@ -1717,6 +1717,20 @@ sub FHEMCMS_ValidateConfig {
             } elsif ($widget->{type} eq 'fhem-slider') {
                 for my $field ('command', 'reading') {
                     return "Ungueltiger Wert fuer $field" if (!$isName->($widget->{$field}));
+                }
+                if (exists($widget->{range})) {
+                    my $range = $widget->{range};
+                    $err = $exact->($range, 'Slider-Bereich', [qw(min max step)], []);
+                    return $err if ($err);
+                    for my $field (qw(min max step)) {
+                        return 'Ungueltiger Slider-Bereich'
+                            if (!defined($range->{$field}) || ref($range->{$field})
+                                || $scalarJson->encode($range->{$field}) !~ /\A-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?\z/
+                                || abs($range->{$field}) > 1000000000);
+                    }
+                    return 'Ungueltiger Slider-Bereich'
+                        if ($range->{step} <= 0 || $range->{max} <= $range->{min}
+                            || ($range->{max} - $range->{min}) / $range->{step} > 10000);
                 }
             } elsif ($widget->{type} eq 'fhem-light') {
                 for my $field ('reading', 'on', 'off') {

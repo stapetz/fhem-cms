@@ -34,6 +34,8 @@ const devices = [
     readings: {}, sets: 'press:noArg' },
   { name: 'MultiButton', parent: '', alias: '', type: 'FSD', room: 'Test',
     readings: {}, sets: 'on:noArg off:noArg' },
+  { name: 'SolaxWR', parent: '', alias: '', type: 'SolaxModbus', room: 'Solar',
+    readings: { gridExportLimit: '4300 W' }, sets: 'gridExportLimitWrite stop:noArg mode:auto,off' },
   { name: 'Climate', parent: '', alias: '', type: 'FSD', room: 'Test',
     readings: { temperature: '20', desiredTemperature: '21' }, sets: '' },
   { name: 'ClimateChannel', parent: 'Climate', alias: '', type: 'FSD', room: 'Test',
@@ -159,6 +161,66 @@ try {
   );
   check(sliderForm.elements.command.value === 'dim' && sliderForm.elements.reading.value === 'humidity',
     'Slider keeps manually selected command and Reading on device change');
+  await slider.openConfig({ isNew: true });
+  sliderForm.elements.device.click();
+  for (let attempt = 0; attempt < 100 && !document.querySelector('.cms-ph-dialog[open] [data-device-list] [role=option]'); attempt++) {
+    await new Promise(resolve => setTimeout(resolve, 10));
+  }
+  const picker = document.querySelector('.cms-ph-dialog[open]');
+  const deviceInput = picker.querySelector('[data-device]');
+  deviceInput.value = 'SolaxWR';
+  deviceInput.dispatchEvent(new Event('input', { bubbles: true }));
+  picker.querySelector('[data-device-list] [role=option]').click();
+  picker.querySelector('[data-reading-list] [role=option]').click();
+  picker.querySelector('[data-ok]').click();
+  await new Promise(resolve => setTimeout(resolve, 20));
+  check(sliderForm.elements.device.value === 'SolaxWR' && sliderForm.elements.reading.value === 'gridExportLimit',
+    'Slider picker accepts a device without slider metadata');
+  check([...sliderForm.elements.command.options].some(option => option.value === 'gridExportLimitWrite')
+    && ![...sliderForm.elements.command.options].some(option => ['stop', 'mode'].includes(option.value)),
+    'Slider offers free set commands but excludes no-argument and discrete commands');
+  sliderForm.elements.command.value = 'gridExportLimitWrite';
+  sliderForm.elements.command.dispatchEvent(new Event('change', { bubbles: true }));
+  check(!slider.shadowRoot.querySelector('[data-manual-range]').hidden, 'Free command requires an explicit range');
+  for (const [field, value] of Object.entries({ min: '0', max: '5000', step: '1' })) sliderForm.elements[field].value = value;
+  const solarConfig = slider.collectWidget();
+  check(JSON.stringify(solarConfig.range) === JSON.stringify({ min: 0, max: 5000, step: 1 }),
+    'Manual range is saved with the widget');
+  slider.config = solarConfig;
+  const sent = [];
+  let savedSlider;
+  slider.services = { ...services, setCommand: async (...args) => sent.push(args),
+    saveWidget: async config => { savedSlider = config; } };
+  await slider.saveConfig();
+  check(JSON.stringify(savedSlider.range) === JSON.stringify(solarConfig.range) && sent.length === 0,
+    'Saving configuration retains the range without sending device commands');
+  await slider.openConfig();
+  check(sliderForm.elements.command.value === 'gridExportLimitWrite' && sliderForm.elements.min.value === '0'
+    && sliderForm.elements.max.value === '5000' && sliderForm.elements.step.value === '1',
+  'Reopening configuration restores command and range');
+  const dialogRect = slider.shadowRoot.querySelector('[data-dialog]').getBoundingClientRect();
+  check(['min', 'max', 'step'].every(field => {
+    const rect = sliderForm.elements[field].getBoundingClientRect();
+    return rect.left >= dialogRect.left && rect.right <= dialogRect.right;
+  }), 'Manual range fields fit inside the dialog');
+  slider.data = [devices.find(device => device.name === 'SolaxWR')];
+  const sliderInput = slider.shadowRoot.querySelector('[data-slider]');
+  check(sliderInput && !sliderInput.disabled && sliderInput.value === '4300', 'Reading with unit enables the slider at its numeric value');
+  sliderInput.value = '4500';
+  await slider.sendValue();
+  check(JSON.stringify(sent) === JSON.stringify([['SolaxWR', 'gridExportLimitWrite', '4500']]),
+    'Slider sends the selected numeric value using the configured command');
+  slider.stale = Date.now();
+  await slider.sendValue();
+  check(sent.length === 1 && sliderInput.disabled, 'Stale data prevents sending');
+  slider.stale = null;
+  slider.data = [{ ...devices.find(device => device.name === 'SolaxWR'), sets: 'stop:noArg' }];
+  check(sliderInput.disabled, 'Missing command disables the slider');
+  sliderForm.elements.step.value = '0';
+  let invalidRange = false;
+  try { slider.collectWidget(); } catch { invalidRange = true; }
+  check(invalidRange, 'Invalid manual range cannot be saved');
+  slider.closeConfig(false);
   slider.remove();
 
   const chart = document.createElement('cms-chart');

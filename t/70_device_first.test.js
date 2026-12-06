@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { deviceWidgetSuggestions } from '../www/fhem-cms/js/device-widget-suggestions.js';
-import { sliderCommands } from '../www/fhem-cms/js/slider-commands.js';
+import { sliderCommands, sliderManualCommands, sliderRangeAllowed, sliderValueNumber, validSliderRange } from '../www/fhem-cms/js/slider-commands.js';
 import { contactStatus } from '../www/fhem-cms/js/contact-status.js';
 import { batteryStatus } from '../www/fhem-cms/js/battery-status.js';
 import { climateValue } from '../www/fhem-cms/js/climate-values.js';
@@ -138,6 +138,23 @@ test('shared slider detection preserves signed ranges and rejects malformed or u
   assert.deepEqual(sliderCommands('level:slider,-5,0.5,5'), [{ command: 'level', min: -5, step: 0.5, max: 5 }]);
   for (const sets of [null, 'bad;cmd:slider,0,1,100', 'level:slider,0,0,100', 'level:slider,0,1,10001']) {
     assert.deepEqual(sliderCommands(sets), []);
+  }
+});
+
+test('manual slider commands and numeric readings require safe unambiguous input', () => {
+  assert.deepEqual(sliderManualCommands('gridExportLimitWrite level:textField stop:noArg mode:on,off bad;command'),
+    ['gridExportLimitWrite', 'level']);
+  for (const [input, expected] of [['4300 W', 4300], ['12 %', 12], ['-1,5 A', -1.5], ['0', 0],
+    ['not numeric', null], ['1 2', null], ['1e6', null]]) assert.equal(sliderValueNumber(input), expected);
+  assert.equal(validSliderRange({min: 0, max: 5000, step: 1}), true);
+  for (const range of [{min: 0, max: 5000, step: 0}, {min: 0, max: 5000, step: 0.1},
+    {min: 0, max: Infinity, step: 1}, {min: '0', max: 5000, step: 1}]) assert.equal(validSliderRange(range), false);
+  const large = 'gridExportLimitWrite:slider,0,1,60000';
+  assert.deepEqual(sliderManualCommands(large), ['gridExportLimitWrite']);
+  assert.equal(sliderRangeAllowed({min: 0, max: 5000, step: 1}, large, 'gridExportLimitWrite'), true);
+  for (const range of [{min: -1, max: 5000, step: 1}, {min: 0, max: 60001, step: 10},
+    {min: 0, max: 5000, step: 1.5}, {min: 0, max: 0.000001, step: 0.00000001}]) {
+    assert.equal(sliderRangeAllowed(range, large, 'gridExportLimitWrite'), false);
   }
 });
 
