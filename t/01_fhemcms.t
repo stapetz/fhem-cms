@@ -686,6 +686,15 @@ FHEMCMS_Define($pHash, "$pName FHEMCMS");
         isnt(FHEMCMS_ValidateConfig($scfg), undef, "fhem-slider rejects invalid $field");
         $w->{$field} = $old;
     }
+    $w->{range} = {min => 0, max => 5000, step => 1};
+    is(FHEMCMS_ValidateConfig($scfg), undef, 'fhem-slider accepts an explicit numeric range');
+    for my $range ({min => 0, max => 5000, step => 0}, {min => 1, max => 1, step => 1},
+        {min => 0, max => 5000, step => 0.1}, {min => '0', max => 5000, step => 1},
+        {min => 0, max => 5000, step => 1, extra => 1}, {min => 0, max => 5000}) {
+        $w->{range} = $range;
+        isnt(FHEMCMS_ValidateConfig($scfg), undef, 'fhem-slider rejects invalid manual range');
+    }
+    delete $w->{range};
     delete $w->{command};
     isnt(FHEMCMS_ValidateConfig($scfg), undef, 'fhem-slider requires a set command');
 }

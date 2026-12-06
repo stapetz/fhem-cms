@@ -550,7 +550,7 @@ for (const [name, fixtures] of [
   ['Widget-Dialoge behalten Drafts, Validierung und responsive Disclosure-Gruppen',
     [['65_widget_dialogs.html', 12]]],
   ['Device-Widgetdialoge schlagen passende Readings und Set-Werte vor',
-    [['66_device_suggestions.html', 27]]],
+    [['66_device_suggestions.html', 27], ['66_device_suggestions.html?width=390', 27]]],
   ['Device-first flow filters capabilities and prefills standard widget dialogs',
     [['71_device_first.html', 23]]],
   ['All widget configuration dialogs show previews without writes',
@@ -1972,6 +1972,7 @@ for (const [name, fixtures] of [
             width:fixture.includes('width=390') ? 390 : 1440,height:1000,deviceScaleFactor:1,mobile:false,
           })
           : fixture.startsWith('53_schema5_setup_wizard.html') || fixture.startsWith('57_settings_preview.html')
+            || fixture.startsWith('66_device_suggestions.html')
             || fixture.startsWith('125_page_delete.html')
             || fixture.startsWith('120_system_monitor.html') || fixture.startsWith('140_asset_multiple.html')
             || fixture.startsWith('142_slideshow_widget.html')
