@@ -1841,7 +1841,15 @@ veraltetem Status ist Schalten gesperrt. Die Kachelhöhe umfasst Rahmen und
 Padding; bei tatsächlichem Platzmangel bleibt der Inhalt scrollbar (Refs #316).
 Helligkeit akzeptiert numerische Slider- oder BRI-Angebote, Farbtemperatur
 numerische CT-Angebote, RGB ausschließlich `colorpicker,RGB`, Presets
-`select`- bzw. begrenzte `selectnumbers`-Wertelisten. Werte werden vor dem
+`select`- bzw. begrenzte `selectnumbers`-Wertelisten.
+Benutzerdefinierte Lichtpresets sind getrennt davon als optionales `presets`-
+Array am `fhem-light`-Widget gespeichert. Jedes Preset enthält eine eindeutige
+ID, einen gültigen Namen und optional Ein-/Aus-Zustand, Helligkeit, RGB und
+Farbtemperatur. Höchstens 32 Presets sind erlaubt; unbekannte Felder, doppelte
+IDs und ungültige Farben/Werte werden abgewiesen. Beim Anwenden werden alle
+verfügbaren Werte nochmals gegen das aktuelle Gerät-Angebot geprüft. Manuelle
+Steuerung löscht die aktive Preset-Markierung. Vorschau und Dialog senden keine
+Gerätebefehle. Werte werden vor dem
 Set-Befehl nochmals gegen das Angebot geprüft; RGB wird als sechsstelliger
 Hexwert ohne `#` gesendet. In Schema 5/6 sind nur die bekannten Konfigurations-
 und Funktionsfelder erlaubt. Pins zeigen den explizit zugeordneten Status,

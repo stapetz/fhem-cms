@@ -1036,6 +1036,14 @@ nur bei passenden Zuordnungen. Bei unbekanntem oder veraltetem Status und bei
 fehlendem aktuellem Set-Angebot ist das Schalten gesperrt. Ist die Kachel für
 ihren Inhalt zu klein, bleibt dieser durch Scrollen erreichbar.
 
+In der Lichtsteuerung können Sie im Konfigurationsdialog eigene Presets verwalten.
+**Aktuellen Zustand als Preset speichern** übernimmt Ein-/Aus-Zustand sowie Helligkeit,
+RGB-Farbe und Farbtemperatur aus dem aktuellen Gerätestand. Presets lassen sich
+benennen, nach oben oder unten sortieren und löschen. Ein Preset wird mit einem
+Tap angewendet; das gespeicherte Ein-/Aus-Zustands- und Lichtangebot wird dabei
+explizit geprüft. Nach einer manuellen Slider- oder Farbeingabe erlischt die
+aktive Preset-Markierung. Vorschauen senden keine Befehle.
+
 Die Widgetwahl öffnet den gewohnten Konfigurationsdialog mit vorbelegtem Gerät,
 passenden Readings und gegebenenfalls Befehlen. Diese Angaben bleiben änderbar.
 Erst **Speichern** übernimmt das Widget in den Entwurf, nicht in die Live-Seite.
