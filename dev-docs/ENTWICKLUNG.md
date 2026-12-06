@@ -45,6 +45,16 @@ und `node --test --test-name-pattern='graph supports multiple log series' t/35_s
 Browserprüfung der Demo mit simulierten Daten auf Desktop und bei 390 px;
 Safari und reale Touchgeräte sind nicht geprüft.
 
+### Responsive Widgettitel (lokal)
+
+Widgettitel skalieren mit der Kachelbreite und dürfen umbrechen. Graphen und
+Diagramme zeigen die Zeitraumsteuerung unterhalb des Titels; auch Slideshow,
+Gauge und Container berücksichtigen lange Titel. Die Demo verwendet kurze
+Widgetnamen. Die Regel für künftige Widgets und Vorschauen steht im Styleguide.
+Regression: `node --test --test-name-pattern='long titles fit every widget preview|graph supports multiple log series' t/35_schema5_scaling.test.js`
+und `node --test t/161_demo_premium.test.js`. Die Browsertests verwenden
+Vorschau-Fixtures; Safari und reale Touchgeräte sind nicht geprüft.
+
 ### Einheitliche direkte Quellenauswahl (Refs #342)
 
 In Widget-Konfigurationen öffnen Device- und Readingfelder ihre Auswahl
