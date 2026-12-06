@@ -529,7 +529,8 @@ for (const [name, fixtures] of [
     [['61_asset_image.html', 75], ['61_asset_image.html?touch=1', 75]]],
   ['WebP renders in slideshow and rich text without changing stored paths', [['143_webp_integration.html', 25]]],
   ['modal page preserves the main page and closes by keyboard and backdrop', [['62_page_modal.html', 35]]],
-  ['thermostat picker and target commands follow device capabilities', [['34_thermostat_device.html', 18]]],
+  ['thermostat picker and target commands follow device capabilities',
+    [['34_thermostat_device.html', 18], ['34_thermostat_device.html?width=390', 18]]],
   ['themes use and restore page backgrounds', [['55_liquid_glass.html', 63]]],
   ['page settings preview shows the real phone page without saving',
     [['57_settings_preview.html', 139]]],
@@ -1994,6 +1995,7 @@ for (const [name, fixtures] of [
             width:fixture.includes('width=390') ? 390 : 1440,height:1000,deviceScaleFactor:1,mobile:false,
           })
           : fixture.startsWith('53_schema5_setup_wizard.html') || fixture.startsWith('57_settings_preview.html')
+            || fixture.startsWith('34_thermostat_device.html')
             || fixture.startsWith('66_device_suggestions.html')
             || fixture.startsWith('125_page_delete.html')
             || fixture.startsWith('120_system_monitor.html') || fixture.startsWith('140_asset_multiple.html')
