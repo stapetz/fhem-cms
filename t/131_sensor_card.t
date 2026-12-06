@@ -34,6 +34,39 @@ delete $free_text->{pages}[0]{widgets}[0]{grid};
 $free_text->{pages}[0]{widgets}[0]{rect} = {x => 20, y => 20, w => 200, h => 100};
 is(FHEMCMS_ValidateConfig($free_text, 6), undef, 'accepts generic subtitle in schema 6');
 is(FHEMCMS_ValidateConfig($config, 5), undef, 'accepts read-only sensor');
+my $cover = $json->decode($json->encode($config));
+$cover->{pages}[0]{widgets}[0] = {id => 'cover', type => 'smart-card', variant => 'cover',
+    device => 'Blind', reading => 'position', positionCommand => 'pct',
+    upCommand => 'up', stopCommand => 'stop', downCommand => 'down',
+    grid => {col => 1, row => 2, w => 4, h => 3}};
+for my $schema (5, 6, 7) {
+    my $copy = $json->decode($json->encode($cover));
+    $copy->{schemaVersion} = $schema;
+    is(FHEMCMS_ValidateConfig($copy, $schema), undef, "schema $schema accepts explicit cover commands");
+    for my $change (
+        sub { delete $_[0]{stopCommand} },
+        sub { $_[0]{upCommand} = 'up;shutdown' },
+        sub { $_[0]{downCommand} = $_[0]{upCommand} },
+        sub { $_[0]{positionCommand} = $_[0]{stopCommand} },
+        sub { $_[0]{unit} = '%' },
+    ) {
+        my $bad = $json->decode($json->encode($copy));
+        $change->($bad->{pages}[0]{widgets}[0]);
+        ok(defined(FHEMCMS_ValidateConfig($bad, $schema)), "schema $schema rejects invalid cover configuration");
+    }
+}
+is(FHEMCMS_ValidateBlueprints([{name => 'Cover', widget => $cover->{pages}[0]{widgets}[0]}]), undef,
+    'accepts explicit cover commands in blueprint');
+my $free_cover = $json->decode($json->encode($cover));
+$free_cover->{schemaVersion} = 6;
+$free_cover->{pages}[0]{layoutMode} = 'freeform';
+$free_cover->{pages}[0]{canvas} = {width => 800, height => 600};
+$free_cover->{pages}[0]{renderAsPins} = JSON::PP::true;
+my $cover_pin = $free_cover->{pages}[0]{widgets}[0];
+delete $cover_pin->{grid};
+$cover_pin->{rect} = {x => 20, y => 20, w => 200, h => 100};
+$cover_pin->{showOnPin} = {reading => JSON::PP::true};
+is(FHEMCMS_ValidateConfig($free_cover, 6), undef, 'accepts cover as a freeform pin');
 my $thermostat = $json->decode($json->encode($config));
 $thermostat->{pages}[0]{widgets}[0] = {id => 'therm', type => 'thermostat', device => 'Demo',
     readings => {actual => 'temperature', target => 'desired'}, targetCommand => 'setTemp',
@@ -143,7 +176,7 @@ $climate_widget->{humidityReading} = 'humidity';
 my $light_widget = {id => 'light', type => 'fhem-switch', variant => 'light',
     device => 'Demo', reading => 'state', on => 'on', off => 'off',
     grid => {col => 1, row => 2, w => 4, h => 3}};
-for my $entry (['battery', $battery->{pages}[0]{widgets}[0]], ['status', $device_status->{pages}[0]{widgets}[0]], ['climate', $climate_widget], ['light', $light_widget]) {
+for my $entry (['battery', $battery->{pages}[0]{widgets}[0]], ['status', $device_status->{pages}[0]{widgets}[0]], ['climate', $climate_widget], ['light', $light_widget], ['cover', $cover->{pages}[0]{widgets}[0]]) {
     my ($name, $card) = @{$entry};
     my $next = $json->decode($json->encode($current->{draft}));
     $next->{pages}[0]{widgets} = [$card];
@@ -202,4 +235,13 @@ is(FHEMCMS_WriteVersion5Draft($dataDir, $free_text_draft, $before_free_text->{to
 my ($stored_free_text) = FHEMCMS_ReadVersion5State($dataDir, 1);
 is_deeply($stored_free_text->{draft}{pages}[0]{widgets}[0], $free_text->{pages}[0]{widgets}[0],
     'generic subtitle survives schema 6 draft reload');
+my $free_cover_draft = $json->decode($json->encode($stored_free_text->{draft}));
+$free_cover_draft->{pages}[0]{renderAsPins} = JSON::PP::true;
+$free_cover_draft->{pages}[0]{widgets} = [$cover_pin];
+is(FHEMCMS_WriteVersion5Draft($dataDir, $free_cover_draft, $stored_free_text->{token}, 1), undef,
+    'saves cover pin in schema 6 draft');
+my ($stored_free_cover) = FHEMCMS_ReadVersion5State($dataDir, 1);
+is_deeply($stored_free_cover->{draft}{pages}[0]{widgets}[0], $cover_pin,
+    'cover pin survives schema 6 draft reload');
+is_deeply($stored_free_cover->{live}, $initial->{live}, 'cover drafts leave live untouched');
 done_testing();

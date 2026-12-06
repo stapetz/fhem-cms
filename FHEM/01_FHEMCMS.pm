@@ -1262,7 +1262,13 @@ sub FHEMCMS_ValidateConfig {
                 $err = $widgetExact->($widget, 'Widget',
                     [qw(id type device reading style min max colorStart colorEnd grid)], ['title', 'showTitle', 'unit']);
             } elsif ($widget->{type} eq 'smart-card') {
-                $err = $widgetExact->($widget, 'Widget', ['id', 'type', 'variant', 'device', 'reading', 'grid'], ['title', 'subtitle', 'showTitle', 'showStatusText', 'unit', 'icon', 'openValue', 'closedValue', 'humidityReading']);
+                if (defined($widget->{variant}) && !ref($widget->{variant}) && $widget->{variant} eq 'cover') {
+                    $err = $widgetExact->($widget, 'Widget',
+                        [qw(id type variant device reading positionCommand upCommand stopCommand downCommand grid)],
+                        ['title', 'subtitle', 'showTitle', 'icon']);
+                } else {
+                    $err = $widgetExact->($widget, 'Widget', ['id', 'type', 'variant', 'device', 'reading', 'grid'], ['title', 'subtitle', 'showTitle', 'showStatusText', 'unit', 'icon', 'openValue', 'closedValue', 'humidityReading']);
+                }
             } elsif ($widget->{type} eq 'fhem-switch') {
                 $err = $widgetExact->($widget, 'Widget', ['id', 'type', 'device', 'reading', 'on', 'off', 'grid'],
                     ['title', 'subtitle', 'showTitle', 'icon', 'iconOff', 'label', 'showLabel', 'variant']);
@@ -1507,7 +1513,14 @@ sub FHEMCMS_ValidateConfig {
             } elsif ($widget->{type} eq 'fhem-value' || $widget->{type} eq 'smart-card') {
                 return 'Ungueltige Smart-Card-Variante'
                     if ($widget->{type} eq 'smart-card' && (!defined($widget->{variant}) || ref($widget->{variant})
-                        || $widget->{variant} !~ /\A(?:sensor|contact|battery|climate|device-status)\z/));
+                        || $widget->{variant} !~ /\A(?:sensor|contact|battery|climate|device-status|cover)\z/));
+                if ($widget->{type} eq 'smart-card' && $widget->{variant} eq 'cover') {
+                    my %commands;
+                    for my $field (qw(positionCommand upCommand stopCommand downCommand)) {
+                        return "Ungueltiger Wert fuer $field" if (!$isName->($widget->{$field}));
+                        return 'Beschattungsbefehle muessen verschieden sein' if ($commands{$widget->{$field}}++);
+                    }
+                }
                 return 'Ungueltiger Wert fuer showStatusText'
                     if (exists($widget->{showStatusText}) && ($widget->{type} ne 'smart-card'
                         || $widget->{variant} !~ /\A(?:contact|battery|device-status)\z/

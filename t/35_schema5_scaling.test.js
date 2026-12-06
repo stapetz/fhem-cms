@@ -555,6 +555,7 @@ for (const [name, fixtures] of [
     [['134_dialog_previews.html', 330], ['134_dialog_previews.html?width=390', 330]]],
   ['Combined light widget validates offers and preserves live controls',
     [['135_light_widget.html', 25], ['135_light_widget.html?width=390', 25]]],
+  ['Cover card presents validated live data', [['160_cover_card.html', 5], ['160_cover_card.html?width=390', 5]]],
   ['Discrete set lists render configurable safe selection controls',
     [['72_selection.html', 15]]],
   ['Table labels follow actual device sources and preserve manual overrides',
@@ -2043,7 +2044,7 @@ for (const [name, fixtures] of [
           }
           : fixture.startsWith('114_widget_previews.html') || fixture.startsWith('134_dialog_previews.html')
             || fixture.startsWith('159_gauge.html')
-            || fixture.startsWith('135_light_widget.html')
+            || fixture.startsWith('135_light_widget.html') || fixture.startsWith('160_cover_card.html')
           ? command => command('Emulation.setDeviceMetricsOverride', {
             width:Number(new URLSearchParams(fixture.split('?')[1]).get('width') || 1440),
             height:1000,deviceScaleFactor:1,mobile:false,

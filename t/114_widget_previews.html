@@ -55,7 +55,7 @@ try {
   await settle();
   const cards = [...root.querySelectorAll('.cms-widget-choice-card')];
   const names = cards.map(card => card.querySelector('.cms-widget-choice').textContent);
-  check(cards.length === Object.keys(WIDGET_PREVIEWS).length - 1 && cards.length === 29
+  check(cards.length === Object.keys(WIDGET_PREVIEWS).length - 1 && cards.length === 30
     && !names.includes('Widget-Container'), 'every offered type has a preview; containers use their own action');
   check(JSON.stringify(names) === JSON.stringify([...names].sort((a,b) => a.localeCompare(b,'de'))),
     'widget names are sorted alphabetically');
@@ -85,7 +85,7 @@ try {
     check(!root.querySelector('.cms-widget-preview-dialog'), `${name}: close removes preview`);
   }
   for (const type of Object.keys(WIDGET_PREVIEWS)) {
-    if (['smart-card', 'contact-card', 'battery-card', 'device-status-card', 'climate-card',
+    if (['smart-card', 'contact-card', 'battery-card', 'device-status-card', 'climate-card', 'cover-card',
       'fhem-switch', 'light-card', 'fhem-container'].includes(type)) continue;
     const widget = createWidgetPreview(type, 'Titel').element;
     const large = ['fhem-chart', 'fhem-graph', 'fhem-table', 'fhem-calllist',
@@ -131,6 +131,13 @@ try {
       `${type}: clearing subtitle hides it`);
     widget.remove();
   }
+  const cover = createWidgetPreview('cover-card', 'Titel').element;
+  document.body.append(cover);
+  cover.config = {...cover.config, showTitle:false, subtitle:'Untertitel'};
+  await settle();
+  check(cover.shadowRoot.querySelector('.subtitle')?.textContent === 'Untertitel',
+    'cover-card: native subtitle is rendered without the title');
+  cover.remove();
   for (const type of ['smart-card', 'contact-card', 'battery-card', 'device-status-card', 'climate-card',
     'fhem-switch', 'light-card']) {
     const widget = createWidgetPreview(type, 'Titel').element;
