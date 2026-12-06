@@ -31,6 +31,20 @@ Regression: `prove t/159_gauge_validation.t`, `node --test t/163_reading_groups.
 Browserprüfung mit simulierten Geräten auf Desktop und bei 390 px; echte
 Device-Readings, Safari und reale Touchgeräte stehen zur Abnahme aus.
 
+### Demo und Graphsteuerung (lokal)
+
+Die Demo wechselt zwischen Editor und Live-Ansicht und begrüßt ohne Startdialog.
+Raumkarten, Gartenlicht, Grundrissfühler, Speicher-Gauge und PV-Verläufe nutzen
+simulierte Daten. Ein eigener Hausbild-Link, geladene Demo-Icons und eine
+grafische HTML-Anzeige ergänzen die Widget-Schau. Das Raster-Symbol im Graphen
+ist zentriert; bei Torten entfallen Rasterknopf und Rasteroption. Ein Vergleich
+mit der erwähnten HTML-Vorlage steht aus, da sie nicht übermittelt wurde.
+Regression: `node --test t/161_demo_premium.test.js` sowie
+`node --test --test-name-pattern='icon URLs remain same-origin|history' t/05_fhem_client.test.js`
+und `node --test --test-name-pattern='graph supports multiple log series' t/35_schema5_scaling.test.js`.
+Browserprüfung der Demo mit simulierten Daten auf Desktop und bei 390 px;
+Safari und reale Touchgeräte sind nicht geprüft.
+
 ### Einheitliche direkte Quellenauswahl (Refs #342)
 
 In Widget-Konfigurationen öffnen Device- und Readingfelder ihre Auswahl
@@ -1852,6 +1866,9 @@ Regression: `node --test t/22_schema5_widget_panel.test.js` und
 `node --test --test-name-pattern='All widget configuration dialogs show previews|Device-first flow' t/35_schema5_scaling.test.js`.
 Erwartet: alle 28 Dialoge zeigen eine Vorschau; Formulareingaben und
 Geräteauswahl aktualisieren sie ohne Speichern oder Gerätebefehle.
+
+## GitHub-Pages-Live-Demo (dev, Ref #348)
+Die Public-Demo verwendet Freeform-Schema 7, echte Widgetkomponenten, Container, Liquid-Glass-Tokens und den Strand als gemeinsamen Hintergrund. Bilder werden über einen statischen Assetkatalog mit 32-Zeichen-IDs eingebunden; die Slideshow läuft ohne reale CMS-Assets. Die Demo enthält eine vollständige Solar-Energieansicht mit Dach-, Garage- und Garten-Ertragskarten sowie Wetter für Oldenburg mit Drei-Tage-Prognose. Jedes neue Widget benötigt eine Demo-Konfiguration, Demo-Daten und eine Browser-Regression. Gerätebefehle werden ausschließlich in der Browser-Simulation ausgeführt; Vorschau und Konfiguration senden keine echten FHEM-Befehle.
 
 ## Kombiniertes Lampen-Widget (dev, Ref #310)
 
