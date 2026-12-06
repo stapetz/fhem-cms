@@ -1588,6 +1588,16 @@ Im Editor sind Fahrzeugaktionen gesperrt.
 das Fahrzeug den Auftrag bereits abgeschlossen hat; maßgeblich sind die
 zurückkommenden Readings. Vorhandene freie HTML-Widgets bleiben unverändert.
 
+Nach einem erfolgreich übergebenen Gerätebefehl zeigt das CMS unten links im
+sichtbaren Browserbereich kurz Gerät, Befehl und gegebenenfalls den Wert an.
+Das gilt auch für Thermostat, Schalter und andere steuernde Widgets. Die Meldung
+bestätigt nur die Übergabe, nicht die Ausführung durch das Gerät. Fehler und
+veraltete Zustände bleiben gesondert sichtbar.
+Erkennbare ausstehende Modi erscheinen in Thermostat-, Wert-, Tabellen-,
+Status-, Auswahl- und Pin-Anzeigen ohne technische Präfixe wie `set_`. Eine
+ausstehende Bestätigung bleibt für Screenreader gekennzeichnet und bedeutet
+keinen bestätigten Gerätezustand. Rohwerte und Platzhalter bleiben unverändert.
+
 ### Anrufliste für FB_CALLLIST
 
 Im Schema-5-Editor unter **Widget hinzufügen → Anrufliste** ein
