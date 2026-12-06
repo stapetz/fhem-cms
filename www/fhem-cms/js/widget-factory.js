@@ -51,6 +51,7 @@ const tags = new Map([
   ['weather', 'cms-weather'],
   ['system-monitor', 'cms-system-monitor'],
   ['battery-overview', 'cms-battery-overview'],
+  ['reading-group', 'cms-reading-group'],
   ['fhem-slider', 'cms-slider'],
   ['fhem-gauge', 'cms-gauge'],
   ['fhem-light', 'cms-light-control'],
@@ -61,7 +62,7 @@ const tags = new Map([
   ['fhem-link', 'cms-link'],
   ['fhem-container', 'cms-widget-container'],
 ]);
-const withoutSnapshots = new Set(['fhem-button', 'fhem-clock', 'fhem-chart', 'fhem-graph', 'fhem-link', 'fhem-slideshow', 'fhem-container', 'weather', 'system-monitor', 'battery-overview']);
+const withoutSnapshots = new Set(['fhem-button', 'fhem-clock', 'fhem-chart', 'fhem-graph', 'fhem-link', 'fhem-slideshow', 'fhem-container', 'weather', 'system-monitor', 'battery-overview', 'reading-group']);
 const groupedSnapshots = new Set(['fhem-html', 'text', 'fhem-table', 'fhem-solarflow', 'fhem-solar-energy']);
 const readingSelectors = {
   thermostat:'select[name^="reading-"]',
@@ -120,7 +121,8 @@ function contentDevicesOf(widget) {
     return [...new Set((widget.rows || []).map((row) => row.device).filter(isValidName))];
   }
   if (widget.type === 'fhem-chart' || widget.type === 'fhem-graph' || widget.type === 'fhem-link' || widget.type === 'weather'
-    || widget.type === 'system-monitor' || widget.type === 'fhem-slideshow' || widget.type === 'battery-overview') return [];
+    || widget.type === 'system-monitor' || widget.type === 'fhem-slideshow'
+    || widget.type === 'battery-overview' || widget.type === 'reading-group') return [];
   if (widget.type === 'fhem-solarflow') return devicesOfSolarFlow(widget);
   if (widget.type === 'fhem-solar-energy') return solarEnergyDevices(widget);
   if (widget.type === 'fhem-html') return [...new Set([...(widget.devices || []), ...markupConditionDevices(widget.html || '')])];

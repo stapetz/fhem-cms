@@ -36,7 +36,40 @@ try {
   await battery.updateComplete;
   check(root.querySelector('.tile').hasAttribute('data-stale') && root.textContent.includes('veraltet')
     && root.textContent.includes('75 %'), 'refresh failure marks retained readings as stale');
-  battery.remove();
+  const group = document.createElement('cms-reading-group');
+  group.config = {id:'group',type:'reading-group',topic:'temperature',layout:'tiles',showGraphs:true};
+  group.services = services;
+  group.setAttribute('view-only','');
+  group.style.cssText = 'width:600px;height:600px';
+  document.body.append(group);
+  await wait(() => group.shadowRoot.querySelector('.entry'));
+  check(group.shadowRoot.textContent.includes('21.2 °C') && group.shadowRoot.textContent.includes('48 %'), 'climate readings shown');
+  check(calls === 0 && !group.shadowRoot.querySelector('cms-graph'), 'no graph data requested before expansion');
+  group.shadowRoot.querySelector('.entry button').click();
+  await wait(() => calls === 2);
+  check(group.shadowRoot.querySelector('.entry button').getAttribute('aria-expanded') === 'true', 'expanded state is accessible');
+  check(group.shadowRoot.querySelector('cms-graph')?.shadowRoot.querySelectorAll('[data-svg] polyline').length === 2,
+    'expanded graph loads both readings');
+  group.config = {...group.config,topic:'solar'};
+  await group.updateComplete;
+  check(!group.shadowRoot.querySelector('cms-graph') && calls === 2, 'changing topic closes the graph without loading another');
+  group.config = {...group.config,topic:'temperature'};
+  await group.updateComplete;
+  group.shadowRoot.querySelector('.entry button').click();
+  await wait(() => group.shadowRoot.querySelector('cms-graph'));
+  group.shadowRoot.querySelector('.entry button').click();
+  await wait(() => !group.shadowRoot.querySelector('cms-graph'));
+  group.config = {...group.config,layout:'table'};
+  await group.updateComplete;
+  check(group.shadowRoot.querySelector('table')?.textContent.includes('Wohnzimmer'), 'table mode renders devices');
+  group.config = {...group.config,topic:'solar',layout:'tiles'};
+  await group.updateComplete;
+  check(group.shadowRoot.textContent.includes('1200 W') && group.shadowRoot.textContent.includes('4.5 kWh'), 'solar group renders known readings');
+  await group.openConfig();
+  check(group.shadowRoot.querySelector('dialog').open, 'configuration dialog opens');
+  [...group.shadowRoot.querySelectorAll('dialog button[type=button]')].find(button => button.textContent === 'Abbrechen').click();
+  check(!group.shadowRoot.querySelector('dialog').open, 'configuration cancels without writing');
+  battery.remove(); group.remove();
   output.dataset.result = 'pass'; output.textContent = JSON.stringify({checks});
 } catch (error) { output.dataset.result = 'fail'; output.textContent = error.stack || error.message; }
 </script></html>

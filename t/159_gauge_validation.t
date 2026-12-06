@@ -20,10 +20,19 @@ for my $schema (5, 6, 7) {
     is(FHEMCMS_ValidateConfig($config, $schema), undef, "schema $schema accepts gauge");
     for my $newWidget (
         {id => 'batteries', type => 'battery-overview', grid => {col => 1, row => 2, w => 4, h => 4}},
+        {id => 'groups', type => 'reading-group', topic => 'temperature', layout => 'tiles',
+            showGraphs => JSON::PP::true, grid => {col => 1, row => 2, w => 4, h => 4}},
     ) {
         my $groupConfig = $json->decode($json->encode($config));
         $groupConfig->{pages}[0]{widgets} = [$newWidget];
         is(FHEMCMS_ValidateConfig($groupConfig, $schema), undef, "schema $schema accepts $newWidget->{type}");
+        if ($newWidget->{type} eq 'reading-group') {
+            for my $field ([topic => 'other'], [layout => 'other'], [showGraphs => 'yes']) {
+                my $bad = $json->decode($json->encode($groupConfig));
+                $bad->{pages}[0]{widgets}[0]{$field->[0]} = $field->[1];
+                ok(defined(FHEMCMS_ValidateConfig($bad, $schema)), "schema $schema rejects invalid $field->[0]");
+            }
+        }
     }
     my $slider = {id => 'slider', type => 'fhem-slider', device => 'SolaxWR', command => 'gridExportLimitWrite',
         reading => 'gridExportLimit', range => {min => 0, max => 5000, step => 1},
@@ -63,6 +72,11 @@ is(FHEMCMS_ValidateConfig($freeform, 6), undef, 'gauge reading is valid on floor
 $pin->{showOnPin}{command} = JSON::PP::true;
 like(FHEMCMS_ValidateConfig($freeform, 6), qr/showOnPin/, 'floorplan rejects unsupported pin fields');
 is(FHEMCMS_ValidateBlueprints([{name => 'Gauge', widget => $widget}]), undef, 'gauge blueprint validates');
+my $groupBlueprint = {id => 'group', type => 'reading-group', topic => 'solar', layout => 'tiles',
+    showGraphs => JSON::PP::true, grid => {col => 1, row => 2, w => 4, h => 4}};
+is(FHEMCMS_ValidateBlueprints([{name => 'Reading Group', widget => $groupBlueprint}]), undef,
+    'reading group blueprint validates');
+
 my $root = tempdir(CLEANUP => 1);
 make_path("$root/www/fhem-cms/CMS/media");
 $attr{global}{modpath} = $root;
@@ -79,6 +93,8 @@ is_deeply($stored->{live}, $initial->{live}, 'saving draft leaves live untouched
 my $groupDraft = $json->decode($json->encode($stored->{draft}));
 $groupDraft->{pages}[0]{widgets} = [
     {id => 'batteries', type => 'battery-overview', grid => {col => 1, row => 2, w => 4, h => 4}},
+    {id => 'groups', type => 'reading-group', topic => 'solar', layout => 'table', showGraphs => JSON::PP::false,
+        grid => {col => 5, row => 2, w => 4, h => 4}},
 ];
 is(FHEMCMS_WriteVersion5Draft($dataDir, $groupDraft, $stored->{token}, 1), undef, 'saves reading group draft');
 my ($groupStored) = FHEMCMS_ReadVersion5State($dataDir);

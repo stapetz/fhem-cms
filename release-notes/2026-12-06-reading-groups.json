@@ -1,0 +1,8 @@
+{
+  "date": "2026-12-06",
+  "version": "1.57.4-dev",
+  "title": "Reading Group (Refs #350)",
+  "changes": [
+    "Reading Groups zeigen erkannte Klima- oder Solarwerte als Tabelle oder Kacheln und laden Verlaeufe erst beim Oeffnen."
+  ]
+}

@@ -579,7 +579,7 @@ Die kopierte URL ohne Bearbeitungsmodus normal öffnen; ein zusätzlicher
 Kioskparameter ist nicht nötig. Kiosk blendet die CMS-Navigation aus,
 aktiviert aber nicht automatisch den Browser-Vollbildmodus.
 
-### Batterieübersicht
+### Batterieübersicht und Reading Group
 
 Unter **Einfügen → Widget hinzufügen** zeigt die **Batterieübersicht** bekannte
 Batterie-Readings aller für den FHEMWEB-Zugang sichtbaren Geräte. Prozentwerte
@@ -589,7 +589,14 @@ neutral. Einheitenlose Zahlen gelten nur bei eindeutig als Prozent benannten
 Readings wie `batteryPercent` und `batteryChargeLevel` als Prozentwerte. Eine
 Spannung oder ein nicht eindeutig zuordenbarer Wert erscheint als unbekannt.
 
-Die Geräteliste wird alle 60 Sekunden aktualisiert; bei Fehlern werden vorhandene Werte als veraltet markiert.
+Die **Reading Group** gruppiert bekannte Temperatur- und Feuchte-Readings oder
+Solarleistungs- und PV-Ertragsreadings nach Gerät. Wählen Sie im Widgetdialog
+das Thema und Tabelle oder Einzelkacheln. Bei Einzelkacheln lässt sich der
+Verlauf pro Gerät aufklappen; erst dann werden Logdaten abgefragt. Nicht
+protokollierte Readings oder Fehler erscheinen im Graphen. Solar-Einheiten
+werden nur angezeigt, wenn sie im Readingwert enthalten sind; es wird keine
+Einheit oder Umrechnung erfunden. Beide Widgets aktualisieren ihre Geräteliste
+alle 60 Sekunden; bei Fehlern werden vorhandene Werte als veraltet markiert.
 
 ### FHEM- und Systemstatus
 

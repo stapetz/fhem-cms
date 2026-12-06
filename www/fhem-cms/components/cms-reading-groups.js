@@ -1,13 +1,14 @@
 import { LitElement, css, html, unsafeCSS } from '../js/fcui-runtime.js';
 import { widgetDesignCss } from '../js/widget-design.js';
 import { automaticWidgetIcon } from '../js/automatic-widget-icon.js';
-import { discoverBatteries } from '../js/reading-groups.js';
+import { discoverBatteries, discoverReadingGroups } from '../js/reading-groups.js';
 import { showCmsModal } from '../js/modal-dialog.js';
+import '../components/cms-graph.js';
 
-class FHEMCMSBatteryOverview extends LitElement {
+class FHEMCMSReadingGroups extends LitElement {
   static properties = {
     config:{attribute:false}, services:{attribute:false}, devices:{state:true},
-    error:{state:true}, loading:{state:true}, draft:{state:true},
+    error:{state:true}, loading:{state:true}, draft:{state:true}, openDevices:{state:true},
   };
 
   static styles = css`
@@ -25,10 +26,14 @@ class FHEMCMSBatteryOverview extends LitElement {
       mask:var(--icon) center / contain no-repeat; -webkit-mask:var(--icon) center / contain no-repeat; }
     .good { color:var(--cms-success,#30d158); } .medium { color:var(--cms-warning,#ffd60a); }
     .low { color:var(--cms-danger,#ff453a); } .unknown { color:var(--cms-muted,#a5c9b2); }
-    strong { font-variant-numeric:tabular-nums; }
+    .values { display:grid; gap:4px; } .values div { display:flex; justify-content:space-between; gap:8px; }
+    strong { font-variant-numeric:tabular-nums; } table { width:100%; border-collapse:collapse; }
+    th,td { text-align:left; padding:8px; border-bottom:1px solid var(--cms-border,#43564a); overflow-wrap:anywhere; }
+    td:last-child { font-variant-numeric:tabular-nums; }
     button,input,select { font:inherit; color:inherit; background:var(--cms-surface-raised,#2a3b32);
       border:1px solid var(--cms-border,#43564a); border-radius:8px; padding:8px; min-height:48px; }
     button { cursor:pointer; } button:focus-visible,select:focus-visible,input:focus-visible { outline:2px solid var(--cms-accent); }
+    cms-graph { display:block; width:100%; height:320px; margin-top:8px; }
     .status { margin:0; color:var(--cms-muted,#a5c9b2); }
     [data-common-subtitle] { color:var(--cms-muted,#a5c9b2); font-size:.75rem; overflow-wrap:anywhere; }
     dialog { width:min(94vw,36rem); max-height:90vh; overflow:auto; padding:20px;
@@ -50,6 +55,7 @@ class FHEMCMSBatteryOverview extends LitElement {
     this.error = '';
     this.loading = true;
     this.draft = {};
+    this.openDevices = new Set();
     this.generation = 0;
   }
 
@@ -64,6 +70,13 @@ class FHEMCMSBatteryOverview extends LitElement {
     super.disconnectedCallback();
   }
 
+  willUpdate(changed) {
+    const previous = changed.get('config');
+    if (previous && ['topic','layout','showGraphs'].some(key => previous[key] !== this.config[key])) {
+      this.openDevices = new Set();
+    }
+  }
+
   async refresh() {
     const generation = ++this.generation;
     clearTimeout(this.timer);
@@ -74,6 +87,10 @@ class FHEMCMSBatteryOverview extends LitElement {
       if (!Array.isArray(devices)) throw new Error('Ungültige Geräteliste');
       if (!this.isConnected || generation !== this.generation) return;
       this.devices = devices;
+      if (this.openDevices.size && this.config.type === 'reading-group') {
+        const available = new Set(discoverReadingGroups(devices, this.config.topic || 'temperature').map(group => group.device));
+        this.openDevices = new Set([...this.openDevices].filter(device => available.has(device)));
+      }
       this.error = '';
     } catch (error) {
       if (!this.isConnected || generation !== this.generation) return;
@@ -90,12 +107,19 @@ class FHEMCMSBatteryOverview extends LitElement {
     const title = String(this.draft.title || '').trim();
     if (title.length > 64 || /[\x00-\x1f\x7f]/.test(title)) throw new Error('Ungültiger Titel');
     const widget = {...this.config, title, showTitle:this.draft.showTitle !== false};
+    if (widget.type === 'reading-group') {
+      if (!['temperature','solar'].includes(this.draft.topic) || !['table','tiles'].includes(this.draft.layout)) {
+        throw new Error('Ungültige Gruppenauswahl');
+      }
+      Object.assign(widget, {topic:this.draft.topic, layout:this.draft.layout, showGraphs:this.draft.showGraphs === true});
+    }
     return widget;
   }
 
   async openConfig({isNew = false} = {}) {
     this.isNew = isNew;
-    this.draft = {title:this.config.title || '', showTitle:this.config.showTitle !== false};
+    this.draft = {title:this.config.title || '', showTitle:this.config.showTitle !== false,
+      topic:this.config.topic || 'temperature', layout:this.config.layout || 'tiles', showGraphs:this.config.showGraphs === true};
     this.dialogError = '';
     await this.updateComplete;
     showCmsModal(this.shadowRoot.querySelector('[data-dialog]'));
@@ -127,6 +151,20 @@ class FHEMCMSBatteryOverview extends LitElement {
     }
   }
 
+  toggleGraph(device) {
+    const open = new Set(this.openDevices);
+    if (open.has(device)) open.delete(device); else open.add(device);
+    this.openDevices = open;
+  }
+
+  graphConfig(group) {
+    return {id:`${this.config.id}-graph`, type:'fhem-graph', title:group.label, chartType:'line',
+      aggregation:'last', range:'24h', granularity:'auto', showGrid:true,
+      series:group.values.map((value, index) => ({device:group.device, reading:value.reading,
+        label:value.label, ...(value.unit ? {unit:value.unit} : {}), source:'auto', color:index ? '#64d2ff' : '#ff9f0a',
+        axis:index ? 'right' : 'left'}))};
+  }
+
   renderBattery(entry) {
     const raw = entry.level === 'good' ? 'ok' : entry.level === 'medium' ? '40 %'
       : entry.level === 'low' ? 'low' : '';
@@ -136,23 +174,46 @@ class FHEMCMSBatteryOverview extends LitElement {
       ${entry.room ? html`<div class="room">${entry.room}</div>` : ''}<strong>${entry.text}</strong></div></div>`;
   }
 
+  renderGroup(group) {
+    const expanded = this.openDevices.has(group.device);
+    return html`<div class="entry"><h4>${group.label}</h4>${group.room ? html`<div class="room">${group.room}</div>` : ''}
+      <div class="values">${group.values.map(value => html`<div><span>${value.label}</span>
+        <strong>${value.value}${value.value === '–' || !value.unit ? '' : ` ${value.unit}`}</strong></div>`)}</div>
+      ${this.config.showGraphs === true ? html`<button type="button" aria-expanded=${String(expanded)}
+        @click=${() => this.toggleGraph(group.device)}>${expanded ? 'Verlauf schließen' : 'Verlauf anzeigen'}</button>
+        ${expanded ? html`<cms-graph view-only .config=${this.graphConfig(group)} .services=${this.services}></cms-graph>` : ''}` : ''}</div>`;
+  }
+
   render() {
-    const entries = discoverBatteries(this.devices);
-    const title = this.config.title || 'Batterien';
+    const battery = this.config.type === 'battery-overview';
+    const entries = battery ? discoverBatteries(this.devices) : discoverReadingGroups(this.devices, this.config.topic || 'temperature');
+    const title = this.config.title || (battery ? 'Batterien' : 'Reading Group');
     return html`<article class="tile" ?data-stale=${Boolean(this.error && this.devices.length)}><header><h3 data-title ?hidden=${this.config.showTitle === false}>${title}</h3></header>
       <div data-common-subtitle ?hidden=${!this.config.subtitle}>${this.config.subtitle || ''}</div>
       <button type="button" data-open-config aria-label="Widget konfigurieren" @click=${() => this.openConfig()}>⚙</button>
       ${this.error ? html`<p class="status" role="status">${this.error}</p>` : ''}
       ${this.loading ? html`<p class="status" role="status">Gerätedaten werden geladen …</p>`
         : !entries.length ? (this.error ? '' : html`<p class="status">Keine passenden Geräte gefunden.</p>`)
-        : html`<div class="entries">${entries.map(entry => this.renderBattery(entry))}</div>`}
+        : !battery && this.config.layout === 'table' ? html`<table><thead><tr><th>Gerät</th><th>Werte</th></tr></thead>
+          <tbody>${entries.map(entry => html`<tr><td>${entry.label}${entry.room ? ` · ${entry.room}` : ''}</td>
+            <td>${entry.values.map(value => `${value.label}: ${value.value}${value.value === '–' || !value.unit ? '' : ` ${value.unit}`}`).join(' · ')}</td></tr>`)}</tbody></table>`
+          : html`<div class="entries">${entries.map(entry => battery ? this.renderBattery(entry) : this.renderGroup(entry))}</div>`}
     </article>
     <dialog data-dialog aria-label="Widget konfigurieren" @cancel=${() => { if (this.isNew) this.dispatchEvent(new CustomEvent('cms-widget-cancel', {bubbles:true,composed:true})); }}>
-      <form @submit=${event => this.save(event)}><h2>Batterien konfigurieren</h2>
+      <form @submit=${event => this.save(event)}><h2>${battery ? 'Batterien' : 'Reading Group'} konfigurieren</h2>
         <label>Titel<input name="title" maxlength="64" .value=${this.draft.title || ''}
           @input=${event => { this.draft = {...this.draft,title:event.target.value}; }}></label>
         <label class="check cms-title-visibility"><input type="checkbox" name="showTitle" .checked=${this.draft.showTitle !== false}
           @change=${event => { this.draft = {...this.draft,showTitle:event.target.checked}; }}>Titel anzeigen</label>
+        ${battery ? '' : html`<label>Thema<select name="topic" .value=${this.draft.topic || 'temperature'}
+          @change=${event => { this.draft = {...this.draft,topic:event.target.value}; }}>
+          <option value="temperature">Raumklima</option><option value="solar">Solar</option></select></label>
+        <label>Darstellung<select name="layout" .value=${this.draft.layout || 'tiles'}
+          @change=${event => { this.draft = {...this.draft,layout:event.target.value}; }}>
+          <option value="tiles">Einzelkacheln</option><option value="table">Tabelle</option></select></label>
+        <label class="check"><input type="checkbox" name="showGraphs" .checked=${this.draft.showGraphs === true}
+          ?disabled=${this.draft.layout === 'table'} @change=${event => { this.draft = {...this.draft,showGraphs:event.target.checked}; }}>
+          Verlauf unter Kachel anzeigen</label>`}
         <p role="alert">${this.dialogError || ''}</p><div class="actions">
           ${this.isNew ? '' : html`<button type="button" @click=${() => this.deleteWidget()}>Löschen</button>`}
           <button type="button" @click=${() => this.closeConfig()}>Abbrechen</button><button type="submit">Speichern</button>
@@ -160,4 +221,7 @@ class FHEMCMSBatteryOverview extends LitElement {
   }
 }
 
+class FHEMCMSBatteryOverview extends FHEMCMSReadingGroups {}
+class FHEMCMSReadingGroup extends FHEMCMSReadingGroups {}
 if (!customElements.get('cms-battery-overview')) customElements.define('cms-battery-overview', FHEMCMSBatteryOverview);
+if (!customElements.get('cms-reading-group')) customElements.define('cms-reading-group', FHEMCMSReadingGroup);

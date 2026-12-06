@@ -71,6 +71,8 @@ export const WIDGET_PREVIEWS = {
   'system-monitor': ['Zeigt FHEM-Erreichbarkeit, Systemwerte und Status-Readings von Log-Devices.',
     {systemDevice:'Vorschau'}],
   'battery-overview': ['Zeigt erkannte Batterie-Readings mit Status und Ladestand.', {}],
+  'reading-group': ['Gruppiert bekannte Klima- oder Solarwerte automatisch nach Gerät.',
+    {topic:'temperature',layout:'tiles',showGraphs:false}],
   text: ['Zeigt einen formatierten Textbaustein.',
     {html:'<h2>Willkommen</h2><p>Ein eigener Textbaustein.</p>'}],
   'fhem-container': ['Ordnet andere Widgets in benannten Inhaltsflächen an.',

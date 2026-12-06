@@ -47,6 +47,7 @@ const specs = [
     series:[{device:'Demo',reading:'power',source:'auto',label:'Leistung',color:'#123abc'}]},
   {type:'system-monitor',systemDevice:'Demo'},
   {type:'battery-overview'},
+  {type:'reading-group',topic:'temperature',layout:'tiles',showGraphs:false},
   {type:'fhem-container',title:'Widget-Container'},
   {type:'fhem-gauge',device:'Demo',reading:'power',style:'bar',min:0,max:100,
     colorStart:'#0a84ff',colorEnd:'#30d158',unit:'W'},
@@ -196,7 +197,7 @@ try {
     }
     fixture.remove();
     check(Object.keys(PIN_TYPES).length === specs.length, 'all real widget types covered explicitly');
-    for (const spec of specs) check(pinKeepsCard(spec) === ['fhem-clock','text','fhem-link','fhem-graph','system-monitor','battery-overview','fhem-container','fhem-gauge'].includes(spec.type),
+    for (const spec of specs) check(pinKeepsCard(spec) === ['fhem-clock','text','fhem-link','fhem-graph','system-monitor','battery-overview','reading-group','fhem-container','fhem-gauge'].includes(spec.type),
       `${spec.type}: card default`);
 
     for (const scale of [.25,.5,1,1.5]) {
@@ -208,7 +209,7 @@ try {
       check(root.querySelectorAll('cms-pin-badge').length === 17, 'all eligible widgets use pins');
       check(root.querySelector('cms-clock') && root.querySelector('cms-text') && root.querySelector('cms-link')
         && root.querySelector('cms-graph') && root.querySelector('cms-system-monitor') && root.querySelector('cms-gauge')
-        && root.querySelector('cms-battery-overview'),
+        && root.querySelector('cms-battery-overview') && root.querySelector('cms-reading-group'),
         'clock/text/navigation/graph/system-monitor/gauge retain normal cards');
       check(!root.querySelector('cms-thermostat,cms-value,cms-switch,cms-light-control,cms-button,cms-chart,cms-weather,cms-volvoconnect'),
         'full widgets for pins are not eagerly instantiated');

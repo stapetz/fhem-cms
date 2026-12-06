@@ -1,8 +1,13 @@
 import { isValidName } from './fhem-client.js';
+import { climateReadings, climateValue } from './climate-values.js';
 
 const batteryNames = ['batteryPercent', 'batteryChargeLevel', 'battery_percent', 'batteryLevel',
   'battery', 'batteryState', 'battery_status', 'batteryVoltage', 'battery_voltage'];
 const percentNames = new Set(['batteryPercent', 'batteryChargeLevel', 'battery_percent']);
+const solarNames = {
+  power: ['power_pv', 'pv_power', 'pvPower', 'pv_total_power'],
+  energy: ['energy_pv', 'pv_energy', 'pvEnergy', 'pv_energy_total'],
+};
 
 function nameOf(device) {
   const alias = typeof device.alias === 'string' ? device.alias.trim() : '';
@@ -40,5 +45,29 @@ export function discoverBatteries(devices) {
     const reading = candidates.find(name => batteryValue(device.readings[name], name).level !== 'unknown') || candidates[0];
     return [{device:device.name, label:nameOf(device), room:roomOf(device), reading,
       ...batteryValue(device.readings[reading], reading)}];
+  }).sort((left, right) => left.label.localeCompare(right.label, 'de') || left.device.localeCompare(right.device));
+}
+
+export function discoverReadingGroups(devices, topic) {
+  if (!Array.isArray(devices) || !['temperature', 'solar'].includes(topic)) throw new Error('Ungültige Gruppenauswahl');
+  return devices.filter(device => device && isValidName(device.name) && device.readings
+    && typeof device.readings === 'object' && !Array.isArray(device.readings)).flatMap(device => {
+    const readings = device.readings;
+    const matched = topic === 'temperature' ? climateReadings(readings) : Object.fromEntries(
+      Object.entries(solarNames).map(([key, names]) => [key, names.find(name => Object.hasOwn(readings, name))]));
+    const definitions = topic === 'temperature'
+      ? [['temperature', 'Temperatur', '°C'], ['humidity', 'Luftfeuchte', '%']]
+      : [['power', 'PV-Leistung', ''], ['energy', 'PV-Ertrag', '']];
+    const values = definitions.filter(([key]) => matched[key]).map(([key, label, unit]) => {
+      const reading = matched[key];
+      const raw = String(readings[reading] ?? '').trim();
+      const match = /^([+-]?\d+(?:[.,]\d+)?)\s*(°C|C|%|W|kW|Wh|kWh)?$/.exec(raw);
+      const allowed = topic === 'temperature' ? (key === 'temperature' ? ['°C','C'] : ['%'])
+        : key === 'power' ? ['W','kW'] : ['Wh','kWh'];
+      const valid = match && (!match[2] || allowed.includes(match[2]));
+      const value = valid ? (topic === 'temperature' ? climateValue(match[1], key) : match[1]) : '–';
+      return {reading, label, unit:topic === 'solar' ? (valid ? (match[2] || '') : '') : unit, value};
+    });
+    return values.length ? [{device:device.name, label:nameOf(device), room:roomOf(device), values}] : [];
   }).sort((left, right) => left.label.localeCompare(right.label, 'de') || left.device.localeCompare(right.device));
 }
