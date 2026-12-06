@@ -17,12 +17,12 @@ class FHEMCMSReadingGroups extends LitElement {
     * { box-sizing:border-box; }
     :host([view-only]) [data-open-config] { display:none; }
     .tile { overflow:auto; }
-    .entries { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr)); gap:8px; }
-    .entry { min-width:0; padding:12px; border:1px solid var(--cms-border,#43564a); border-radius:8px; }
-    .entry h4 { margin:0 0 6px; overflow-wrap:anywhere; }
-    .room { color:var(--cms-muted,#a5c9b2); font-size:.8em; overflow-wrap:anywhere; }
-    .battery { display:flex; align-items:center; gap:12px; }
-    .battery-icon { width:48px; height:48px; flex:none; background:currentColor;
+    .entries { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,160px),1fr)); gap:6px; }
+    .entry { min-width:0; padding:7px; border:1px solid var(--cms-border,#43564a); border-radius:8px; }
+    .entry h4 { margin:0 0 3px; font-size:.9em; overflow-wrap:anywhere; }
+    .room { color:var(--cms-muted,#a5c9b2); font-size:.72em; overflow-wrap:anywhere; }
+    .battery { display:flex; align-items:center; gap:7px; }
+    .battery-icon { width:24px; height:24px; flex:none; background:currentColor;
       mask:var(--icon) center / contain no-repeat; -webkit-mask:var(--icon) center / contain no-repeat; }
     .good { color:var(--cms-success,#30d158); } .medium { color:var(--cms-warning,#ffd60a); }
     .low { color:var(--cms-danger,#ff453a); } .unknown { color:var(--cms-muted,#a5c9b2); }

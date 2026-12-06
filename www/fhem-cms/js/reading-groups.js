@@ -2,8 +2,10 @@ import { isValidName } from './fhem-client.js';
 import { climateReadings, climateValue } from './climate-values.js';
 
 const batteryNames = ['batteryPercent', 'batteryChargeLevel', 'battery_percent', 'batteryLevel',
-  'battery', 'batteryState', 'battery_status', 'batteryVoltage', 'battery_voltage'];
-const percentNames = new Set(['batteryPercent', 'batteryChargeLevel', 'battery_percent']);
+  'batterySOC', 'battery_soc', 'battery_remain_capacity', 'battery', 'batteryState', 'battery_status',
+  'batteryVoltage', 'battery_voltage'];
+const percentNames = new Set(['batteryPercent', 'batteryChargeLevel', 'battery_percent', 'batterySOC', 'battery_soc',
+  'battery_remain_capacity']);
 const solarNames = {
   power: ['power_pv', 'pv_power', 'pvPower', 'pv_total_power'],
   energy: ['energy_pv', 'pv_energy', 'pvEnergy', 'pv_energy_total'],
@@ -38,8 +40,11 @@ export function batteryValue(value, reading) {
 
 export function discoverBatteries(devices) {
   if (!Array.isArray(devices)) throw new Error('Ungültige Geräteliste');
+  const seen = new Set();
   return devices.filter(device => device && isValidName(device.name) && device.readings
     && typeof device.readings === 'object' && !Array.isArray(device.readings)).flatMap(device => {
+    if (seen.has(device.name)) return [];
+    seen.add(device.name);
     const candidates = batteryNames.filter(name => Object.hasOwn(device.readings, name));
     if (!candidates.length) return [];
     const reading = candidates.find(name => batteryValue(device.readings[name], name).level !== 'unknown') || candidates[0];

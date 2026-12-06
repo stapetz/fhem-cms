@@ -14,6 +14,8 @@ Die Batterieübersicht erkennt bekannte Batterie-Readings automatisch. Explizite
 Prozentwerte nutzen Rot bis 20 %, Gelb bis 50 % und sonst Grün; `ok`, `low`
 und `nicht ok` bleiben lesbare Statuswerte. Einheitenlose Spannungen und
 nicht eindeutig als Prozent benannte numerische Readings bleiben unbekannt.
+`batterySOC` und `battery_remain_capacity` werden als explizite Prozentwerte
+erkannt; identische Geräte-IDs in einer Geräteliste erzeugen keine Duplikate.
 
 ### Reading Group (lokal, Refs #350)
 

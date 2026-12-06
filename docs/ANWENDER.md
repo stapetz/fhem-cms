@@ -585,12 +585,13 @@ aktiviert aber nicht automatisch den Browser-Vollbildmodus.
 ### Batterieübersicht und Reading Group
 
 Unter **Einfügen → Widget hinzufügen** zeigt die **Batterieübersicht** bekannte
-Batterie-Readings aller für den FHEMWEB-Zugang sichtbaren Geräte. Prozentwerte
-bis 20 % erscheinen rot, bis 50 % gelb, darüber grün. Bekannte Statuswerte
-wie `ok`, `low` und `nicht ok` erscheinen als Text; unbekannte Werte bleiben
-neutral. Einheitenlose Zahlen gelten nur bei eindeutig als Prozent benannten
-Readings wie `batteryPercent` und `batteryChargeLevel` als Prozentwerte. Eine
-Spannung oder ein nicht eindeutig zuordenbarer Wert erscheint als unbekannt.
+Batterie-Readings aller für den FHEMWEB-Zugang sichtbaren Geräte kompakt pro
+Device. Prozentwerte bis 20 % erscheinen rot, bis 50 % gelb, darüber grün.
+Bekannte Statuswerte wie `ok`, `low` und `nicht ok` erscheinen als Text;
+unbekannte Werte bleiben neutral. Einheitenlose Zahlen gelten nur bei eindeutig
+als Prozent benannten Readings wie `batteryPercent`, `batteryChargeLevel`,
+`batterySOC` und `battery_remain_capacity` als Prozentwerte. Spannung wird
+nicht als Ladestand ausgegeben.
 
 Die **Reading Group** gruppiert bekannte Temperatur- und Feuchte-Readings oder
 Solarleistungs- und PV-Ertragsreadings nach Gerät. Wählen Sie im Widgetdialog

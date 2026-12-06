@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-06",
+  "version": "1.57.4-dev",
+  "title": "Batterieuebersicht kompakter (Refs #349)",
+  "changes": [
+    "Kompakte Batteriezeilen; gleiche Device-IDs erscheinen nur einmal.",
+    "batterySOC und battery_remain_capacity gelten als Prozent-Readings."
+  ]
+}
