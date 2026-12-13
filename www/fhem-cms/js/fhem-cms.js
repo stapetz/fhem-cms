@@ -2110,11 +2110,17 @@ async function startSchema5Device(client, shell, card, isSuspended) {
   ]);
   if (isSuspended()) return;
   const liveClient = new FhemClient(client.cmsDevice, client.endpoint);
+  const services = {...createSchema5WidgetServices(client), actionsAllowed:VIEW_MODE && !PREVIEW_MODE,
+    networkMapScanAllowed:!PREVIEW_MODE && !SETTINGS_PREVIEW && !client.demoMode};
+  if (!PREVIEW_MODE && !SETTINGS_PREVIEW && !client.demoMode) {
+    services.getNetworkMap = () => client.getNetworkMap();
+    services.scanNetwork = widgetId => client.scanNetwork(widgetId, VIEW_MODE ? 'live' : 'draft');
+  }
   if (!VIEW_MODE) {
     const root = document.createElement('section');
     shell.append(root);
     const editor = editorModule.createSchema5Editor({
-      GridStack: runtime.GridStack, root, draftClient: client, liveClient,
+      GridStack: runtime.GridStack, root, draftClient: client, liveClient, services,
     });
     await editor.start();
     if (!isSuspended()) card.hidden = true;
@@ -2132,14 +2138,6 @@ async function startSchema5Device(client, shell, card, isSuspended) {
   workspace.className = 'cms-schema5-workspace';
   workspace.append(grid);
   shell.append(workspace);
-  const services = {...createSchema5WidgetServices(client), actionsAllowed:VIEW_MODE && !PREVIEW_MODE};
-  if (!PREVIEW_MODE && !client.demoMode
-    && config.pages.some(page => page.widgets.some(widget => widget.type === 'network-map'))) {
-    services.scanNetwork = () => client.scanNetwork();
-    try { services.networkMapData = await client.getNetworkMap(); }
-    catch { services.networkMapData = null; }
-    if (isSuspended()) return;
-  }
   if (SETTINGS_PREVIEW) {
     services.setCommand = services.setTarget = async () => { throw new Error('Geräteaktionen sind in der Vorschau deaktiviert'); };
   }

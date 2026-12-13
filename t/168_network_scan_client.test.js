@@ -16,16 +16,20 @@ test('network map client validates data and waits for a newly completed manual s
   const commands = [];
   client.command = async command => {
     commands.push(command);
-    if (command === 'set CMS scanNetwork') return '';
+    if (command === 'set CMS scanNetwork live network1') return '';
     if (command === 'get CMS networkmap') return JSON.stringify(states.shift() || states.at(-1));
     throw new Error(`Unexpected command: ${command}`);
   };
 
-  const map = await client.scanNetwork();
+  const map = await client.scanNetwork('network1','live');
   assert.equal(map.scanToken,tokenAfter);
   assert.equal(map.devices['AA:BB:CC:DD:EE:FF'].ip,'192.168.1.2');
-  assert.deepEqual(commands,['get CMS networkmap','set CMS scanNetwork',
+  assert.deepEqual(commands,['get CMS networkmap','set CMS scanNetwork live network1',
     'get CMS networkmap','get CMS networkmap']);
+  commands.length = 0;
+  await assert.rejects(client.scanNetwork('bad/widget','live'),/Network-Map-Widget/);
+  await assert.rejects(client.scanNetwork('network1','invalid'),/Network-Map-Widget/);
+  assert.deepEqual(commands,[], 'invalid widget scopes never reach FHEMWEB');
 });
 
 test('network map client rejects malformed map responses and disables scans in demo mode', async () => {
@@ -34,5 +38,5 @@ test('network map client rejects malformed map responses and disables scans in d
   await assert.rejects(client.getNetworkMap(),/ungültigen Netzwerkinventar-Zustand/);
   const demo = new FhemClient('CMS','https://fhem.example/fhem/');
   demo.demoMode = true;
-  await assert.rejects(demo.scanNetwork(),/Demo/);
+  await assert.rejects(demo.scanNetwork('network1','live'),/Netzwerkscans sind in der Demo/);
 });

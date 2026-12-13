@@ -4,7 +4,7 @@ use File::Path qw(make_path);
 use File::Spec;
 use File::Temp qw(tempdir);
 use JSON::PP ();
-use MIME::Base64 qw(encode_base64);
+use MIME::Base64 qw(decode_base64 encode_base64);
 use Test::More;
 
 our (%attr, %defs, %data, %FHEMCMS_NETWORK_SCAN_JOBS, $readingFnAttributes);
@@ -21,20 +21,43 @@ require './FHEM/01_FHEMCMS.pm';
 
 my $module = {};
 FHEMCMS_Initialize($module);
-like($module->{AttrList}, qr/networkScanSubnet/, 'registers the explicit scan scope attribute');
+unlike($module->{AttrList}, qr/networkScanSubnet/, 'does not expose the widget CIDR as a device attribute');
 my $root = tempdir(CLEANUP => 1);
-make_path(File::Spec->catdir($root, 'fhem-cms-data', 'CMS'));
+my $dataDir = File::Spec->catdir($root, 'fhem-cms-data', 'CMS');
+make_path($dataDir);
 $attr{global}{modpath} = $root;
 my $hash = {NAME => 'CMS', TYPE => 'FHEMCMS'};
 $defs{CMS} = $hash;
+my $json = JSON::PP->new->utf8->canonical;
 
-is(FHEMCMS_NetworkScanSubnetError('192.168.178.0/24'), undef, 'accepts a private /24 scope');
-is(FHEMCMS_NetworkScanSubnetError('10.0.0.0/30'), undef, 'accepts a smaller private scope');
-like(FHEMCMS_NetworkScanSubnetError('8.8.8.0/24'), qr/Privatnetze/, 'rejects public address ranges');
-like(FHEMCMS_NetworkScanSubnetError('192.168.0.0/23'), qr/\/24 bis \/30/, 'rejects ranges larger than /24');
-like(FHEMCMS_NetworkScanSubnetError('192.168.1.5/24'), qr/Netzwerkadresse/, 'requires a canonical network address');
-like(FHEMCMS_Attr('set', 'CMS', 'networkScanSubnet', '8.8.8.0/24'), qr/Privatnetze/,
-    'rejects an unsafe scope in the FHEM attribute callback');
+sub config_for {
+    my ($widget) = @_;
+    return {schemaVersion => 5, settings => {layoutMode => 'grid', gridColumns => 12},
+        navigation => {orientation => 'horizontal', grid => {col => 1, row => 1, w => 12, h => 1}},
+        pages => [{id => 'network', title => 'Network', widgets => [$widget]}]};
+}
+my $liveConfig = config_for({id => 'map-live',type => 'network-map',subnet => '192.168.178.0/24',
+    grid => {col => 1, row => 2, w => 8, h => 7}});
+is(FHEMCMS_ValidateConfig($liveConfig, 5), undef, 'validates the live Network-Map test config as schema 5');
+open(my $liveFile, '>:raw', File::Spec->catfile($dataDir, 'config.json')) or die "Cannot write live fixture: $!";
+print {$liveFile} $json->encode($liveConfig);
+close($liveFile) or die "Cannot close live fixture: $!";
+my $draftConfig = config_for({id => 'map-draft',type => 'network-map',subnet => '10.20.30.0/24',
+    grid => {col => 1, row => 2, w => 8, h => 7}});
+is(FHEMCMS_ValidateConfig($draftConfig, 5), undef, 'validates the draft Network-Map test config as schema 5');
+open(my $draftFile, '>:raw', File::Spec->catfile($dataDir, 'draft.json')) or die "Cannot write draft fixture: $!";
+print {$draftFile} $json->encode($draftConfig);
+close($draftFile) or die "Cannot close draft fixture: $!";
+
+my ($valid24, $valid24Error) = FHEMCMS_NetworkScanSubnetInfo('192.168.178.0/24');
+is($valid24Error, undef, 'accepts a private /24 scope');
+is($valid24->{prefix}, 24, 'parses the configured /24 prefix');
+my ($valid30, $valid30Error) = FHEMCMS_NetworkScanSubnetInfo('10.0.0.0/30');
+is($valid30Error, undef, 'accepts a smaller private scope');
+is($valid30->{prefix}, 30, 'parses the configured /30 prefix');
+like(FHEMCMS_NetworkSubnetError('8.8.8.0/24'), qr/RFC1918/, 'rejects public address ranges');
+like(FHEMCMS_NetworkSubnetError('192.168.0.0/23'), qr/\/24 bis \/30/, 'rejects ranges larger than /24');
+like(FHEMCMS_NetworkSubnetError('192.168.1.5/24'), qr/ausgerichtete Netzwerkadresse/, 'requires a canonical network address');
 
 my $arp = <<'ARP';
 IP address       HW type     Flags       HW address            Mask     Device
@@ -53,17 +76,24 @@ is($neighbors->[0]{mac}, 'AA:BB:CC:DD:EE:02', 'normalizes MAC address case');
 my $emptyMap = JSON::PP->new->decode(FHEMCMS_Get($hash, 'CMS', 'networkmap'));
 is($emptyMap->{status}, 'idle', 'an unscanned device reports idle');
 ok(!$emptyMap->{scanConfigured}, 'scan remains unavailable without an explicit subnet');
-like(FHEMCMS_Set($hash, 'CMS', 'scanNetwork'), qr/networkScanSubnet/, 'refuses a scan without a configured scope');
+like(FHEMCMS_Set($hash, 'CMS', 'scanNetwork'), qr/live\|draft und eine Widget-ID/,
+    'requires a source and widget ID instead of a raw CIDR');
+like(FHEMCMS_Set($hash, 'CMS', 'scanNetwork', 'live', 'missing-map'), qr/Network-Map-Widget/,
+    'rejects a widget ID not present in the selected stored configuration');
 
-$attr{CMS}{networkScanSubnet} = '192.168.178.0/24';
-is(FHEMCMS_Set($hash, 'CMS', 'scanNetwork'), undef, 'starts a manual background scan');
+is(FHEMCMS_Set($hash, 'CMS', 'scanNetwork', 'live', 'map-live'), undef,
+    'starts a manual background scan using the saved live widget CIDR');
 is(scalar(@blockingCalls), 1, 'starts exactly one worker');
 is($blockingCalls[0][0], 'FHEMCMS_NetworkScanWorker', 'uses the dedicated background worker');
 is($blockingCalls[0][3], 45, 'bounds the worker lifetime');
+my $liveRequest = JSON::PP->new->decode(decode_base64($blockingCalls[0][1]));
+is($liveRequest->{subnet}, '192.168.178.0/24', 'resolves the CIDR from the live widget config');
+is($liveRequest->{source}, 'live', 'uses the live config for the live page');
 my $running = JSON::PP->new->decode(FHEMCMS_Get($hash, 'CMS', 'networkmap'));
 is($running->{status}, 'running', 'exposes the running state to the map');
 ok($running->{scanConfigured}, 'exposes the explicit scan scope state');
-is(FHEMCMS_Set($hash, 'CMS', 'scanNetwork'), undef, 'repeated start does not create another concurrent worker');
+is(FHEMCMS_Set($hash, 'CMS', 'scanNetwork', 'live', 'map-live'), undef,
+    'repeated start does not create another concurrent worker');
 is(scalar(@blockingCalls), 1, 'keeps at most one scan per CMS device');
 
 my $job = $FHEMCMS_NETWORK_SCAN_JOBS{CMS};
@@ -78,5 +108,12 @@ is($complete->{meta}{subnet}, '192.168.178.0/24', 'persists the selected scope')
 is($complete->{devices}{'AA:BB:CC:DD:EE:02'}{state}, 'online', 'returns a discovered neighbor to the map');
 ok(-f File::Spec->catfile($root, 'fhem-cms-data', 'CMS', 'network.json'), 'atomically persists the network inventory');
 is($readings{CMS}{netDevicesOnline}, 1, 'updates the compact online summary reading');
+
+is(FHEMCMS_Set($hash, 'CMS', 'scanNetwork', 'draft', 'map-draft'), undef,
+    'starts a manual scan using the saved draft widget CIDR');
+my $explicitRequest = JSON::PP->new->decode(decode_base64($blockingCalls[-1][1]));
+is($explicitRequest->{subnet}, '10.20.30.0/24', 'resolves the CIDR from the selected draft widget');
+is($explicitRequest->{source}, 'draft', 'uses the draft config for the editor page');
+FHEMCMS_NetworkScanCancel($hash);
 
 done_testing();

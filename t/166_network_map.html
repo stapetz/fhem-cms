@@ -23,11 +23,16 @@ const devices = {
 };
 try {
   const map = document.createElement('cms-network-map');
-  map.config = {id:'map',type:'network-map',title:'Netzwerkkarte'};
-  map.data = {example:true,status:'idle',scanConfigured:true,devices};
+  map.config = {id:'map',type:'network-map',title:'Netzwerkkarte',subnet:'192.168.1.0/24'};
+  map.data = {example:true,status:'idle',devices};
   let scanCalls = 0;
-  map.services = {actionsAllowed:true,scanNetwork:async () => {
+  let scannedWidget = '';
+  let savedConfig;
+  map.services = {actionsAllowed:true,networkMapScanAllowed:true,
+    saveWidget:async config => {savedConfig = structuredClone(config);},
+    scanNetwork:async widgetId => {
     scanCalls++;
+    scannedWidget = widgetId;
     return {...map.data,status:'done'};
   }};
   map.style.cssText = 'display:block;width:min(700px,calc(100vw - 32px));height:340px';
@@ -40,9 +45,62 @@ try {
   check(map.shadowRoot.querySelector('.edge[data-wlan]'), 'renders WLAN parent links as dashed connections');
   check(map.shadowRoot.querySelector('.edge[data-unknown]')
     && map.shadowRoot.querySelector('.node-card.state-unknown'), 'unknown relationships and states remain neutral');
+  await map.openConfig();
+  await map.updateComplete;
+  const configDialog = map.shadowRoot.querySelector('[data-config-dialog]');
+  const configBounds = configDialog.getBoundingClientRect();
+  check(configDialog.open && configBounds.width <= 640 && configBounds.right <= innerWidth + 1,
+    'widget configuration uses a compact dialog that fits the viewport');
+  const subnetInput = configDialog.querySelector('[name=subnet]');
+  check(subnetInput.value === '192.168.1.0/24', 'restores the widget subnet setting');
+  subnetInput.value = '192.168.2.0/24';
+  subnetInput.dispatchEvent(new Event('input',{bubbles:true}));
+  configDialog.querySelector('button[type=submit]').click();
+  await settle();
+  check(savedConfig?.subnet === '192.168.2.0/24', 'saves the CIDR with the CMS widget configuration');
+  map.config = {...map.config,subnet:savedConfig.subnet};
+  await map.updateComplete;
+  await map.openConfig();
+  await map.updateComplete;
+  const invalidSubnet = map.shadowRoot.querySelector('[data-config-dialog]');
+  invalidSubnet.querySelector('[name=subnet]').value = '8.8.8.0/24';
+  invalidSubnet.querySelector('[name=subnet]').dispatchEvent(new Event('input',{bubbles:true}));
+  invalidSubnet.querySelector('button[type=submit]').click();
+  await settle();
+  check(invalidSubnet.open && invalidSubnet.querySelector('[role=alert]').textContent.includes('/24 bis /30'),
+    'rejects public subnet values without closing the dialog');
+  invalidSubnet.querySelector('button[type=button]').click();
+  await settle();
   map.shadowRoot.querySelector('[data-scan]').click();
   await settle();
-  check(scanCalls === 1 && map.data.status === 'done', 'scan button refreshes the map from its authorized service');
+  check(scanCalls === 1 && scannedWidget === 'map' && map.config.subnet === '192.168.2.0/24'
+    && map.data.status === 'done', 'scan button passes the widget ID whose saved CIDR is resolved server-side');
+  const editorMap = document.createElement('cms-network-map');
+  editorMap.config = {id:'editor',type:'network-map',subnet:'192.168.2.0/24'};
+  let editorScans = 0;
+  editorMap.services = {actionsAllowed:false,networkMapScanAllowed:true,
+    getNetworkMap:async () => ({status:'done',devices}),
+    scanNetwork:async subnet => {editorScans++; return {status:'done',devices,subnet};}};
+  document.body.append(editorMap);
+  await editorMap.updateComplete;
+  await settle();
+  check(editorMap.devices.length === 4, 'editor lazily reads the persisted inventory');
+  check(!editorMap.shadowRoot.querySelector('[data-scan]').disabled,
+    'network scan is independent from ordinary device-action permission in the editor');
+  editorMap.shadowRoot.querySelector('[data-scan]').click();
+  await settle();
+  check(editorScans === 1, 'editor can start the explicit read-only network scan');
+  const preview = document.createElement('cms-network-map');
+  preview.config = {id:'preview',type:'network-map',subnet:'192.168.2.0/24'};
+  preview.data = {status:'idle',devices:{}};
+  let previewScans = 0;
+  preview.services = {actionsAllowed:true,networkMapScanAllowed:false,scanNetwork:async () => {previewScans++;}};
+  document.body.append(preview);
+  await preview.updateComplete;
+  check(preview.shadowRoot.querySelector('[data-scan]').disabled, 'scan button is disabled outside live mode');
+  preview.shadowRoot.querySelector('[data-scan]').click();
+  await settle();
+  check(previewScans === 0, 'editor/preview cannot start a real network scan');
   map.shadowRoot.querySelector('[data-open-map]').click();
   await settle();
   const dialog = map.shadowRoot.querySelector('[data-map-dialog]');
@@ -82,7 +140,7 @@ try {
   pointer('pointerup',canvas.left + canvas.width / 2 + 40,0);
   await map.updateComplete;
   check(view(svg)[0] !== beforePan[0], 'Shift+drag pans the visible canvas');
-  dialog.querySelector('[data-close]').click();
+  dialog.querySelector('.cms-close-button').click();
   check(!dialog.open, 'close button closes the map modal');
 
   const empty = document.createElement('cms-network-map');

@@ -86,28 +86,30 @@ bleibt aus und die Abfrage erscheint beim nächsten CMS-Aufruf erneut.
 ## Erster Network-Map-Testscan
 
 Der erste Scan ist eine manuelle, begrenzte Bestandsaufnahme fuer die
-Netzwerkkarte. Er ist nicht automatisch aktiviert. Vor dem Einfuegen des
-Widgets den privaten Netzbereich am FHEMCMS-Device festlegen, zum Beispiel:
+Netzwerkkarte. Fuege **Netzwerkkarte** ueber **Einfuegen → Widget** hinzu und
+trage den privaten Netzbereich im Widgetdialog ein, zum Beispiel
+`192.168.1.0/24`. Der Bereich wird mit der CMS-Seite gespeichert. Erlaubt sind
+ausgerichtete RFC1918-IPv4-Netze von `/24` bis `/30` (hoechstens 254
+Zieladressen). Speichere das Widget, danach kannst du den einmaligen Scan ueber
+das Scan-Symbol starten. Der Button ist nur in der Liveansicht aktiv, nicht im
+Editor oder in Vorschauen.
 
-```text
-attr CMS networkScanSubnet 192.168.1.0/24
-```
+Der gespeicherte Bereich bleibt Teil des Network-Map-Widgets. Ein manueller
+FHEM-Set-Aufruf referenziert dieselbe Auswahl mit
+`set CMS scanNetwork live network1` oder im Editorentwurf mit
+`set CMS scanNetwork draft network1`; `network1` ist die Widget-ID.
 
-Erlaubt sind ausgerichtete RFC1918-IPv4-Netze von `/24` bis `/30` (hoechstens
-254 Zieladressen). Danach im CMS **Netzwerkkarte** ueber **Einfuegen → Widget**
-hinzufuegen und den einmaligen Scan ueber das Scan-Symbol starten. Das Modul
-sendet im Hintergrund pro Adresse eine leere UDP-Nachbarprobe und liest danach
-die Linux-ARP-Tabelle `/proc/net/arp`. Es werden keine Ports oder Dienste
-geprueft und keine Folgescans gestartet. Der FHEM-Prozess braucht keinen
-Root-Zugriff; FHEM muss aber auf einem System mit `/proc/net/arp` laufen und
-das konfigurierte Netz lokal erreichen koennen.
+Das Modul sendet im Hintergrund pro Adresse eine leere UDP-Nachbarprobe und
+liest danach die Linux-ARP-Tabelle `/proc/net/arp`. Es werden keine Ports oder
+Dienste geprueft und keine Folgescans gestartet. Der FHEM-Prozess braucht
+keinen Root-Zugriff; FHEM muss aber auf einem System mit `/proc/net/arp` laufen
+und das konfigurierte Netz lokal erreichen koennen.
 
 Gefundene Nachbarn werden pro CMS-Device in
 `fhem-cms-data/<Device>/network.json` gespeichert. Nur Eintraege aus der
-aktuellen ARP-Tabelle gelten als online; fehlende Eintraege werden nicht als
-offline behauptet. Fuer einen anderen Bereich das Attribut zuerst aendern und
-die CMS-Seite neu laden. Mit `deleteattr CMS networkScanSubnet` ist kein Scan
-mehr moeglich. Ein leerer Scan kann bedeuten, dass das Betriebssystem keine
+aktuelle ARP-Tabelle gelten als online; fehlende Eintraege werden nicht als
+offline behauptet. Fuer einen anderen Bereich das Widget bearbeiten und
+speichern. Ein leerer Scan kann bedeuten, dass das Betriebssystem keine
 aktuellen ARP-Eintraege hat oder `/proc/net/arp` nicht bereitstellt.
 
 ## Von FTUI nach fhem-cms umsteigen

@@ -208,6 +208,8 @@ try {
   const networkDialog = networkMap.shadowRoot.querySelector('[data-dialog]');
   check(networkDialog?.open && networkDialog.querySelector('.cms-dialog-widget-preview'),
     'network map opens the regular configuration dialog with a preview');
+  const networkSubnet = networkDialog.querySelector('[name=subnet]');
+  check(networkSubnet && networkSubnet.value === '', 'new map exposes an initially empty widget-scoped CIDR field');
   networkDialog.querySelector('.actions button[type="button"]').click();
   await settle();
   check(!root.hasAttribute('data-widget-open'), 'canceling a new network map does not save it');

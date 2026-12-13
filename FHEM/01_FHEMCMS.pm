@@ -60,7 +60,7 @@ sub FHEMCMS_Initialize {
     $modHash->{SetFn} = 'FHEMCMS_Set';
     $modHash->{AttrFn} = 'FHEMCMS_Attr';
     $modHash->{FW_summaryFn} = 'FHEMCMS_Summary';
-    $modHash->{AttrList} = 'adminMenu:0,1 statisticsConsent:0,1 networkScanSubnet dbLog fileLog historySource:auto,dblog,filelog ' . ($readingFnAttributes // '');
+    $modHash->{AttrList} = 'adminMenu:0,1 statisticsConsent:0,1 dbLog fileLog historySource:auto,dblog,filelog ' . ($readingFnAttributes // '');
     $data{FWEXT}{'/fhemcms-assets'}{FUNC} = 'FHEMCMS_AssetDownload';
     $data{FWEXT}{'/fhemcms-images'}{FUNC} = 'FHEMCMS_AssetImage';
     $data{FWEXT}{'/fhemcms-admin'}{FUNC} = 'FHEMCMS_AdminEndpoint';
@@ -74,8 +74,6 @@ sub FHEMCMS_Attr {
     return 'statisticsConsent erwartet 0 oder 1'
         if ($command eq 'set' && $attribute eq 'statisticsConsent'
             && (!defined($value) || $value !~ /\A[01]\z/));
-    return FHEMCMS_NetworkScanSubnetError($value)
-        if ($command eq 'set' && $attribute eq 'networkScanSubnet');
     FHEMCMS_StatisticsConfigure($main::defs{$name}, $command eq 'set' && $value eq '1')
         if ($attribute eq 'statisticsConsent' && ref($main::defs{$name}) eq 'HASH');
     return undef;
@@ -382,8 +380,8 @@ sub FHEMCMS_SetCommand {
     }
 
     if ($cmd eq 'scanNetwork') {
-        return 'scanNetwork erwartet keine Parameter' if (@args);
-        return FHEMCMS_NetworkScanStart($hash, $name);
+        return 'scanNetwork erwartet live|draft und eine Widget-ID' if (@args != 2);
+        return FHEMCMS_NetworkScanStart($hash, $name, @args);
     }
 
     if ($cmd eq 'purge') {
@@ -557,7 +555,7 @@ sub FHEMCMS_SetUsage {
         splice(@backups, $FHEMCMS_USAGE_BACKUPS) if (@backups > $FHEMCMS_USAGE_BACKUPS);
     }
     my $restore = @backups ? 'restore:' . join(',', @backups) : 'restore';
-    return "config draft publish:noArg discard:noArg $restore rebuild:noArg media purge statisticsconsent:0,1 scanNetwork:noArg layoutupgrade:noArg version5blueprints";
+    return "config draft publish:noArg discard:noArg $restore rebuild:noArg media purge statisticsconsent:0,1 scanNetwork:live,draft layoutupgrade:noArg version5blueprints";
 }
 
 sub FHEMCMS_Summary {
@@ -1291,7 +1289,10 @@ sub FHEMCMS_ValidateConfig {
             if ($widget->{type} eq 'fhem-container') {
                 $err = $widgetExact->($widget, 'Widget', ['id', 'type', 'grid'], ['title', 'showTitle']);
             } elsif ($widget->{type} eq 'network-map') {
-                $err = $widgetExact->($widget, 'Widget', ['id', 'type', 'grid'], ['title', 'showTitle']);
+                $err = $widgetExact->($widget, 'Widget', ['id', 'type', 'grid'], ['title', 'showTitle', 'subnet']);
+                return 'Ungueltiger Netzwerk-Scanbereich'
+                    if (exists($widget->{subnet}) && (!defined($widget->{subnet}) || ref($widget->{subnet})
+                        || ($widget->{subnet} ne '' && defined(FHEMCMS_NetworkSubnetError($widget->{subnet})))));
             } elsif ($widget->{type} eq 'text') {
                 my $body = exists($widget->{html}) ? 'html' : 'markdown';
                 $err = $widgetExact->($widget, 'Widget', ['id', 'type', $body, 'grid'], ['title', 'showTitle']);
@@ -4880,10 +4881,12 @@ appear only in the labelled widget preview.</p>
     <li><code>set &lt;name&gt; statisticsconsent 1|0</code>: speichert die
     freiwillige Zustimmung zur taeglichen Statistikabfrage. Standard ist aus;
     <code>0</code> widerruft sie und stoppt geplante Abrufe.</li>
-    <li><code>set &lt;name&gt; scanNetwork</code>: startet manuell einen einzelnen,
-    begrenzten Nachbarschaftsscan. Er erfordert das explizit gesetzte Attribut
-    <code>networkScanSubnet</code>, verwendet nur private IPv4-Netze bis /24
-    und prueft keine Ports oder Dienste. Im BlockingCall-Worker wird pro Host
+    <li><code>set &lt;name&gt; scanNetwork live|draft &lt;widget-id&gt;</code>:
+    startet manuell einen einzelnen, begrenzten Nachbarschaftsscan. Das CIDR
+    wird serverseitig aus genau diesem Network-Map-Widget und der angegebenen
+    Live- oder Entwurfskonfiguration gelesen. Es werden nur ausgerichtete
+    private Netze von /24 bis /30 akzeptiert; Ports oder Dienste werden nicht
+    geprueft. Im BlockingCall-Worker wird pro Host
     eine leere UDP-Nachbarprobe gesendet und anschliessend Linux
     <code>/proc/net/arp</code> gelesen. Es gibt keine automatische Wiederholung.</li>
     <li><code>set &lt;name&gt; layoutupgrade</code>: stellt aeltere Layoutdaten auf
@@ -4960,10 +4963,6 @@ appear only in the labelled widget preview.</p>
         gesendet. <code>1</code> aktiviert sie. <code>deleteattr &lt;name&gt;
         statisticsConsent</code> setzt auf nicht entschieden zurueck; beim naechsten
         CMS-Aufruf erscheint die ungepruefte Zustimmungsabfrage erneut.</li>
-        <li><code>networkScanSubnet &lt;private-IPv4-CIDR&gt;</code>: erforderlicher
-        ausdruecklicher Scanbereich, z. B. <code>192.168.1.0/24</code>. Erlaubt sind
-        nur private, ausgerichtete Netzadressen von /24 bis /30 (maximal 254 Hosts).
-        Ohne Attribut und nach dessen Loeschung wird kein Scan gestartet.</li>
     <li><code>historySource auto|dblog|filelog</code>: bevorzugte Quelle fuer
     Diagrammdaten; <code>auto</code> waehlt eine verfuegbare Quelle.</li>
     <li><code>dbLog &lt;DbLog-Device&gt;</code>: DbLog-Quelle fuer historische Werte.</li>

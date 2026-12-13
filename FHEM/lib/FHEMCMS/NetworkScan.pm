@@ -22,14 +22,14 @@ my $FHEMCMS_NETWORK_META_FIELDS = [qw(version lastScan scanDurationSec scanToken
 
 sub FHEMCMS_NetworkScanSubnetInfo {
     my ($subnet) = @_;
-    return (undef, 'networkScanSubnet erwartet ein privates IPv4-CIDR-Netz')
+    return (undef, 'Es wird ein privates IPv4-CIDR-Netz benoetigt')
         if (!defined($subnet) || ref($subnet));
     my ($ip, $prefix) = $subnet =~ /\A((?:[0-9]{1,3}\.){3}[0-9]{1,3})\/(2[4-9]|30)\z/;
-    return (undef, 'networkScanSubnet muss ein privates Netz von /24 bis /30 sein') if (!defined($prefix));
+    return (undef, 'Privates Netz muss ein CIDR von /24 bis /30 sein') if (!defined($prefix));
     my @octets = split(/\./, $ip, -1);
-    return (undef, 'networkScanSubnet enthaelt eine ungueltige IPv4-Adresse')
+    return (undef, 'CIDR enthaelt eine ungueltige IPv4-Adresse')
         if (@octets != 4 || grep { !/\A(?:0|[1-9][0-9]{0,2})\z/ || $_ > 255 } @octets);
-    return (undef, 'networkScanSubnet erlaubt nur RFC1918-Privatnetze')
+    return (undef, 'CIDR erlaubt nur RFC1918-Privatnetze')
         if ($octets[0] != 10
             && !($octets[0] == 172 && $octets[1] >= 16 && $octets[1] <= 31)
             && !($octets[0] == 192 && $octets[1] == 168));
@@ -37,12 +37,12 @@ sub FHEMCMS_NetworkScanSubnetInfo {
     my $number = (($octets[0] * 256 + $octets[1]) * 256 + $octets[2]) * 256 + $octets[3];
     my $size = 2 ** (32 - $prefix);
     my $network = int($number / $size) * $size;
-    return (undef, 'networkScanSubnet muss die Netzwerkadresse des CIDR-Bereichs sein')
+    return (undef, 'CIDR muss die ausgerichtete Netzwerkadresse enthalten')
         if ($network != $number);
     return ({network => $network, broadcast => $network + $size - 1, prefix => 0 + $prefix}, undef);
 }
 
-sub FHEMCMS_NetworkScanSubnetError {
+sub FHEMCMS_NetworkSubnetError {
     my (undef, $error) = FHEMCMS_NetworkScanSubnetInfo(@_);
     return $error;
 }
@@ -122,8 +122,8 @@ sub FHEMCMS_NetworkMapGet {
     my $job = $FHEMCMS_NETWORK_SCAN_JOBS{$name};
     my $status = ref($job) eq 'HASH' ? ($job->{status} // 'idle')
         : defined($data->{meta}{lastScan}) ? 'done' : 'idle';
-    my $subnet = $attr{$name}{networkScanSubnet} // '';
-    my $configured = $subnet ne '' && !defined(FHEMCMS_NetworkScanSubnetError($subnet));
+    my $subnet = ref($job) eq 'HASH' ? ($job->{subnet} // '') : ($data->{meta}{subnet} // '');
+    my $configured = $subnet ne '' && !defined(FHEMCMS_NetworkSubnetError($subnet));
     my $result = {
         status => $status,
         scanConfigured => $configured ? JSON::PP::true : JSON::PP::false,
@@ -136,10 +136,43 @@ sub FHEMCMS_NetworkMapGet {
     return JSON::PP->new->utf8->canonical->encode($result);
 }
 
+sub FHEMCMS_NetworkScanResolveSubnet {
+    my ($name, $source, $widgetId) = @_;
+    return (undef, 'Ungueltige Scanquelle') if (!defined($source) || $source !~ /\A(?:live|draft)\z/);
+    return (undef, 'Ungueltige Widget-ID') if (!FHEMCMS_ValidName($widgetId) || length($widgetId) > 64);
+    my ($dirError, $dataDir) = FHEMCMS_CreateDataDir($name, 1);
+    return (undef, $dirError) if (defined($dirError));
+    my $filename = $source eq 'draft' ? 'draft.json' : 'config.json';
+    my $path = File::Spec->catfile($dataDir, $filename);
+    return (undef, 'Symlink fuer CMS-Konfiguration ist nicht erlaubt') if (-l $path);
+    my ($text, $readError) = FHEMCMS_ReadFile($path);
+    return (undef, $readError) if (defined($readError));
+    my $config = eval { JSON::PP->new->utf8->decode($text) };
+    return (undef, 'CMS-Konfiguration enthaelt ungueltiges JSON') if ($@ || ref($config) ne 'HASH');
+    my $schema = $config->{schemaVersion};
+    return (undef, 'Network-Map-Widget benoetigt Schema 5 bis 7')
+        if (!defined($schema) || ref($schema) || $schema !~ /\A[567]\z/);
+    my $validationError = FHEMCMS_ValidateConfig($config, 0 + $schema);
+    return (undef, "CMS-Konfiguration ist ungueltig: $validationError") if (defined($validationError));
+
+    my @matches = map { $_ }
+        grep { ref($_) eq 'HASH' && ($_->{type} // '') eq 'network-map' && ($_->{id} // '') eq $widgetId }
+        map { ref($_->{widgets}) eq 'ARRAY' ? @{$_->{widgets}} : () }
+        ref($config->{pages}) eq 'ARRAY' ? @{$config->{pages}} : ();
+    return (undef, 'Network-Map-Widget wurde in der gewaehlten Konfiguration nicht gefunden')
+        if (@matches != 1);
+    my $subnet = $matches[0]{subnet};
+    my (undef, $subnetError) = FHEMCMS_NetworkScanSubnetInfo($subnet);
+    return (undef, 'Das Network-Map-Widget enthaelt keinen gueltigen privaten CIDR-Bereich')
+        if (defined($subnetError));
+    return ($subnet, undef);
+}
+
 sub FHEMCMS_NetworkScanStart {
-    my ($hash, $name) = @_;
+    my ($hash, $name, $source, $widgetId) = @_;
     return 'Ungueltiges Device' if (!FHEMCMS_ValidName($name));
-    my $subnet = $attr{$name}{networkScanSubnet} // '';
+    my ($subnet, $scopeError) = FHEMCMS_NetworkScanResolveSubnet($name, $source, $widgetId);
+    return $scopeError if (defined($scopeError));
     my (undef, $subnetError) = FHEMCMS_NetworkScanSubnetInfo($subnet);
     return $subnetError if (defined($subnetError));
     return 'Asynchroner Netzwerkscan ist nicht verfuegbar' if (!defined(&BlockingCall));
@@ -147,7 +180,7 @@ sub FHEMCMS_NetworkScanStart {
     return undef if (ref($existing) eq 'HASH' && ($existing->{status} // '') eq 'running');
 
     my $token = sha256_hex(join("\0", $name, $$, ++$FHEMCMS_NETWORK_SCAN_SEQUENCE, Time::HiRes::time()));
-    my $request = {name => $name, subnet => $subnet, token => $token};
+    my $request = {name => $name, source => $source, widgetId => $widgetId, subnet => $subnet, token => $token};
     my $arg = encode_base64(JSON::PP->new->utf8->canonical->encode($request), '');
     $FHEMCMS_NETWORK_SCAN_JOBS{$name} = {status => 'running', token => $token, subnet => $subnet};
     my $started = eval {
@@ -195,7 +228,7 @@ sub FHEMCMS_NetworkScanWorker {
     return encode_base64(JSON::PP->new->utf8->encode('{}'), '')
         if ($@ || ref($request) ne 'HASH' || !FHEMCMS_ValidName($request->{name})
             || ($request->{token} // '') !~ /\A[0-9a-f]{64}\z/
-            || defined(FHEMCMS_NetworkScanSubnetError($request->{subnet})));
+            || defined(FHEMCMS_NetworkSubnetError($request->{subnet})));
     my $startedAt = Time::HiRes::time();
     my ($devices, $error) = FHEMCMS_NetworkScanProbe($request->{subnet});
     my $result = {

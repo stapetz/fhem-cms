@@ -15,6 +15,17 @@ function validIPv4(value) {
     && Number(octet) <= 255);
 }
 
+function validPrivateSubnet(value) {
+  if (typeof value !== 'string') return false;
+  const match = /^(\d{1,3}(?:\.\d{1,3}){3})\/(2[4-9]|30)$/.exec(value);
+  if (!match || !validIPv4(match[1])) return false;
+  const octets = match[1].split('.').map(Number);
+  if (octets[0] !== 10 && !(octets[0] === 172 && octets[1] >= 16 && octets[1] <= 31)
+    && !(octets[0] === 192 && octets[1] === 168)) return false;
+  const address = ((octets[0] * 256 + octets[1]) * 256 + octets[2]) * 256 + octets[3];
+  return address % (2 ** (32 - Number(match[2]))) === 0;
+}
+
 function normalizedDevices(data) {
   const source = data?.devices;
   const entries = Array.isArray(source) ? source.map((device, index) => [String(index),device])
@@ -73,7 +84,7 @@ export class FHEMCMSNetworkMap extends LitElement {
   static properties = {
     config:{attribute:false}, data:{attribute:false}, services:{attribute:false},
     viewOnly:{type:Boolean,attribute:'view-only'}, view:{state:true},
-    editTitle:{state:true}, editShowTitle:{state:true}, error:{state:true},
+    editTitle:{state:true}, editShowTitle:{state:true}, editSubnet:{state:true}, error:{state:true},
     scanning:{state:true}, scanMessage:{state:true}, scanError:{state:true},
   };
 
@@ -109,12 +120,15 @@ export class FHEMCMSNetworkMap extends LitElement {
     :host([view-only]) [data-open-config] { display:none; }
     .example { padding:4px 8px; border:1px solid var(--cms-border,#43564a); border-radius:999px;
       color:var(--cms-muted,#a5c9b2); font-size:.75rem; white-space:nowrap; }
+    dialog[data-config-dialog] { width:min(94vw,38rem); height:auto; max-height:94dvh; overflow:auto; padding:20px; }
     dialog { width:min(96vw,1100px); height:min(92dvh,820px); max-width:none; max-height:92dvh;
       padding:0; overflow:hidden; border:1px solid var(--cms-frame,#7f8c84); border-radius:20px;
-      color:var(--cms-text,#edf4ef); background:var(--cms-dialog-surface,var(--cms-surface,#202e27)); font:inherit; }
+        color:var(--cms-text,#edf4ef); background:var(--cms-dialog-surface,var(--cms-surface,#202e27)); font:inherit; }
+      dialog[data-map-dialog] { width:min(96vw,1100px); height:min(92dvh,820px); max-width:none;
+        max-height:92dvh; padding:0; overflow:hidden; }
     dialog::backdrop { background:var(--cms-backdrop,rgb(0 0 0 / .62)); }
     .dialog-shell { display:flex; flex-direction:column; width:100%; height:100%; min-height:0; padding:16px; gap:12px; }
-    .dialog-header { display:flex; align-items:center; gap:8px; }
+    .dialog-header { display:flex; align-items:center; gap:8px; padding-right:56px; }
     .dialog-header h2 { flex:1; }
     .tools { display:flex; gap:6px; }
     .canvas { position:relative; flex:1; min-height:0; overflow:hidden; border:1px solid var(--cms-frame,#43564a);
@@ -142,15 +156,17 @@ export class FHEMCMSNetworkMap extends LitElement {
     .node-meta { fill:var(--cms-muted,#a5c9b2); font-size:13px; }
     .status { min-height:1.2em; margin:0; color:var(--cms-danger,#ff6961); }
     form { display:grid; gap:12px; }
-    form label { display:grid; gap:6px; }
-    form input:not([type=checkbox]) { min-height:48px; padding:8px 10px; border:1px solid var(--cms-frame,#43564a);
+    form label { display:grid; gap:6px; min-width:0; }
+    form input:not([type=checkbox]) { box-sizing:border-box; width:100%; min-width:0; min-height:48px; padding:8px 10px; border:1px solid var(--cms-frame,#43564a);
       border-radius:10px; color:inherit; background:var(--cms-bg,#17231e); font:inherit; }
+    form small { color:var(--cms-muted,#a5c9b2); line-height:1.4; }
     form input[type=checkbox] { width:24px; height:24px; accent-color:var(--cms-accent,#64d2ff); }
     .check { display:flex; align-items:center; gap:8px; }
     .actions { display:flex; justify-content:flex-end; gap:8px; }
     @container (width < 300px) { .summary { font-size:.72rem; } .tile { padding:8px; } }
-    @media (max-width:560px) { .dialog-shell { padding:10px; gap:8px; } dialog { width:calc(100vw - 16px); height:92dvh; }
-      .dialog-header { flex-wrap:wrap; gap:4px; } .dialog-header h2 { flex:1 0 100%; }
+    @media (max-width:560px) { .dialog-shell { padding:10px; gap:8px; } dialog[data-map-dialog] { width:calc(100vw - 16px); height:92dvh; }
+      dialog[data-config-dialog] { width:min(94vw,38rem); max-height:90dvh; padding:16px; }
+      .dialog-header { flex-wrap:wrap; gap:4px; padding-right:56px; } .dialog-header h2 { flex:1 0 100%; }
       .dialog-header .tools { gap:2px; margin-left:auto; } .legend { font-size:.72rem; } }
   `;
 
@@ -163,6 +179,7 @@ export class FHEMCMSNetworkMap extends LitElement {
     this.view = {...BASE_VIEW};
     this.editTitle = '';
     this.editShowTitle = true;
+    this.editSubnet = '';
     this.error = '';
     this.scanning = false;
     this.scanMessage = '';
@@ -171,6 +188,23 @@ export class FHEMCMSNetworkMap extends LitElement {
   }
 
   get devices() { return normalizedDevices(this.data); }
+
+  connectedCallback() {
+    super.connectedCallback();
+    void this.#loadNetworkMap();
+  }
+
+  async #loadNetworkMap() {
+    if (this.data !== null || this.loadingNetworkMap || typeof this.services?.getNetworkMap !== 'function') return;
+    this.loadingNetworkMap = true;
+    try {
+      this.data = await this.services.getNetworkMap();
+    } catch (error) {
+      this.data = {status:'error',error:error?.message || 'Netzwerkinventar konnte nicht geladen werden',devices:{}};
+    } finally {
+      this.loadingNetworkMap = false;
+    }
+  }
 
   async openMap() {
     this.view = this.#fitView();
@@ -181,6 +215,7 @@ export class FHEMCMSNetworkMap extends LitElement {
   async openConfig() {
     this.editTitle = this.config.title || '';
     this.editShowTitle = this.config.showTitle !== false;
+    this.editSubnet = this.config.subnet || '';
     this.error = '';
     await this.updateComplete;
     showCmsModal(this.renderRoot.querySelector('[data-config-dialog]'));
@@ -193,10 +228,17 @@ export class FHEMCMSNetworkMap extends LitElement {
       this.error = 'Der Titel ist ungültig (max. 64 Zeichen, keine Steuerzeichen).';
       return;
     }
+    const subnet = this.editSubnet.trim();
+    if (subnet && !validPrivateSubnet(subnet)) {
+      this.error = 'Privates, ausgerichtetes IPv4-Netz von /24 bis /30 eingeben.';
+      return;
+    }
     const next = structuredClone(this.config || {});
     if (title) next.title = title;
     else delete next.title;
     next.showTitle = this.editShowTitle;
+    if (subnet) next.subnet = subnet;
+    else delete next.subnet;
     try {
       if (typeof this.services?.saveWidget !== 'function') throw new Error('Speicherdienst fehlt.');
       await this.services.saveWidget(next);
@@ -207,17 +249,17 @@ export class FHEMCMSNetworkMap extends LitElement {
   }
 
   async #scanNetwork() {
-    if (this.scanning || this.services?.actionsAllowed !== true
+    if (this.scanning || this.services?.networkMapScanAllowed !== true
       || typeof this.services?.scanNetwork !== 'function') return;
     this.scanMessage = '';
     this.scanError = '';
-    if (this.data?.scanConfigured !== true) {
-      this.scanError = 'Vor dem Testscan am CMS-Device ein privates networkScanSubnet setzen (maximal /24).';
+    if (!validPrivateSubnet(this.config.subnet)) {
+      this.scanError = 'In den Widgeteinstellungen zuerst ein privates, ausgerichtetes IPv4-Netz von /24 bis /30 setzen.';
       return;
     }
     this.scanning = true;
     try {
-      this.data = await this.services.scanNetwork();
+      this.data = await this.services.scanNetwork(this.config.id);
       const count = Object.keys(this.data?.devices || {}).length;
       this.scanMessage = count ? `Scan abgeschlossen: ${count} Nachbarn gefunden.`
         : 'Scan abgeschlossen; keine erreichbaren Nachbarn im ARP-Cache gefunden.';
@@ -345,9 +387,9 @@ export class FHEMCMSNetworkMap extends LitElement {
             : html`<div class="empty"><strong>Noch keine Netzwerkgeräte</strong><span>Die Karte bleibt leer, bis Inventardaten verfügbar sind.</span></div>`}
           <div class="summary"><span>${devices.length} Geräte · ${online} online</span>
             <button type="button" data-scan aria-label="Einmaligen Netzwerkscan starten"
-              title=${this.data?.scanConfigured ? 'Einmaligen Netzwerkscan starten' : 'Privates Subnetz konfigurieren'}
-              ?disabled=${this.scanning || this.services?.actionsAllowed !== true
-                || typeof this.services?.scanNetwork !== 'function'}
+              title=${validPrivateSubnet(this.config.subnet) ? 'Einmaligen Netzwerkscan starten' : 'CIDR-Bereich in den Widgeteinstellungen festlegen'}
+              ?disabled=${this.scanning || this.services?.networkMapScanAllowed !== true
+                || typeof this.services?.scanNetwork !== 'function' || !validPrivateSubnet(this.config.subnet)}
               aria-busy=${this.scanning ? 'true' : 'false'} @click=${() => this.#scanNetwork()}>
               <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="2"/><path d="M5 5a10 10 0 0 0 0 14M19 5a10 10 0 0 1 0 14M8 8a6 6 0 0 0 0 8M16 8a6 6 0 0 1 0 8"/></svg></button>
             <button type="button" data-open-map aria-label="Netzwerkkarte vergrößern" title="Karte vergrößern"
@@ -364,7 +406,6 @@ export class FHEMCMSNetworkMap extends LitElement {
               <button type="button" data-zoom-out aria-label="Verkleinern" title="Verkleinern" @click=${() => this.#zoom(null,1.18)}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg></button>
               <button type="button" data-zoom-in aria-label="Vergrößern" title="Vergrößern" @click=${() => this.#zoom(null,.85)}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
               <button type="button" data-reset aria-label="Gesamtansicht" title="Gesamtansicht" @click=${() => {this.view = this.#fitView();}}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10a8 8 0 1 1 2 7M4 4v6h6"/></svg></button>
-              <button type="button" data-close aria-label="Schließen" title="Schließen" @click=${() => this.renderRoot.querySelector('[data-map-dialog]').close()}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
             </div>
           </header>
           <div class="canvas" data-pannable>
@@ -379,8 +420,13 @@ export class FHEMCMSNetworkMap extends LitElement {
       <dialog data-dialog data-config-dialog aria-label="Netzwerkkarte konfigurieren">
         <form @submit=${event => this.#saveConfig(event)}>
           <h2>Netzwerkkarte konfigurieren</h2>
-          <label>Titel<input maxlength="64" .value=${this.editTitle}
+          <label>Titel<input name="title" maxlength="64" .value=${this.editTitle}
             @input=${event => {this.editTitle = event.currentTarget.value;}}></label>
+          <label>Privater IPv4-Bereich (CIDR)
+            <input name="subnet" inputmode="numeric" autocomplete="off" placeholder="192.168.1.0/24"
+              .value=${this.editSubnet} @input=${event => {this.editSubnet = event.currentTarget.value;}}>
+            <small>Nur ausgerichtete RFC1918-Netze von /24 bis /30. Der Testscan prüft keine Ports oder Dienste.</small>
+          </label>
           <label class="check"><input type="checkbox" .checked=${this.editShowTitle}
             @change=${event => {this.editShowTitle = event.currentTarget.checked;}}> Titel anzeigen</label>
           <p class="status" role="alert">${this.error}</p>

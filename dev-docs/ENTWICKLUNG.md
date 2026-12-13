@@ -15,8 +15,10 @@ Touch-Pan und Tastaturnavigation verschieben nur die Ansicht, nicht gespeicherte
 Gerätedaten.
 
 Der erste manuelle Testscan ist absichtlich enger als das Epic-Zielbild:
-`networkScanSubnet` muss explizit auf ein ausgerichtetes RFC1918-IPv4-Netz von
-`/24` bis `/30` gesetzt werden. `set <CMS> scanNetwork` startet genau einen
+Das Widget speichert sein Scan-CIDR in `subnet`; es muss ein ausgerichtetes
+RFC1918-IPv4-Netz von `/24` bis `/30` sein. `set <CMS> scanNetwork live|draft
+<widget-id>` liest dieses Feld serverseitig aus genau der benannten
+Live-/Entwurfskonfiguration und startet genau einen
 `BlockingCall`-Worker; pro Host wird eine leere UDP-Nachbarprobe gesendet und
 anschliessend `/proc/net/arp` gelesen. Es gibt keine TCP-/Port-/Dienstsuche,
 keine automatische Wiederholung und keinen Scan beliebiger Routen. Fehlende
@@ -24,7 +26,8 @@ ARP-Eintraege werden nicht als offline interpretiert; Rollen und Verbindungen
 bleiben unbekannt, bis sie belegbar oder manuell gepflegt sind. Die Resultate
 werden atomar unter `fhem-cms-data/<Device>/network.json` gespeichert. Der
 Browser fragt beim Laden nur diesen lokalen Status ab; aktive Probes erfolgen
-ausschliesslich nach einem manuellen Klick.
+ausschliesslich nach einem manuellen Klick in der Liveansicht. Editor-, Preview-
+und Demo-Modi koennen den Scanservice nicht aufrufen.
 
 Geprueft sind Scopevalidierung, ARP-Fixtures, Workerstart/Timeoutstatus,
 Persistenz sowie Browserbedienung auf Desktop und bei 390 px. Es wurde kein

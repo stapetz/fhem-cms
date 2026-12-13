@@ -585,10 +585,12 @@ export class FhemClient {
     return result;
   }
 
-  async scanNetwork() {
+  async scanNetwork(widgetId, source) {
     if (this.demoMode) throw new Error('Netzwerkscans sind in der Demo deaktiviert');
+    if (!isValidName(widgetId) || !['live','draft'].includes(source)) throw new Error('Ungueltiges Network-Map-Widget');
     const before = await this.getNetworkMap();
-    await this.setCommand(this.cmsDevice, 'scanNetwork');
+    const startResult = await this.command(`set ${this.cmsDevice} scanNetwork ${source} ${widgetId}`);
+    if (startResult) throw new Error(startResult);
     const deadline = Date.now() + 60000;
     while (Date.now() < deadline) {
       await new Promise(resolve => setTimeout(resolve, 500));
