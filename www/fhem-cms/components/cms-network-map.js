@@ -1,4 +1,4 @@
-import { LitElement, css, html } from '../js/fcui-runtime.js';
+import { LitElement, css, html, svg } from '../js/fcui-runtime.js';
 import { showCmsModal } from '../js/modal-dialog.js';
 
 const BASE_VIEW = {x:0, y:0, width:800, height:500};
@@ -91,7 +91,7 @@ export class FHEMCMSNetworkMap extends LitElement {
   static styles = css`
     :host { display:block; min-width:0; min-height:0; container-type:inline-size; color:var(--cms-text,inherit); }
     * { box-sizing:border-box; }
-    .tile { display:flex; flex-direction:column; gap:8px; min-width:0; min-height:100%; padding:12px;
+    .tile { display:flex; flex-direction:column; gap:8px; min-width:0; min-height:0; height:100%; padding:12px;
       overflow:hidden; border:1px solid var(--cms-frame,#7f8c84); border-radius:20px;
       background:var(--cms-surface,#202e27); }
     header { display:flex; align-items:center; gap:8px; min-width:0; }
@@ -356,14 +356,14 @@ export class FHEMCMSNetworkMap extends LitElement {
         const parent = byId.get(device.parentId);
         if (!parent) return '';
         const from = positions.get(parent.id);
-        return html`<line class="edge" ?data-wlan=${device.connectionType === 'wlan'}
+        return svg`<line class="edge" ?data-wlan=${device.connectionType === 'wlan'}
           ?data-unknown=${device.connectionType === 'unknown'}
           x1=${from.x} y1=${from.y + 44} x2=${point.x} y2=${point.y - 44}></line>`;
       })}
       ${devices.map(device => {
         const point = positions.get(device.id);
         const role = ROLE_LABELS[device.role];
-        return html`<g aria-label="${device.name}, ${STATE_LABELS[device.state]}">
+        return svg`<g aria-label="${device.name}, ${STATE_LABELS[device.state]}">
           <rect class="node-card state-${device.state}" x=${point.x - 90} y=${point.y - 42} width="180" height="84" rx="16"></rect>
           <circle class="node-dot state-${device.state}" cx=${point.x - 70} cy=${point.y - 16} r="6"></circle>
           <text class="node-name" x=${point.x - 56} y=${point.y - 10}>${device.name.slice(0,24)}</text>

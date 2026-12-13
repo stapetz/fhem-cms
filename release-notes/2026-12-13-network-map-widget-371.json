@@ -8,6 +8,7 @@
     "Ohne Inventardaten zeigt die Live-Karte einen Leerzustand; Beispielgeraete erscheinen ausschliesslich in der gekennzeichneten Vorschau.",
     "Die Widgetvorschau begrenzt das SVG auf die Kachelflaeche, auch bei grossen Inventaren.",
     "FHEM-Client nutzt keinen festen Versionssuffix fuer eine veraltete Modulkopie.",
-    "Widgetdialog: ausgerichtete Textaktionen, passende Hoehe, CIDR-Beispiel."
+    "Widgetdialog: ausgerichtete Textaktionen, passende Hoehe, CIDR-Beispiel.",
+    "SVG-Geraeteknoten werden in der korrekten SVG-Struktur gerendert."
   ]
 }

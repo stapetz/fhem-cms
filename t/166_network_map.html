@@ -40,6 +40,9 @@ try {
   await map.updateComplete;
   check(map.shadowRoot.querySelector('.map-preview').querySelectorAll('.node-card').length === 4,
     'renders explicit network devices in the widget preview');
+  check([...map.shadowRoot.querySelector('.map-preview svg').querySelectorAll('*')]
+    .every(node => node.namespaceURI === 'http://www.w3.org/2000/svg'),
+  'creates every dynamic map element in the SVG namespace');
   check(map.shadowRoot.querySelector('.map-preview .example')?.textContent === 'Beispiel',
     'marks example data in the small widget preview');
   check(map.shadowRoot.querySelector('.edge[data-wlan]'), 'renders WLAN parent links as dashed connections');
@@ -53,8 +56,11 @@ try {
   await map.updateComplete;
   const mapPreview = map.shadowRoot.querySelector('.map-preview');
   const mapPreviewSvg = mapPreview.querySelector('svg');
-  check(mapPreviewSvg.getBoundingClientRect().height <= mapPreview.clientHeight + 1,
-    'large inventories stay within the visible network map tile');
+  const widgetBounds = map.getBoundingClientRect();
+  const tileBounds = map.shadowRoot.querySelector('.tile').getBoundingClientRect();
+  check(tileBounds.height <= widgetBounds.height + 1 && tileBounds.bottom <= widgetBounds.bottom + 1
+    && mapPreviewSvg.getBoundingClientRect().height <= mapPreview.clientHeight + 1,
+    'large inventories stay within the assigned network map tile');
   await map.openConfig();
   await map.updateComplete;
   const configDialog = map.shadowRoot.querySelector('[data-config-dialog]');
