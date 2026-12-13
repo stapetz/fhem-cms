@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-13",
+  "version": "1.57.4-dev",
+  "title": "Optionale Installationsstatistik (Refs #376, #377)",
+  "changes": [
+    "CMS-Devices zeigen beim ersten Aufruf eine ungepruefte Opt-in-Abfrage; die Entscheidung laesst sich ueber statisticsConsent aendern.",
+    "Aktivierte Devices rufen taeglich ein statisches GitHub-Asset ohne Installationskennung ab; der Zaehlwert misst Abrufe statt eindeutige Installationen."
+  ]
+}

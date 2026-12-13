@@ -1,0 +1,39 @@
+name: Attach fhem-cms install archive
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: write
+
+jobs:
+  archive:
+    if: ${{ !github.event.release.prerelease }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout release tag
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.release.tag_name }}
+
+      - name: Build install archive
+        env:
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: |
+          if [[ ! "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "Unsupported stable release tag: $RELEASE_TAG" >&2
+            exit 1
+          fi
+          git archive --format=zip \
+            --prefix="fhem-cms-${RELEASE_TAG}/" \
+            --output="fhem-cms-${RELEASE_TAG}.zip" \
+            "$RELEASE_TAG" README.md CHANGED controls_fhem-cms.txt \
+            FHEM/01_FHEMCMS.pm docs www/fhem-cms
+          printf '{"schemaVersion":1}\n' > fhem-cms-statistics.json
+
+      - name: Upload release asset
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: gh release upload "$RELEASE_TAG" "fhem-cms-${RELEASE_TAG}.zip" fhem-cms-statistics.json

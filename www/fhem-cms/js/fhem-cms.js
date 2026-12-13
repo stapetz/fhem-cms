@@ -1,4 +1,5 @@
 import { showCmsModal } from './modal-dialog.js';
+import { showStatisticsConsent } from './statistics-consent.js';
 import { createWidgetElement, dataFor, devicesOf, groupSnapshots, isLiveWidget } from './widget-factory.js';
 import { FhemClient, ICON_NAME, isValidName } from './fhem-client.js?v=demo1';
 import { openIconPicker } from './icon-picker.js';
@@ -2132,6 +2133,13 @@ async function startSchema5Device(client, shell, card, isSuspended) {
   workspace.append(grid);
   shell.append(workspace);
   const services = {...createSchema5WidgetServices(client), actionsAllowed:VIEW_MODE && !PREVIEW_MODE};
+  if (!PREVIEW_MODE && !client.demoMode
+    && config.pages.some(page => page.widgets.some(widget => widget.type === 'network-map'))) {
+    services.scanNetwork = () => client.scanNetwork();
+    try { services.networkMapData = await client.getNetworkMap(); }
+    catch { services.networkMapData = null; }
+    if (isSuspended()) return;
+  }
   if (SETTINGS_PREVIEW) {
     services.setCommand = services.setTarget = async () => { throw new Error('Geräteaktionen sind in der Vorschau deaktiviert'); };
   }
@@ -2187,6 +2195,7 @@ async function initializeCms() {
       await startSchema5Device(client, shell, card, () => suspended);
       if (!suspended) removeStartupListeners();
     });
+    if (!client.demoMode && !PREVIEW_MODE && !SETTINGS_PREVIEW) await showStatisticsConsent(client);
   } catch (error) {
     if (suspended) return;
     removeStartupListeners();

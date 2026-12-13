@@ -6,6 +6,33 @@ Die bekannten, nach Abhängigkeiten geordneten Umsetzungsstories stehen in der [
 Die Bestandsaufnahme und Gruppierung der Widget-Konfigurationsdialoge steht in
 [WIDGET_DIALOGS.md](./WIDGET_DIALOGS.md) (Refs #165).
 
+## Network-Map: erster Testscan (Refs #365, #367, #371)
+
+Die Netzwerkkarte ist ein read-only FCUI-Widget. Sie nimmt das versionierte
+`network.json`-Geräteobjekt an; die Vorschau markiert ihre Beispieldaten, echte
+Livekarten zeigen ohne Inventardaten einen Leerzustand. Modalzoom, Shift-Drag,
+Touch-Pan und Tastaturnavigation verschieben nur die Ansicht, nicht gespeicherte
+Gerätedaten.
+
+Der erste manuelle Testscan ist absichtlich enger als das Epic-Zielbild:
+`networkScanSubnet` muss explizit auf ein ausgerichtetes RFC1918-IPv4-Netz von
+`/24` bis `/30` gesetzt werden. `set <CMS> scanNetwork` startet genau einen
+`BlockingCall`-Worker; pro Host wird eine leere UDP-Nachbarprobe gesendet und
+anschliessend `/proc/net/arp` gelesen. Es gibt keine TCP-/Port-/Dienstsuche,
+keine automatische Wiederholung und keinen Scan beliebiger Routen. Fehlende
+ARP-Eintraege werden nicht als offline interpretiert; Rollen und Verbindungen
+bleiben unbekannt, bis sie belegbar oder manuell gepflegt sind. Die Resultate
+werden atomar unter `fhem-cms-data/<Device>/network.json` gespeichert. Der
+Browser fragt beim Laden nur diesen lokalen Status ab; aktive Probes erfolgen
+ausschliesslich nach einem manuellen Klick.
+
+Geprueft sind Scopevalidierung, ARP-Fixtures, Workerstart/Timeoutstatus,
+Persistenz sowie Browserbedienung auf Desktop und bei 390 px. Es wurde kein
+echter FHEM-Netzwerkscan aus der automatisierten Testumgebung gestartet. Offen
+bleiben sichere Scopefreigabe fuer weitere Betriebsarten/Interfaces, Service-
+Erkennung, Herstellerdaten und die vollstaendige Metadatenpflege; diese Punkte
+bleiben in #365, #366 und #367.
+
 ## Führendes Zielbild und bisheriger Stand
 
 ### Batterieübersicht (lokal, Refs #349)

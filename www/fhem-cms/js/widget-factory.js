@@ -16,6 +16,7 @@ import '../components/cms-select.js';
 import '../components/cms-link.js';
 import '../components/cms-chart.js';
 import '../components/cms-graph.js';
+import '../components/cms-network-map.js';
 import '../components/cms-calllist.js';
 import '../components/cms-weather.js';
 import '../components/cms-system-monitor.js';
@@ -47,6 +48,7 @@ const tags = new Map([
   ['fhem-volvoconnect', 'cms-volvoconnect'],
   ['fhem-chart', 'cms-chart'],
   ['fhem-graph', 'cms-graph'],
+  ['network-map', 'cms-network-map'],
   ['fhem-calllist', 'cms-calllist'],
   ['weather', 'cms-weather'],
   ['system-monitor', 'cms-system-monitor'],
@@ -62,7 +64,7 @@ const tags = new Map([
   ['fhem-link', 'cms-link'],
   ['fhem-container', 'cms-widget-container'],
 ]);
-const withoutSnapshots = new Set(['fhem-button', 'fhem-clock', 'fhem-chart', 'fhem-graph', 'fhem-link', 'fhem-slideshow', 'fhem-container', 'weather', 'system-monitor', 'battery-overview', 'reading-group']);
+const withoutSnapshots = new Set(['fhem-button', 'fhem-clock', 'fhem-chart', 'fhem-graph', 'network-map', 'fhem-link', 'fhem-slideshow', 'fhem-container', 'weather', 'system-monitor', 'battery-overview', 'reading-group']);
 const groupedSnapshots = new Set(['fhem-html', 'text', 'fhem-table', 'fhem-solarflow', 'fhem-solar-energy']);
 const readingSelectors = {
   thermostat:'select[name^="reading-"]',
@@ -122,7 +124,7 @@ function contentDevicesOf(widget) {
   }
   if (widget.type === 'fhem-chart' || widget.type === 'fhem-graph' || widget.type === 'fhem-link' || widget.type === 'weather'
     || widget.type === 'system-monitor' || widget.type === 'fhem-slideshow'
-    || widget.type === 'battery-overview' || widget.type === 'reading-group') return [];
+    || widget.type === 'battery-overview' || widget.type === 'reading-group' || widget.type === 'network-map') return [];
   if (widget.type === 'fhem-solarflow') return devicesOfSolarFlow(widget);
   if (widget.type === 'fhem-solar-energy') return solarEnergyDevices(widget);
   if (widget.type === 'fhem-html') return [...new Set([...(widget.devices || []), ...markupConditionDevices(widget.html || '')])];
@@ -176,7 +178,8 @@ export function createWidgetElement(widget, services, snapshots, viewOnly) {
         dialog.addEventListener('close', () => observer.disconnect(), {once:true});
       };
     }
-    if (!withoutSnapshots.has(widget.type)) element.data = dataFor(widget, snapshots);
+    if (widget.type === 'network-map') element.data = services?.networkMapData || null;
+    else if (!withoutSnapshots.has(widget.type)) element.data = dataFor(widget, snapshots);
   } else {
     element.className = 'cms-unsupported';
     element.textContent = `Widget-Typ „${widget.type}“ wird noch nicht angezeigt.`;

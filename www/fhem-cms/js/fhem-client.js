@@ -568,6 +568,39 @@ export class FhemClient {
     return state;
   }
 
+  async getNetworkMap() {
+    if (this.demoMode) return {status:'idle',scanConfigured:false,meta:{version:1},devices:{}};
+    const result = await this.parseJsonResult(
+      await this.command(`get ${this.cmsDevice} networkmap`), 'Die Netzwerkkarte konnte nicht geladen werden');
+    if (!result || typeof result !== 'object' || Array.isArray(result)
+      || !['idle','running','done','error'].includes(result.status)
+      || typeof result.scanConfigured !== 'boolean'
+      || !result.meta || typeof result.meta !== 'object' || Array.isArray(result.meta)
+      || !result.devices || typeof result.devices !== 'object' || Array.isArray(result.devices)
+      || Object.keys(result.devices).length > 1024
+      || (result.scanToken !== undefined && (typeof result.scanToken !== 'string'
+        || !/^[0-9a-f]{64}$/.test(result.scanToken)))) {
+      throw new Error('FHEM lieferte einen ungültigen Netzwerkinventar-Zustand');
+    }
+    return result;
+  }
+
+  async scanNetwork() {
+    if (this.demoMode) throw new Error('Netzwerkscans sind in der Demo deaktiviert');
+    const before = await this.getNetworkMap();
+    await this.setCommand(this.cmsDevice, 'scanNetwork');
+    const deadline = Date.now() + 60000;
+    while (Date.now() < deadline) {
+      await new Promise(resolve => setTimeout(resolve, 500));
+      const current = await this.getNetworkMap();
+      if (current.status === 'error') throw new Error(current.error || 'Netzwerkscan fehlgeschlagen');
+      const newResult = current.status === 'done'
+        && (current.status !== before.status || current.scanToken !== before.scanToken);
+      if (newResult) return current;
+    }
+    throw new Error('Zeitüberschreitung beim Netzwerkscan');
+  }
+
   async getBlueprints() {
     const text = await this.command(`get ${this.cmsDevice} version5blueprints`);
     const result = await this.parseJsonResult(text, 'Die Widget-Vorlagen konnten nicht gelesen werden');

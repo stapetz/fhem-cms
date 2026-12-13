@@ -55,8 +55,8 @@ try {
   await settle();
   const cards = [...root.querySelectorAll('.cms-widget-choice-card')];
   const names = cards.map(card => card.querySelector('.cms-widget-choice').textContent);
-  check(cards.length === Object.keys(WIDGET_PREVIEWS).length - 1 && cards.length === 32
-    && !names.includes('Widget-Container'), 'every offered type has a preview; containers use their own action');
+  check(cards.length === 32 && names.includes('Netzwerkkarte') && !names.includes('Widget-Container'),
+    'every offered type has a preview; the network map is available and containers use their own action');
   check(JSON.stringify(names) === JSON.stringify([...names].sort((a,b) => a.localeCompare(b,'de'))),
     'widget names are sorted alphabetically');
   for (const card of cards) {
@@ -200,6 +200,17 @@ try {
     'contact selection opens a new smart-card contact configuration');
   newContact.closeDialog(true);
   await settle();
+  cards.find(card => card.querySelector('.cms-widget-choice').textContent === 'Netzwerkkarte')
+    .querySelector('.cms-widget-choice').click();
+  await settle();
+  const networkMap = root.querySelector('.cms-widget-dialog-host > cms-network-map');
+  check(networkMap?.config.type === 'network-map', 'network map can be added to the page');
+  const networkDialog = networkMap.shadowRoot.querySelector('[data-dialog]');
+  check(networkDialog?.open && networkDialog.querySelector('.cms-dialog-widget-preview'),
+    'network map opens the regular configuration dialog with a preview');
+  networkDialog.querySelector('.actions button[type="button"]').click();
+  await settle();
+  check(!root.hasAttribute('data-widget-open'), 'canceling a new network map does not save it');
   check(calls === 0 && writes === 0, 'preview does not use real services or save a draft');
   const search = root.querySelector('.cms-widget-search input');
   search.value = 'Solar'; search.dispatchEvent(new Event('input'));

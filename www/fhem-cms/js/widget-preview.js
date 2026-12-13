@@ -58,6 +58,7 @@ export const WIDGET_PREVIEWS = {
     {chartType:'line',aggregation:'last',range:'24h',granularity:'auto',
       series:[{device:'Vorschau',reading:'temperature',label:'Temperatur',source:'auto',color:'#3b82f6'},
         {device:'Vorschau',reading:'humidity',label:'Luftfeuchte',source:'auto',color:'#f59e0b'}]}],
+  'network-map': ['Zeigt eine interaktive, rein lesende Netzwerk-Topologie.', {}],
   'fhem-calllist': ['Zeigt Anrufe mit Status, Kontakt, Zeit und Dauer.',
     {device:'Vorschau',limit:5,columns:['state','party','timestamp','duration']}],
   'fhem-solarflow': ['Zeigt den aktuellen Energiefluss zwischen Solaranlage, Haus, Netz und Speicher.',
@@ -131,6 +132,12 @@ export function createWidgetPreview(type, title) {
     ? 'smart-card' : type === 'light-card' ? 'fhem-switch' : type;
   const config = {id:'preview',type:storedType,title,...structuredClone(fields)};
   const element = createWidgetElement(config, services, snapshots, true);
+  if (type === 'network-map') element.data = {example:true,devices:[
+    {id:'router',name:'Router',ip:'192.168.1.1',role:'gateway',state:'online'},
+    {id:'access-point',name:'Access Point',ip:'192.168.1.2',role:'ap',state:'online',parentId:'router'},
+    {id:'fhem',name:'FHEM-Server',ip:'192.168.1.10',role:'server',state:'online',parentId:'router'},
+    {id:'camera',name:'Kamera',ip:'192.168.1.30',role:'camera',state:'unknown',parentId:'access-point',connectionType:'wlan'},
+  ]};
   element.inert = true;
   element.setAttribute('aria-hidden', 'true');
   return {element, description};

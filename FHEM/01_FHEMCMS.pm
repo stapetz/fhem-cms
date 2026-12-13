@@ -23,6 +23,8 @@ require File::Spec->catfile(File::Basename::dirname(File::Spec->rel2abs(__FILE__
 require File::Spec->catfile(File::Basename::dirname(File::Spec->rel2abs(__FILE__)), 'lib', 'FHEMCMS', 'Weather.pm');
 require File::Spec->catfile(File::Basename::dirname(File::Spec->rel2abs(__FILE__)), 'lib', 'FHEMCMS', 'LogIndex.pm');
 require File::Spec->catfile(File::Basename::dirname(File::Spec->rel2abs(__FILE__)), 'lib', 'FHEMCMS', 'LogIndexJobs.pm');
+require File::Spec->catfile(File::Basename::dirname(File::Spec->rel2abs(__FILE__)), 'lib', 'FHEMCMS', 'Statistics.pm');
+require File::Spec->catfile(File::Basename::dirname(File::Spec->rel2abs(__FILE__)), 'lib', 'FHEMCMS', 'NetworkScan.pm');
 require File::Spec->catfile(File::Basename::dirname(File::Spec->rel2abs(__FILE__)), 'lib', 'FHEMCMS', 'FTUI.pm');
 require File::Spec->catfile(File::Basename::dirname(File::Spec->rel2abs(__FILE__)), 'lib', 'FHEMCMS', 'FUIPImport.pm');
 require File::Spec->catfile(File::Basename::dirname(File::Spec->rel2abs(__FILE__)), 'lib', 'FHEMCMS', 'WidgetTree.pm');
@@ -58,7 +60,7 @@ sub FHEMCMS_Initialize {
     $modHash->{SetFn} = 'FHEMCMS_Set';
     $modHash->{AttrFn} = 'FHEMCMS_Attr';
     $modHash->{FW_summaryFn} = 'FHEMCMS_Summary';
-    $modHash->{AttrList} = 'adminMenu:0,1 dbLog fileLog historySource:auto,dblog,filelog ' . ($readingFnAttributes // '');
+    $modHash->{AttrList} = 'adminMenu:0,1 statisticsConsent:0,1 networkScanSubnet dbLog fileLog historySource:auto,dblog,filelog ' . ($readingFnAttributes // '');
     $data{FWEXT}{'/fhemcms-assets'}{FUNC} = 'FHEMCMS_AssetDownload';
     $data{FWEXT}{'/fhemcms-images'}{FUNC} = 'FHEMCMS_AssetImage';
     $data{FWEXT}{'/fhemcms-admin'}{FUNC} = 'FHEMCMS_AdminEndpoint';
@@ -69,6 +71,13 @@ sub FHEMCMS_Attr {
     return 'adminMenu erwartet 0 oder 1'
         if ($command eq 'set' && $attribute eq 'adminMenu'
             && (!defined($value) || $value !~ /\A[01]\z/));
+    return 'statisticsConsent erwartet 0 oder 1'
+        if ($command eq 'set' && $attribute eq 'statisticsConsent'
+            && (!defined($value) || $value !~ /\A[01]\z/));
+    return FHEMCMS_NetworkScanSubnetError($value)
+        if ($command eq 'set' && $attribute eq 'networkScanSubnet');
+    FHEMCMS_StatisticsConfigure($main::defs{$name}, $command eq 'set' && $value eq '1')
+        if ($attribute eq 'statisticsConsent' && ref($main::defs{$name}) eq 'HASH');
     return undef;
 }
 
@@ -112,12 +121,15 @@ sub FHEMCMS_Define {
     }
 
     $hash->{STATE} = 'defined';
+    FHEMCMS_StatisticsConfigure($hash, ($main::attr{$name}{statisticsConsent} // '') eq '1');
     FHEMCMS_LogIndexSchedule();
     return undef;
 }
 
 sub FHEMCMS_Undef {
     my ($hash) = @_;
+    FHEMCMS_StatisticsConfigure($hash, 0);
+    FHEMCMS_NetworkScanCancel($hash);
     if (defined(&RemoveInternalTimer) && !grep {
         $_ ne ($hash->{NAME} // '') && ref($main::defs{$_}) eq 'HASH'
             && ($main::defs{$_}{TYPE} // '') eq 'FHEMCMS'
@@ -189,6 +201,18 @@ sub FHEMCMS_Get {
         my $basePath = $main::FW_ME || '/fhem';
         $basePath =~ s{/$}{};
         return $basePath . '/fhem-cms/' . $name . '/index.html';
+    }
+
+    if ($cmd eq 'statisticsconsent') {
+        return 'statisticsconsent erwartet keine Parameter' if (@args);
+        return 'Ungueltiges Device' if (!FHEMCMS_ValidName($name));
+        return 'unset' if (!exists($main::attr{$name}{statisticsConsent}));
+        return $main::attr{$name}{statisticsConsent};
+    }
+
+    if ($cmd eq 'networkmap') {
+        return 'networkmap erwartet keine Parameter' if (@args);
+        return FHEMCMS_NetworkMapGet($name);
     }
 
     if ($cmd eq 'layoutformat') {
@@ -323,7 +347,7 @@ sub FHEMCMS_Get {
         return JSON::PP->new->utf8->encode([FHEMCMS_ListIcons()]);
     }
 
-    return 'Unknown argument ' . $cmd . ', choose one of url:noArg config:noArg draft:noArg status:noArg backups:noArg media:noArg assets:noArg icons:noArg logreadings logdevices systemlogs:noArg ftuisources ftuidevices:noArg fuipmigration history weather weathergeocode weatherdevices:noArg weatherstations weathertemperature layoutformat:noArg migrationstate:noArg migrationpreview migrationbackups:noArg migrationrestorepreview version5state:noArg version6state:noArg version5blueprints:noArg';
+    return 'Unknown argument ' . $cmd . ', choose one of url:noArg statisticsconsent:noArg networkmap:noArg config:noArg draft:noArg status:noArg backups:noArg media:noArg assets:noArg icons:noArg logreadings logdevices systemlogs:noArg ftuisources ftuidevices:noArg fuipmigration history weather weathergeocode weatherdevices:noArg weatherstations weathertemperature layoutformat:noArg migrationstate:noArg migrationpreview migrationbackups:noArg migrationrestorepreview version5state:noArg version6state:noArg version5blueprints:noArg';
 }
 
 # Abgelehnte Schreibbefehle werden mit Befehl und Fehlertext protokolliert, nie mit den uebergebenen Inhalten.
@@ -331,7 +355,7 @@ sub FHEMCMS_Set {
     my ($hash, $name, $cmd, @args) = @_;
     my $result = FHEMCMS_SetCommand($hash, $name, $cmd, @args);
     if (defined($result) && length($result) && defined($cmd)
-        && $cmd =~ /\A(?:config|draft|restore|publish|discard|media|magicmedia|magicmediacleanup|magicmediarelease|purge|rebuild|version[56]draft|version5blueprints|migrationcommit|layoutupgrade)\z/
+        && $cmd =~ /\A(?:config|draft|restore|publish|discard|media|magicmedia|magicmediacleanup|magicmediarelease|purge|rebuild|scanNetwork|version[56]draft|version5blueprints|migrationcommit|layoutupgrade)\z/
         && !($cmd eq 'layoutupgrade' && $result =~ /\A\{.*"schemaVersion":5\}\z/)
         && !($cmd eq 'migrationcommit'
             && $result =~ /\A\{"backup":"config\.json\.\d{8}-\d{6}(?:-\d+)?\.bak"\}\z/)
@@ -346,6 +370,21 @@ sub FHEMCMS_Set {
 sub FHEMCMS_SetCommand {
     my ($hash, $name, $cmd, @args) = @_;
     $cmd //= '';
+
+    if ($cmd eq 'statisticsconsent') {
+        return 'statisticsconsent erwartet 0 oder 1' if (@args != 1);
+        return 'Ungueltiger Wert fuer statisticsConsent' if ($args[0] !~ /\A[01]\z/);
+        return 'Ungueltiges Device' if (!FHEMCMS_ValidName($name));
+        my $error = CommandAttr(undef, "$name statisticsConsent $args[0]");
+        return $error if (defined($error));
+        FHEMCMS_StatisticsConfigure($hash, $args[0] eq '1');
+        return undef;
+    }
+
+    if ($cmd eq 'scanNetwork') {
+        return 'scanNetwork erwartet keine Parameter' if (@args);
+        return FHEMCMS_NetworkScanStart($hash, $name);
+    }
 
     if ($cmd eq 'purge') {
         return 'purge erwartet den Device-Namen als Bestaetigung' if (@args != 1);
@@ -518,7 +557,7 @@ sub FHEMCMS_SetUsage {
         splice(@backups, $FHEMCMS_USAGE_BACKUPS) if (@backups > $FHEMCMS_USAGE_BACKUPS);
     }
     my $restore = @backups ? 'restore:' . join(',', @backups) : 'restore';
-    return "config draft publish:noArg discard:noArg $restore rebuild:noArg media purge layoutupgrade:noArg version5blueprints";
+    return "config draft publish:noArg discard:noArg $restore rebuild:noArg media purge statisticsconsent:0,1 scanNetwork:noArg layoutupgrade:noArg version5blueprints";
 }
 
 sub FHEMCMS_Summary {
@@ -1246,9 +1285,12 @@ sub FHEMCMS_ValidateConfig {
                             || $widget->{type} eq 'system-monitor' || $widget->{type} eq 'smart-card' || $widget->{type} eq 'fhem-gauge'
                             || $widget->{type} eq 'battery-overview' || $widget->{type} eq 'reading-group'
                             || $widget->{type} eq 'fhem-light' || $widget->{type} eq 'fhem-slideshow'
+                            || $widget->{type} eq 'network-map'
                             || ($widgetTree && $widget->{type} eq 'fhem-container')))));
 
             if ($widget->{type} eq 'fhem-container') {
+                $err = $widgetExact->($widget, 'Widget', ['id', 'type', 'grid'], ['title', 'showTitle']);
+            } elsif ($widget->{type} eq 'network-map') {
                 $err = $widgetExact->($widget, 'Widget', ['id', 'type', 'grid'], ['title', 'showTitle']);
             } elsif ($widget->{type} eq 'text') {
                 my $body = exists($widget->{html}) ? 'html' : 'markdown';
@@ -1509,6 +1551,7 @@ sub FHEMCMS_ValidateConfig {
             } elsif ($widget->{type} ne 'battery-overview' && $widget->{type} ne 'fhem-clock' && $widget->{type} ne 'fhem-slideshow' && $widget->{type} ne 'fhem-table' && $widget->{type} ne 'fhem-solar-energy'
                 && $widget->{type} ne 'fhem-graph'
                 && $widget->{type} ne 'fhem-container'
+                && $widget->{type} ne 'network-map'
                 && !($widget->{type} eq 'fhem-solarflow' && !exists($widget->{device}))) {
                 return 'Ungueltiger Wert fuer device' if (!$isName->($widget->{device}));
             }
@@ -1524,7 +1567,8 @@ sub FHEMCMS_ValidateConfig {
             }
             if ($widget->{type} eq 'text' || $widget->{type} eq 'fhem-html' || $widget->{type} eq 'fhem-link'
                 || $widget->{type} eq 'weather' || $widget->{type} eq 'system-monitor'
-                || $widget->{type} eq 'battery-overview' || $widget->{type} eq 'reading-group') {
+                || $widget->{type} eq 'battery-overview' || $widget->{type} eq 'reading-group'
+                || $widget->{type} eq 'network-map') {
                 # keine weiteren Felder
             } elsif ($widget->{type} eq 'fhem-button') {
                 return 'Ungueltiger Wert fuer command' if (!$isName->($widget->{command}));
@@ -4785,6 +4829,19 @@ Define a device with <code>define &lt;name&gt; fhemcms</code>, then use its
 <a href="https://github.com/stapetz/fhem-cms/blob/main/docs/ANWENDER.md">user guide</a>
 for setup, editing and updates. Editing URLs are not an access-control boundary;
 use FHEMWEB and FHEM permissions.</p>
+<p>FHEM community discussion:
+<a href="https://forum.fhem.de/index.php?topic=145824.0">fhem-cms forum thread</a>.</p>
+<p>Optional usage statistics are disabled by default and require explicit consent
+in the CMS. The daily request contains no device, reading, configuration or
+installation identifier; GitHub can see the requesting IP address. Its counter
+measures requests, not unique installations. These anonymous request counts help
+plan maintenance and prioritize improvements that benefit the FHEM community.
+Existing devices can use
+<code>attr &lt;name&gt; statisticsConsent 1</code> to opt in or
+<code>attr &lt;name&gt; statisticsConsent 0</code> to opt out.</p>
+<p>The read-only Network Map is available as a page widget. Until network
+inventory data is available, live pages show an empty state; example devices
+appear only in the labelled widget preview.</p>
 
 =end html
 
@@ -4797,6 +4854,13 @@ use FHEMWEB and FHEM permissions.</p>
   Navigation. Jedes FHEMCMS-Device verwaltet eigene Inhalte, Entwuerfe und Bilder.
   Der Zugriff erfolgt ueber FHEMWEB; es gibt keine separate CMS-Anmeldung.
   Berechtigungen und Zugriffsschutz werden in FHEM/FHEMWEB eingerichtet.</p>
+    <p>Die Auswahl der Hilfe richtet sich nach FHEMs globalem
+    <code>language</code>-Attribut, nicht nach der Browser-Sprache. Einmalig die
+    deutsche Vollhilfe mit <code>help &lt;name&gt; de</code> oeffnen; global mit
+    <code>attr global language DE</code> auf Deutsch umstellen. Bei
+    <code>autosave 0</code> die Aenderung mit <code>save</code> sichern.</p>
+    <p>Forum und Fragen:
+    <a href="https://forum.fhem.de/index.php?topic=145824.0">FHEM-Forum: fhem-cms</a>.</p>
 
   <a id="FHEMCMSdefine"></a>
   <h4>Define</h4>
@@ -4813,6 +4877,15 @@ use FHEMWEB and FHEM permissions.</p>
   <ul>
     <li><code>set &lt;name&gt; rebuild</code>: erzeugt die Startseite mit aktuellen
     Asset-Verweisen neu. Gespeicherte Seiten und Widgets bleiben erhalten.</li>
+    <li><code>set &lt;name&gt; statisticsconsent 1|0</code>: speichert die
+    freiwillige Zustimmung zur taeglichen Statistikabfrage. Standard ist aus;
+    <code>0</code> widerruft sie und stoppt geplante Abrufe.</li>
+    <li><code>set &lt;name&gt; scanNetwork</code>: startet manuell einen einzelnen,
+    begrenzten Nachbarschaftsscan. Er erfordert das explizit gesetzte Attribut
+    <code>networkScanSubnet</code>, verwendet nur private IPv4-Netze bis /24
+    und prueft keine Ports oder Dienste. Im BlockingCall-Worker wird pro Host
+    eine leere UDP-Nachbarprobe gesendet und anschliessend Linux
+    <code>/proc/net/arp</code> gelesen. Es gibt keine automatische Wiederholung.</li>
     <li><code>set &lt;name&gt; layoutupgrade</code>: stellt aeltere Layoutdaten auf
     Schema 5 um. Live und vorhandener Entwurf werden getrennt gesichert;
     Positionen und Groessen werden neu vergeben. Vorher Daten sichern.</li>
@@ -4848,6 +4921,11 @@ use FHEMWEB and FHEM permissions.</p>
   <h4>Get</h4>
   <ul>
     <li><code>get &lt;name&gt; url</code>: URL der CMS-Homepage.</li>
+        <li><code>get &lt;name&gt; statisticsconsent</code>: liefert
+        <code>unset</code>, <code>0</code> oder <code>1</code> fuer die
+        Statistikzustimmung.</li>
+        <li><code>get &lt;name&gt; networkmap</code>: liest Scanstatus, letztes
+        Ergebnis und Netzbereich fuer das Network-Map-Widget.</li>
     <li><code>get &lt;name&gt; status</code>: zeigt an, ob ein Entwurf vorhanden ist.</li>
     <li><code>get &lt;name&gt; backups</code>: verfuegbare Konfigurationssicherungen.</li>
     <li><code>get &lt;name&gt; media</code>: gespeicherte Bilder.</li>
@@ -4877,6 +4955,15 @@ use FHEMWEB and FHEM permissions.</p>
   <a id="FHEMCMSattr"></a>
   <h4>Attribute</h4>
   <ul>
+        <li><code>statisticsConsent 0|1</code>: freiwillige taegliche Statistik;
+        fehlt das Attribut oder steht es auf <code>0</code>, werden keine Abrufe
+        gesendet. <code>1</code> aktiviert sie. <code>deleteattr &lt;name&gt;
+        statisticsConsent</code> setzt auf nicht entschieden zurueck; beim naechsten
+        CMS-Aufruf erscheint die ungepruefte Zustimmungsabfrage erneut.</li>
+        <li><code>networkScanSubnet &lt;private-IPv4-CIDR&gt;</code>: erforderlicher
+        ausdruecklicher Scanbereich, z. B. <code>192.168.1.0/24</code>. Erlaubt sind
+        nur private, ausgerichtete Netzadressen von /24 bis /30 (maximal 254 Hosts).
+        Ohne Attribut und nach dessen Loeschung wird kein Scan gestartet.</li>
     <li><code>historySource auto|dblog|filelog</code>: bevorzugte Quelle fuer
     Diagrammdaten; <code>auto</code> waehlt eine verfuegbare Quelle.</li>
     <li><code>dbLog &lt;DbLog-Device&gt;</code>: DbLog-Quelle fuer historische Werte.</li>
@@ -4902,7 +4989,13 @@ use FHEMWEB and FHEM permissions.</p>
   Bildwechsel werden im Widgetdialog eingestellt. Bebilderte Anleitungen:
   <a href="https://github.com/stapetz/fhem-cms/wiki/Einrichtungsassistent">Einrichtung</a>
   und <a href="https://github.com/stapetz/fhem-cms/wiki/Bild-anzeigen-und-Slideshow">Bildgalerie</a>.</p>
-  <p>Das <b>Anzeigeinstrument</b> zeigt ein numerisches Reading als Balken
+    <p>Die read-only <b>Netzwerkkarte</b> kann als Widget eingefuegt werden.
+    Ohne Inventardaten zeigt sie auf der Live-Seite einen Leerzustand; die
+    gekennzeichnete Vorschau verwendet ausschliesslich Beispieldaten. Im Modal
+    stehen Mausrad und Zoomknopfe, <code>Shift</code> + Ziehen und Pfeiltasten
+    zum Navigieren bereit. Unbekannte Rollen und Verbindungen werden nicht als
+    bestaetigt dargestellt.</p>
+    <p>Das <b>Anzeigeinstrument</b> zeigt ein numerisches Reading als Balken
   oder Halbkreis und sendet keine Geraetebefehle. In <b>Containern</b> lassen
   sich Widgets direkt anordnen und zwischen Container und Seitenflaeche
   verschieben. Device- und Readingfelder oeffnen ihre Auswahl direkt;

@@ -1,0 +1,10 @@
+{
+  "date": "2026-12-13",
+  "version": "1.57.4-dev",
+  "title": "Netzwerkkarte als Widget (Refs #371)",
+  "changes": [
+    "Die read-only Netzwerkkarte kann ueber Einfuegen hinzugefuegt werden und bietet im Modal Zoom sowie Shift-Ziehen zum Verschieben.",
+    "Ein manueller Testscan erfordert ein explizites privates /24- bis /30-Netz, nutzt eine UDP-Nachbarprobe und liest ARP ohne Port- oder Dienstsuche.",
+    "Ohne Inventardaten zeigt die Live-Karte einen Leerzustand; Beispielgeraete erscheinen ausschliesslich in der gekennzeichneten Vorschau."
+  ]
+}

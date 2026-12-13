@@ -60,6 +60,56 @@ Fehlt die Live-Konfiguration in einem bereits vorhandenen Datenverzeichnis oder
 fehlt bei einer vorhandenen Startseite das ganze Datenverzeichnis, werden die
 Daten nicht neu angelegt: In diesem Fall die Sicherung prüfen und wiederherstellen.
 
+## Optionale Installationsstatistik
+
+Die Statistik ist standardmäßig ausgeschaltet. Beim ersten CMS-Aufruf erscheint
+eine ungeprüfte Zustimmung; erst nach aktivem Anhaken und Bestätigen sendet das
+Device einmal täglich einen Abruf an ein kleines GitHub-Release-Asset. Dabei
+werden keine Geräte, Readings, Konfigurationen oder eindeutigen
+Installationskennungen übertragen. GitHub kann die abrufende IP-Adresse
+technisch sehen. Der Asset-Zähler misst Abrufe, nicht eindeutige Installationen;
+mehrere CMS-Devices können daher mehrere Abrufe erzeugen. Die freiwillige
+Zustimmung hilft, die Nutzung des CMS besser einzuschätzen, Wartungsaufwand zu
+planen und die Weiterentwicklung an den Bedürfnissen der FHEM-Community
+auszurichten.
+
+Bei bestehenden Installationen lässt sich die Zustimmung am CMS-Device setzen:
+
+```text
+attr CMS statisticsConsent 1
+```
+
+Mit `attr CMS statisticsConsent 0` wird sie widerrufen. Mit
+`deleteattr CMS statisticsConsent` wird die Einstellung entfernt; die Statistik
+bleibt aus und die Abfrage erscheint beim nächsten CMS-Aufruf erneut.
+
+## Erster Network-Map-Testscan
+
+Der erste Scan ist eine manuelle, begrenzte Bestandsaufnahme fuer die
+Netzwerkkarte. Er ist nicht automatisch aktiviert. Vor dem Einfuegen des
+Widgets den privaten Netzbereich am FHEMCMS-Device festlegen, zum Beispiel:
+
+```text
+attr CMS networkScanSubnet 192.168.1.0/24
+```
+
+Erlaubt sind ausgerichtete RFC1918-IPv4-Netze von `/24` bis `/30` (hoechstens
+254 Zieladressen). Danach im CMS **Netzwerkkarte** ueber **Einfuegen → Widget**
+hinzufuegen und den einmaligen Scan ueber das Scan-Symbol starten. Das Modul
+sendet im Hintergrund pro Adresse eine leere UDP-Nachbarprobe und liest danach
+die Linux-ARP-Tabelle `/proc/net/arp`. Es werden keine Ports oder Dienste
+geprueft und keine Folgescans gestartet. Der FHEM-Prozess braucht keinen
+Root-Zugriff; FHEM muss aber auf einem System mit `/proc/net/arp` laufen und
+das konfigurierte Netz lokal erreichen koennen.
+
+Gefundene Nachbarn werden pro CMS-Device in
+`fhem-cms-data/<Device>/network.json` gespeichert. Nur Eintraege aus der
+aktuellen ARP-Tabelle gelten als online; fehlende Eintraege werden nicht als
+offline behauptet. Fuer einen anderen Bereich das Attribut zuerst aendern und
+die CMS-Seite neu laden. Mit `deleteattr CMS networkScanSubnet` ist kein Scan
+mehr moeglich. Ein leerer Scan kann bedeuten, dass das Betriebssystem keine
+aktuellen ARP-Eintraege hat oder `/proc/net/arp` nicht bereitstellt.
+
 ## Von FTUI nach fhem-cms umsteigen
 
 **Zurückgestellt:** Der FTUI-/FUIP-Migrationsassistent wird derzeit überarbeitet

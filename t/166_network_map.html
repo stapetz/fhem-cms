@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="de" data-cms-theme="liquid-glass">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Netzwerkkarte</title>
+<link rel="stylesheet" href="../www/fhem-cms/css/fhem-cms.css">
+<pre id="result">RUNNING</pre>
+<script type="module">
+import '../www/fhem-cms/components/cms-network-map.js';
+const output = document.querySelector('#result');
+let checks = 0;
+const check = (condition, message) => { if (!condition) throw new Error(message); checks++; };
+const settle = () => new Promise(resolve => setTimeout(resolve, 30));
+const view = svg => svg.getAttribute('viewBox').split(/\s+/).map(Number);
+const devices = {
+  'AA:00:00:00:00:01':{mac:'AA:00:00:00:00:01',hostname:'Router',ip:'192.168.1.1',role:'gateway',online:true},
+  'AA:00:00:00:00:02':{mac:'AA:00:00:00:00:02',customName:'FHEM-Server',ip:'192.168.1.10',role:'server',online:true,
+    parentMac:'AA:00:00:00:00:01',connectionType:'lan'},
+  'AA:00:00:00:00:03':{mac:'AA:00:00:00:00:03',customName:'Kamera',ip:'192.168.1.30',role:'camera',online:false,
+    parentMac:'AA:00:00:00:00:01',connectionType:'wlan'},
+  'AA:00:00:00:00:04':{mac:'AA:00:00:00:00:04',hostname:'Unbekanntes Gerät',ip:'192.168.1.40',role:'unmapped',
+    parentMac:'AA:00:00:00:00:01',connectionType:'unmapped'},
+};
+try {
+  const map = document.createElement('cms-network-map');
+  map.config = {id:'map',type:'network-map',title:'Netzwerkkarte'};
+  map.data = {example:true,status:'idle',scanConfigured:true,devices};
+  let scanCalls = 0;
+  map.services = {actionsAllowed:true,scanNetwork:async () => {
+    scanCalls++;
+    return {...map.data,status:'done'};
+  }};
+  map.style.cssText = 'display:block;width:min(700px,calc(100vw - 32px));height:340px';
+  document.body.append(map);
+  await map.updateComplete;
+  check(map.shadowRoot.querySelector('.map-preview').querySelectorAll('.node-card').length === 4,
+    'renders explicit network devices in the widget preview');
+  check(map.shadowRoot.querySelector('.map-preview .example')?.textContent === 'Beispiel',
+    'marks example data in the small widget preview');
+  check(map.shadowRoot.querySelector('.edge[data-wlan]'), 'renders WLAN parent links as dashed connections');
+  check(map.shadowRoot.querySelector('.edge[data-unknown]')
+    && map.shadowRoot.querySelector('.node-card.state-unknown'), 'unknown relationships and states remain neutral');
+  map.shadowRoot.querySelector('[data-scan]').click();
+  await settle();
+  check(scanCalls === 1 && map.data.status === 'done', 'scan button refreshes the map from its authorized service');
+  map.shadowRoot.querySelector('[data-open-map]').click();
+  await settle();
+  const dialog = map.shadowRoot.querySelector('[data-map-dialog]');
+  check(dialog.open, 'opens the map in its modal');
+  check(dialog.querySelector('.example')?.textContent === 'Beispiel', 'labels preview data as example');
+  const bounds = dialog.getBoundingClientRect();
+  check(bounds.right <= innerWidth + 1 && bounds.bottom <= innerHeight + 1, 'modal fits the viewport');
+  const header = dialog.querySelector('.dialog-header');
+  const titleBounds = header.querySelector('h2').getBoundingClientRect();
+  const badgeBounds = header.querySelector('.example').getBoundingClientRect();
+  const toolsBounds = header.querySelector('.tools').getBoundingClientRect();
+  const overlaps = (a,b) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+  check(header.scrollWidth <= header.clientWidth + 1 && !overlaps(titleBounds,toolsBounds)
+    && !overlaps(badgeBounds,toolsBounds), 'modal title, example badge and controls do not overlap');
+  const svg = dialog.querySelector('[data-modal-svg]');
+  check(svg, 'renders the interactive modal canvas');
+  const original = view(svg);
+  dialog.querySelector('[data-zoom-in]').click();
+  await map.updateComplete;
+  check(view(svg)[2] < original[2], 'zoom-in reduces the visible viewBox');
+  dialog.querySelector('[data-reset]').click();
+  await map.updateComplete;
+  check(view(svg)[2] === 800 && view(svg)[3] >= 500, 'reset restores the full canvas');
+  const beforeKeyboard = view(svg);
+  svg.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowRight',bubbles:true}));
+  await map.updateComplete;
+  check(view(svg)[0] !== beforeKeyboard[0], 'arrow keys pan the focused canvas');
+  dialog.querySelector('[data-reset]').click();
+  await map.updateComplete;
+  const canvas = svg.getBoundingClientRect();
+  const pointer = (type, x, buttons) => svg.dispatchEvent(new PointerEvent(type, {bubbles:true,
+    pointerId:21,pointerType:'mouse',isPrimary:true,button:0,buttons,shiftKey:true,
+    clientX:x,clientY:canvas.top + canvas.height / 2}));
+  const beforePan = view(svg);
+  pointer('pointerdown',canvas.left + canvas.width / 2,1);
+  pointer('pointermove',canvas.left + canvas.width / 2 + 40,1);
+  pointer('pointerup',canvas.left + canvas.width / 2 + 40,0);
+  await map.updateComplete;
+  check(view(svg)[0] !== beforePan[0], 'Shift+drag pans the visible canvas');
+  dialog.querySelector('[data-close]').click();
+  check(!dialog.open, 'close button closes the map modal');
+
+  const empty = document.createElement('cms-network-map');
+  empty.config = {id:'empty',type:'network-map'};
+  empty.data = null;
+  document.body.append(empty);
+  await empty.updateComplete;
+  check(empty.shadowRoot.querySelector('.empty')?.textContent.includes('Noch keine Netzwerkgeräte'),
+    'missing inventory renders an explicit empty state');
+  output.textContent = JSON.stringify({checks});
+  output.dataset.result = 'pass';
+} catch (error) {
+  output.textContent = JSON.stringify({error:error.stack || String(error),checks});
+  output.dataset.result = 'fail';
+}
+</script>
+</html>
