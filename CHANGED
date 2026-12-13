@@ -6,6 +6,16 @@
   Installationskennung ab; der Zaehlwert misst Abrufe statt eindeutige
   Installationen.
 
+2026-12-13 - 1.57.4-dev: Netzwerkkarte: Hersteller und Dienst-Logos
+- Hersteller aus der MAC-Adresse: Basisliste mit Rollenvorschlag, neue Rolle
+  Medien.
+- Hersteller-DB aktualisieren laedt die Wireshark-Liste im Hintergrund, max.
+  woechentlich.
+- Manuell gewaehlte Rollen bleiben vor Vorschlaegen geschuetzt.
+- Dienste mit App-Typ und Vorschlaegen im Dialog; Logos an Diensten und
+  Geraeteknoten.
+- Externe Logo- und Katalogabrufe nur mit attr allowExternalLookups 1.
+
 2026-12-13 - 1.57.4-dev: Netzwerkkarte als Widget (Refs #371)
 - Die read-only Netzwerkkarte nutzt eine Ansicht mit responsiven Spalten,
   Inline-Zoom und Shift-Ziehen.
@@ -25,10 +35,10 @@
 - Scanstatus zeigt Spinner; Klick oeffnet Details mit editierbarer Rolle und
   Parent.
 - Live und Edit speichern Namen und LAN/WLAN-Parents gemeinsam pro CMS.
-- Bestaetigte Parents bilden einen Baum; nicht zugeordnete Geraete bleiben
-  separat.
-- FritzSmart-Mesh: explizite read-only Auswahl, eindeutige
-  Namen-/UID-Zuordnung.
+- Bestaetigte Parents als Baum; offline Markdownexport der Topologie.
+- Dienste manuell oder per Klick-Erkennung; Tab/Dialog/Smart; Markdownexport.
+- FritzSmart-Mesh: read-only UID-Zuordnung, MAC-only Switch/Powerline-Details
+  per lanDeviceInfo.
 - Rollensymbole; FHEM-Matches nur exakt/read-only, kein Dienstscan.
 - Schema-4-Editor/Upgrade entfernt; Restore fuer Schemas 5 bis 7.
 
