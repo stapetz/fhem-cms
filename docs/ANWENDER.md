@@ -131,14 +131,87 @@ kann Hersteller- und Mesh-Status liefern; `meshInfo` sagt nicht zuverlässig,
 ob ein direkter Link LAN oder WLAN ist. Unbekannte Verbindungstypen bleiben
 gepunktet, bis sie manuell oder durch eine passende Routerauskunft bestätigt
 werden. Rollen können im Gerätedialog gepflegt werden; Symbol und lesbare Rolle
-werden gemeinsam angezeigt. Dienste oder offene Ports werden nicht erkannt
-oder gescannt.
+werden gemeinsam angezeigt. Scan und Meshabgleich erkennen oder prüfen keine
+Dienste oder offenen Ports; das geschieht nur auf ausdrücklichen Klick im
+Gerätedialog (siehe unten).
+
+Mesh-Geräte ohne IP-Adresse bleiben als Router-Knoten im Baum sichtbar. Beim
+Öffnen ihrer Details fragt das CMS gezielt `lanDeviceInfo` für die bereits
+bekannte Mesh-UID ab. So kann beispielsweise ein Switch nur mit MAC oder ein
+Powerline-Gerät mit `DEVTYPE=plc` angezeigt werden. Die Angaben werden nicht ins
+Inventar geschrieben; es werden keine Ports geprüft.
 
 Beim Öffnen der Gerätedetails wird außerdem lesend nach passenden FHEM-Devices
 gesucht. Dafür werden nur gültige MAC-, IPv4- und Hostnamefelder exakt verglichen;
 Teiltreffer werden ignoriert. Mehrere Treffer erscheinen als mehrdeutig und
 werden nicht automatisch verbunden. Typ und FHEM-Zustand erscheinen nur, wenn
 sie vorliegen; die Zuordnung wird nicht gespeichert.
+
+Im Gerätedialog lassen sich Dienste mit einem Namen und einer expliziten absoluten
+HTTP(S)-URL manuell eintragen. Jeder Eintrag muss ausdrücklich bestätigt werden;
+Zugangsdaten, Query-Strings und Fragmente sind nicht erlaubt. Ein Klick öffnet den
+Dienst wahlweise in einem neuen Tab mit `noopener` oder in einem isolierten Dialog.
+Der Dialog bietet einen Tab-Fallback, falls die Zielseite keine Einbettung zulässt.
+Ohne Klick wird die URL nicht aufgerufen. Der Startmodus **Smart** öffnet den
+Dialog und weicht direkt auf einen neuen Tab aus, wenn für den Dienst bekannt
+ist, dass er das Einbetten blockiert.
+
+**Web-UI automatisch erkennen** im Gerätedialog erspart das Abtippen: Erst nach
+dem Klick fragt der FHEM-Server im Hintergrund einzelne HTTP(S)-Ports der
+gespeicherten privaten IPv4-Adresse genau dieses Geräts ab. Ohne Angabe sind
+das zwölf übliche Ports (80, 443, 3000, 5000, 5001, 8006, 8080, 8081, 8083,
+8123, 8443, 9000); optional lassen sich bis zu zwölf eigene Ports oder eine URL
+auf diesem Gerät angeben. Gelesen werden nur Statuszeile, Antwortkopf und
+Seitentitel der Startseite; es werden keine Zugangsdaten gesendet. Gefundene
+Oberflächen werden sofort als bestätigte Dienste mit Startmodus Smart
+gespeichert und als „Automatisch erkannt“ gekennzeichnet. Passt ein Treffer zu
+einem vorhandenen Eintrag, bleiben dessen Name, URL und Startmodus unverändert;
+ergänzt werden nur die erkannten Angaben (Anwendungstyp, Webserver, Einbettbarkeit,
+Favicon-Adresse). Der vorgeschlagene Name stammt aus Seitentitel oder Port und
+kann falsch sein – bitte prüfen und bei Bedarf umbenennen oder entfernen. Die
+Erkennung läuft nie automatisch, wiederholt sich nicht und prüft keine anderen
+Geräte oder Netze. Nicht gespeicherte Dienständerungen im Dialog müssen vorher
+gespeichert werden.
+
+**Hersteller:** Aus den ersten drei Bytes der MAC-Adresse ergänzt das CMS den
+Hersteller. Eine mitgelieferte Basisliste kennt typische Smart-Home- und
+Heimnetz-Hersteller und schlägt zusätzlich eine Geräterolle vor (zum Beispiel
+Smart Home, NAS, Gateway, Access Point, Medien oder Server). Der Vorschlag
+ersetzt nur die Rollen „Unbekannt“ und „Client“. Wer im Gerätedialog bewusst
+eine andere Rolle wählt, behält sie dauerhaft. Ein bereits eingetragener
+Hersteller wird nie überschrieben.
+
+Die Schaltfläche **Hersteller-DB aktualisieren** (Datenbank-Symbol neben dem
+Scan) lädt die vollständige, öffentliche Herstellerliste von Wireshark
+(rund 40.000 Einträge) auf den FHEM-Server und ergänzt fehlende Hersteller.
+Dabei werden keine Gerätedaten übertragen. Unter der Karte steht der Stand,
+etwa „Hersteller-DB: 40.418 Hersteller (Stand: 13.12.2026)“ oder „nur
+Basis-Liste aktiv“. Wireshark aktualisiert die Liste wöchentlich; ein erneuter
+Klick innerhalb einer Woche lädt deshalb nichts neu, ergänzt aber neu
+gefundene Geräte. Alternativ: `set <CMS> updateOuiDb`; der Stand steht im
+Reading `ouiDbStatus`. Zufällige (private) MAC-Adressen von Smartphones lassen
+sich keinem Hersteller zuordnen.
+
+**Logos und App-Typ:** Jeder Dienst kann einen App-Typ tragen (zum Beispiel
+`home-assistant`, `grafana`); automatisch erkannte Dienste bringen ihn mit.
+Im Dienstformular schlägt das Feld **App-Typ** beim Tippen passende Apps vor.
+Ohne weitere Freigabe stammen die Vorschläge aus der mitgelieferten App-Liste
+und Dienste zeigen ein Standardsymbol.
+
+Mit `attr <CMS> allowExternalLookups 1` (Standard: aus) lädt FHEM das Logo
+eines App-Typs einmalig aus dem Projekt „Dashboard Icons“ über jsDelivr,
+speichert es im CMS-Datenverzeichnis und zeigt es an den Diensten und auf der
+Gerätekarte. Zusätzlich lädt der Browser für die App-Suche die Icon-Liste von
+GitHub (sieben Tage im Browser zwischengespeichert) und Logo-Vorschauen von
+jsDelivr. Übertragen wird dabei nur der Name der App, keine Geräteadresse;
+GitHub und jsDelivr sehen jedoch die IP-Adresse des FHEM-Servers bzw. des
+Browsers. Gibt es kein passendes Logo, bleibt das Standardsymbol.
+
+Über **Netzwerkdokumentation herunterladen** erzeugt die Karte eine lokale
+Markdown-Datei mit Inventar, bestätigten Parents, FritzSmart-Details und
+eindeutigen FHEM-Zuordnungen sowie bestätigten manuellen Dienstnamen und URLs.
+Unbekannte oder mehrdeutige Werte bleiben gekennzeichnet. Der Export lädt nichts
+hoch und löst selbst keine Port- oder Diensterkennung aus.
 
 Nur Eintraege aus der aktuellen ARP-Tabelle gelten als online; fehlende
 Eintraege werden nicht als offline behauptet. Ein leerer Scan kann bedeuten,

@@ -2087,8 +2087,14 @@ async function startSchema5Device(client, shell, card, isSuspended) {
     services.getNetworkMap = () => client.getNetworkMap();
     services.scanNetwork = widgetId => client.scanNetwork(widgetId, VIEW_MODE ? 'live' : 'draft');
     services.updateNetworkDevice = device => client.updateNetworkDevice(device);
+    services.probeNetworkServices = (mac, options) => client.probeNetworkServices(mac, options);
+    services.updateOuiDb = () => client.updateOuiDb();
+    services.getServiceIcons = () => client.getServiceIcons();
+    services.cacheServiceIcons = slugs => client.cacheServiceIcons(slugs);
+    services.serviceIconUrl = slug => client.serviceIconUrl(slug);
     services.getFritzSmartDevices = () => client.getFritzSmartDevices();
     services.getFritzSmartMesh = deviceName => client.getFritzSmartMesh(deviceName);
+    services.getFritzSmartLanDeviceInfo = (deviceName, uid) => client.getFritzSmartLanDeviceInfo(deviceName, uid);
   }
   if (!VIEW_MODE) {
     const root = document.createElement('section');

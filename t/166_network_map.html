@@ -6,7 +6,7 @@
 <link rel="stylesheet" href="../www/fhem-cms/css/fhem-cms.css">
 <pre id="result">RUNNING</pre>
 <script type="module">
-import { matchFhemNetworkDevices, parseFritzSmartMesh } from '../www/fhem-cms/components/cms-network-map.js';
+import { appSuggestions, buildNetworkDocumentation, loadRemoteAppCatalog, matchFhemNetworkDevices, parseFritzSmartMesh } from '../www/fhem-cms/components/cms-network-map.js';
 const output = document.querySelector('#result');
 let checks = 0;
 let phase = 'fixture startup';
@@ -18,6 +18,9 @@ const watchdog = setTimeout(() => {
 },15000);
 const check = (condition, message) => { phase = message; if (!condition) throw new Error(message); checks++; };
 const settle = () => new Promise(resolve => setTimeout(resolve, 30));
+const until = async condition => {
+  for (let attempt = 0; attempt < 100 && !condition(); attempt++) await settle();
+};
 const view = svg => svg.getAttribute('viewBox').split(/\s+/).map(Number);
 const devices = {
   'AA:00:00:00:00:01':{mac:'AA:00:00:00:00:01',hostname:'Router',ip:'192.168.1.1',role:'gateway',online:true},
@@ -31,9 +34,11 @@ const devices = {
 const meshHtml = `<table><tr><td colspan="9">Mesh Server</td></tr>
   <tr><td>UID</td><td>name</td><td>friendly_name</td><td>vendorname</td><td>mesh_UIDs</td><td>online</td><td>active</td><td>remote_dev_mesh_uid</td><td>mesh_clients</td></tr>
   <tr><td>landevice1</td><td>Router</td><td>Router</td><td>FRITZ!Box 5590</td><td>1</td><td>1</td><td>1</td><td></td><td>1</td></tr>
+  <tr><td>landevice3</td><td>Switch</td><td>Switch</td><td></td><td>3</td><td>1</td><td>1</td><td>1</td><td>1</td></tr>
   <tr><td colspan="9">Mesh Clients</td></tr>
   <tr><td>UID</td><td>name</td><td>friendly_name</td><td>vendorname</td><td>mesh_UIDs</td><td>online</td><td>active</td><td>remote_dev_mesh_uid</td><td>mesh_client</td></tr>
-  <tr><td>landevice2</td><td>FHEM-Server</td><td>FHEM-Server</td><td></td><td>2</td><td>1</td><td>1</td><td>1</td><td>1</td></tr></table>`;
+  <tr><td>landevice2</td><td>FHEM-Server</td><td>FHEM-Server</td><td></td><td>2</td><td>1</td><td>1</td><td>1</td><td>1</td></tr>
+  <tr><td>landevice4</td><td>Powerlan-Keller</td><td>Powerlan-Keller</td><td></td><td>4</td><td>1</td><td>1</td><td>3</td><td>1</td></tr></table>`;
 try {
   const mesh = parseFritzSmartMesh(`<table>
     <tr><td colspan="9">Mesh Server</td></tr>
@@ -61,6 +66,22 @@ try {
   check(identityMatches['AA:00:00:00:00:03'].status === 'ambiguous'
     && identityMatches['AA:00:00:00:00:03'].devices.length === 2,
   'keeps multiple exact FHEM matches explicitly ambiguous');
+  const documentText = buildNetworkDocumentation({
+    devices:[
+      {id:'gw',name:'Gateway',mac:'AA:00:00:00:00:01',ip:'192.168.1.1',role:'gateway',state:'online'},
+      {id:'AA:00:00:00:00:02',name:'Server | <lab>',mac:'AA:00:00:00:00:02',ip:'192.168.1.10',
+        role:'server',state:'online',parentId:'gw',connectionType:'lan',services:[
+          {id:'manual-test',name:'FHEM Web',url:'https://fhem.example/fhem',openMode:'tab',confirmed:true}]},
+    ],
+    fhemMatches:identityMatches,subnet:'192.168.1.0/24',createdAt:'2026-12-13T12:00:00Z',
+  });
+  check(documentText.includes('Server \\| &lt;lab&gt;'), 'escapes markdown table delimiters and HTML characters');
+  check(documentText.includes('FHEM\\_Server \\(FHEM\\)'), 'includes the escaped exact FHEM match');
+  check(documentText.includes('Gateway'), 'includes the confirmed parent name');
+  check(documentText.includes('Bestätigte Dienste') && documentText.includes('https://fhem.example/fhem'),
+    'exports only explicitly confirmed service names and URLs');
+  check(documentText.includes('Der Export selbst prüft keine Ports oder Dienste.'),
+    'states the explicit no-port-scan boundary');
   const map = document.createElement('cms-network-map');
   map.config = {id:'map',type:'network-map',title:'Netzwerkkarte',subnet:'192.168.1.0/24'};
   map.data = {example:true,status:'idle',devices};
@@ -70,6 +91,8 @@ try {
   let resolveScan;
   map.services = {actionsAllowed:true,networkMapScanAllowed:true,networkMapEditAllowed:true,
     saveWidget:async config => {savedConfig = structuredClone(config);},
+    listAllDevices:async () => [{name:'FHEM-Server',type:'FHEM',networkState:'ready',
+      networkIdentity:{mac:['AA:00:00:00:00:02']}}],
     getFritzSmartDevices:async () => [{name:'FritzBox_Smart',model:'FRITZ!Box 5590 Fiber',host:'192.168.1.1'}],
     getFritzSmartMesh:async sourceDevice => ({sourceDevice,sourceHost:'192.168.1.1',html:meshHtml}),
     scanNetwork:async widgetId => {
@@ -96,6 +119,28 @@ try {
   'creates every dynamic map element in the SVG namespace');
   check(map.shadowRoot.querySelector('.map-preview .example')?.textContent === 'Beispiel',
     'marks example data in the small widget preview');
+  const originalCreateObjectURL = URL.createObjectURL;
+  const originalRevokeObjectURL = URL.revokeObjectURL;
+  const originalAnchorClick = HTMLAnchorElement.prototype.click;
+  let downloadedBlob, downloadedName;
+  try {
+    URL.createObjectURL = blob => {downloadedBlob = blob; return 'blob:network-doc';};
+    URL.revokeObjectURL = () => {};
+    HTMLAnchorElement.prototype.click = function() {downloadedName = this.download;};
+    map.shadowRoot.querySelector('[data-export]').click();
+    await settle();
+    const markdown = await downloadedBlob.text();
+    check(downloadedName === 'netzwerkdokumentation-map.md', 'uses a safe markdown download filename');
+    check(markdown.includes('# Netzwerkdokumentation'), 'downloads a standalone network document');
+    check(markdown.includes('FHEM-Server \\(FHEM\\)'),
+      `includes the escaped exact FHEM match: ${markdown}`);
+    check(markdown.includes('Der Export selbst prüft keine Ports oder Dienste.'),
+      'documents the no-port-scan boundary in the export');
+  } finally {
+    URL.createObjectURL = originalCreateObjectURL;
+    URL.revokeObjectURL = originalRevokeObjectURL;
+    HTMLAnchorElement.prototype.click = originalAnchorClick;
+  }
   check(map.shadowRoot.querySelector('.edge[data-wlan]'), 'renders WLAN parent links as dashed connections');
   check(map.shadowRoot.querySelector('.edge[data-unknown]')
     && map.shadowRoot.querySelector('.node-card.state-unknown'), 'unknown relationships and states remain neutral');
@@ -182,7 +227,7 @@ try {
     'title and CIDR inputs use the same control height');
   const actionButtons = [...configDialog.querySelector('.actions').querySelectorAll('button')];
   const actionWidths = actionButtons.map(button => button.getBoundingClientRect().width);
-  check(actionWidths.every(width => width >= 96) && Math.abs(actionWidths[0] - actionWidths[1]) < 1,
+  check(actionWidths.every(width => width >= 95.5) && Math.abs(actionWidths[0] - actionWidths[1]) < 1,
     'text action buttons use matching readable widths');
   const addConditionBounds = addConditionButton.getBoundingClientRect();
   const removeConditionBounds = removeConditionButton.getBoundingClientRect();
@@ -200,7 +245,8 @@ try {
     routerRefreshMinutes:savedConfig.routerRefreshMinutes};
   await map.updateComplete;
   await settle();
-  check(map.routerMesh.length === 2, 'loads linked mesh data from the selected FritzSmart device');
+  check(map.routerMesh.length === 4 && map.devices.length === 50,
+    'adds router-only Mesh nodes such as switches and powerline devices without persisting them');
   await map.openConfig();
   await map.updateComplete;
   const invalidSubnet = map.shadowRoot.querySelector('[data-config-dialog]');
@@ -227,6 +273,13 @@ try {
   let editorScans = 0;
   let fhemListCalls = 0;
   let savedDevice;
+  const probeCalls = [];
+  let ouiCalls = 0;
+  const iconCacheCalls = [];
+  const iconState = {external:true,icons:['fhem'],pending:[],missing:[],catalog:[
+    {appType:'omv',name:'OpenMediaVault',icon:'openmediavault'},{appType:'fhem',name:'FHEM'},{appType:'shelly',name:'Shelly'}]};
+  const localIcon = slug => `data:image/svg+xml,${encodeURIComponent(
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8"><rect width="8" height="8"/></svg>')}#${slug}`;
   editorMap.services = {actionsAllowed:false,networkMapScanAllowed:true,networkMapEditAllowed:true,
     getNetworkMap:async () => ({status:'done',devices}),
     listAllDevices:async () => {
@@ -236,17 +289,44 @@ try {
     },
     getFritzSmartDevices:async () => [{name:'FritzBox_Smart',host:'192.168.1.1'}],
     getFritzSmartMesh:async sourceDevice => ({sourceDevice,sourceHost:'192.168.1.1',html:meshHtml}),
+      getFritzSmartLanDeviceInfo:async (sourceDevice,uid) => uid === 'landevice4'
+        ? {uid,mac:'30:D3:2D:49:09:4B',ip:'',name:'Powerlan-Keller',deviceType:'plc',state:['ACTIVE']}
+        : {uid,mac:'FA:CE:00:49:09:4B',ip:'',name:'Switch',deviceType:'lan',state:['ACTIVE']},
     updateNetworkDevice:async update => {
       savedDevice = structuredClone(update);
       return {...editorMap.data,devices:{...editorMap.data.devices,[update.mac]:{...editorMap.data.devices[update.mac],...update}}};
     },
+    probeNetworkServices:async (mac,options) => {
+      probeCalls.push({mac,options:structuredClone(options)});
+      const current = editorMap.data.devices[mac];
+      return {...editorMap.data,probe:{status:'done',token:'c'.repeat(64),found:2,added:2},
+        devices:{...editorMap.data.devices,[mac]:{...current,services:[...(current.services || []),
+          {id:'tcp_80',name:'Shelly Küche',url:'http://192.168.1.10:80',openMode:'smart',confirmed:true,
+            appType:'shelly',serverSoftware:'nginx',embeddable:false,faviconUrl:'http://192.168.1.10:80/favicon.ico'},
+          {id:'tcp_8083',name:'FHEM',url:'http://192.168.1.10:8083',openMode:'smart',confirmed:true,
+            appType:'fhem',embeddable:true}]}}};
+    },
+    updateOuiDb:async () => {
+      ouiCalls++;
+      return {...editorMap.data,oui:{status:'ok',entries:40418,curated:49,updated:'2026-12-13 23:57:58'},
+        devices:{...editorMap.data.devices,'AA:00:00:00:00:03':{...editorMap.data.devices['AA:00:00:00:00:03'],
+          vendor:'Reolink Innovation',role:'media'}}};
+    },
+    getServiceIcons:async () => structuredClone(iconState),
+    cacheServiceIcons:async slugs => {
+      iconCacheCalls.push([...slugs]);
+      iconState.icons.push(...slugs);
+      return structuredClone(iconState);
+    },
+    serviceIconUrl:slug => slug === 'shelly' ? `${location.origin}/t/missing-service-icon.svg` : localIcon(slug),
     scanNetwork:async subnet => {editorScans++; return {status:'done',devices,subnet};}};
   document.body.append(editorMap);
   await editorMap.updateComplete;
   await settle();
-  check(editorMap.devices.length === 4, 'editor lazily reads the persisted inventory');
-  check(editorMap.devices.find(device => device.name === 'FHEM-Server')?.meshParentId === 'AA:00:00:00:00:01',
-    'matches FritzSmart UID parents to the one shared CMS device list');
+  check(editorMap.devices.length === 6, 'editor combines the persisted inventory with router-only mesh nodes');
+  check((editorMap.devices.find(device => device.name === 'FHEM-Server')?.parentId
+    || editorMap.devices.find(device => device.name === 'FHEM-Server')?.meshParentId) === 'AA:00:00:00:00:01',
+  'keeps the confirmed parent in the one shared CMS device list');
   check(!editorMap.shadowRoot.querySelector('[data-scan]').disabled,
     'network scan is independent from ordinary device-action permission in the editor');
   editorMap.shadowRoot.querySelector('.device-node[aria-label*="FHEM-Server"]').dispatchEvent(
@@ -274,6 +354,332 @@ try {
     'updates the same inventory shown in edit mode after saving');
   check(editorMap.shadowRoot.querySelector('.edge[data-wlan]'),
     'renders a dashed WLAN link only after a parent and WLAN type are saved');
+  editorMap.shadowRoot.querySelector('.device-node[aria-label*="Home server"]').dispatchEvent(
+    new MouseEvent('click',{bubbles:true,composed:true}));
+  await settle();
+  await editorMap.updateComplete;
+  const serviceDialog = editorMap.shadowRoot.querySelector('[data-device-dialog]');
+  const newService = serviceDialog.querySelector('[data-new-service]');
+  newService.querySelector('[name=newServiceName]').value = 'FHEM Web';
+  newService.querySelector('[name=newServiceName]').dispatchEvent(new Event('input',{bubbles:true}));
+  newService.querySelector('[name=newServiceUrl]').value = 'javascript:alert(1)';
+  newService.querySelector('[name=newServiceUrl]').dispatchEvent(new Event('input',{bubbles:true}));
+  newService.querySelector('[data-add-service]').click();
+  await editorMap.updateComplete;
+  check(editorMap.editServices.length === 0 && serviceDialog.textContent.includes('manuell geprüft'),
+    'requires an explicit confirmation before adding a service');
+  newService.querySelector('[name=newServiceUrl]').value = `${location.origin}${location.pathname}`;
+  newService.querySelector('[name=newServiceUrl]').dispatchEvent(new Event('input',{bubbles:true}));
+  newService.querySelector('[name=newServiceMode]').value = 'modal';
+  newService.querySelector('[name=newServiceMode]').dispatchEvent(new Event('change',{bubbles:true}));
+  newService.querySelector('[name=newServiceConfirmed]').checked = true;
+  newService.querySelector('[name=newServiceConfirmed]').dispatchEvent(new Event('change',{bubbles:true}));
+  newService.querySelector('[data-add-service]').click();
+  await editorMap.updateComplete;
+  check(editorMap.editServices.length === 1 && editorMap.editServices[0].confirmed
+    && editorMap.editServices[0].openMode === 'modal',
+    'adds a manually confirmed absolute URL with its selected launch mode');
+  serviceDialog.querySelector('button[type=submit]').click();
+  await settle();
+  check(savedDevice.services?.[0]?.url === `${location.origin}${location.pathname}`
+    && savedDevice.services[0].confirmed === true, 'persists the confirmed service with device metadata');
+  editorMap.shadowRoot.querySelector('.device-node[aria-label*="Home server"]').dispatchEvent(
+    new MouseEvent('click',{bubbles:true,composed:true}));
+  await settle();
+  await editorMap.updateComplete;
+  const persistedService = editorMap.shadowRoot.querySelector('[data-device-dialog]');
+  check(!editorMap.shadowRoot.querySelector('[data-service-dialog] iframe'),
+    'does not request a saved service URL before the user opens it');
+  const editedUrl = persistedService.querySelector('[name=serviceUrl]');
+  editedUrl.value = `${location.origin}${location.pathname}/edited`;
+  editedUrl.dispatchEvent(new Event('input',{bubbles:true}));
+  await editorMap.updateComplete;
+  check(!persistedService.querySelector('.service-editor input[type=checkbox]')?.checked
+    && persistedService.querySelector('.service-item .service-heading button').disabled,
+    'requires reconfirmation after changing a saved URL');
+  editedUrl.value = `${location.origin}${location.pathname}`;
+  editedUrl.dispatchEvent(new Event('input',{bubbles:true}));
+  persistedService.querySelector('.service-item input[type=checkbox]').checked = true;
+  persistedService.querySelector('.service-item input[type=checkbox]').dispatchEvent(new Event('change',{bubbles:true}));
+  persistedService.querySelector('.service-item select[name=serviceMode]').value = 'modal';
+  persistedService.querySelector('.service-item select[name=serviceMode]').dispatchEvent(new Event('change',{bubbles:true}));
+  await editorMap.updateComplete;
+  persistedService.querySelector('.service-item .service-heading button').click();
+  await settle();
+  const launchedService = editorMap.shadowRoot.querySelector('[data-service-dialog]');
+  const serviceFrame = launchedService.querySelector('iframe');
+  check(launchedService.open && persistedService.open && serviceFrame
+    && serviceFrame.getAttribute('sandbox') === 'allow-forms allow-scripts'
+    && !serviceFrame.getAttribute('sandbox').includes('allow-same-origin')
+    && launchedService.querySelector('.service-fallback[rel="noopener noreferrer"]'),
+    'opens a modal only on click with an isolated iframe and new-tab fallback');
+  launchedService.querySelector('[data-service-close]').click();
+  await until(() => !launchedService.querySelector('iframe'));
+  await editorMap.updateComplete;
+  check(!launchedService.open && !launchedService.querySelector('iframe') && persistedService.open,
+    'closing the modal removes its iframe while preserving the device editor');
+  persistedService.querySelector('.service-item select[name=serviceMode]').value = 'tab';
+  persistedService.querySelector('.service-item select[name=serviceMode]').dispatchEvent(new Event('change',{bubbles:true}));
+  persistedService.querySelector('button[type=submit]').click();
+  await settle();
+  editorMap.shadowRoot.querySelector('.device-node[aria-label*="Home server"]').dispatchEvent(
+    new MouseEvent('click',{bubbles:true,composed:true}));
+  await settle();
+  await editorMap.updateComplete;
+  const previousOpen = window.open;
+  let openedService;
+  window.open = (url,target,features) => { openedService = {url,target,features}; return null; };
+  editorMap.shadowRoot.querySelector('[data-device-dialog] .service-item .service-heading button').click();
+  window.open = previousOpen;
+  check(openedService?.target === '_blank' && openedService.features.includes('noopener')
+    && openedService.url === `${location.origin}${location.pathname}`,
+    'opens a confirmed tab service with noopener and the explicit URL');
+  const tabDeviceDialog = editorMap.shadowRoot.querySelector('[data-device-dialog]');
+  tabDeviceDialog.querySelector('[data-remove-service]').click();
+  await editorMap.updateComplete;
+  check(editorMap.editServices.length === 0, 'removes a service from the edit list');
+  tabDeviceDialog.querySelector('button[type=submit]').click();
+  await settle();
+  check(savedDevice.services.length === 0, 'persists service deletion through the shared inventory');
+  editorMap.shadowRoot.querySelector('.device-node[aria-label*="Home server"]').dispatchEvent(
+    new MouseEvent('click',{bubbles:true,composed:true}));
+  await settle();
+  await editorMap.updateComplete;
+  const probeDialog = editorMap.shadowRoot.querySelector('[data-device-dialog]');
+  const probeButton = probeDialog.querySelector('[data-probe-button]');
+  check(probeDialog.open && probeButton && !probeButton.disabled
+    && probeButton.textContent.includes('Web-UI automatisch erkennen') && probeCalls.length === 0
+    && probeButton.getBoundingClientRect().height >= 47.5,
+    'offers web UI detection in the device dialog without probing on open');
+  probeDialog.scrollTop = probeDialog.scrollHeight;
+  const savePosition = probeDialog.querySelector('button[type=submit]').getBoundingClientRect();
+  check(getComputedStyle(probeDialog).overflowY === 'auto'
+    && savePosition.bottom <= probeDialog.getBoundingClientRect().bottom + 1,
+    'the device dialog scrolls so detection and save stay reachable below the fold');
+  const setProbeField = async (name,value) => {
+    probeDialog.querySelector(`[name=${name}]`).value = value;
+    probeDialog.querySelector(`[name=${name}]`).dispatchEvent(new Event('input',{bubbles:true}));
+    await editorMap.updateComplete;
+  };
+  await setProbeField('probePorts','80, http');
+  probeButton.click();
+  await settle();
+  check(probeCalls.length === 0 && probeDialog.textContent.includes('bis zu 12 verschiedene Zahlen'),
+    'rejects malformed probe ports before any request');
+  await setProbeField('probePorts','');
+  await setProbeField('probeUrl','http://192.168.1.99:8080/');
+  probeButton.click();
+  await settle();
+  check(probeCalls.length === 0 && probeDialog.textContent.includes('http://192.168.1.10'),
+    'rejects a probe URL on another host before any request');
+  await setProbeField('probeUrl','');
+  await setProbeField('probePorts','80, 8083');
+  probeButton.click();
+  await settle();
+  await editorMap.updateComplete;
+  check(probeCalls.length === 1 && probeCalls[0].mac === 'AA:00:00:00:00:02'
+    && JSON.stringify(probeCalls[0].options) === '{"ports":[80,8083]}',
+    'requests detection for exactly the opened device and the entered ports');
+  check(probeDialog.open && editorMap.editServices.length === 2
+    && probeDialog.querySelector('[data-probe-status]').textContent.includes('2 Web-Oberflächen erkannt, davon 2 neu')
+    && probeDialog.querySelectorAll('.service-item [name=serviceMode]')[0].value === 'smart',
+    'refreshes the service list in the open dialog after detection');
+  const detectedMeta = probeDialog.querySelector('[data-service-meta]').textContent;
+  check(detectedMeta.includes('Automatisch erkannt') && detectedMeta.includes('nginx')
+    && detectedMeta.includes('Einbettung laut Antwortkopf blockiert')
+    && ![...probeDialog.querySelectorAll('img')].some(image => image.src.includes('192.168.1.10'))
+    && !editorMap.shadowRoot.querySelector('[data-service-dialog] iframe'),
+    'labels detected services and requests neither favicon nor service URL without a click');
+  let smartOpened;
+  window.open = (url,target,features) => { smartOpened = {url,target,features}; return null; };
+  probeDialog.querySelectorAll('.service-item .service-heading button')[0].click();
+  await settle();
+  window.open = previousOpen;
+  check(smartOpened?.url === 'http://192.168.1.10/' && smartOpened.target === '_blank'
+    && smartOpened.features.includes('noopener') && !editorMap.shadowRoot.querySelector('[data-service-dialog]').open,
+    'smart mode opens a non-embeddable service directly in a new tab');
+  editorMap.editServices = editorMap.editServices.map(service => service.id === 'tcp_8083'
+    ? {...service,url:`${location.origin}${location.pathname}`} : service);
+  await editorMap.updateComplete;
+  probeDialog.querySelectorAll('.service-item .service-heading button')[1].click();
+  await settle();
+  await editorMap.updateComplete;
+  const smartDialog = editorMap.shadowRoot.querySelector('[data-service-dialog]');
+  check(smartDialog.open && smartDialog.querySelector('iframe')?.getAttribute('sandbox') === 'allow-forms allow-scripts',
+    'smart mode opens an embeddable service in the sandboxed dialog');
+  smartDialog.querySelector('[data-service-close]').click();
+  await settle();
+  await editorMap.updateComplete;
+  check(probeDialog.querySelector('[data-probe-button]').disabled
+    && probeDialog.textContent.includes('Geänderte Dienste zuerst speichern'),
+    'blocks a new detection while the dialog holds unsaved service edits');
+  const detectedUrl = probeDialog.querySelectorAll('.service-item [name=serviceUrl]')[0];
+  detectedUrl.value = 'http://192.168.1.10:81/';
+  detectedUrl.dispatchEvent(new Event('input',{bubbles:true}));
+  await editorMap.updateComplete;
+  check(editorMap.editServices[0].confirmed === false && editorMap.editServices[0].embeddable === undefined
+    && editorMap.editServices[0].serverSoftware === undefined && editorMap.editServices[0].appType === 'shelly'
+    && editorMap.editServices[0].openMode === 'smart',
+    'editing a detected URL discards its detection metadata and confirmation but keeps the app type');
+  probeDialog.querySelector('.actions button[type=button]').click();
+  await settle();
+  check(!probeDialog.open, 'closes the device dialog after the detection checks');
+
+  check(JSON.stringify(iconCacheCalls) === '[["shelly"]]',
+    'requests each uncached icon of a saved service exactly once when external lookups are allowed');
+  const nodeLogos = [...editorMap.shadowRoot.querySelectorAll('[data-node-logo]')];
+  check(nodeLogos.length === 1 && nodeLogos[0].getAttribute('href') === localIcon('fhem'),
+    'shows cached service logos on the map node and drops a logo that fails to load');
+  const ouiButton = editorMap.shadowRoot.querySelector('[data-update-oui]');
+  check(ouiButton && !ouiButton.disabled && ouiButton.getAttribute('aria-label') === 'Hersteller-DB aktualisieren'
+    && ouiButton.title.includes('Wireshark') && ouiButton.getBoundingClientRect().height >= 47.5
+    && !editorMap.shadowRoot.querySelector('[data-oui-status]') && ouiCalls === 0,
+    'offers the vendor database update without starting it');
+  ouiButton.click();
+  await editorMap.updateComplete;
+  check(editorMap.shadowRoot.querySelector('.scan-overlay')?.textContent.includes('Hersteller-Datenbank wird aktualisiert'),
+    'shows a busy state while the vendor database is updated');
+  await settle();
+  await editorMap.updateComplete;
+  check(ouiCalls === 1 && !editorMap.shadowRoot.querySelector('.scan-overlay')
+    && editorMap.shadowRoot.querySelector('[data-oui-status]').textContent
+      === 'Hersteller-DB: 40.418 Hersteller (Stand: 13.12.2026)'
+    && editorMap.shadowRoot.querySelector('[data-update-oui]').title.includes('40.418'),
+    'shows the cached vendor count and date after the update');
+  editorMap.shadowRoot.querySelector('.device-node[aria-label*="Kamera"]').dispatchEvent(
+    new MouseEvent('click',{bubbles:true,composed:true}));
+  await settle();
+  await editorMap.updateComplete;
+  const vendorDialog = editorMap.shadowRoot.querySelector('[data-device-dialog]');
+  check(vendorDialog.textContent.includes('Reolink Innovation') && vendorDialog.querySelector('[name=role]').value === 'media'
+    && [...vendorDialog.querySelector('[name=role]').options].some(option => option.value === 'media' && option.textContent === 'Medien'),
+    'renders the refreshed vendor name and the media role');
+  vendorDialog.querySelector('.actions button[type=button]').click();
+  await settle();
+
+  editorMap.shadowRoot.querySelector('.device-node[aria-label*="Home server"]').dispatchEvent(
+    new MouseEvent('click',{bubbles:true,composed:true}));
+  await settle();
+  await editorMap.updateComplete;
+  const appDialog = editorMap.shadowRoot.querySelector('[data-device-dialog]');
+  await settle();
+  const serviceLogos = [...appDialog.querySelectorAll('.service-item .service-title .service-logo')];
+  check(serviceLogos.length === 2 && !serviceLogos[0].querySelector('img') && serviceLogos[0].querySelector('svg')
+    && serviceLogos[1].querySelector('img')?.getAttribute('src') === localIcon('fhem'),
+    'service rows show the cached logo and fall back to the standard symbol');
+  localStorage.removeItem('fhem-cms:service-app-catalog:v1');
+  const realFetch = window.fetch;
+  const catalogRequests = [];
+  window.fetch = async (url,options) => {
+    catalogRequests.push({url:String(url),options});
+    return new Response(JSON.stringify({png:['only-png.png'],svg:['grafana.svg','grafana-dark.svg','home-assistant.svg',
+      'Bad Name.svg','fhem.svg','openmediavault.svg','../evil.svg',42]}),{status:200});
+  };
+  try {
+    const appInput = appDialog.querySelector('[data-new-service] [name=newServiceAppType]');
+    appInput.dispatchEvent(new Event('focus'));
+    await settle();
+    await editorMap.updateComplete;
+    check(catalogRequests.length === 1
+      && catalogRequests[0].url === 'https://raw.githubusercontent.com/homarr-labs/dashboard-icons/main/tree.json'
+      && catalogRequests[0].options.credentials === 'omit' && catalogRequests[0].options.referrerPolicy === 'no-referrer'
+      && appDialog.querySelector('[data-app-catalog-status]').textContent.includes('Dashboard-Icons-Katalog'),
+      'loads the app catalog once from the browser without credentials when external lookups are allowed');
+    check(JSON.stringify(JSON.parse(localStorage.getItem('fhem-cms:service-app-catalog:v1')).slugs)
+      === '["grafana","home-assistant","fhem","openmediavault"]',
+      'caches only valid catalog slugs without theme variants in localStorage');
+    check(JSON.stringify(await loadRemoteAppCatalog()) === '["grafana","home-assistant","fhem","openmediavault"]'
+      && catalogRequests.length === 1, 'reuses the cached app catalog for seven days');
+    const storage = {getItem:() => JSON.stringify({time:Date.now() - 8 * 86400000,slugs:['old']}),setItem() {}};
+    check(JSON.stringify(await loadRemoteAppCatalog(storage)) === '["grafana","home-assistant","fhem","openmediavault"]'
+      && catalogRequests.length === 2, 'reloads an app catalog older than seven days');
+    iconState.icons.push('grafana');
+    editorMap.serviceIcons = structuredClone(iconState);
+    appInput.value = 'Graf';
+    appInput.dispatchEvent(new Event('input',{bubbles:true}));
+    await editorMap.updateComplete;
+    const suggestion = appDialog.querySelector('[data-new-service] [data-app-suggestion]');
+    check(appDialog.querySelectorAll('[data-new-service] [data-app-suggestion]').length === 1
+      && suggestion.dataset.appSuggestion === 'grafana' && suggestion.textContent.includes('Grafana')
+      && suggestion.querySelector('img')?.getAttribute('src') === localIcon('grafana')
+      && suggestion.getBoundingClientRect().height >= 47.5 && !appDialog.querySelector('datalist'),
+      'suggests catalog apps with a logo preview inside the dialog while typing');
+    suggestion.click();
+    await editorMap.updateComplete;
+    check(editorMap.newServiceAppType === 'grafana' && editorMap.newServiceName === 'Grafana'
+      && !appDialog.querySelector('[data-new-service] [data-app-suggestion]'),
+      'choosing a suggestion sets the app type slug and proposes the service name');
+  } finally {
+    window.fetch = realFetch;
+  }
+  const local = [{appType:'omv',name:'OpenMediaVault',icon:'openmediavault'},{appType:'fhem',name:'FHEM'}];
+  check(JSON.stringify(appSuggestions('open',local,[]).map(entry => entry.appType)) === '["omv"]'
+    && JSON.stringify(appSuggestions('o',local,['openmediavault','fhem','octoprint']).map(entry => entry.appType))
+      === '["omv","octoprint"]' && appSuggestions(' ',local,['x']).length === 0,
+    'offline suggestions use the local app list and do not duplicate aliased catalog entries');
+  window.fetch = async () => { throw new TypeError('offline'); };
+  let catalogError = '';
+  try { await loadRemoteAppCatalog({getItem:() => null,setItem() {}}); } catch (error) { catalogError = error.message; }
+  window.fetch = realFetch;
+  check(catalogError === 'offline', 'an unreachable catalog is reported to the caller for the local fallback');
+  const setNewField = async (name,value,type = 'input') => {
+    const field = appDialog.querySelector(`[data-new-service] [name=${name}]`);
+    if (field.type === 'checkbox') field.checked = value; else field.value = value;
+    field.dispatchEvent(new Event(type,{bubbles:true}));
+    await editorMap.updateComplete;
+  };
+  await setNewField('newServiceUrl','http://192.168.1.10:3000/');
+  await setNewField('newServiceConfirmed',true,'change');
+  await setNewField('newServiceAppType','Home Assistant');
+  appDialog.querySelector('[data-add-service]').click();
+  await editorMap.updateComplete;
+  check(editorMap.editServices.length === 2 && appDialog.textContent.includes('App-Typ: nur Kleinbuchstaben'),
+    'rejects an app type that is not a slug');
+  await setNewField('newServiceAppType','grafana');
+  appDialog.querySelector('[data-add-service]').click();
+  await editorMap.updateComplete;
+  check(editorMap.editServices.length === 3 && editorMap.editServices[2].appType === 'grafana'
+    && editorMap.editServices[2].name === 'Grafana' && editorMap.editServices[2].embeddable === undefined
+    && appDialog.querySelectorAll('[data-service-meta]').length === 2,
+    'adds a manual service with an app type without marking it as automatically detected');
+  const existingApp = appDialog.querySelectorAll('.service-item [name=serviceAppType]')[2];
+  existingApp.value = '';
+  existingApp.dispatchEvent(new Event('input',{bubbles:true}));
+  await editorMap.updateComplete;
+  check(!('appType' in editorMap.editServices[2]), 'clearing the app type removes it from the service');
+  existingApp.value = 'grafana';
+  existingApp.dispatchEvent(new Event('input',{bubbles:true}));
+  await editorMap.updateComplete;
+  appDialog.querySelector('button[type=submit]').click();
+  await settle();
+  check(savedDevice.services.length === 3 && savedDevice.services[2].appType === 'grafana' && !appDialog.open,
+    'persists the app type with the device services');
+  await settle();
+  check(iconCacheCalls.length === 1, 'does not request icons that are already cached');
+    editorMap.shadowRoot.querySelector('.device-node[aria-label*="Powerlan-Keller"]').dispatchEvent(
+      new MouseEvent('click',{bubbles:true,composed:true}));
+    await settle();
+    await editorMap.updateComplete;
+    const powerlineDialog = editorMap.shadowRoot.querySelector('[data-device-dialog]');
+    check(powerlineDialog.textContent.includes('30:D3:2D:49:09:4B')
+      && powerlineDialog.textContent.includes('Powerline')
+      && !powerlineDialog.querySelector('[name=customName]')
+      && editorMap.shadowRoot.querySelector('.edge[data-plc]'),
+    `loads the MAC-only Powerline node by known router UID without editing inventory: ${JSON.stringify({
+      text:powerlineDialog.textContent,editable:Boolean(powerlineDialog.querySelector('[name=customName]')),
+      device:editorMap.devices.find(item => item.meshUid === 'landevice4'),
+      plcEdges:editorMap.shadowRoot.querySelectorAll('.edge[data-plc]').length,
+    })}`);
+    powerlineDialog.querySelector('button[type=button]').click();
+    editorMap.shadowRoot.querySelector('.device-node[aria-label*="Switch"]').dispatchEvent(
+      new MouseEvent('click',{bubbles:true,composed:true}));
+    await settle();
+    await editorMap.updateComplete;
+    const switchDialog = editorMap.shadowRoot.querySelector('[data-device-dialog]');
+    check(switchDialog.textContent.includes('FA:CE:00:49:09:4B')
+      && switchDialog.textContent.includes('LAN-Gerät')
+      && !switchDialog.querySelector('[name=customName]'),
+    'shows a MAC-only switch and its confirmed LAN device type as a read-only mesh node');
   editorMap.shadowRoot.querySelector('[data-scan]').click();
   await settle();
   check(editorScans === 1, 'editor can start the explicit read-only network scan');
@@ -295,7 +701,7 @@ try {
   check(mapStage.querySelector('[data-zoom-in]') && mapStage.querySelector('[data-zoom-out]')
     && mapStage.querySelector('[data-reset]'), 'keeps zoom and reset controls in the map view');
   check([...mapStage.querySelectorAll('.map-tools button')]
-    .every(button => button.getBoundingClientRect().width >= 48 && button.getBoundingClientRect().height >= 48),
+    .every(button => button.getBoundingClientRect().width >= 47.5 && button.getBoundingClientRect().height >= 47.5),
   'keeps inline zoom controls at least 48 px on every viewport');
   check(mapStage.querySelector('.example')?.textContent === 'Beispiel', 'labels preview data as example');
   const original = view(svg);

@@ -4,7 +4,7 @@ import { showCmsModal } from '../js/modal-dialog.js';
 const BASE_VIEW = {x:0, y:0, width:800, height:500};
 const ROLE_LABELS = {
   gateway:'Gateway', switch:'Switch', ap:'Access Point', server:'Server', nas:'NAS',
-  iot:'Smart Home', camera:'Kamera', printer:'Drucker', client:'Client', unknown:'Unbekannt',
+  iot:'Smart Home', media:'Medien', camera:'Kamera', printer:'Drucker', client:'Client', unknown:'Unbekannt',
 };
 const STATE_LABELS = {online:'Online', offline:'Offline', unknown:'Unbekannt'};
 
@@ -24,6 +24,94 @@ function validPrivateSubnet(value) {
     && !(octets[0] === 192 && octets[1] === 168)) return false;
   const address = ((octets[0] * 256 + octets[1]) * 256 + octets[2]) * 256 + octets[3];
   return address % (2 ** (32 - Number(match[2]))) === 0;
+}
+
+function normalizedManualService(service) {
+  if (!service || typeof service !== 'object' || Array.isArray(service)
+    || typeof service.id !== 'string' || !/^[A-Za-z0-9_-]{1,64}$/.test(service.id)
+    || typeof service.name !== 'string' || !service.name.trim() || service.name.length > 64
+    || /[\x00-\x1f\x7f]/.test(service.name) || typeof service.url !== 'string' || service.url.length > 512
+    || service.confirmed !== true || !['tab','modal','smart'].includes(service.openMode)) return null;
+  try {
+    const url = new URL(service.url);
+    if (!['http:','https:'].includes(url.protocol) || !url.hostname || url.username || url.password
+      || url.search || url.hash) return null;
+    return {id:service.id,name:service.name.trim(),url:url.href,openMode:service.openMode,confirmed:true,
+      ...(typeof service.appType === 'string' && /^[a-z0-9_-]{1,32}$/.test(service.appType)
+        ? {appType:service.appType} : {}),
+      ...(typeof service.serverSoftware === 'string' && service.serverSoftware.trim()
+        && service.serverSoftware.length <= 40 && !/[\x00-\x1f\x7f]/.test(service.serverSoftware)
+        ? {serverSoftware:service.serverSoftware} : {}),
+      ...(typeof service.embeddable === 'boolean' ? {embeddable:service.embeddable} : {}),
+      ...(typeof service.faviconUrl === 'string' && service.faviconUrl.length <= 512
+        && !/["'<>\\`#]/.test(service.faviconUrl)
+        && /^https?:\/\/[A-Za-z0-9.-]+(?::[0-9]{1,5})?\/[\x21-\x7e]*$/i.test(service.faviconUrl)
+        ? {faviconUrl:service.faviconUrl} : {})};
+  } catch { return null; }
+}
+
+const APP_CATALOG_URL = 'https://raw.githubusercontent.com/homarr-labs/dashboard-icons/main/tree.json';
+const APP_ICON_CDN = 'https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/';
+const APP_CATALOG_KEY = 'fhem-cms:service-app-catalog:v1';
+const APP_CATALOG_TTL = 7 * 86400000;
+const APP_SLUG = /^[a-z0-9](?:[a-z0-9-]{0,30}[a-z0-9])?$/;
+const APP_TYPE = /^[a-z0-9_-]{1,32}$/;
+
+// Nur bei allowExternalLookups: Dashboard-Icons-Liste aus dem Browser laden und 7 Tage lokal vorhalten.
+export async function loadRemoteAppCatalog(storage = globalThis.localStorage, now = Date.now()) {
+  try {
+    const cached = JSON.parse(storage?.getItem(APP_CATALOG_KEY) || 'null');
+    if (cached && Number.isFinite(cached.time) && now >= cached.time && now - cached.time < APP_CATALOG_TTL
+      && Array.isArray(cached.slugs) && cached.slugs.length) {
+      return cached.slugs.filter(slug => typeof slug === 'string' && APP_SLUG.test(slug)).slice(0,6000);
+    }
+  } catch { /* unlesbarer Cache wird neu geladen */ }
+  const response = await fetch(APP_CATALOG_URL,{credentials:'omit',referrerPolicy:'no-referrer',
+    signal:AbortSignal.timeout(8000)});
+  if (!response.ok) throw new Error('App-Liste nicht erreichbar');
+  const text = await response.text();
+  if (text.length > 4194304) throw new Error('App-Liste ist zu groß');
+  const tree = JSON.parse(text);
+  const slugs = [...new Set((Array.isArray(tree?.svg) ? tree.svg : []).flatMap(file => {
+    const slug = typeof file === 'string' && file.endsWith('.svg') ? file.slice(0,-4) : '';
+    return APP_SLUG.test(slug) && !/-(?:light|dark)$/.test(slug) ? [slug] : [];
+  }))].slice(0,6000);
+  if (!slugs.length) throw new Error('App-Liste ist leer');
+  try { storage?.setItem(APP_CATALOG_KEY,JSON.stringify({time:now,slugs})); } catch { /* Speicher voll oder gesperrt */ }
+  return slugs;
+}
+
+export function appSuggestions(query, local = [], remote = [], limit = 8) {
+  const needle = typeof query === 'string' ? query.trim().toLowerCase() : '';
+  if (!needle) return [];
+  const known = new Set(local.flatMap(entry => [entry.appType,entry.icon || entry.appType]));
+  const entries = [...local,...remote.filter(slug => !known.has(slug)).map(slug => ({appType:slug,icon:slug,
+    name:slug.split('-').map(part => part.charAt(0).toUpperCase() + part.slice(1)).join(' ')}))];
+  return entries.flatMap(entry => {
+    const type = entry.appType, name = entry.name.toLowerCase();
+    const rank = type === needle || name === needle ? 0 : type.startsWith(needle) || name.startsWith(needle) ? 1
+      : type.includes(needle) || name.includes(needle) ? 2 : -1;
+    return rank < 0 ? [] : [{entry,rank,remote:!local.includes(entry)}];
+  }).sort((left,right) => left.rank - right.rank || left.remote - right.remote
+    || left.entry.name.localeCompare(right.entry.name,'de'))
+    .slice(0,limit).map(item => item.entry);
+}
+
+function ouiStatusText(oui) {
+  if (!oui || typeof oui !== 'object') return '';
+  if (oui.status === 'updating') return 'Hersteller-DB wird aktualisiert …';
+  const date = /^(\d{4})-(\d\d)-(\d\d) /.exec(oui.updated || '');
+  return oui.entries > 0 && date
+    ? `Hersteller-DB: ${Number(oui.entries).toLocaleString('de-DE')} Hersteller (Stand: ${date[3]}.${date[2]}.${date[1]})`
+    : 'Hersteller-DB: nur Basis-Liste aktiv';
+}
+
+function parseProbePorts(text) {
+  const parts = text.split(/[\s,;]+/).filter(Boolean);
+  if (!parts.length) return undefined;
+  const ports = parts.map(part => /^[1-9][0-9]{0,4}$/.test(part) ? Number(part) : 0);
+  return ports.length <= 12 && new Set(ports).size === ports.length
+    && ports.every(port => port >= 1 && port <= 65535) ? ports : null;
 }
 
 export function parseFritzSmartMesh(source) {
@@ -73,13 +161,15 @@ function roleGlyph(role) {
   if (role === 'ap') return svg`<path d="M-9 -1a13 13 0 0 1 18 0M-6 3a9 9 0 0 1 12 0M-3 7a4 4 0 0 1 6 0"/><circle cx="0" cy="10" r="1"/>`;
   if (role === 'camera') return svg`<path d="M-10 -5h5l2-3h6l2 3h5v13h-20z"/><circle cx="0" cy="1" r="4"/>`;
   if (role === 'server' || role === 'nas') return svg`<rect x="-8" y="-10" width="16" height="8" rx="1"/><rect x="-8" y="2" width="16" height="8" rx="1"/><path d="M-5 -6h2M-5 6h2"/>`;
+  if (role === 'media') return svg`<rect x="-10" y="-7" width="20" height="14" rx="2"/><path d="M-3 -3v6l5-3z"/>`;
   if (role === 'printer') return svg`<path d="M-7 -8h14v5h3v11H-10V-3h3z"/><path d="M-6 3h12v5H-6zM6-1h1"/>`;
   return svg`<rect x="-8" y="-8" width="16" height="16" rx="4"/><path d="M-4 0h8M0-4v8"/>`;
 }
 
-function addFritzSmartMesh(devices, mesh, sourceHost) {
+function addFritzSmartMesh(devices, mesh, sourceHost, detailsByUid = {}) {
   if (!Array.isArray(mesh) || !mesh.length) return devices;
   const aliases = new Map();
+  const macOwners = new Map(), ipOwners = new Map();
   for (const device of devices) {
     for (const value of [device.hostname,device.customName,device.name,device.ip]) {
       const key = normalizedMeshName(value);
@@ -87,10 +177,21 @@ function addFritzSmartMesh(devices, mesh, sourceHost) {
       if (!aliases.has(key)) aliases.set(key,[]);
       aliases.get(key).push(device.id);
     }
+    for (const [kind,value,map] of [['mac',device.mac,macOwners],['ip',device.ip,ipOwners]]) {
+      const key = normalizedMatchValue(kind,value);
+      if (!key) continue;
+      if (!map.has(key)) map.set(key,[]);
+      map.get(key).push(device.id);
+    }
   }
   const meshToDevice = new Map();
   for (const entry of mesh) {
+    const info = detailsByUid[entry.uid];
     const ids = new Set([entry.name,entry.friendlyName].flatMap(value => aliases.get(normalizedMeshName(value)) || []));
+    for (const [kind,value,map] of [['mac',info?.mac,macOwners],['ip',info?.ip,ipOwners]]) {
+      const key = normalizedMatchValue(kind,value);
+      if (key) (map.get(key) || []).forEach(id => ids.add(id));
+    }
     if (ids.size === 1) meshToDevice.set(entry.uid,[...ids][0]);
   }
   const meshUidOwners = new Map();
@@ -100,21 +201,60 @@ function addFritzSmartMesh(devices, mesh, sourceHost) {
       meshUidOwners.get(uid).push(entry);
     }
   }
-  const enrichment = new Map();
+  const graphParents = new Map(devices.map(device => [device.id,device.parentId || '']));
+  const meshParents = new Map();
   for (const entry of mesh) {
-    const id = meshToDevice.get(entry.uid);
-    if (!id) continue;
-    const device = devices.find(item => item.id === id);
-    if (!device) continue;
-    const parentRows = (meshUidOwners.get(entry.remoteUid) || []).filter(parent => parent.uid !== entry.uid);
-    const parentId = parentRows.length === 1 ? meshToDevice.get(parentRows[0].uid) || '' : '';
-    const role = sourceHost && device.ip === sourceHost ? 'gateway'
-      : entry.section === 'server' && /FRITZ!Box/i.test(entry.vendor) ? 'ap' : device.role;
-    enrichment.set(id,{...device,vendor:device.vendor || entry.vendor,role,
-      meshUid:entry.meshUids[0] || '',meshPresence:entry.online === true ? 'present' : 'unknown',
-      meshParentId:parentId,meshConnectionType:'unknown'});
+    const childId = meshToDevice.get(entry.uid) || `fritz:${entry.uid}`;
+    const child = devices.find(device => device.id === childId);
+    if (child?.parentId) continue;
+    const candidates = (meshUidOwners.get(entry.remoteUid) || [])
+      .filter(parent => parent.uid !== entry.uid && parent.section === 'server');
+    if (candidates.length !== 1) continue;
+    const parentId = meshToDevice.get(candidates[0].uid) || `fritz:${candidates[0].uid}`;
+    const visited = new Set([childId]);
+    let cursor = parentId, cyclic = false;
+    while (cursor) {
+      if (visited.has(cursor)) { cyclic = true; break; }
+      visited.add(cursor);
+      cursor = graphParents.get(cursor) || meshParents.get(cursor) || '';
+    }
+    if (!cyclic) {
+      meshParents.set(entry.uid,parentId);
+      graphParents.set(childId,parentId);
+    }
   }
-  return devices.map(device => enrichment.get(device.id) || device);
+  const enrichment = new Map();
+  const routerOnlyDevices = [];
+  for (const entry of mesh) {
+    const id = meshToDevice.get(entry.uid) || `fritz:${entry.uid}`;
+    const device = devices.find(item => item.id === id);
+    const info = detailsByUid[entry.uid];
+    const parentId = meshParents.get(entry.uid) || '';
+    const role = sourceHost && (device?.ip || info?.ip) === sourceHost ? 'gateway'
+      : entry.section === 'server' && /FRITZ!Box/i.test(entry.vendor) ? 'ap' : device?.role || 'unknown';
+    const enriched = {...device,
+      id,
+      name:device?.name || entry.friendlyName || entry.name,
+      mac:device?.mac || info?.mac || '',
+      ip:device?.ip || info?.ip || '',
+      hostname:device?.hostname || entry.name,
+      vendor:device?.vendor || entry.vendor,
+      state:device?.state || (info?.online === true || entry.online === true ? 'online'
+        : info?.online === false ? 'offline' : 'unknown'),
+      connectionType:device?.connectionType || 'unknown',
+      parentId:device?.parentId || '',
+      meshOnly:!device,
+      meshDeviceType:info?.deviceType || '',
+      meshConnectionType:info?.deviceType === 'lan' || info?.deviceType === 'wlan'
+        || info?.deviceType === 'plc' ? info.deviceType : device?.meshConnectionType || 'unknown',
+      ...(info?.state?.length ? {routerState:info.state.join(' · ')} : {}),
+      role,
+      meshUid:entry.uid,meshPresence:entry.online === true ? 'present' : 'unknown',
+      meshParentId:parentId};
+    enrichment.set(id,enriched);
+    if (!device) routerOnlyDevices.push(enriched);
+  }
+  return [...devices.map(device => enrichment.get(device.id) || device),...routerOnlyDevices];
 }
 
 function normalizedDevices(data) {
@@ -153,6 +293,7 @@ function normalizedDevices(data) {
     connectionType:['lan','wlan'].includes(device.connectionType) ? device.connectionType : 'unknown',
     parentId:[device.parentId,device.parentMac].find(parent => typeof parent === 'string'
       && ids.has(parent) && parent !== id) || '',
+    services:Array.isArray(device.services) ? device.services.map(normalizedManualService).filter(Boolean).slice(0,32) : [],
   }));
 }
 
@@ -297,8 +438,8 @@ function nodePositions(devices, availableWidth = BASE_VIEW.width) {
       for (const item of items) {
         const child = positions.get(item.device.id);
         const device = item.device;
-        branches.push({x1:railX,x2:child.x,y:child.y,
-          connectionType:device.parentId ? device.connectionType : device.meshConnectionType});
+        const connectionType = device.parentId ? device.connectionType : device.meshConnectionType;
+        branches.push({x1:railX,x2:child.x,y:child.y,connectionType});
       }
     }
   });
@@ -323,14 +464,63 @@ function nodePositions(devices, availableWidth = BASE_VIEW.width) {
 
 const formatView = view => `${view.x} ${view.y} ${view.width} ${view.height}`;
 
+const markdownCell = value => String(value ?? 'Unbekannt').replace(/\\/g,'\\\\')
+  .replace(/([`*_{}\[\]()#+!|])/g,'\\$1')
+  .replace(/[\r\n\x00-\x1f\x7f]+/g,' ').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+
+export function buildNetworkDocumentation({devices = [], fhemMatches = {}, subnet = '', lastScan = '',
+  fhemStatus = 'unavailable', fhemError = '', createdAt = new Date().toISOString()} = {}) {
+  const rows = [...devices].sort((left,right) => left.name.localeCompare(right.name,'de')).map(device => {
+    const parent = devices.find(item => item.id === (device.parentId || device.meshParentId));
+    const match = fhemMatches[device.id];
+    const fhem = match?.status === 'matched' ? match.devices.map(item =>
+      `${item.name}${item.type ? ` (${item.type})` : ''}`).join(', ')
+      : match?.status === 'ambiguous' ? `Mehrdeutig: ${match.devices.map(item => item.name).join(', ')}` : 'Kein Treffer';
+    const linkType = device.parentId ? device.connectionType : device.meshConnectionType;
+    const meshType = device.meshDeviceType === 'plc' ? 'Powerline'
+      : device.meshDeviceType === 'lan' ? 'LAN' : device.meshDeviceType === 'wlan' ? 'WLAN' : '';
+    return [device.name,device.ip || 'Keine IPv4',device.mac || 'Keine MAC',device.vendor || 'Unbekannt',
+      ROLE_LABELS[device.role] || ROLE_LABELS.unknown,STATE_LABELS[device.state] || STATE_LABELS.unknown,
+      parent?.name || 'Kein bestätigter Parent',
+      parent ? linkType === 'lan' ? 'LAN' : linkType === 'wlan' ? 'WLAN'
+        : linkType === 'plc' ? 'Powerline' : 'Unbekannt' : 'Unbekannt',
+      fhem,meshType,device.meshUid || '',
+      (device.services || []).map(service => normalizedManualService(service))
+        .filter(Boolean).map(service => `${service.name}: ${service.url} (${service.openMode})`).join('; ') || 'Keine bestätigten Dienste'];
+  });
+  const header = ['Gerät','IPv4','MAC','Hersteller','Rolle','Status','Verbunden mit','Verbindung','FHEM-Device','Routertyp','Mesh-UID','Bestätigte Dienste'];
+  const table = [header,...rows].map(row => `| ${row.map(markdownCell).join(' | ')} |`);
+  return [
+    '# Netzwerkdokumentation',
+    '',
+    `Erstellt: ${markdownCell(createdAt)}`,
+    `Scanbereich: ${markdownCell(subnet || 'Nicht festgelegt')}`,
+    `Letzter Inventarscan: ${markdownCell(lastScan || 'Unbekannt')}`,
+    `FHEM-Abgleich: ${markdownCell(fhemStatus === 'loaded' ? 'read-only, exakte Identitätsfelder' : fhemError || 'Nicht verfügbar')}`,
+    '',
+    'Die Inventarliste ist CMS-weit gemeinsam. Nur bestätigte Parents und Router-UIDs bilden Verbindungen ab; unbekannte Werte werden nicht geraten.',
+    'Die Router- und FHEM-Informationen sind read-only. Der Export selbst prüft keine Ports oder Dienste.',
+    '',
+    table.join('\n'),
+    '',
+  ].join('\n');
+}
+
 export class FHEMCMSNetworkMap extends LitElement {
   static properties = {
     config:{attribute:false}, data:{attribute:false}, services:{attribute:false},
     routerCandidates:{state:true}, routerMesh:{state:true}, routerLoading:{state:true}, routerError:{state:true},
+    routerDeviceInfo:{state:true},
     fhemLookupStatus:{state:true}, fhemLookupError:{state:true}, fhemMatches:{state:true},
+    exportingDocumentation:{state:true}, exportStatus:{state:true}, exportError:{state:true},
     editRouterDevice:{state:true}, editRouterRefreshMinutes:{state:true},
     viewOnly:{type:Boolean,attribute:'view-only'}, view:{state:true}, mapWidth:{state:true},
     selectedDeviceId:{state:true}, editCustomName:{state:true}, editRole:{state:true},
+    editServices:{state:true}, newServiceName:{state:true}, newServiceUrl:{state:true}, newServiceConfirmed:{state:true},
+    newServiceMode:{state:true}, serviceError:{state:true}, activeService:{state:true},
+    probePorts:{state:true}, probeUrl:{state:true}, probing:{state:true}, probeStatus:{state:true},
+    newServiceAppType:{state:true}, serviceIcons:{state:true}, brokenIcons:{state:true}, ouiUpdating:{state:true},
+    appSearchTarget:{state:true}, appCatalog:{state:true}, appCatalogStatus:{state:true},
     editConnectionType:{state:true}, editParentMac:{state:true}, deviceError:{state:true}, deviceSaving:{state:true},
     editTitle:{state:true}, editShowTitle:{state:true}, editSubnet:{state:true}, error:{state:true},
     scanning:{state:true}, scanMessage:{state:true}, scanError:{state:true},
@@ -339,6 +529,10 @@ export class FHEMCMSNetworkMap extends LitElement {
   #resizeObserver;
   #routerRefreshTimer;
   #routerRefreshKey = '';
+  #fhemLookupPromise;
+  #iconRequests = new Set();
+  #iconsLoading = false;
+  #iconsCaching = false;
 
   static styles = css`
     :host { display:block; min-width:0; min-height:0; container-type:inline-size; color:var(--cms-text,inherit); }
@@ -394,6 +588,7 @@ export class FHEMCMSNetworkMap extends LitElement {
     dialog { width:min(96vw,1100px); height:min(92dvh,820px); max-width:none; max-height:92dvh;
       padding:0; overflow:hidden; border:1px solid var(--cms-frame,#7f8c84); border-radius:20px;
         color:var(--cms-text,#edf4ef); background:var(--cms-dialog-surface,var(--cms-surface,#202e27)); font:inherit; }
+    dialog[data-device-dialog] { overflow:auto; }
     dialog::backdrop { background:var(--cms-backdrop,rgb(0 0 0 / .62)); }
     .map-preview[data-panning] svg { cursor:grabbing; }
     .legend { display:flex; flex-wrap:wrap; gap:8px 16px; color:var(--cms-muted,#a5c9b2); font-size:.8rem; }
@@ -413,6 +608,7 @@ export class FHEMCMSNetworkMap extends LitElement {
     .edge { fill:none; stroke:var(--cms-frame,#7f8c84); stroke-width:2.5; stroke-linecap:round; stroke-linejoin:round; }
     .edge[data-trunk] { opacity:.55; }
     .edge[data-wlan] { stroke-dasharray:8 7; }
+    .edge[data-plc] { stroke-dasharray:10 4 2 4; }
     .edge[data-unknown] { stroke-dasharray:2 7; opacity:.65; }
     .section-label { fill:var(--cms-muted,#a5c9b2); font-size:14px; font-weight:600; }
     .node-name { fill:var(--cms-text,#edf4ef); font-size:18px; font-weight:600; }
@@ -430,6 +626,35 @@ export class FHEMCMSNetworkMap extends LitElement {
     .device-details div { min-width:0; }
     .device-details dt { color:var(--cms-muted,#a5c9b2); font-size:.75rem; }
     .device-details dd { margin:2px 0 0; overflow-wrap:anywhere; }
+    .service-list { display:grid; gap:10px; min-width:0; }
+    .service-list h3 { margin:0; font-size:1rem; }
+    .service-item { display:grid; gap:8px; min-width:0; padding:10px; border:1px solid var(--cms-frame,#7f8c84);
+      border-radius:8px; background:var(--cms-surface-raised,#2a3b32); }
+    .service-heading { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px; }
+    .service-url { overflow-wrap:anywhere; color:var(--cms-muted,#a5c9b2); }
+    .service-editor { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+    .service-editor .check { grid-column:1/-1; }
+    .service-probe { grid-template-columns:repeat(2,minmax(0,1fr)); }
+    .service-probe > :not(label) { grid-column:1/-1; }
+    .service-probe button { justify-self:start; }
+    .service-note { margin:0; color:var(--cms-muted,#a5c9b2); line-height:1.4; }
+    .service-title { display:flex; align-items:center; gap:8px; min-width:0; overflow-wrap:anywhere; }
+    .service-logo { display:inline-grid; place-items:center; flex:none; width:28px; height:28px; }
+    .service-logo img { display:block; width:28px; height:28px; object-fit:contain; }
+    .service-logo svg { width:22px; height:22px; fill:none; stroke:var(--cms-muted,#a5c9b2); stroke-width:1.6;
+      stroke-linecap:round; stroke-linejoin:round; }
+    .app-field { display:grid; gap:6px; min-width:0; grid-column:1/-1; }
+    .app-suggestions { display:flex; flex-wrap:wrap; gap:8px; min-width:0; }
+    .app-suggestions button { justify-content:flex-start; gap:8px; max-width:100%; text-align:left; }
+    .app-suggestions small { color:var(--cms-muted,#a5c9b2); }
+    .summary-actions { display:flex; flex:none; gap:4px; }
+    .node-logo { pointer-events:none; }
+    dialog[data-service-dialog] { width:min(96vw,1100px); height:min(92dvh,820px); padding:16px; }
+    .service-content { display:grid; grid-template-rows:auto minmax(0,1fr) auto; gap:12px; height:100%; min-height:0; }
+    .service-content header { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+    .service-content iframe { display:block; width:100%; height:100%; min-height:0; border:1px solid var(--cms-frame,#7f8c84);
+      border-radius:8px; background:var(--cms-bg,#17231e); }
+    .service-fallback { overflow-wrap:anywhere; }
     .check { display:flex; align-items:center; gap:8px; }
     .actions { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:8px; }
     .actions button { min-width:96px; }
@@ -441,6 +666,9 @@ export class FHEMCMSNetworkMap extends LitElement {
       .map-tools button { width:48px; height:48px; min-width:48px; min-height:48px; }
       .legend { font-size:.72rem; }
       .device-details { grid-template-columns:minmax(0,1fr); }
+      .service-editor { grid-template-columns:minmax(0,1fr); }
+      .service-editor .check { grid-column:auto; }
+      .service-probe { grid-template-columns:minmax(0,1fr); }
     }
   `;
 
@@ -454,10 +682,14 @@ export class FHEMCMSNetworkMap extends LitElement {
     this.routerSourceHost = '';
     this.routerLoading = false;
     this.routerError = '';
+    this.routerDeviceInfo = {};
     this.fhemLookupStatus = 'idle';
     this.fhemLookupError = '';
     this.fhemMatches = {};
     this.fhemDevices = [];
+    this.exportingDocumentation = false;
+    this.exportStatus = '';
+    this.exportError = '';
     this.editRouterDevice = '';
     this.editRouterRefreshMinutes = 15;
     this.viewOnly = false;
@@ -473,6 +705,24 @@ export class FHEMCMSNetworkMap extends LitElement {
     this.panGesture = null;
     this.selectedDeviceId = '';
     this.editCustomName = '';
+    this.editServices = [];
+    this.newServiceName = '';
+    this.newServiceUrl = '';
+    this.newServiceMode = 'tab';
+    this.newServiceConfirmed = false;
+    this.serviceError = '';
+    this.activeService = null;
+    this.probePorts = '';
+    this.probeUrl = '';
+    this.probing = false;
+    this.probeStatus = '';
+    this.newServiceAppType = '';
+    this.serviceIcons = null;
+    this.brokenIcons = new Set();
+    this.ouiUpdating = false;
+    this.appSearchTarget = '';
+    this.appCatalog = [];
+    this.appCatalogStatus = 'idle';
     this.editRole = 'unknown';
     this.editConnectionType = 'unknown';
     this.editParentMac = '';
@@ -482,14 +732,22 @@ export class FHEMCMSNetworkMap extends LitElement {
 
   get devices() {
     const source = this.routerCandidates.find(item => item.name === this.config.routerDevice);
-    return addFritzSmartMesh(normalizedDevices(this.data),this.routerMesh,this.routerSourceHost || source?.host || '');
+    return addFritzSmartMesh(normalizedDevices(this.data),this.routerMesh,
+      this.routerSourceHost || source?.host || '',this.routerDeviceInfo);
   }
 
   updated(changed) {
     this.#setMapWidth(this.clientWidth);
     if (changed.has('config')) this.#configureRouterRefresh();
-    if (this.fhemLookupStatus === 'loaded' && (changed.has('data') || changed.has('routerMesh'))) {
+    if (this.fhemLookupStatus === 'loaded'
+      && (changed.has('data') || changed.has('routerMesh') || changed.has('routerDeviceInfo'))) {
       this.fhemMatches = matchFhemNetworkDevices(this.devices,this.fhemDevices);
+    }
+    if (changed.has('data') || changed.has('serviceIcons')) {
+      if (!this.serviceIcons && Object.values(this.data?.devices || {}).some(device => device?.services?.length)) {
+        void this.#loadServiceIcons();
+      }
+      void this.#cacheMissingIcons();
     }
   }
 
@@ -659,13 +917,27 @@ export class FHEMCMSNetworkMap extends LitElement {
     this.editRole = device.role;
     this.editConnectionType = device.connectionType;
     this.editParentMac = this.devices.find(item => item.id === (device.parentId || device.meshParentId))?.mac || '';
+    this.editServices = structuredClone(device.services || []);
+    this.newServiceName = '';
+    this.newServiceUrl = '';
+    this.newServiceMode = 'tab';
+    this.newServiceConfirmed = false;
+    this.serviceError = '';
+    this.probePorts = '';
+    this.probeUrl = '';
+    this.probeStatus = '';
+    this.newServiceAppType = '';
+    this.appSearchTarget = '';
     this.deviceError = '';
+    void this.#loadServiceIcons();
+    if (device.meshUid && device.meshOnly) void this.#loadRouterDeviceInfo(device.meshUid);
     void this.#loadFhemDevices();
     await this.updateComplete;
     showCmsModal(this.renderRoot.querySelector('[data-device-dialog]'));
   }
 
   async #loadFhemDevices() {
+    if (this.fhemLookupStatus === 'loading') return this.#fhemLookupPromise;
     if (this.fhemLookupStatus !== 'idle') return;
     if (this.services?.networkMapEditAllowed !== true || typeof this.services?.listAllDevices !== 'function') {
       this.fhemLookupStatus = 'unavailable';
@@ -673,7 +945,7 @@ export class FHEMCMSNetworkMap extends LitElement {
     }
     this.fhemLookupStatus = 'loading';
     this.fhemLookupError = '';
-    try {
+    const promise = (async () => { try {
       const devices = await this.services.listAllDevices();
       if (!Array.isArray(devices) || devices.length > 2000) throw new Error('FHEM-Geräteliste ist ungültig.');
       this.fhemDevices = devices;
@@ -682,7 +954,276 @@ export class FHEMCMSNetworkMap extends LitElement {
     } catch (error) {
       this.fhemLookupError = error?.message || 'FHEM-Devices konnten nicht gelesen werden.';
       this.fhemLookupStatus = 'error';
+    } })();
+    this.#fhemLookupPromise = promise;
+    try { await promise; } finally { this.#fhemLookupPromise = undefined; }
+  }
+
+  async #exportDocumentation() {
+    if (this.exportingDocumentation || this.services?.networkMapEditAllowed !== true) return;
+    this.exportingDocumentation = true;
+    this.exportStatus = '';
+    this.exportError = '';
+    try {
+      await this.#loadFhemDevices();
+      const markdown = buildNetworkDocumentation({
+        devices:this.devices,
+        fhemMatches:this.fhemMatches,
+        subnet:this.config.subnet,
+        lastScan:this.data?.meta?.lastScan,
+        fhemStatus:this.fhemLookupStatus,
+        fhemError:this.fhemLookupError,
+      });
+      const blob = new Blob([markdown],{type:'text/markdown;charset=utf-8'});
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `netzwerkdokumentation-${String(this.config.id || 'netzwerk').replace(/[^A-Za-z0-9_-]/g,'_')}.md`;
+      link.hidden = true;
+      document.body.append(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url),0);
+      this.exportStatus = 'Netzwerkdokumentation heruntergeladen.';
+    } catch (error) {
+      this.exportError = error?.message || 'Netzwerkdokumentation konnte nicht erstellt werden.';
+    } finally {
+      this.exportingDocumentation = false;
     }
+  }
+
+  async #loadRouterDeviceInfo(uid) {
+    if (!/^landevice[0-9]{1,10}$/.test(uid || '') || this.routerDeviceInfo[uid]
+      || !this.config.routerDevice || typeof this.services?.getFritzSmartLanDeviceInfo !== 'function') return;
+    this.routerDeviceInfo = {...this.routerDeviceInfo,[uid]:{pending:true}};
+    try {
+      const info = await this.services.getFritzSmartLanDeviceInfo(this.config.routerDevice,uid);
+      this.routerDeviceInfo = {...this.routerDeviceInfo,[uid]:info};
+      const inventoryMatch = normalizedDevices(this.data).find(device => device.mac === info.mac
+        || Boolean(info.ip && device.ip === info.ip));
+      if (inventoryMatch) this.selectedDeviceId = inventoryMatch.id;
+      if (this.fhemLookupStatus === 'loaded') this.fhemMatches = matchFhemNetworkDevices(this.devices,this.fhemDevices);
+    } catch (error) {
+      this.routerDeviceInfo = {...this.routerDeviceInfo,[uid]:{error:error?.message || 'Routerdetails nicht verfügbar'}};
+    }
+  }
+
+  #addManualService() {
+    const name = this.newServiceName.trim();
+    const url = this.newServiceUrl.trim();
+    const id = `manual-${Date.now().toString(36)}-${Math.random().toString(36).slice(2,8)}`;
+    if (this.editServices.length >= 32) {
+      this.serviceError = 'Es sind höchstens 32 bestätigte Dienste pro Gerät erlaubt.';
+      return;
+    }
+    if (!this.newServiceConfirmed) {
+      this.serviceError = 'Bitte bestätigen, dass Name und URL manuell geprüft wurden.';
+      return;
+    }
+    if (this.newServiceAppType && !APP_TYPE.test(this.newServiceAppType)) {
+      this.serviceError = 'App-Typ: nur Kleinbuchstaben, Ziffern und Bindestriche, z. B. home-assistant.';
+      return;
+    }
+    const service = normalizedManualService({id,name,url,openMode:this.newServiceMode,confirmed:true,
+      ...(this.newServiceAppType ? {appType:this.newServiceAppType} : {})});
+    if (!service) {
+      this.serviceError = 'Name und absolute HTTP(S)-URL ohne Zugangsdaten, Query oder Fragment eingeben.';
+      return;
+    }
+    this.editServices = [...this.editServices,service];
+    this.newServiceName = '';
+    this.newServiceUrl = '';
+    this.newServiceAppType = '';
+    this.appSearchTarget = '';
+    this.newServiceMode = 'tab';
+    this.newServiceConfirmed = false;
+    this.serviceError = '';
+  }
+
+  #updateManualService(id, field, value) {
+    this.editServices = this.editServices.map(service => {
+      if (service.id !== id) return service;
+      if (field === 'appType' && !value) {
+        const {appType, ...rest} = service;
+        return rest;
+      }
+      if (field !== 'url') return {...service,[field]:value};
+      const {serverSoftware, embeddable, faviconUrl, ...manual} = service;
+      return {...manual,url:value,confirmed:false};
+    });
+    this.serviceError = '';
+  }
+
+  async #loadServiceIcons() {
+    if (this.serviceIcons || this.#iconsLoading || typeof this.services?.getServiceIcons !== 'function') return;
+    this.#iconsLoading = true;
+    try {
+      this.serviceIcons = await this.services.getServiceIcons();
+    } catch {
+      this.serviceIcons = {external:false,icons:[],pending:[],missing:[],catalog:[]};
+    } finally {
+      this.#iconsLoading = false;
+    }
+  }
+
+  // Nur gespeicherte Dienste lösen (bei freigegebenen externen Abrufen) genau einen Cache-Auftrag je Icon aus.
+  async #cacheMissingIcons() {
+    const state = this.serviceIcons;
+    if (!state?.external || this.#iconsCaching || this.services?.networkMapEditAllowed !== true
+      || typeof this.services?.cacheServiceIcons !== 'function') return;
+    const known = new Set([...state.icons,...state.missing]);
+    const wanted = [...new Set(normalizedDevices(this.data).flatMap(device => device.services)
+      .map(service => service.appType).filter(slug => typeof slug === 'string' && slug !== 'web'
+        && APP_SLUG.test(slug) && !known.has(slug) && !this.#iconRequests.has(slug)))].slice(0,8);
+    if (!wanted.length) return;
+    wanted.forEach(slug => this.#iconRequests.add(slug));
+    this.#iconsCaching = true;
+    try {
+      this.serviceIcons = await this.services.cacheServiceIcons(wanted);
+    } catch { /* fehlende Icons bleiben beim Standardsymbol */ } finally {
+      this.#iconsCaching = false;
+    }
+  }
+
+  #iconUrl(appType) {
+    if (typeof appType !== 'string' || !this.serviceIcons?.icons.includes(appType)
+      || typeof this.services?.serviceIconUrl !== 'function') return '';
+    try {
+      const url = this.services.serviceIconUrl(appType);
+      return this.brokenIcons.has(url) ? '' : url;
+    } catch { return ''; }
+  }
+
+  #logo(url) {
+    return html`<span class="service-logo" aria-hidden="true">${url && !this.brokenIcons.has(url)
+      ? html`<img src=${url} alt="" width="28" height="28" loading="lazy" referrerpolicy="no-referrer"
+        @error=${() => {this.brokenIcons = new Set([...this.brokenIcons,url]);}}>`
+      : html`<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>`}</span>`;
+  }
+
+  async #openAppSearch(target) {
+    this.appSearchTarget = target;
+    await this.#loadServiceIcons();
+    if (!this.serviceIcons?.external || this.appCatalogStatus !== 'idle') return;
+    this.appCatalogStatus = 'loading';
+    try {
+      this.appCatalog = await loadRemoteAppCatalog();
+      this.appCatalogStatus = 'loaded';
+    } catch {
+      this.appCatalogStatus = 'error';
+    }
+  }
+
+  #renderAppField(target, value, name, change) {
+    const active = this.appSearchTarget === target;
+    const suggestions = active ? appSuggestions(value,this.serviceIcons?.catalog || [],this.appCatalog) : [];
+    const external = this.serviceIcons?.external === true;
+    return html`<div class="app-field" data-app-field=${target}>
+      <label>App-Typ (optional)<input name=${name} maxlength="32" autocomplete="off" autocapitalize="none"
+        spellcheck="false" placeholder="z. B. home-assistant" .value=${value}
+        @focus=${() => this.#openAppSearch(target)}
+        @input=${event => {this.appSearchTarget = target; change(event.currentTarget.value.trim().toLowerCase());}}></label>
+      ${suggestions.length ? html`<div class="app-suggestions" role="group" aria-label="App-Vorschläge">
+        ${suggestions.map(entry => html`<button type="button" data-app-suggestion=${entry.appType}
+          @click=${() => {change(entry.appType,entry.name); this.appSearchTarget = '';}}>
+          ${this.#logo(this.#iconUrl(entry.appType) || (external ? `${APP_ICON_CDN}${entry.icon || entry.appType}.svg` : ''))}
+          <span>${entry.name} <small>${entry.appType}</small></span></button>`)}</div>` : ''}
+      ${active ? html`<small data-app-catalog-status>${this.appCatalogStatus === 'loaded'
+        ? 'Vorschläge aus der lokalen App-Liste und dem Dashboard-Icons-Katalog.'
+        : this.appCatalogStatus === 'loading' ? 'Dashboard-Icons-Katalog wird geladen …'
+          : this.appCatalogStatus === 'error' ? 'Dashboard-Icons-Katalog nicht erreichbar; Vorschläge aus der lokalen App-Liste.'
+            : 'Vorschläge aus der lokalen App-Liste.'}</small>` : ''}
+    </div>`;
+  }
+
+  async #updateOuiDb() {
+    if (this.ouiUpdating || this.services?.networkMapEditAllowed !== true
+      || typeof this.services?.updateOuiDb !== 'function') return;
+    this.ouiUpdating = true;
+    this.scanMessage = '';
+    this.scanError = '';
+    try {
+      const result = await this.services.updateOuiDb();
+      if (!result || typeof result !== 'object' || !result.devices) throw new Error('Das Inventar wurde nicht bestätigt.');
+      this.data = result;
+      this.scanMessage = result.oui?.entries > 0
+        ? `Hersteller-Datenbank bereit: ${Number(result.oui.entries).toLocaleString('de-DE')} Hersteller.`
+        : 'Hersteller-Datenbank geprüft.';
+    } catch (error) {
+      this.scanError = error?.message || 'Hersteller-Datenbank konnte nicht aktualisiert werden.';
+    } finally {
+      this.ouiUpdating = false;
+    }
+  }
+
+  async #probeServices() {
+    const device = this.devices.find(item => item.id === this.selectedDeviceId);
+    if (this.probing || this.deviceSaving || !device?.mac || !device.ip
+      || this.services?.networkMapEditAllowed !== true
+      || typeof this.services?.probeNetworkServices !== 'function') return;
+    this.serviceError = '';
+    this.probeStatus = '';
+    const ports = parseProbePorts(this.probePorts);
+    if (ports === null) {
+      this.serviceError = 'Ports als bis zu 12 verschiedene Zahlen von 1 bis 65535 angeben, getrennt durch Komma.';
+      return;
+    }
+    const url = this.probeUrl.trim();
+    if (url) {
+      let parsed;
+      try { parsed = new URL(url); } catch { parsed = null; }
+      if (!parsed || !['http:','https:'].includes(parsed.protocol) || parsed.hostname !== device.ip
+        || parsed.username || parsed.password || parsed.search || parsed.hash) {
+        this.serviceError = `Die URL muss mit http://${device.ip} oder https://${device.ip} beginnen und darf weder Zugangsdaten, Query noch Fragment enthalten.`;
+        return;
+      }
+    }
+    this.probing = true;
+    try {
+      const result = await this.services.probeNetworkServices(device.mac,
+        {...(ports ? {ports} : {}),...(url ? {url} : {})});
+      if (!result || typeof result !== 'object' || !result.devices) throw new Error('Das Inventar wurde nicht bestätigt.');
+      this.data = result;
+      this.editServices = structuredClone(this.devices.find(item => item.id === this.selectedDeviceId)?.services || []);
+      const found = Number(result.probe?.found) || 0, added = Number(result.probe?.added) || 0;
+      this.probeStatus = found
+        ? `${found} Web-Oberfläche${found === 1 ? '' : 'n'} erkannt, davon ${added} neu gespeichert.`
+        : 'Keine Web-Oberfläche auf den geprüften Ports gefunden.';
+    } catch (error) {
+      this.serviceError = error?.message || 'Web-UI-Erkennung fehlgeschlagen.';
+    } finally {
+      this.probing = false;
+    }
+  }
+
+  #removeManualService(id) {
+    this.editServices = this.editServices.filter(service => service.id !== id);
+    this.serviceError = '';
+  }
+
+  #openServiceTab(service) {
+    const valid = normalizedManualService(service);
+    if (!valid) {
+      this.serviceError = 'Die gespeicherte Dienst-URL ist ungültig.';
+      return;
+    }
+    window.open(valid.url,'_blank','noopener,noreferrer');
+  }
+
+  async #launchManualService(service) {
+    const valid = normalizedManualService(service);
+    if (!valid || service.confirmed !== true) {
+      this.serviceError = 'Nur ausdrücklich bestätigte HTTP(S)-URLs können geöffnet werden.';
+      return;
+    }
+    const mode = valid.openMode === 'smart' ? valid.embeddable === false ? 'tab' : 'modal' : valid.openMode;
+    if (mode === 'tab') {
+      this.#openServiceTab(valid);
+      return;
+    }
+    this.activeService = valid;
+    await this.updateComplete;
+    showCmsModal(this.renderRoot.querySelector('[data-service-dialog]'));
   }
 
   async #saveDevice(event) {
@@ -691,6 +1232,15 @@ export class FHEMCMSNetworkMap extends LitElement {
     const device = this.devices.find(item => item.id === this.selectedDeviceId);
     if (!device?.mac) {
       this.deviceError = 'Die Gerätekennung ist ungültig.';
+      return;
+    }
+    if (this.editServices.some(service => service.appType !== undefined && !APP_TYPE.test(service.appType))) {
+      this.serviceError = 'App-Typ: nur Kleinbuchstaben, Ziffern und Bindestriche, z. B. home-assistant.';
+      return;
+    }
+    const services = this.editServices.map(normalizedManualService);
+    if (services.some(service => !service) || services.length > 32) {
+      this.serviceError = 'Mindestens ein Dienst ist ungültig. HTTP(S)-URL, Name und Startmodus prüfen.';
       return;
     }
     this.deviceSaving = true;
@@ -702,6 +1252,7 @@ export class FHEMCMSNetworkMap extends LitElement {
         role:this.editRole,
         connectionType:this.editConnectionType,
         parentMac:this.editParentMac,
+        services,
       });
       if (!result || typeof result !== 'object' || !result.devices) throw new Error('Das Inventar wurde nicht bestätigt.');
       this.data = result;
@@ -793,13 +1344,20 @@ export class FHEMCMSNetworkMap extends LitElement {
       ${layout.sections.map(section => svg`<text class="section-label" x=${section.x} y=${section.y}>${section.label}</text>`)}
       ${layout.trunks.map(trunk => svg`<path class="edge" data-trunk d=${`M ${trunk.x} ${trunk.y1} V ${trunk.y2}`}></path>`)}
       ${layout.branches.map(branch => svg`<path class="edge" ?data-wlan=${branch.connectionType === 'wlan'}
+        ?data-plc=${branch.connectionType === 'plc'}
         ?data-unknown=${branch.connectionType === 'unknown'}
         d=${`M ${branch.x1} ${branch.y} H ${branch.x2}`}></path>`)}
       ${devices.map(device => {
         const point = positions.get(device.id);
         const role = ROLE_LABELS[device.role];
-        const detail = device.name === device.ip ? role : device.ip || 'IP unbekannt';
+        const typeLabel = device.meshDeviceType === 'plc' ? 'Powerline'
+          : device.meshDeviceType === 'lan' ? 'LAN' : device.meshDeviceType === 'wlan' ? 'WLAN' : '';
+        const detail = device.name === device.ip ? role : device.ip
+          || (device.mac ? `${typeLabel ? `${typeLabel} · ` : ''}MAC …${device.mac.slice(-8)}`
+            : typeLabel || 'IP unbekannt');
         const nameLength = Math.max(12,Math.floor((point.width - 58) / 9));
+        const logos = [...new Set((device.services || []).map(service => this.#iconUrl(service.appType)).filter(Boolean))]
+          .slice(0,point.width >= 220 ? 3 : 2);
         return svg`<g class="device-node" role="button" tabindex="0"
           aria-label="Details für ${device.name}, ${STATE_LABELS[device.state]} öffnen"
           @click=${() => this.openDevice(device.id)}
@@ -810,6 +1368,9 @@ export class FHEMCMSNetworkMap extends LitElement {
           <text class="node-meta" x=${point.x + 42} y=${point.y + 16}>${detail}</text>
           <circle class="node-dot state-${device.state}" cx=${point.x + 24} cy=${point.y + 35} r="5"></circle>
           <text class="node-meta" x=${point.x + 42} y=${point.y + 40}>${STATE_LABELS[device.state]}</text>
+          ${logos.map((url,index) => svg`<image class="node-logo" data-node-logo href=${url} aria-hidden="true"
+            x=${point.x + point.width - 14 - 24 * (index + 1)} y=${point.y + 20} width="20" height="20"
+            @error=${() => {this.brokenIcons = new Set([...this.brokenIcons,url]);}}></image>`)}
         </g>`;
       })}
     </svg>`;
@@ -819,7 +1380,10 @@ export class FHEMCMSNetworkMap extends LitElement {
     const devices = this.devices;
     const title = this.config.title || 'Netzwerkkarte';
     const online = devices.filter(device => device.state === 'online').length;
-    const scanError = this.scanError || this.routerError || (this.data?.status === 'error' ? this.data.error : '');
+    const scanError = this.scanError || this.routerError || this.exportError
+      || (this.data?.status === 'error' ? this.data.error : '');
+    const statusText = scanError || this.scanMessage || this.exportStatus;
+    const ouiText = ouiStatusText(this.data?.oui);
     return html`
       <article class="tile">
         ${this.config.showTitle !== false ? html`<header><h3>${title}</h3>
@@ -831,6 +1395,10 @@ export class FHEMCMSNetworkMap extends LitElement {
           <div class="map-preview" data-map-stage ?data-panning=${Boolean(this.panGesture)}>
             ${devices.length ? html`
               <div class="map-tools" role="group" aria-label="Netzwerkkarte steuern">
+                ${this.services?.networkMapEditAllowed === true ? html`<button type="button" data-export
+                  aria-label="Netzwerkdokumentation herunterladen" title="Netzwerkdokumentation herunterladen"
+                  ?disabled=${this.exportingDocumentation} @click=${() => this.#exportDocumentation()}>
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0 0 5-5m-5 5-5-5"/><path d="M5 17v4h14v-4"/></svg></button>` : ''}
                 ${this.config.routerDevice ? html`<button type="button" data-refresh-router aria-label="FRITZ!Box-Meshdaten aktualisieren"
                   title="FRITZ!Box-Meshdaten aktualisieren" ?disabled=${this.routerLoading}
                   @click=${() => this.#refreshRouterMesh()}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M5.6 9a7 7 0 0 1 11.6-2L20 12M4 12l2.8 5a7 7 0 0 0 11.6-2"/></svg></button>` : ''}
@@ -844,25 +1412,36 @@ export class FHEMCMSNetworkMap extends LitElement {
               ${this.#renderSvg(devices,this.view || this.#fitView(devices))}
               ${this.data?.example ? html`<span class="example">Beispiel</span>` : ''}`
               : html`<div class="empty"><strong>Noch keine Netzwerkgeräte</strong><span>Die Karte bleibt leer, bis Inventardaten verfügbar sind.</span></div>`}
-            ${this.scanning || this.routerLoading ? html`<div class="scan-overlay" role="status" aria-live="polite">
-              <span class="spinner" aria-hidden="true"></span><span>${this.scanning ? 'Geräte werden gesucht …' : 'FRITZ!Box-Meshdaten werden aktualisiert …'}</span></div>` : ''}
+            ${this.scanning || this.routerLoading || this.ouiUpdating ? html`<div class="scan-overlay" role="status" aria-live="polite">
+              <span class="spinner" aria-hidden="true"></span><span>${this.scanning ? 'Geräte werden gesucht …'
+                : this.ouiUpdating ? 'Hersteller-Datenbank wird aktualisiert …' : 'FRITZ!Box-Meshdaten werden aktualisiert …'}</span></div>` : ''}
           </div>
           ${!this.config.routerDevice && this.routerCandidates.length ? html`<div class="router-prompt" role="status">
             <span>FritzSmart-Gerät gefunden. Mesh-Daten verknüpfen?</span>
             <button type="button" data-link-router @click=${() => this.openConfig()}>Verknüpfen …</button>
           </div>` : ''}
           <div class="summary"><span>${devices.length} Geräte · ${online} online</span>
+            <div class="summary-actions">
+            ${this.services?.networkMapEditAllowed === true && typeof this.services?.updateOuiDb === 'function'
+              ? html`<button type="button" data-update-oui aria-label="Hersteller-DB aktualisieren"
+                title=${`Hersteller-DB aktualisieren: lädt die aktuelle Wireshark-MAC-Herstellerliste herunter und ergänzt fehlende Herstellernamen.${ouiText ? ` ${ouiText}` : ''}`}
+                ?disabled=${this.ouiUpdating} aria-busy=${this.ouiUpdating ? 'true' : 'false'}
+                @click=${() => this.#updateOuiDb()}><svg viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="6" rx="7" ry="3"/><path d="M5 6v6c0 1.7 3.1 3 7 3s7-1.3 7-3V6M5 12v6c0 1.7 3.1 3 7 3s7-1.3 7-3v-6"/></svg></button>` : ''}
             <button type="button" data-scan aria-label="Einmaligen Netzwerkscan starten"
               title=${validPrivateSubnet(this.config.subnet) ? 'Einmaligen Netzwerkscan starten' : 'CIDR-Bereich in den Widgeteinstellungen festlegen'}
               ?disabled=${this.scanning || this.services?.networkMapScanAllowed !== true
                 || typeof this.services?.scanNetwork !== 'function' || !validPrivateSubnet(this.config.subnet)}
               aria-busy=${this.scanning ? 'true' : 'false'} @click=${() => this.#scanNetwork()}>
               <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="2"/><path d="M5 5a10 10 0 0 0 0 14M19 5a10 10 0 0 1 0 14M8 8a6 6 0 0 0 0 8M16 8a6 6 0 0 1 0 8"/></svg></button>
+            </div>
           </div>
           ${devices.length ? html`<div class="legend"><span><i data-online></i>Online</span>
             <span><i data-offline></i>Offline</span><span><i></i>Unbekannt</span>
-            <span>Durchgezogen: LAN</span><span>Gestrichelt: WLAN</span><span>Gepunktet: unbekannt</span></div>` : ''}
-          ${scanError || this.scanMessage ? html`<p class="status" role="status" ?data-error=${Boolean(scanError)}>${scanError || this.scanMessage}</p>` : ''}
+            <span>Durchgezogen: LAN</span><span>Gestrichelt: WLAN</span>
+            <span>Strich-Punkt: Powerline</span><span>Gepunktet: unbekannt</span></div>` : ''}
+          ${ouiText && this.services?.networkMapEditAllowed === true
+            ? html`<div class="legend" data-oui-status>${ouiText}</div>` : ''}
+          ${statusText ? html`<p class="status" role="status" ?data-error=${Boolean(scanError)}>${statusText}</p>` : ''}
         </div>
       </article>
       <dialog data-device-dialog aria-label="Gerätedetails">
@@ -870,17 +1449,29 @@ export class FHEMCMSNetworkMap extends LitElement {
           const device = this.devices.find(item => item.id === this.selectedDeviceId);
           const parent = this.devices.find(item => item.id === (device.parentId || device.meshParentId));
           const fhemMatch = this.fhemMatches[device.id];
-          const canEdit = this.services?.networkMapEditAllowed === true && typeof this.services?.updateNetworkDevice === 'function';
+          const canEdit = !device.meshOnly && this.services?.networkMapEditAllowed === true
+            && typeof this.services?.updateNetworkDevice === 'function';
+          const connectionType = device.parentId ? device.connectionType : device.meshConnectionType;
+          const connectionLabel = connectionType === 'lan' ? 'LAN' : connectionType === 'wlan' ? 'WLAN'
+            : connectionType === 'plc' ? 'Powerline' : 'Verbindungstyp unbekannt';
+          const routerDetails = device.meshUid ? this.routerDeviceInfo[device.meshUid] : undefined;
+          const canProbe = canEdit && Boolean(device.ip) && typeof this.services?.probeNetworkServices === 'function';
+          const servicesDirty = JSON.stringify(this.editServices) !== JSON.stringify(device.services || []);
           return html`<form @submit=${event => this.#saveDevice(event)}>
             <h2>${device.name}</h2>
             <dl class="device-details">
               <div><dt>IP-Adresse</dt><dd>${device.ip || 'Unbekannt'}</dd></div>
-              <div><dt>MAC-Adresse</dt><dd>${device.mac || device.id}</dd></div>
+              <div><dt>MAC-Adresse</dt><dd>${device.mac || 'Unbekannt'}</dd></div>
               <div><dt>DNS-Name</dt><dd>${device.hostname || 'Nicht aufgelöst'}</dd></div>
               <div><dt>Hersteller</dt><dd>${device.vendor || 'Unbekannt'}</dd></div>
               <div><dt>Geräterolle</dt><dd>${ROLE_LABELS[device.role]}</dd></div>
               <div><dt>Status</dt><dd>${STATE_LABELS[device.state]}</dd></div>
-              <div><dt>Zuordnung</dt><dd>${parent ? `${parent.name} · ${device.connectionType === 'lan' ? 'LAN' : device.connectionType === 'wlan' ? 'WLAN' : 'Verbindungstyp unbekannt'}` : 'Keine bestätigte Verbindung'}</dd></div>
+              <div><dt>Zuordnung</dt><dd>${parent ? `${parent.name} · ${connectionLabel}` : 'Keine bestätigte Verbindung'}</dd></div>
+              ${device.meshUid ? html`<div><dt>Routergerät</dt><dd>${routerDetails?.pending ? 'Routerdetails werden geladen …'
+                : routerDetails?.error || (device.meshDeviceType === 'plc' ? 'Powerline'
+                  : device.meshDeviceType === 'lan' ? 'LAN-Gerät'
+                    : device.meshDeviceType === 'wlan' ? 'WLAN-Gerät' : 'Mesh-Gerät')}
+                ${routerDetails?.state?.length ? ` · ${routerDetails.state.join(' · ')}` : ''}</dd></div>` : ''}
               ${this.services?.networkMapEditAllowed === true ? html`<div data-fhem-device-match=${fhemMatch?.status || this.fhemLookupStatus}>
                 <dt>FHEM-Device (read-only)</dt><dd>${this.fhemLookupStatus === 'loading' ? 'Wird gesucht …'
                   : this.fhemLookupStatus === 'error' ? this.fhemLookupError
@@ -910,12 +1501,87 @@ export class FHEMCMSNetworkMap extends LitElement {
                 ?disabled=${!this.editParentMac}
                 @change=${event => {this.editConnectionType = event.currentTarget.value;}}>
                 <option value="unknown">Unbekannt</option><option value="lan">LAN</option><option value="wlan">WLAN</option></select></label>
+              <section class="service-list" aria-label="Bestätigte Dienste">
+                <h3>Bestätigte Dienste</h3>
+                ${this.editServices.length ? this.editServices.map(service => html`<div class="service-item">
+                  <div class="service-heading"><span class="service-title">${this.#logo(this.#iconUrl(service.appType))}<strong>${service.name}</strong></span>
+                    <button type="button" ?disabled=${!normalizedManualService(service)}
+                      @click=${() => this.#launchManualService(service)}>Öffnen</button></div>
+                  <div class="service-url">${service.url}</div>
+                  ${service.embeddable !== undefined ? html`<div class="service-note" data-service-meta>${
+                    ['Automatisch erkannt',service.serverSoftware,
+                      service.embeddable === false ? 'Einbettung laut Antwortkopf blockiert' : '']
+                      .filter(Boolean).join(' · ')}</div>` : ''}
+                  ${canEdit ? html`<div class="service-editor">
+                    <label>Dienstname<input name="serviceName" maxlength="64" .value=${service.name}
+                      @input=${event => this.#updateManualService(service.id,'name',event.currentTarget.value)}></label>
+                    <label>Explizite URL<input name="serviceUrl" type="url" maxlength="512" .value=${service.url}
+                      @input=${event => this.#updateManualService(service.id,'url',event.currentTarget.value)}></label>
+                    <label>Startmodus<select name="serviceMode" .value=${service.openMode}
+                      @change=${event => this.#updateManualService(service.id,'openMode',event.currentTarget.value)}>
+                      <option value="tab">Neuer Tab</option><option value="modal">Dialog</option>
+                      <option value="smart">Smart (Dialog, sonst Tab)</option></select></label>
+                    ${this.#renderAppField(service.id,service.appType || '','serviceAppType',
+                      value => this.#updateManualService(service.id,'appType',value))}
+                    <label class="check"><input type="checkbox" .checked=${service.confirmed === true}
+                      @change=${event => this.#updateManualService(service.id,'confirmed',event.currentTarget.checked)}>
+                      URL manuell geprüft und bestätigt</label>
+                    <button type="button" data-remove-service @click=${() => this.#removeManualService(service.id)}>Dienst entfernen</button>
+                  </div>` : ''}
+                </div>`) : html`<p>Keine bestätigten Dienste eingetragen.</p>`}
+                ${canProbe ? html`<div class="service-item service-probe" data-probe-services>
+                  <label>Ports (optional)<input name="probePorts" inputmode="numeric" autocomplete="off" maxlength="80"
+                    placeholder="z. B. 80, 443, 8080" .value=${this.probePorts} ?disabled=${this.probing}
+                    @input=${event => {this.probePorts = event.currentTarget.value;}}></label>
+                  <label>URL auf diesem Gerät (optional)<input name="probeUrl" type="url" autocomplete="off" maxlength="512"
+                    placeholder=${`http://${device.ip}:8080/admin`} .value=${this.probeUrl} ?disabled=${this.probing}
+                    @input=${event => {this.probeUrl = event.currentTarget.value;}}></label>
+                  <button type="button" data-probe-button aria-busy=${this.probing ? 'true' : 'false'}
+                    ?disabled=${this.probing || this.deviceSaving || servicesDirty}
+                    @click=${() => this.#probeServices()}>${this.probing ? 'Erkennung läuft …' : 'Web-UI automatisch erkennen'}</button>
+                  <p class="service-note">${servicesDirty
+                    ? 'Geänderte Dienste zuerst speichern; die Erkennung ergänzt den gespeicherten Stand.'
+                    : `Fragt erst nach diesem Klick HTTP(S)-Ports von ${device.ip} ab (ohne Angabe 12 übliche Ports) und speichert gefundene Oberflächen sofort als bestätigte Dienste. Bestehende Namen, URLs und Startmodi bleiben erhalten.`}</p>
+                  <p class="service-note" role="status" data-probe-status>${this.probeStatus}</p>
+                </div>` : ''}
+                ${canEdit ? html`<div class="service-item" data-new-service>
+                  <label>Dienstname<input name="newServiceName" maxlength="64" .value=${this.newServiceName}
+                    @input=${event => {this.newServiceName = event.currentTarget.value;}}></label>
+                  <label>Explizite URL<input name="newServiceUrl" type="url" maxlength="512" placeholder="https://…"
+                    .value=${this.newServiceUrl} @input=${event => {this.newServiceUrl = event.currentTarget.value;}}></label>
+                  <label>Startmodus<select name="newServiceMode" .value=${this.newServiceMode}
+                    @change=${event => {this.newServiceMode = event.currentTarget.value;}}>
+                    <option value="tab">Neuer Tab</option><option value="modal">Dialog</option>
+                    <option value="smart">Smart (Dialog, sonst Tab)</option></select></label>
+                  ${this.#renderAppField('new',this.newServiceAppType,'newServiceAppType',(value,name) => {
+                    this.newServiceAppType = value;
+                    if (name && !this.newServiceName.trim()) this.newServiceName = name;
+                  })}
+                  <label class="check"><input name="newServiceConfirmed" type="checkbox" .checked=${this.newServiceConfirmed}
+                    @change=${event => {this.newServiceConfirmed = event.currentTarget.checked;}}>
+                    Ich habe Name und URL manuell geprüft und bestätige diesen Dienst.</label>
+                  <button type="button" data-add-service @click=${() => this.#addManualService()}>Dienst hinzufügen</button>
+                </div>` : ''}
+                <p class="status" role="alert">${this.serviceError}</p>
+              </section>
               <p class="status" role="alert">${this.deviceError}</p>
               <div class="actions"><button type="button" @click=${() => this.renderRoot.querySelector('[data-device-dialog]').close()}>Schließen</button>
                 <button type="submit" ?disabled=${this.deviceSaving}>${this.deviceSaving ? 'Speichert …' : 'Speichern'}</button></div>
             ` : html`<p>${this.deviceError}</p><div class="actions"><button type="button" @click=${() => this.renderRoot.querySelector('[data-device-dialog]').close()}>Schließen</button></div>`}
           </form>`;
         })() : html`<p>Gerätedaten nicht verfügbar.</p>`}
+      </dialog>
+      <dialog data-dialog data-service-dialog aria-label="Bestätigten Dienst öffnen"
+        @close=${() => {this.activeService = null;}}>
+        ${this.activeService ? html`<div class="service-content">
+          <header><h2>${this.activeService.name}</h2>
+            <button type="button" data-service-close aria-label="Dienstdialog schließen" title="Schließen"
+              @click=${() => this.renderRoot.querySelector('[data-service-dialog]').close()}>Schließen</button></header>
+          <iframe title=${this.activeService.name} src=${this.activeService.url}
+            sandbox="allow-forms allow-scripts" referrerpolicy="no-referrer"></iframe>
+          <a class="service-fallback" href=${this.activeService.url} target="_blank" rel="noopener noreferrer">
+            Falls die Seite das Einbetten blockiert: in neuem Tab öffnen</a>
+        </div>` : ''}
       </dialog>
       <dialog data-dialog data-config-dialog aria-label="Netzwerkkarte konfigurieren">
         <form @submit=${event => this.#saveConfig(event)}>

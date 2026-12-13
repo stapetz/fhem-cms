@@ -1,0 +1,12 @@
+{
+  "date": "2026-12-13",
+  "version": "1.57.4-dev",
+  "title": "Netzwerkkarte: Hersteller und Dienst-Logos",
+  "changes": [
+    "Hersteller aus der MAC-Adresse: Basisliste mit Rollenvorschlag, neue Rolle Medien.",
+    "Hersteller-DB aktualisieren laedt die Wireshark-Liste im Hintergrund, max. woechentlich.",
+    "Manuell gewaehlte Rollen bleiben vor Vorschlaegen geschuetzt.",
+    "Dienste mit App-Typ und Vorschlaegen im Dialog; Logos an Diensten und Geraeteknoten.",
+    "Externe Logo- und Katalogabrufe nur mit attr allowExternalLookups 1."
+  ]
+}

@@ -17,6 +17,8 @@ use MIME::Base64 qw(decode_base64 encode_base64);
 use POSIX qw(strftime);
 use Time::HiRes ();
 use Time::Local ();
+use lib File::Spec->catdir(File::Basename::dirname(File::Spec->rel2abs(__FILE__)), 'lib');
+use FHEMCMS::NetworkHttpProbe;
 
 require File::Spec->catfile(File::Basename::dirname(File::Spec->rel2abs(__FILE__)), 'lib', 'FHEMCMS', 'Assets.pm');
 require File::Spec->catfile(File::Basename::dirname(File::Spec->rel2abs(__FILE__)), 'lib', 'FHEMCMS', 'Admin.pm');
@@ -25,6 +27,8 @@ require File::Spec->catfile(File::Basename::dirname(File::Spec->rel2abs(__FILE__
 require File::Spec->catfile(File::Basename::dirname(File::Spec->rel2abs(__FILE__)), 'lib', 'FHEMCMS', 'LogIndexJobs.pm');
 require File::Spec->catfile(File::Basename::dirname(File::Spec->rel2abs(__FILE__)), 'lib', 'FHEMCMS', 'Statistics.pm');
 require File::Spec->catfile(File::Basename::dirname(File::Spec->rel2abs(__FILE__)), 'lib', 'FHEMCMS', 'NetworkScan.pm');
+require File::Spec->catfile(File::Basename::dirname(File::Spec->rel2abs(__FILE__)), 'lib', 'FHEMCMS', 'NetworkOui.pm');
+require File::Spec->catfile(File::Basename::dirname(File::Spec->rel2abs(__FILE__)), 'lib', 'FHEMCMS', 'ServiceIcons.pm');
 require File::Spec->catfile(File::Basename::dirname(File::Spec->rel2abs(__FILE__)), 'lib', 'FHEMCMS', 'FTUI.pm');
 require File::Spec->catfile(File::Basename::dirname(File::Spec->rel2abs(__FILE__)), 'lib', 'FHEMCMS', 'FUIPImport.pm');
 require File::Spec->catfile(File::Basename::dirname(File::Spec->rel2abs(__FILE__)), 'lib', 'FHEMCMS', 'WidgetTree.pm');
@@ -60,9 +64,10 @@ sub FHEMCMS_Initialize {
     $modHash->{SetFn} = 'FHEMCMS_Set';
     $modHash->{AttrFn} = 'FHEMCMS_Attr';
     $modHash->{FW_summaryFn} = 'FHEMCMS_Summary';
-    $modHash->{AttrList} = 'adminMenu:0,1 statisticsConsent:0,1 dbLog fileLog historySource:auto,dblog,filelog ' . ($readingFnAttributes // '');
+    $modHash->{AttrList} = 'adminMenu:0,1 statisticsConsent:0,1 allowExternalLookups:0,1 dbLog fileLog historySource:auto,dblog,filelog ' . ($readingFnAttributes // '');
     $data{FWEXT}{'/fhemcms-assets'}{FUNC} = 'FHEMCMS_AssetDownload';
     $data{FWEXT}{'/fhemcms-images'}{FUNC} = 'FHEMCMS_AssetImage';
+    $data{FWEXT}{'/fhemcms-icons'}{FUNC} = 'FHEMCMS_ServiceIconImage';
     $data{FWEXT}{'/fhemcms-admin'}{FUNC} = 'FHEMCMS_AdminEndpoint';
 }
 
@@ -73,6 +78,9 @@ sub FHEMCMS_Attr {
             && (!defined($value) || $value !~ /\A[01]\z/));
     return 'statisticsConsent erwartet 0 oder 1'
         if ($command eq 'set' && $attribute eq 'statisticsConsent'
+            && (!defined($value) || $value !~ /\A[01]\z/));
+    return 'allowExternalLookups erwartet 0 oder 1'
+        if ($command eq 'set' && $attribute eq 'allowExternalLookups'
             && (!defined($value) || $value !~ /\A[01]\z/));
     FHEMCMS_StatisticsConfigure($main::defs{$name}, $command eq 'set' && $value eq '1')
         if ($attribute eq 'statisticsConsent' && ref($main::defs{$name}) eq 'HASH');
@@ -123,6 +131,8 @@ sub FHEMCMS_Undef {
     my ($hash) = @_;
     FHEMCMS_StatisticsConfigure($hash, 0);
     FHEMCMS_NetworkScanCancel($hash);
+    FHEMCMS_NetworkOuiCancel($hash);
+    FHEMCMS_ServiceIconCancel($hash);
     if (defined(&RemoveInternalTimer) && !grep {
         $_ ne ($hash->{NAME} // '') && ref($main::defs{$_}) eq 'HASH'
             && ($main::defs{$_}{TYPE} // '') eq 'FHEMCMS'
@@ -206,6 +216,10 @@ sub FHEMCMS_Get {
     if ($cmd eq 'networkmap') {
         return 'networkmap erwartet keine Parameter' if (@args);
         return FHEMCMS_NetworkMapGet($name);
+    }
+    if ($cmd eq 'serviceicons') {
+        return 'serviceicons erwartet keine Parameter' if (@args);
+        return FHEMCMS_ServiceIconsGet($name);
     }
 
     if ($cmd eq 'layoutformat') {
@@ -313,7 +327,7 @@ sub FHEMCMS_Get {
         return JSON::PP->new->utf8->encode([FHEMCMS_ListIcons()]);
     }
 
-    return 'Unknown argument ' . $cmd . ', choose one of url:noArg statisticsconsent:noArg networkmap:noArg config:noArg draft:noArg status:noArg backups:noArg media:noArg assets:noArg icons:noArg logreadings logdevices systemlogs:noArg ftuisources ftuidevices:noArg fuipmigration history weather weathergeocode weatherdevices:noArg weatherstations weathertemperature layoutformat:noArg restorebackups:noArg restorereview version5state:noArg version6state:noArg version5blueprints:noArg';
+    return 'Unknown argument ' . $cmd . ', choose one of url:noArg statisticsconsent:noArg networkmap:noArg serviceicons:noArg config:noArg draft:noArg status:noArg backups:noArg media:noArg assets:noArg icons:noArg logreadings logdevices systemlogs:noArg ftuisources ftuidevices:noArg fuipmigration history weather weathergeocode weatherdevices:noArg weatherstations weathertemperature layoutformat:noArg restorebackups:noArg restorereview version5state:noArg version6state:noArg version5blueprints:noArg';
 }
 
 # Abgelehnte Schreibbefehle werden mit Befehl und Fehlertext protokolliert, nie mit den uebergebenen Inhalten.
@@ -321,7 +335,7 @@ sub FHEMCMS_Set {
     my ($hash, $name, $cmd, @args) = @_;
     my $result = FHEMCMS_SetCommand($hash, $name, $cmd, @args);
     if (defined($result) && length($result) && defined($cmd)
-        && $cmd =~ /\A(?:config|draft|restore|restorecommit|publish|discard|media|magicmedia|magicmediacleanup|magicmediarelease|purge|rebuild|scanNetwork|updateNetworkDevice|version[56]draft|version5blueprints)\z/
+        && $cmd =~ /\A(?:config|draft|restore|restorecommit|publish|discard|media|magicmedia|magicmediacleanup|magicmediarelease|purge|rebuild|scanNetwork|updateNetworkDevice|probeNetworkServices|updateOuiDb|cacheServiceIcons|version[56]draft|version5blueprints)\z/
         && !($cmd eq 'version5blueprints' && $result =~ /\A\{"token":"[0-9a-f]{64}"\}\z/)) {
         my $reason = substr($result, 0, 200);
         $reason =~ s/[\x00-\x1f\x7f]/ /g;
@@ -352,6 +366,21 @@ sub FHEMCMS_SetCommand {
     if ($cmd eq 'updateNetworkDevice') {
         return 'updateNetworkDevice erwartet einen kodierten Datensatz' if (@args != 1);
         return FHEMCMS_NetworkMapUpdate($name, $args[0]);
+    }
+
+    if ($cmd eq 'probeNetworkServices') {
+        return 'probeNetworkServices erwartet einen kodierten Datensatz' if (@args != 1);
+        return FHEMCMS_NetworkProbeStart($hash, $name, $args[0]);
+    }
+
+    if ($cmd eq 'updateOuiDb') {
+        return 'updateOuiDb erwartet keine Parameter' if (@args);
+        return FHEMCMS_NetworkOuiUpdateStart($hash, $name);
+    }
+
+    if ($cmd eq 'cacheServiceIcons') {
+        return 'cacheServiceIcons erwartet eine kommagetrennte Liste von Icon-Kennungen' if (@args != 1);
+        return FHEMCMS_ServiceIconsFetch($name, $args[0]);
     }
 
     if ($cmd eq 'purge') {
@@ -519,7 +548,7 @@ sub FHEMCMS_SetUsage {
         splice(@backups, $FHEMCMS_USAGE_BACKUPS) if (@backups > $FHEMCMS_USAGE_BACKUPS);
     }
     my $restore = @backups ? 'restore:' . join(',', @backups) : 'restore';
-    return "config draft publish:noArg discard:noArg $restore rebuild:noArg media purge statisticsconsent:0,1 scanNetwork:live,draft updateNetworkDevice version5blueprints";
+    return "config draft publish:noArg discard:noArg $restore rebuild:noArg media purge statisticsconsent:0,1 scanNetwork:live,draft updateNetworkDevice probeNetworkServices updateOuiDb:noArg cacheServiceIcons version5blueprints";
 }
 
 sub FHEMCMS_Summary {
@@ -4561,7 +4590,14 @@ Existing devices can use
 <code>attr &lt;name&gt; statisticsConsent 0</code> to opt out.</p>
 <p>The read-only Network Map is available as a page widget. Until network
 inventory data is available, live pages show an empty state; example devices
-appear only in the labelled widget preview.</p>
+appear only in the labelled widget preview. The device dialog can, only after
+an explicit click, probe a few HTTP(S) ports of that single stored private
+IPv4 address in a BlockingCall worker and save the detected web interfaces as
+services of that device. Vendor names come from a bundled list;
+<code>set &lt;name&gt; updateOuiDb</code> additionally downloads the public
+Wireshark manufacturer list (at most once a week). Service logos are only
+downloaded from jsDelivr after
+<code>attr &lt;name&gt; allowExternalLookups 1</code>.</p>
 
 =end html
 
@@ -4608,6 +4644,32 @@ appear only in the labelled widget preview.</p>
     geprueft. Im BlockingCall-Worker wird pro Host
     eine leere UDP-Nachbarprobe gesendet und anschliessend Linux
     <code>/proc/net/arp</code> gelesen. Es gibt keine automatische Wiederholung.</li>
+    <li><code>set &lt;name&gt; probeNetworkServices &lt;kodierter-datensatz&gt;</code>:
+    technischer Transportbefehl der Netzwerkkarte fuer &bdquo;Web-UI automatisch
+    erkennen&ldquo;. Nach einem Klick im Geraetedialog prueft ein
+    BlockingCall-Worker fuer genau ein gespeichertes Inventargeraet hoechstens
+    zwoelf HTTP(S)-Ports seiner privaten IPv4-Adresse und optional eine URL auf
+    genau dieser Adresse. Gelesen werden Statuszeile, Antwortkopf und
+    Seitentitel der Startseite; es werden keine Zugangsdaten gesendet. Treffer
+    werden als Dienste des Geraets gespeichert, ohne Name, URL oder Startmodus
+    bestehender Eintraege zu aendern. Es gibt keine automatische Wiederholung
+    und keinen Scan ganzer Netze.</li>
+    <li><code>set &lt;name&gt; updateOuiDb</code>: laedt die oeffentliche
+    Wireshark-Herstellerliste
+    (<code>https://www.wireshark.org/download/automated/data/manuf</code>)
+    nicht-blockierend herunter, speichert die 24-Bit-MAC-Praefixe als
+    <code>oui_cache.txt</code> im CMS-Datenverzeichnis und ergaenzt fehlende
+    Herstellernamen im Netzwerkinventar. Die Liste wird hoechstens einmal pro
+    Woche neu geladen; dazwischen werden nur fehlende Hersteller ergaenzt. Es
+    werden keine Geraetedaten uebertragen. Der Stand steht im Reading
+    <code>ouiDbStatus</code>. Ohne diesen Befehl gilt die mitgelieferte
+    Basisliste fuer Smart-Home- und Heimnetz-Hersteller, die zusaetzlich eine
+    Geraeterolle vorschlaegt.</li>
+    <li><code>set &lt;name&gt; cacheServiceIcons &lt;app[,app...]&gt;</code>:
+    technischer Transportbefehl der Netzwerkkarte. Nur mit
+    <code>attr &lt;name&gt; allowExternalLookups 1</code> laedt FHEM fuer bis
+    zu acht App-Kennungen je ein Logo aus dem Projekt Dashboard Icons ueber
+    jsDelivr und speichert es im CMS-Datenverzeichnis.</li>
     <li><code>set &lt;name&gt; purge &lt;name&gt;</code>: loescht die zugehoerigen
     CMS-Daten, Bilder und Startseite dauerhaft. Der wiederholte Device-Name
     bestaetigt die Loeschung. Anschliessend das FHEM-Device loeschen.
@@ -4645,6 +4707,9 @@ appear only in the labelled widget preview.</p>
         Statistikzustimmung.</li>
         <li><code>get &lt;name&gt; networkmap</code>: liest Scanstatus, letztes
         Ergebnis und Netzbereich fuer das Network-Map-Widget.</li>
+        <li><code>get &lt;name&gt; serviceicons</code>: liest die lokal
+        gespeicherten Dienst-Logos, die lokale App-Liste und ob externe Abrufe
+        freigegeben sind.</li>
     <li><code>get &lt;name&gt; status</code>: zeigt an, ob ein Entwurf vorhanden ist.</li>
     <li><code>get &lt;name&gt; backups</code>: verfuegbare Konfigurationssicherungen.</li>
     <li><code>get &lt;name&gt; media</code>: gespeicherte Bilder.</li>
@@ -4674,6 +4739,13 @@ appear only in the labelled widget preview.</p>
   <a id="FHEMCMSattr"></a>
   <h4>Attribute</h4>
   <ul>
+        <li><code>allowExternalLookups 0|1</code>: Standard ist aus. Mit
+        <code>1</code> darf die Netzwerkkarte Logos fuer Dienste mit App-Typ
+        einmalig von <code>cdn.jsdelivr.net</code> (Projekt Dashboard Icons)
+        laden und lokal speichern; der Browser darf fuer die App-Suche im
+        Dienstdialog die Icon-Liste von <code>raw.githubusercontent.com</code>
+        und Logo-Vorschauen von <code>cdn.jsdelivr.net</code> abrufen.
+        Uebertragen wird dabei nur der Name der App, keine Geraeteadresse.</li>
         <li><code>statisticsConsent 0|1</code>: freiwillige taegliche Statistik;
         fehlt das Attribut oder steht es auf <code>0</code>, werden keine Abrufe
         gesendet. <code>1</code> aktiviert sie. <code>deleteattr &lt;name&gt;

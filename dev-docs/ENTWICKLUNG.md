@@ -23,7 +23,7 @@ RFC1918-IPv4-Netz von `/24` bis `/30` sein. `set <CMS> scanNetwork live|draft
 <widget-id>` liest dieses Feld serverseitig aus genau der benannten
 Live-/Entwurfskonfiguration und startet genau einen
 `BlockingCall`-Worker; pro Host wird eine leere UDP-Nachbarprobe gesendet und
-anschliessend `/proc/net/arp` gelesen. Es gibt keine TCP-/Port-/Dienstsuche,
+anschliessend `/proc/net/arp` gelesen. Der Scan enthaelt keine TCP-/Port-/Dienstsuche,
 keine automatische Wiederholung und keinen Scan beliebiger Routen. Fehlende
 ARP-Eintraege werden nicht als offline interpretiert; Rollen und Verbindungen
 bleiben unbekannt, bis sie belegbar oder manuell gepflegt sind. Die Resultate
@@ -66,10 +66,13 @@ Antwort auf 128 KiB und 256 Eintraege. Mesh-Clients werden nur bei eindeutigem
 normalisiertem Host-/Anzeigenamen einer Inventaradresse zugeordnet. Parent-Links
 entstehen nur ueber eindeutige Mesh-UID-Zuordnung. Ein FRITZ!Box-Host wird anhand
 der Routerquelle markiert; die AP-Rolle benoetigt FritzSmart-Server- und
-Herstellerbeleg. `meshInfo` bestaetigt keinen LAN-/WLAN-Linktyp; dieser bleibt
-unbekannt, bis `lanDeviceInfo` ihn belegt oder ein Nutzer ihn pflegt. Unbekannte
+Herstellerbeleg. Router-only Mesh-Eintraege bleiben im gemeinsamen Baum sichtbar,
+auch wenn kein ARP-/FHEM-IP-Match existiert. Erst beim Öffnen eines solchen
+Knotens fragt `lanDeviceInfo` genau dessen bereits bekannte UID ab; MAC, IPv4,
+Name, Status und `DEVTYPE` werden begrenzt validiert und nur im Browser gehalten.
+`DEVTYPE=lan|wlan|plc` unterscheidet LAN, WLAN und Powerline im Baum. Unbekannte
 oder mehrdeutige Zuordnungen bleiben offen. Es gibt weiterhin keine
-Port-/Dienstsuche, kein mDNS und keine automatische Hostsuche.
+automatische Port-/Dienstsuche, kein mDNS und keine automatische Hostsuche.
 
 Bestehende FHEM-Devices werden im Gerätedetail zusätzlich read-only über eine
 Allowlist validierter MAC-, IPv4- und Hostnamefelder zugeordnet. Verglichen
@@ -78,6 +81,158 @@ wird nur normalisiert und exakt; Teilstrings oder dynamische Reading-Namen wie
 der mehreren Inventargeräten gehört, werden als mehrdeutig gezeigt. Die Liste
 wird erst beim Öffnen eines Gerätedetails geladen und nicht in `network.json`
 gespeichert. `type` und Zustand erscheinen nur, wenn FHEM sie liefert.
+
+Der Button „Netzwerkdokumentation herunterladen“ rendert `network.json`,
+bestätigte Topologiekanten, FritzSmart-Details und bereits geladene FHEM-Matches
+als Markdowndatei. Tabellenzellen maskieren Markdown-/HTML-Sonderzeichen;
+Unbekanntes und Mehrdeutiges bleiben sichtbar. Der Export ist lokal, read-only
+und führt keine Dienstsuche aus.
+
+Dienste eines Inventargeräts haben das Schema `id`, `name`, `url`, `openMode`
+(`tab|modal|smart`) und `confirmed: true`, optional ergänzt um die
+Erkennungsmetadaten `appType`, `serverSoftware`, `embeddable` und `faviconUrl`.
+Andere Felder weist `FHEMCMS_NetworkServicesValidate` ab; ein `customUrl` gibt
+es nicht, `url` ist die vom Nutzer gepflegte Adresse. `smart` öffnet den
+Dialog und bei `embeddable: false` direkt einen neuen Tab. Wird die URL eines
+Eintrags geändert, verwirft der Dialog dessen Metadaten und die Bestätigung.
+`faviconUrl` wird nur gespeichert, nicht geladen: ohne Klick ruft der Browser
+weiterhin keine Geräteadresse auf.
+
+„Web-UI automatisch erkennen“ ist eine ausschließlich nutzerinitiierte
+Ausnahme vom Grundsatz „keine Dienstsuche“ (Entscheidung Stefan, 2026-12-13):
+`set <CMS> probeNetworkServices <base64-JSON>` nimmt nur `mac`, optional
+`ports` (1 bis 12 verschiedene Ports) und optional `url` an. Der Befehl läuft
+wie alle Editorbefehle über FHEMWEB und damit über dessen `fwcsrf`-Prüfung.
+Die Zieladresse kommt nie vom Aufrufer, sondern aus `network.json`; sie muss
+eine RFC1918-IPv4 sein, und eine `url` muss genau diese Adresse als Host
+tragen (keine Hostnamen, Zugangsdaten, Query, Fragmente oder Steuerzeichen).
+Ohne `ports` und `url` gelten zwölf Standardports. Pro CMS-Device läuft
+höchstens ein `BlockingCall`-Worker (Limit 90 s); er ruft je Port
+`FHEMCMS::NetworkHttpProbe::probe_http_services($ip, [$port], 1.5)` bzw.
+`probe_single_url($url, 1.5)` unter einem eigenen 6-s-Alarm auf, damit ein
+hängender Port die übrigen Treffer nicht verwirft. Titel und Server-Header
+sind fremde Daten: Sie werden als UTF-8 (sonst Latin-1) dekodiert, von
+Steuer- und Formatzeichen befreit und gekürzt; Favicon-Adressen außerhalb
+des geprüften Ursprungs entfallen. Der Abschluss prüft erneut, dass Gerät,
+IP und jede Dienst-URL zusammenpassen, und schreibt atomar. Treffer gelten
+durch den Klick als bestätigt und starten mit `smart`. Passt ein Treffer
+(Schema, Host bzw. bekannter DNS-Name, Port, Pfad) zu einem vorhandenen
+Eintrag, bleiben `id`, `name`, `url` und `openMode` unverändert und nur die
+Metadaten werden aktualisiert; nicht gefundene Einträge bleiben erhalten.
+`get <CMS> networkmap` liefert den Stand unter `probe`
+(`status`, `token`, `mac`, `found`, `added`, `error`). Der Dialog sperrt die
+Erkennung, solange er ungespeicherte Dienständerungen enthält. Preview und
+Demo erhalten den Dienst nicht. Das Hilfsmodul nutzt `JSON::PP` statt `JSON`,
+damit `01_FHEMCMS.pm` keine zusätzliche CPAN-Abhängigkeit lädt.
+
+Geprüft: `prove t/167_network_scan.t` (Validierung, Worker mit gestubbtem und
+echtem Hilfsmodul gegen einen Loopback-Fixture, Zeitlimit je Port, Merge,
+Fehler-/Abbruchpfade), `node --test t/168_network_scan_client.test.js` und
+`t/166_network_map.html` in Chrome Headless mit Echtzeit-Timern bei
+1440x1000, 820x1180 und 390x844. Der Gerätedialog scrollt jetzt selbst
+(`overflow:auto`), weil sein Inhalt mit Diensten höher als die Dialogfläche ist.
+Zusätzlich lief der echte Ablauf einmal lokal gegen einen eigenen Testserver
+auf der privaten Adresse des Entwicklungsrechners. Nicht geprüft sind der
+Ablauf in einer echten FHEM-Instanz (BlockingCall, FHEMWEB) und fremde Geräte
+im Netz. Zwei ältere Prüfungen in `t/166_network_map.html` sind
+umgebungsabhängig: die Höhenprüfung des Konfigurationsdialogs scheitert bei
+Fensterhöhen bis etwa 900 px, und „closing the modal removes its iframe“
+war vom Zeitpunkt des `close`-Ereignisses abhängig und wartet seit der
+Icon-Erweiterung ausdrücklich auf das Entfernen des Iframes. Bei echten 390 px
+ohne Mobil-Emulation scheitert weiterhin „reset restores the full responsive
+inline canvas“.
+
+### Herstellererkennung (OUI)
+
+`FHEM/lib/FHEMCMS/NetworkOui.pm` löst die ersten drei MAC-Bytes zweistufig
+auf. Stufe 1 ist `oui_vendors.json` (Hersteller plus Rollenvorschlag); sie
+wird einmalig pro FHEM-Prozess geladen, auf Präfixform, Text und bekannte
+Rollen geprüft und gilt immer. Stufe 2 ist `fhem-cms-data/<Device>/
+oui_cache.txt` mit Zeilen `XX:XX:XX=Hersteller` aus der Wireshark-Liste; sie
+liefert nur Hersteller. Die Datei wird nicht dauerhaft im Speicher gehalten:
+`FHEMCMS_NetworkOuiCacheLookup` liest sie zeilenweise nur für die offenen
+Präfixe, die Eintragszahl wird je Dateistand (Größe, mtime) gemerkt.
+
+`FHEMCMS_NetworkOuiApply` setzt `vendor` nur, wenn er leer ist. Eine Rolle
+wird nur übernommen, wenn sie fehlt, `unknown` oder `client` ist. Abweichend
+von der ersten Vorgabe schützt `roleSource: "manual"` eine bewusst gewählte
+Rolle: `updateNetworkDevice` setzt das Feld, sobald die gespeicherte Rolle vom
+aktuellen Vorschlag abweicht. Ohne diesen Schutz ließe sich für ein Gerät mit
+Rollenvorschlag weder „Client“ noch „Unbekannt“ speichern. Angewendet wird die
+Auflösung beim Scanabschluss (beide Stufen, gespeichert), nach
+`updateOuiDb` (beide Stufen, gespeichert), beim manuellen Speichern eines
+Geräts und bei `get networkmap` (nur Stufe 1, nur in der Antwort, kein
+Schreibzugriff). Die neue Rolle `media` („Medien“) ist in Backend, Client und
+Karte zugelassen.
+
+`set <CMS> updateOuiDb` lädt
+`https://www.wireshark.org/download/automated/data/manuf` per
+`HttpUtils_NonblockingGet` (30 s, Zertifikatsprüfung). Die im Auftrag
+genannte Zeilenform `XX:XX:XX<Tab>` trifft die echte Datei nicht: Wireshark
+füllt das Präfix mit Leerzeichen auf, der Parser erlaubt deshalb Leerraum vor
+dem Tab. Längere Blöcke (`/28`, `/36`) entfallen. Angezeigt wird der
+vollständige Herstellername, auf 64 Zeichen begrenzt und von Steuerzeichen
+befreit, nicht das zwölfstellige Wireshark-Kürzel. Geparst und geschrieben
+wird in einem `BlockingCall`-Worker (60 s), weil rund 40.000 Zeilen den
+FHEM-Hauptprozess sonst spürbar anhalten; der Kindprozess erbt die Antwort
+beim Fork. Antworten unter 1000 Einträgen, über 16 MiB oder ohne HTTP 200
+werden verworfen, Symlinks abgelehnt. Wireshark bittet darum, die Liste
+höchstens wöchentlich zu laden: ein jüngerer Cache wird nicht erneut geladen,
+ergänzt aber fehlende Hersteller. Der Stand steht im Reading `ouiDbStatus`
+und in `get networkmap` unter `oui` (`status`, `entries`, `curated`,
+`updated`, `error`); einen eigenen Statusbefehl gibt es nicht. Statt der im
+Auftrag skizzierten `action=`-Endpunkte laufen Start und Status wie alle
+Editoraufrufe über FHEMWEB-`set`/`get` und damit über `fwcsrf`.
+
+### Dienst-Icons und App-Katalog
+
+`FHEM/lib/FHEMCMS/ServiceIcons.pm`. `attr <CMS> allowExternalLookups 1`
+(Standard aus) ist die einzige Freigabe für diese externen Abrufe.
+`set <CMS> cacheServiceIcons a,b` (1 bis 8 Kennungen `[a-z0-9-]`, höchstens
+32 Zeichen) lädt je App `svg/<icon>.svg` von
+`https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons`; `icon` in
+`service_signatures.json` nennt einen vom `appType` abweichenden Dateinamen
+(z. B. `omv` → `openmediavault`). Höchstens 8 Abrufe laufen gleichzeitig, der
+Cache fasst 200 Dateien. Ein HTTP-Fehler merkt das Icon bis zum FHEM-Neustart
+als fehlend vor, ein Netzfehler nicht.
+
+Abweichend vom Auftrag liegt der Cache nicht unter
+`www/fhem-cms/assets/service-icons/`, sondern unter
+`fhem-cms-data/<Device>/service-icons/` und wird über die FHEMWEB-Route
+`/fhemcms-icons/<Device>/<app>` ausgeliefert. Grund: FHEMWEB liefert Dateien
+unter `www/` ohne Schutzkopf aus; ein fremdes SVG wäre dort bei direktem
+Aufruf aktiver Inhalt im FHEM-Ursprung. Die Route nutzt wie Bilder
+`FHEMCMS_AssetStream` (`Content-Security-Policy: sandbox`, `nosniff`, fester
+Typ) und prüft FHEMWEB-Rechte. Zusätzlich nimmt
+`FHEMCMS_ServiceIconSvgSafe` ein SVG nur an, wenn es gültiges UTF-8 ist, nur
+Elemente einer Positivliste enthält und weder Ereignisattribute, externe
+Verweise, `DOCTYPE`/Verarbeitungsanweisungen noch `@import` trägt; sonst wird
+das PNG derselben App geladen (Signaturprüfung, höchstens 512 KiB). Von 30
+geprüften echten Icons bestanden 28 die SVG-Prüfung.
+
+`get <CMS> serviceicons` liefert `external`, `icons`, `pending`, `missing`
+und `catalog` (App-Liste aus `service_signatures.json`). Die Karte lädt
+diesen Stand erst, wenn ein Gerät Dienste hat oder ein Gerätedialog geöffnet
+wird, und fordert bei Freigabe jedes fehlende Icon gespeicherter Dienste
+genau einmal je Seitenaufruf an. Logos erscheinen an Dienstzeilen und bis zu
+drei auf dem Geräteknoten; ohne Logo steht ein Standardsymbol. `faviconUrl`
+dient weiterhin nicht als Ersatz, damit der Browser ohne Klick keine
+Geräteadresse aufruft. `appType` ist jetzt ein editierbares Dienstfeld mit
+Vorschlägen im Dialog (kein `datalist`); „Automatisch erkannt“ hängt deshalb
+an `embeddable`. Eine unspezifische Erkennung (`web`) überschreibt einen vom
+Nutzer gewählten App-Typ nicht. Bei Freigabe lädt der Browser beim ersten
+Fokus des Feldes `tree.json` des Icon-Projekts von
+`raw.githubusercontent.com` (ohne Zugangsdaten und Referrer, 8 s Limit,
+7 Tage in `localStorage`, ohne Hell-/Dunkel-Varianten) und zeigt
+Logo-Vorschauen direkt von jsDelivr; sonst gilt die lokale App-Liste.
+
+Geprüft: `prove t/169_network_oui.t` (148 Tests, auch gegen Mutationen der
+Schutzregeln), `node --test t/168_network_scan_client.test.js` und
+`t/166_network_map.html` (101 Checks, ohne externe Anfragen). Die echte
+Wireshark-Liste (40.418 Präfixe) lief lokal durch Parser, Worker und
+Anreicherung; Online-Katalog und Logo-Vorschau liefen einmal real im Browser.
+Nicht geprüft sind `HttpUtils`/`BlockingCall` in einer echten FHEM-Instanz
+und die Auslieferung der Route durch FHEMWEB.
 
 Die Integrationsregressionen verwenden Router-Fixtures und einen lokalen
 read-only-Aufruf: beim letzten Test wurden 43 Mesh-Zeilen geliefert, davon 30
