@@ -20,6 +20,8 @@
 - Widgetdialog: ausgerichtete Textaktionen, passende Hoehe, CIDR-Beispiel.
 - SVG-Geraeteknoten werden korrekt gerendert; der Abschluss nennt gefundene
   Geraete ohne Modalansicht.
+- Reverse-DNS-Namen werden im begrenzten Hintergrund-Worker ergaenzt; manuelle
+  Namen haben Vorrang.
 
 2026-12-06 - 1.57.4-dev: Responsive Widgettitel und Graphsteuerung (Refs #352)
 - Widgettitel passen sich der Kachelbreite an und brechen bei Bedarf um; Graph
