@@ -9,8 +9,8 @@
 2026-12-13 - 1.57.4-dev: Netzwerkkarte als Widget (Refs #371)
 - Die read-only Netzwerkkarte kann ueber Einfuegen hinzugefuegt werden und
   bietet im Modal Zoom sowie Shift-Ziehen zum Verschieben.
-- Ein manueller Testscan erfordert ein explizites privates /24- bis /30-Netz,
-  nutzt eine UDP-Nachbarprobe und liest ARP ohne Port- oder Dienstsuche.
+- Ein manueller Live-Scan liest sein privates /24- bis /30-CIDR serverseitig
+  aus dem gespeicherten Widget, nutzt UDP/ARP und keine Port- oder Dienstsuche.
 - Ohne Inventardaten zeigt die Live-Karte einen Leerzustand; Beispielgeraete
   erscheinen ausschliesslich in der gekennzeichneten Vorschau.
 
