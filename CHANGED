@@ -13,6 +13,11 @@
   aus dem gespeicherten Widget, nutzt UDP/ARP und keine Port- oder Dienstsuche.
 - Ohne Inventardaten zeigt die Live-Karte einen Leerzustand; Beispielgeraete
   erscheinen ausschliesslich in der gekennzeichneten Vorschau.
+- Die Widgetvorschau begrenzt das SVG auf die Kachelflaeche, auch bei grossen
+  Inventaren.
+- FHEM-Client nutzt keinen festen Versionssuffix fuer eine veraltete
+  Modulkopie.
+- Widgetdialog: ausgerichtete Textaktionen, passende Hoehe, CIDR-Beispiel.
 
 2026-12-06 - 1.57.4-dev: Responsive Widgettitel und Graphsteuerung (Refs #352)
 - Widgettitel passen sich der Kachelbreite an und brechen bei Bedarf um; Graph
