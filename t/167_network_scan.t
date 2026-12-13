@@ -5,9 +5,11 @@ use File::Spec;
 use File::Temp qw(tempdir);
 use JSON::PP ();
 use MIME::Base64 qw(decode_base64 encode_base64);
+use Time::HiRes ();
 use Test::More;
 
-our (%attr, %defs, %data, %FHEMCMS_NETWORK_SCAN_JOBS, $readingFnAttributes);
+our (%attr, %defs, %data, %FHEMCMS_NETWORK_SCAN_JOBS, $readingFnAttributes,
+    $FHEMCMS_NETWORK_DNS_LOOKUP_TIMEOUT, $FHEMCMS_NETWORK_DNS_BUDGET);
 my @blockingCalls;
 my %readings;
 
@@ -73,6 +75,45 @@ is_deeply([map { $_->{ip} } @{$neighbors}], ['192.168.178.2'],
     'keeps only reachable unicast neighbors within the configured subnet');
 is($neighbors->[0]{mac}, 'AA:BB:CC:DD:EE:02', 'normalizes MAC address case');
 
+my $dnsCalls = 0;
+{
+    no warnings qw(redefine once);
+    local *FHEMCMS_NetworkScanGetHostByAddr = sub { $dnsCalls++; return 'Fritz.Box.'; };
+    is(FHEMCMS_NetworkScanResolveHostname('192.168.178.1', '192.168.178.0/24'), 'fritz.box',
+        'normalizes a valid reverse-DNS hostname');
+    ok(!defined(FHEMCMS_NetworkScanResolveHostname('192.168.179.1', '192.168.178.0/24')),
+        'does not resolve addresses outside the approved CIDR');
+    is($dnsCalls, 1, 'out-of-scope addresses never reach the resolver');
+}
+{
+    no warnings qw(redefine once);
+    local *FHEMCMS_NetworkScanGetHostByAddr = sub { return 'bad hostname'; };
+    ok(!defined(FHEMCMS_NetworkScanResolveHostname('192.168.178.1', '192.168.178.0/24')),
+        'rejects malformed reverse-DNS names');
+}
+{
+    no warnings qw(redefine once);
+    local $FHEMCMS_NETWORK_DNS_LOOKUP_TIMEOUT = 0.01;
+    local *FHEMCMS_NetworkScanGetHostByAddr = sub {
+        Time::HiRes::sleep(0.05);
+        return 'late.fritz.box';
+    };
+    ok(!defined(FHEMCMS_NetworkScanResolveHostname('192.168.178.1', '192.168.178.0/24')),
+        'treats a slow resolver as an unknown hostname');
+}
+{
+    no warnings qw(redefine once);
+    local *FHEMCMS_NetworkScanProbe = sub {
+        return ([{mac => 'AA:BB:CC:DD:EE:01',ip => '192.168.178.1'}], undef);
+    };
+    local *FHEMCMS_NetworkScanGetHostByAddr = sub { return 'Fritz.Box.'; };
+    my $request = encode_base64($json->encode({name => 'CMS', token => 'a' x 64,
+        subnet => '192.168.178.0/24'}), '');
+    my $worker = JSON::PP->new->decode(decode_base64(FHEMCMS_NetworkScanWorker($request)));
+    is($worker->{devices}[0]{hostname}, 'fritz.box', 'resolves ARP discoveries in the worker');
+    ok($worker->{devices}[0]{hostnameLookupAttempted}, 'marks the bounded reverse-DNS attempt');
+}
+
 my $emptyMap = JSON::PP->new->decode(FHEMCMS_Get($hash, 'CMS', 'networkmap'));
 is($emptyMap->{status}, 'idle', 'an unscanned device reports idle');
 ok(!$emptyMap->{scanConfigured}, 'scan remains unavailable without an explicit subnet');
@@ -99,13 +140,18 @@ is(scalar(@blockingCalls), 1, 'keeps at most one scan per CMS device');
 my $job = $FHEMCMS_NETWORK_SCAN_JOBS{CMS};
 my $result = encode_base64(JSON::PP->new->utf8->encode({
     name => 'CMS', token => $job->{token}, subnet => $job->{subnet}, scanDurationSec => 1.25,
-    devices => [{mac => 'AA:BB:CC:DD:EE:02',ip => '192.168.178.2'}],
+    devices => [{mac => 'AA:BB:CC:DD:EE:02',ip => '192.168.178.2',hostname => 'fritz.box',
+        hostnameLookupAttempted => 1}],
 }), '');
 FHEMCMS_NetworkScanDone($result);
 my $complete = JSON::PP->new->decode(FHEMCMS_Get($hash, 'CMS', 'networkmap'));
 is($complete->{status}, 'done', 'publishes a completed scan');
 is($complete->{meta}{subnet}, '192.168.178.0/24', 'persists the selected scope');
 is($complete->{devices}{'AA:BB:CC:DD:EE:02'}{state}, 'online', 'returns a discovered neighbor to the map');
+is($complete->{devices}{'AA:BB:CC:DD:EE:02'}{hostname}, 'fritz.box', 'persists the resolved hostname');
+is($complete->{devices}{'AA:BB:CC:DD:EE:02'}{hostnameSource}, 'reverse-dns', 'records the hostname source');
+like($complete->{devices}{'AA:BB:CC:DD:EE:02'}{hostnameLastResolved}, qr/\A\d{4}-\d\d-\d\d /,
+    'records when the hostname was resolved');
 ok(-f File::Spec->catfile($root, 'fhem-cms-data', 'CMS', 'network.json'), 'atomically persists the network inventory');
 is($readings{CMS}{netDevicesOnline}, 1, 'updates the compact online summary reading');
 

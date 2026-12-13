@@ -39,14 +39,21 @@ bleiben sichere Scopefreigabe fuer weitere Betriebsarten/Interfaces, Service-
 Erkennung, Herstellerdaten und die vollstaendige Metadatenpflege; diese Punkte
 bleiben in #365, #366 und #367.
 
-Als naechste Informationsstufe ist ein aufgeloester Hostname vorgesehen. Vor
-Implementierung muss #365 entscheiden, ob und unter welchen Laufzeitgrenzen
-Reverse-DNS-Anfragen an den konfigurierten lokalen Resolver erlaubt sind. #366
-muss Hostname, Quelle, Aktualitaet und Vorrang manueller Namen modellieren. Die
-Umsetzung soll ausschliesslich im vorhandenen BlockingCall-Worker mit begrenzter
-Lookup-Anzahl, Timeout und Cache erfolgen; Timeouts bleiben unbekannt statt
-Scanfehler. Danach folgen passende Backend-Fixtures und Browserpruefungen.
-Herstellerdaten, mDNS und externe Datenquellen bleiben separate Entscheidungen.
+Reverse-DNS-Namen werden fuer ARP-Treffer innerhalb des expliziten CIDR im
+BlockingCall-Worker ueber den konfigurierten Systemresolver ermittelt. Ein
+Lookup ist auf 0,4 s, die DNS-Phase insgesamt auf 20 s begrenzt; erfolglose,
+ungueltige oder ueberschrittene Lookups bleiben unbekannt und verwerfen nicht
+den Scan. Erfolgreiche Namen speichern Quelle und Aufloesungszeit. Manuelle
+`customName`-Werte haben in der Anzeige Vorrang vor DNS-Namen; die IP bleibt
+als Sekundaerinformation sichtbar. Der Systemresolver kann DNS-Anfragen an
+seinen konfigurierten Upstream weiterleiten.
+
+Reverse DNS identifiziert weder Router noch direkte LAN-/WLAN-Verbindungen.
+`role` und `parentId` bleiben ohne belastbare Evidenz unbekannt. Eine FRITZ!Box-
+Mesh-Ansicht benoetigt eine separate, read-only Routerintegration mit expliziter
+Freigabe, Berechtigungs- und Credential-Entscheidung in #365; diese Daten duerfen
+nicht aus IP-Endungen oder PTR-Namen abgeleitet werden. Herstellerdaten, mDNS
+und externe Datenquellen bleiben ebenfalls separate Entscheidungen.
 
 ## Führendes Zielbild und bisheriger Stand
 

@@ -8,15 +8,18 @@ use IO::Socket::INET;
 use JSON::PP ();
 use MIME::Base64 qw(decode_base64 encode_base64);
 use POSIX qw(strftime);
+use Socket qw(AF_INET inet_aton);
 use Time::HiRes ();
 
 our (%attr, %defs, %FHEMCMS_NETWORK_SCAN_JOBS);
 our $FHEMCMS_MAX_CONFIG_BYTES;
 our $FHEMCMS_NETWORK_SCAN_TIMEOUT = 45;
 our $FHEMCMS_NETWORK_SCAN_SEQUENCE = 0;
+our $FHEMCMS_NETWORK_DNS_LOOKUP_TIMEOUT = 0.4;
+our $FHEMCMS_NETWORK_DNS_BUDGET = 20;
 
 my $FHEMCMS_NETWORK_MAC = qr/\A(?:[0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}\z/;
-my $FHEMCMS_NETWORK_DEVICE_FIELDS = [qw(mac ip hostname customName vendor role parentMac
+my $FHEMCMS_NETWORK_DEVICE_FIELDS = [qw(mac ip hostname hostnameSource hostnameLastResolved customName vendor role parentMac
     parentId connectionType online state critical ignored firstSeen lastSeen notes icon)];
 my $FHEMCMS_NETWORK_META_FIELDS = [qw(version lastScan scanDurationSec scanToken subnet gatewayIp gatewayMac hostIp hostMac)];
 
@@ -81,6 +84,58 @@ sub FHEMCMS_NetworkScanParseArp {
         });
     }
     return (\@devices, undef);
+}
+
+sub FHEMCMS_NetworkScanGetHostByAddr {
+    my ($address, $family) = @_;
+    return scalar gethostbyaddr($address, $family);
+}
+
+sub FHEMCMS_NetworkScanResolveHostname {
+    my ($ip, $subnet) = @_;
+    return undef if (!defined($ip) || ref($ip) || $ip !~ /\A(?:[0-9]{1,3}\.){3}[0-9]{1,3}\z/);
+    my ($range, $rangeError) = FHEMCMS_NetworkScanSubnetInfo($subnet);
+    return undef if (defined($rangeError));
+    my @octets = split(/\./, $ip, -1);
+    return undef if (@octets != 4 || grep { !/\A(?:0|[1-9][0-9]{0,2})\z/ || $_ > 255 } @octets);
+    my $address = inet_aton($ip);
+    return undef if (!defined($address));
+    my $number = unpack('N', $address);
+    return undef if ($number <= $range->{network} || $number >= $range->{broadcast});
+
+    my $hostname;
+    my $resolved = eval {
+        local $SIG{ALRM} = sub { die "Reverse DNS lookup timed out\n"; };
+        Time::HiRes::alarm($FHEMCMS_NETWORK_DNS_LOOKUP_TIMEOUT);
+        $hostname = FHEMCMS_NetworkScanGetHostByAddr($address, AF_INET);
+        Time::HiRes::alarm(0);
+        1;
+    };
+    Time::HiRes::alarm(0);
+    return undef if (!$resolved || !defined($hostname) || ref($hostname));
+    $hostname =~ s/\.\z//;
+    my $label = qr/[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?/;
+    return undef if (length($hostname) > 253 || $hostname !~ /\A$label(?:\.$label)*\z/);
+    return lc($hostname);
+}
+
+sub FHEMCMS_NetworkScanResolveHostnames {
+    my ($devices, $subnet) = @_;
+    return (0, 0) if (ref($devices) ne 'ARRAY');
+    my $deadline = Time::HiRes::time() + $FHEMCMS_NETWORK_DNS_BUDGET;
+    my ($attempted, $resolved) = (0, 0);
+    for my $device (@{$devices}) {
+        last if (Time::HiRes::time() >= $deadline);
+        next if (ref($device) ne 'HASH' || !defined($device->{ip}));
+        $device->{hostnameLookupAttempted} = 1;
+        $attempted++;
+        my $hostname = FHEMCMS_NetworkScanResolveHostname($device->{ip}, $subnet);
+        if (defined($hostname)) {
+            $device->{hostname} = $hostname;
+            $resolved++;
+        }
+    }
+    return ($attempted, $resolved);
 }
 
 sub FHEMCMS_NetworkMapLoad {
@@ -231,6 +286,7 @@ sub FHEMCMS_NetworkScanWorker {
             || defined(FHEMCMS_NetworkSubnetError($request->{subnet})));
     my $startedAt = Time::HiRes::time();
     my ($devices, $error) = FHEMCMS_NetworkScanProbe($request->{subnet});
+    FHEMCMS_NetworkScanResolveHostnames($devices, $request->{subnet}) if (!$error);
     my $result = {
         name => $request->{name}, token => $request->{token}, subnet => $request->{subnet},
         error => $error,
@@ -279,6 +335,17 @@ sub FHEMCMS_NetworkScanDone {
         my %device = %{$old};
         @device{qw(mac ip role connectionType state online)} =
             ($mac, $found->{ip}, 'unknown', 'unknown', 'online', JSON::PP::true);
+        if ($found->{hostnameLookupAttempted}) {
+            if (defined($found->{hostname})) {
+                $device{hostname} = $found->{hostname};
+                $device{hostnameSource} = 'reverse-dns';
+                $device{hostnameLastResolved} = $now;
+            } elsif (($device{hostnameSource} // '') eq 'reverse-dns') {
+                delete($device{hostname});
+                delete($device{hostnameSource});
+                delete($device{hostnameLastResolved});
+            }
+        }
         $device{firstSeen} //= $now;
         $device{lastSeen} = $now;
         $devices{$mac} = \%device;

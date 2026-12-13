@@ -40,6 +40,9 @@ try {
   await map.updateComplete;
   check(map.shadowRoot.querySelector('.map-preview').querySelectorAll('.node-card').length === 4,
     'renders explicit network devices in the widget preview');
+  check(map.shadowRoot.querySelector('.node-name').textContent === 'Router'
+    && map.shadowRoot.querySelector('.node-meta').textContent === '192.168.1.1',
+    'shows a resolved hostname with its IP as secondary information');
   check([...map.shadowRoot.querySelector('.map-preview [data-map-svg]').querySelectorAll('*')]
     .every(node => node.namespaceURI === 'http://www.w3.org/2000/svg'),
   'creates every dynamic map element in the SVG namespace');

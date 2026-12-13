@@ -9,6 +9,7 @@
     "Die Widgetvorschau begrenzt das SVG auf die Kachelflaeche, auch bei grossen Inventaren.",
     "FHEM-Client nutzt keinen festen Versionssuffix fuer eine veraltete Modulkopie.",
     "Widgetdialog: ausgerichtete Textaktionen, passende Hoehe, CIDR-Beispiel.",
-    "SVG-Geraeteknoten werden korrekt gerendert; der Abschluss nennt gefundene Geraete ohne Modalansicht."
+    "SVG-Geraeteknoten werden korrekt gerendert; der Abschluss nennt gefundene Geraete ohne Modalansicht.",
+    "Reverse-DNS-Namen werden im begrenzten Hintergrund-Worker ergaenzt; manuelle Namen haben Vorrang."
   ]
 }
