@@ -56,26 +56,34 @@ function normalizedDevices(data) {
   }));
 }
 
-function nodePositions(devices) {
+function nodePositions(devices, availableWidth = BASE_VIEW.width) {
+  const width = Math.max(320, Math.round(availableWidth));
+  const cardWidth = 220;
+  const cardHeight = 92;
+  const horizontalGap = 24;
+  const verticalGap = 20;
+  const columns = Math.max(1, Math.min(9, Math.floor((width - 48 + horizontalGap) / (cardWidth + horizontalGap))));
+  const rowWidth = columns * cardWidth + (columns - 1) * horizontalGap;
+  const left = (width - rowWidth) / 2;
   const rows = [[],[],[]];
   for (const device of devices) {
     const row = device.role === 'gateway' ? 0 : ['switch','ap'].includes(device.role) ? 1 : 2;
     rows[row].push(device);
   }
   const positions = new Map();
-  let y = 80, bottom = 0;
+  let y = 48;
   rows.forEach(row => {
-    const chunks = Math.max(1,Math.ceil(row.length / 3));
+    if (!row.length) return;
+    const chunks = Math.ceil(row.length / columns);
     for (let chunk = 0; chunk < chunks; chunk++) {
-      row.slice(chunk * 3,chunk * 3 + 3).forEach((device,index) => {
-        positions.set(device.id,{x:[160,400,640][index],y});
-        bottom = Math.max(bottom,y + 42);
+      row.slice(chunk * columns,chunk * columns + columns).forEach((device,index) => {
+        positions.set(device.id,{x:left + cardWidth / 2 + index * (cardWidth + horizontalGap),y:y + cardHeight / 2});
       });
-      y += 130;
+      y += cardHeight + verticalGap;
     }
-    y += 30;
+    y += verticalGap / 2;
   });
-  return {positions,height:Math.max(BASE_VIEW.height,bottom + 58)};
+  return {positions,width,height:Math.max(BASE_VIEW.height,y - verticalGap / 2 + 24)};
 }
 
 const formatView = view => `${view.x} ${view.y} ${view.width} ${view.height}`;
@@ -83,10 +91,12 @@ const formatView = view => `${view.x} ${view.y} ${view.width} ${view.height}`;
 export class FHEMCMSNetworkMap extends LitElement {
   static properties = {
     config:{attribute:false}, data:{attribute:false}, services:{attribute:false},
-    viewOnly:{type:Boolean,attribute:'view-only'}, view:{state:true},
+    viewOnly:{type:Boolean,attribute:'view-only'}, view:{state:true}, mapWidth:{state:true},
     editTitle:{state:true}, editShowTitle:{state:true}, editSubnet:{state:true}, error:{state:true},
     scanning:{state:true}, scanMessage:{state:true}, scanError:{state:true},
   };
+
+  #resizeObserver;
 
   static styles = css`
     :host { display:block; min-width:0; min-height:0; container-type:inline-size; color:var(--cms-text,inherit); }
@@ -101,9 +111,12 @@ export class FHEMCMSNetworkMap extends LitElement {
     .main { display:flex; flex:1; flex-direction:column; min-height:0; gap:8px; }
     .subtitle { flex:none; min-width:0; overflow:hidden; color:var(--cms-muted,#a5c9b2);
       font-size:.75rem; line-height:1.2; text-overflow:ellipsis; white-space:nowrap; }
-    .map-preview { position:relative; display:block; flex:1; min-height:80px; width:100%; overflow:hidden;
-      border-radius:12px; background:var(--cms-bg,#17231e); }
-    .map-preview svg { display:block; width:100%; height:100%; }
+    .map-preview { position:relative; display:block; flex:1; min-height:80px; width:100%; overflow:auto;
+      overscroll-behavior:contain; scrollbar-gutter:stable; border-radius:12px; background:var(--cms-bg,#17231e); }
+    .map-preview svg { display:block; width:100%; height:auto; min-height:100%; touch-action:pan-y; }
+    .map-tools { position:sticky; top:8px; z-index:2; display:flex; justify-content:flex-end; gap:4px;
+      height:48px; margin-bottom:-48px; padding:0 8px; pointer-events:none; }
+    .map-tools button { pointer-events:auto; }
     .map-preview .example { position:absolute; top:6px; right:6px; z-index:1; background:var(--cms-surface,#202e27); }
     .empty { display:grid; flex:1; min-height:80px; place-content:center; gap:8px; padding:16px;
       text-align:center; color:var(--cms-muted,#a5c9b2); }
@@ -115,7 +128,7 @@ export class FHEMCMSNetworkMap extends LitElement {
       padding:8px 12px;
       border:1px solid var(--cms-frame,#7f8c84); border-radius:14px; color:inherit;
       background:var(--cms-surface-raised,#2a3b32); cursor:pointer; }
-    .tile button, .tools button { display:inline-grid; place-items:center; width:48px; height:48px; padding:8px; }
+    .tile button, .map-tools button { display:inline-grid; place-items:center; width:48px; height:48px; padding:8px; }
     button svg { width:22px; height:22px; fill:none; stroke:currentColor; stroke-width:1.8;
       stroke-linecap:round; stroke-linejoin:round; }
     button:focus-visible { outline:2px solid var(--cms-accent,#64d2ff); outline-offset:3px; }
@@ -128,20 +141,8 @@ export class FHEMCMSNetworkMap extends LitElement {
     dialog { width:min(96vw,1100px); height:min(92dvh,820px); max-width:none; max-height:92dvh;
       padding:0; overflow:hidden; border:1px solid var(--cms-frame,#7f8c84); border-radius:20px;
         color:var(--cms-text,#edf4ef); background:var(--cms-dialog-surface,var(--cms-surface,#202e27)); font:inherit; }
-      dialog[data-map-dialog] { width:min(96vw,1100px); height:min(92dvh,820px); max-width:none;
-        max-height:92dvh; padding:0; overflow:hidden; }
     dialog::backdrop { background:var(--cms-backdrop,rgb(0 0 0 / .62)); }
-    .dialog-shell { display:flex; flex-direction:column; width:100%; height:100%; min-height:0; padding:16px; gap:12px; }
-    .dialog-header { display:flex; align-items:center; gap:8px; padding-right:56px; }
-    .dialog-header h2 { flex:1; }
-    .tools { display:flex; gap:6px; }
-    .canvas { position:relative; flex:1; min-height:0; overflow:hidden; border:1px solid var(--cms-frame,#43564a);
-      border-radius:14px; background:var(--cms-bg,#17231e); }
-    .canvas svg { display:block; width:100%; height:100%; touch-action:none; }
-    .canvas[data-pannable] svg { cursor:grab; }
-    .canvas[data-panning] svg { cursor:grabbing; }
-    .empty-large { position:absolute; inset:0; display:grid; place-content:center; padding:24px;
-      color:var(--cms-muted,#a5c9b2); text-align:center; pointer-events:none; }
+    .map-preview[data-panning] svg { cursor:grabbing; }
     .legend { display:flex; flex-wrap:wrap; gap:8px 16px; color:var(--cms-muted,#a5c9b2); font-size:.8rem; }
     .legend span { display:inline-flex; align-items:center; gap:6px; }
     .legend i { width:10px; height:10px; border-radius:50%; background:var(--cms-muted,#a5c9b2); }
@@ -169,10 +170,13 @@ export class FHEMCMSNetworkMap extends LitElement {
     .actions { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:8px; }
     .actions button { min-width:96px; }
     @container (width < 300px) { .summary { font-size:.72rem; } .tile { padding:8px; } }
-    @media (max-width:560px) { .dialog-shell { padding:10px; gap:8px; } dialog[data-map-dialog] { width:calc(100vw - 16px); height:92dvh; }
+    @media (max-width:560px) {
       dialog[data-config-dialog] { width:min(94vw,38rem); max-height:90dvh; padding:16px; }
-      .dialog-header { flex-wrap:wrap; gap:4px; padding-right:56px; } .dialog-header h2 { flex:1 0 100%; }
-      .dialog-header .tools { gap:2px; margin-left:auto; } .legend { font-size:.72rem; } }
+      .map-tools { top:4px; height:44px; margin-bottom:-44px; padding:0 4px; }
+      .map-tools { height:48px; margin-bottom:-48px; }
+      .map-tools button { width:48px; height:48px; min-width:48px; min-height:48px; }
+      .legend { font-size:.72rem; }
+    }
   `;
 
   constructor() {
@@ -181,7 +185,8 @@ export class FHEMCMSNetworkMap extends LitElement {
     this.data = null;
     this.services = {};
     this.viewOnly = false;
-    this.view = {...BASE_VIEW};
+    this.view = null;
+    this.mapWidth = BASE_VIEW.width;
     this.editTitle = '';
     this.editShowTitle = true;
     this.editSubnet = '';
@@ -194,9 +199,32 @@ export class FHEMCMSNetworkMap extends LitElement {
 
   get devices() { return normalizedDevices(this.data); }
 
+  updated() {
+    this.#setMapWidth(this.clientWidth);
+  }
+
   connectedCallback() {
     super.connectedCallback();
+    if (typeof ResizeObserver === 'function') {
+      this.#resizeObserver = new ResizeObserver(entries => {
+        this.#setMapWidth(entries[0].contentRect.width);
+      });
+      this.#resizeObserver.observe(this);
+    }
     void this.#loadNetworkMap();
+  }
+
+  #setMapWidth(hostWidth) {
+    const width = Math.max(320, Math.round(hostWidth - 24));
+    if (width !== this.mapWidth) {
+      this.mapWidth = width;
+      this.view = null;
+    }
+  }
+
+  disconnectedCallback() {
+    this.#resizeObserver?.disconnect();
+    super.disconnectedCallback();
   }
 
   async #loadNetworkMap() {
@@ -209,12 +237,6 @@ export class FHEMCMSNetworkMap extends LitElement {
     } finally {
       this.loadingNetworkMap = false;
     }
-  }
-
-  async openMap() {
-    this.view = this.#fitView();
-    await this.updateComplete;
-    showCmsModal(this.renderRoot.querySelector('[data-map-dialog]'));
   }
 
   async openConfig() {
@@ -266,8 +288,8 @@ export class FHEMCMSNetworkMap extends LitElement {
     try {
       this.data = await this.services.scanNetwork(this.config.id);
       const count = Object.keys(this.data?.devices || {}).length;
-      this.scanMessage = count ? `Scan abgeschlossen: ${count} Nachbarn gefunden.`
-        : 'Scan abgeschlossen; keine erreichbaren Nachbarn im ARP-Cache gefunden.';
+      this.scanMessage = count ? `Scan abgeschlossen: ${count} Geräte gefunden.`
+        : 'Scan abgeschlossen; keine Geräte im ARP-Cache gefunden.';
     } catch (error) {
       this.scanError = error?.message || 'Netzwerkscan fehlgeschlagen.';
     } finally {
@@ -284,25 +306,28 @@ export class FHEMCMSNetworkMap extends LitElement {
   }
 
   #zoom(event, multiplier) {
+    const view = this.view || this.#fitView();
     if (event) {
       event.preventDefault();
       multiplier = event.deltaY < 0 ? .85 : 1.18;
     }
-    const point = event ? this.#svgPoint(event) : {x:this.view.x + this.view.width / 2,
-      y:this.view.y + this.view.height / 2};
-    const width = Math.max(240, Math.min(1600, this.view.width * multiplier));
-    const height = width * this.view.height / this.view.width;
-    const ratioX = (point.x - this.view.x) / this.view.width;
-    const ratioY = (point.y - this.view.y) / this.view.height;
+    const point = event ? this.#svgPoint(event) : {x:view.x + view.width / 2,
+      y:view.y + view.height / 2};
+    const width = Math.max(240, Math.min(this.mapWidth * 2, view.width * multiplier));
+    const height = width * view.height / view.width;
+    const ratioX = (point.x - view.x) / view.width;
+    const ratioY = (point.y - view.y) / view.height;
     this.view = {x:point.x - ratioX * width, y:point.y - ratioY * height, width, height};
   }
 
   #startPan(event) {
-    if (event.button !== 0 || (event.pointerType !== 'touch' && !event.shiftKey)) return;
+    if (event.button !== 0 || event.pointerType !== 'mouse' || !event.shiftKey) return;
     event.preventDefault();
+    const view = this.view || this.#fitView();
+    this.view = view;
     const bounds = event.currentTarget.getBoundingClientRect();
-    const scale = Math.min(bounds.width / this.view.width,bounds.height / this.view.height);
-    this.panGesture = {id:event.pointerId, clientX:event.clientX, clientY:event.clientY, scale, view:{...this.view}};
+    const scale = Math.min(bounds.width / view.width,bounds.height / view.height);
+    this.panGesture = {id:event.pointerId, clientX:event.clientX, clientY:event.clientY, scale, view:{...view}};
     event.currentTarget.parentElement.dataset.panning = '';
     try { event.currentTarget.setPointerCapture(event.pointerId); } catch {}
   }
@@ -322,11 +347,12 @@ export class FHEMCMSNetworkMap extends LitElement {
   }
 
   #navigateKey(event) {
-    const distance = this.view.width * .06;
+    const view = this.view || this.#fitView();
+    const distance = view.width * .06;
     const offsets = {ArrowLeft:[-distance,0],ArrowRight:[distance,0],ArrowUp:[0,-distance],ArrowDown:[0,distance]};
     if (offsets[event.key]) {
       const [x,y] = offsets[event.key];
-      this.view = {...this.view,x:this.view.x + x,y:this.view.y + y};
+      this.view = {...view,x:view.x + x,y:view.y + y};
     } else if (event.key === '+' || event.key === '=') this.#zoom(null,.85);
     else if (event.key === '-' || event.key === '_') this.#zoom(null,1.18);
     else if (event.key === '0' || event.key === 'Home') this.view = this.#fitView();
@@ -335,22 +361,20 @@ export class FHEMCMSNetworkMap extends LitElement {
   }
 
   #fitView(devices = this.devices) {
-    return {x:0,y:0,width:BASE_VIEW.width,height:nodePositions(devices).height};
+    const layout = nodePositions(devices,this.mapWidth);
+    return {x:0,y:0,width:layout.width,height:layout.height};
   }
 
-  #renderSvg(devices, view, modal = false) {
-    const layout = nodePositions(devices);
+  #renderSvg(devices, view) {
+    const layout = nodePositions(devices,this.mapWidth);
     const positions = layout.positions;
     const byId = new Map(devices.map(device => [device.id,device]));
-    return html`<svg data-map-svg ?data-modal-svg=${modal} viewBox=${formatView(view)} role="img"
-      aria-label="Netzwerkkarte" tabindex=${modal ? 0 : -1} preserveAspectRatio="xMidYMid meet"
-        @wheel=${modal ? event => this.#zoom(event) : undefined}
-      @keydown=${modal ? event => this.#navigateKey(event) : undefined}
-        @pointerdown=${modal ? event => this.#startPan(event) : undefined}
-        @pointermove=${modal ? event => this.#movePan(event) : undefined}
-        @pointerup=${modal ? event => this.#endPan(event) : undefined}
-        @pointercancel=${modal ? event => this.#endPan(event) : undefined}>
-      <rect x="0" y="0" width="800" height=${layout.height} rx="18" fill="var(--cms-bg,#17231e)"></rect>
+    return html`<svg data-map-svg viewBox=${formatView(view)} role="img" aria-label="Netzwerkkarte"
+      tabindex="0" preserveAspectRatio="xMidYMin meet" @wheel=${event => this.#zoom(event)}
+      @keydown=${event => this.#navigateKey(event)} @pointerdown=${event => this.#startPan(event)}
+      @pointermove=${event => this.#movePan(event)} @pointerup=${event => this.#endPan(event)}
+      @pointercancel=${event => this.#endPan(event)}>
+      <rect x="0" y="0" width=${layout.width} height=${layout.height} rx="18" fill="var(--cms-bg,#17231e)"></rect>
       ${devices.map(device => {
         const point = positions.get(device.id);
         const parent = byId.get(device.parentId);
@@ -358,17 +382,18 @@ export class FHEMCMSNetworkMap extends LitElement {
         const from = positions.get(parent.id);
         return svg`<line class="edge" ?data-wlan=${device.connectionType === 'wlan'}
           ?data-unknown=${device.connectionType === 'unknown'}
-          x1=${from.x} y1=${from.y + 44} x2=${point.x} y2=${point.y - 44}></line>`;
+          x1=${from.x} y1=${from.y + 46} x2=${point.x} y2=${point.y - 46}></line>`;
       })}
       ${devices.map(device => {
         const point = positions.get(device.id);
         const role = ROLE_LABELS[device.role];
+        const detail = device.name === device.ip ? role : device.ip || 'IP unbekannt';
         return svg`<g aria-label="${device.name}, ${STATE_LABELS[device.state]}">
-          <rect class="node-card state-${device.state}" x=${point.x - 90} y=${point.y - 42} width="180" height="84" rx="16"></rect>
-          <circle class="node-dot state-${device.state}" cx=${point.x - 70} cy=${point.y - 16} r="6"></circle>
-          <text class="node-name" x=${point.x - 56} y=${point.y - 10}>${device.name.slice(0,24)}</text>
-          <text class="node-meta" x=${point.x - 70} y=${point.y + 17}>${role} · ${device.ip || 'IP unbekannt'}</text>
-          <text class="node-meta" x=${point.x - 70} y=${point.y + 34}>${STATE_LABELS[device.state]}</text>
+          <rect class="node-card state-${device.state}" x=${point.x - 110} y=${point.y - 46} width="220" height="92" rx="16"></rect>
+          <circle class="node-dot state-${device.state}" cx=${point.x - 90} cy=${point.y - 18} r="6"></circle>
+          <text class="node-name" x=${point.x - 76} y=${point.y - 12}>${device.name.slice(0,18)}</text>
+          <text class="node-meta" x=${point.x - 90} y=${point.y + 13}>${detail}</text>
+          <text class="node-meta" x=${point.x - 90} y=${point.y + 34}>${STATE_LABELS[device.state]}</text>
         </g>`;
       })}
     </svg>`;
@@ -387,9 +412,20 @@ export class FHEMCMSNetworkMap extends LitElement {
         </header>` : ''}
         <div class="subtitle" data-common-subtitle ?hidden=${!this.config.subtitle}>${this.config.subtitle || ''}</div>
         <div class="main">
-          ${devices.length ? html`<div class="map-preview">${this.#renderSvg(devices,this.#fitView(devices))}
-            ${this.data?.example ? html`<span class="example">Beispiel</span>` : ''}</div>`
-            : html`<div class="empty"><strong>Noch keine Netzwerkgeräte</strong><span>Die Karte bleibt leer, bis Inventardaten verfügbar sind.</span></div>`}
+          <div class="map-preview" data-map-stage ?data-panning=${Boolean(this.panGesture)}>
+            ${devices.length ? html`
+              <div class="map-tools" role="group" aria-label="Netzwerkkarte steuern">
+                <button type="button" data-zoom-out aria-label="Verkleinern" title="Verkleinern"
+                  @click=${() => this.#zoom(null,1.18)}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg></button>
+                <button type="button" data-zoom-in aria-label="Vergrößern" title="Vergrößern"
+                  @click=${() => this.#zoom(null,.85)}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+                <button type="button" data-reset aria-label="Gesamtansicht" title="Gesamtansicht"
+                  @click=${() => {this.view = this.#fitView();}}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10a8 8 0 1 1 2 7M4 4v6h6"/></svg></button>
+              </div>
+              ${this.#renderSvg(devices,this.view || this.#fitView(devices))}
+              ${this.data?.example ? html`<span class="example">Beispiel</span>` : ''}`
+              : html`<div class="empty"><strong>Noch keine Netzwerkgeräte</strong><span>Die Karte bleibt leer, bis Inventardaten verfügbar sind.</span></div>`}
+          </div>
           <div class="summary"><span>${devices.length} Geräte · ${online} online</span>
             <button type="button" data-scan aria-label="Einmaligen Netzwerkscan starten"
               title=${validPrivateSubnet(this.config.subnet) ? 'Einmaligen Netzwerkscan starten' : 'CIDR-Bereich in den Widgeteinstellungen festlegen'}
@@ -397,31 +433,13 @@ export class FHEMCMSNetworkMap extends LitElement {
                 || typeof this.services?.scanNetwork !== 'function' || !validPrivateSubnet(this.config.subnet)}
               aria-busy=${this.scanning ? 'true' : 'false'} @click=${() => this.#scanNetwork()}>
               <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="2"/><path d="M5 5a10 10 0 0 0 0 14M19 5a10 10 0 0 1 0 14M8 8a6 6 0 0 0 0 8M16 8a6 6 0 0 1 0 8"/></svg></button>
-            <button type="button" data-open-map aria-label="Netzwerkkarte vergrößern" title="Karte vergrößern"
-              @click=${() => this.openMap()}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3H3v5M16 3h5v5M3 16v5h5M21 16v5h-5"/></svg></button>
           </div>
+          ${devices.length ? html`<div class="legend"><span><i data-online></i>Online</span>
+            <span><i data-offline></i>Offline</span><span><i></i>Unbekannt</span>
+            <span>Durchgezogen: LAN</span><span>Gestrichelt: WLAN</span><span>Gepunktet: unbekannt</span></div>` : ''}
           ${scanError || this.scanMessage ? html`<p class="status" role="status" ?data-error=${Boolean(scanError)}>${scanError || this.scanMessage}</p>` : ''}
         </div>
       </article>
-      <dialog data-map-dialog aria-label="Netzwerkkarte: ${title}">
-        <div class="dialog-shell">
-          <header class="dialog-header"><h2>${title}</h2>
-            ${this.data?.example ? html`<span class="example">Beispiel</span>` : ''}
-            <div class="tools">
-              <button type="button" data-zoom-out aria-label="Verkleinern" title="Verkleinern" @click=${() => this.#zoom(null,1.18)}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg></button>
-              <button type="button" data-zoom-in aria-label="Vergrößern" title="Vergrößern" @click=${() => this.#zoom(null,.85)}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
-              <button type="button" data-reset aria-label="Gesamtansicht" title="Gesamtansicht" @click=${() => {this.view = this.#fitView();}}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10a8 8 0 1 1 2 7M4 4v6h6"/></svg></button>
-            </div>
-          </header>
-          <div class="canvas" data-pannable>
-            ${devices.length ? this.#renderSvg(devices,this.view,true)
-              : html`<div class="empty-large">Noch keine Netzwerkgeräte im Inventar.</div>`}
-          </div>
-          <div class="legend"><span><i data-online></i>Online</span><span><i data-offline></i>Offline</span>
-            <span><i></i>Unbekannt</span><span>Durchgezogen: LAN</span><span>Gestrichelt: WLAN</span>
-            <span>Gepunktet: unbekannt</span></div>
-        </div>
-      </dialog>
       <dialog data-dialog data-config-dialog aria-label="Netzwerkkarte konfigurieren">
         <form @submit=${event => this.#saveConfig(event)}>
           <h2>Netzwerkkarte konfigurieren</h2>

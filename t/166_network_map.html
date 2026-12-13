@@ -40,7 +40,7 @@ try {
   await map.updateComplete;
   check(map.shadowRoot.querySelector('.map-preview').querySelectorAll('.node-card').length === 4,
     'renders explicit network devices in the widget preview');
-  check([...map.shadowRoot.querySelector('.map-preview svg').querySelectorAll('*')]
+  check([...map.shadowRoot.querySelector('.map-preview [data-map-svg]').querySelectorAll('*')]
     .every(node => node.namespaceURI === 'http://www.w3.org/2000/svg'),
   'creates every dynamic map element in the SVG namespace');
   check(map.shadowRoot.querySelector('.map-preview .example')?.textContent === 'Beispiel',
@@ -55,12 +55,23 @@ try {
   map.data = {example:true,status:'done',devices:manyDevices};
   await map.updateComplete;
   const mapPreview = map.shadowRoot.querySelector('.map-preview');
-  const mapPreviewSvg = mapPreview.querySelector('svg');
+  const mapPreviewSvg = mapPreview.querySelector('[data-map-svg]');
   const widgetBounds = map.getBoundingClientRect();
   const tileBounds = map.shadowRoot.querySelector('.tile').getBoundingClientRect();
+  const previewBounds = mapPreview.getBoundingClientRect();
+  const svgBounds = mapPreviewSvg.getBoundingClientRect();
   check(tileBounds.height <= widgetBounds.height + 1 && tileBounds.bottom <= widgetBounds.bottom + 1
-    && mapPreviewSvg.getBoundingClientRect().height <= mapPreview.clientHeight + 1,
-    'large inventories stay within the assigned network map tile');
+    && svgBounds.width >= mapPreview.clientWidth * .95,
+    `large inventories fill the assigned map width without stretching the widget tile: ${JSON.stringify({
+      widget:widgetBounds.toJSON(),tile:tileBounds.toJSON(),preview:previewBounds.toJSON(),clientWidth:mapPreview.clientWidth,svg:svgBounds.toJSON(),
+    })}`);
+  const expectedColumns = Math.max(1,Math.min(9,Math.floor((mapPreview.clientWidth - 24) / 244)));
+  check(new Set([...mapPreviewSvg.querySelectorAll('.node-card')].slice(0,expectedColumns)
+    .map(node => node.getAttribute('x'))).size === expectedColumns,
+    'device cards use the columns available at the current viewport width');
+  const firstDeviceName = mapPreviewSvg.querySelector('.node-name').textContent;
+  check(!mapPreviewSvg.querySelector('.node-meta').textContent.includes(firstDeviceName),
+    'does not repeat an IP when it is already used as the device name');
   await map.openConfig();
   await map.updateComplete;
   const configDialog = map.shadowRoot.querySelector('[data-config-dialog]');
@@ -116,6 +127,7 @@ try {
   await settle();
   check(scanCalls === 1 && scannedWidget === 'map' && map.config.subnet === '192.168.2.0/24'
     && map.data.status === 'done', 'scan button passes the widget ID whose saved CIDR is resolved server-side');
+  check(map.scanMessage.includes('46 Geräte gefunden'), 'reports found devices using clear user-facing terminology');
   const editorMap = document.createElement('cms-network-map');
   editorMap.config = {id:'editor',type:'network-map',subnet:'192.168.2.0/24'};
   let editorScans = 0;
@@ -142,34 +154,28 @@ try {
   preview.shadowRoot.querySelector('[data-scan]').click();
   await settle();
   check(previewScans === 0, 'editor/preview cannot start a real network scan');
-  map.shadowRoot.querySelector('[data-open-map]').click();
-  await settle();
-  const dialog = map.shadowRoot.querySelector('[data-map-dialog]');
-  check(dialog.open, 'opens the map in its modal');
-  check(dialog.querySelector('.example')?.textContent === 'Beispiel', 'labels preview data as example');
-  const bounds = dialog.getBoundingClientRect();
-  check(bounds.right <= innerWidth + 1 && bounds.bottom <= innerHeight + 1, 'modal fits the viewport');
-  const header = dialog.querySelector('.dialog-header');
-  const titleBounds = header.querySelector('h2').getBoundingClientRect();
-  const badgeBounds = header.querySelector('.example').getBoundingClientRect();
-  const toolsBounds = header.querySelector('.tools').getBoundingClientRect();
-  const overlaps = (a,b) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
-  check(header.scrollWidth <= header.clientWidth + 1 && !overlaps(titleBounds,toolsBounds)
-    && !overlaps(badgeBounds,toolsBounds), 'modal title, example badge and controls do not overlap');
-  const svg = dialog.querySelector('[data-modal-svg]');
-  check(svg, 'renders the interactive modal canvas');
+  const mapStage = map.shadowRoot.querySelector('.map-preview');
+  const svg = mapStage.querySelector('[data-map-svg]');
+  check(svg && !map.shadowRoot.querySelector('[data-map-dialog]')
+    && !map.shadowRoot.querySelector('[data-open-map]'), 'keeps one inline map view without an enlargement modal');
+  check(mapStage.querySelector('[data-zoom-in]') && mapStage.querySelector('[data-zoom-out]')
+    && mapStage.querySelector('[data-reset]'), 'keeps zoom and reset controls in the map view');
+  check([...mapStage.querySelectorAll('.map-tools button')]
+    .every(button => button.getBoundingClientRect().width >= 48 && button.getBoundingClientRect().height >= 48),
+  'keeps inline zoom controls at least 48 px on every viewport');
+  check(mapStage.querySelector('.example')?.textContent === 'Beispiel', 'labels preview data as example');
   const original = view(svg);
-  dialog.querySelector('[data-zoom-in]').click();
+  mapStage.querySelector('[data-zoom-in]').click();
   await map.updateComplete;
   check(view(svg)[2] < original[2], 'zoom-in reduces the visible viewBox');
-  dialog.querySelector('[data-reset]').click();
+  mapStage.querySelector('[data-reset]').click();
   await map.updateComplete;
-  check(view(svg)[2] === 800 && view(svg)[3] >= 500, 'reset restores the full canvas');
+  check(view(svg)[2] === map.mapWidth && view(svg)[3] >= 500, 'reset restores the full responsive inline canvas');
   const beforeKeyboard = view(svg);
   svg.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowRight',bubbles:true}));
   await map.updateComplete;
   check(view(svg)[0] !== beforeKeyboard[0], 'arrow keys pan the focused canvas');
-  dialog.querySelector('[data-reset]').click();
+  mapStage.querySelector('[data-reset]').click();
   await map.updateComplete;
   const canvas = svg.getBoundingClientRect();
   const pointer = (type, x, buttons) => svg.dispatchEvent(new PointerEvent(type, {bubbles:true,
@@ -180,9 +186,7 @@ try {
   pointer('pointermove',canvas.left + canvas.width / 2 + 40,1);
   pointer('pointerup',canvas.left + canvas.width / 2 + 40,0);
   await map.updateComplete;
-  check(view(svg)[0] !== beforePan[0], 'Shift+drag pans the visible canvas');
-  dialog.querySelector('.cms-close-button').click();
-  check(!dialog.open, 'close button closes the map modal');
+  check(view(svg)[0] !== beforePan[0], 'Shift+drag pans the inline canvas');
 
   const empty = document.createElement('cms-network-map');
   empty.config = {id:'empty',type:'network-map'};

@@ -581,7 +581,7 @@ for (const [name, fixtures] of [
     [['114_widget_previews.html', 100]]],
   ['widget selection sorts and previews every widget without live services at 390 px',
     [['114_widget_previews.html?width=390', 100]]],
-  ['network map scales, zooms and pans inside its modal',
+  ['network map uses one responsive view with inline zoom and pan',
     [['166_network_map.html', 8], ['166_network_map.html?width=390', 8]]],
   ['statistics consent remains opt-in on desktop and at 390 px',
     [['165_statistics_consent.html', 8], ['165_statistics_consent.html?width=390', 8]]],

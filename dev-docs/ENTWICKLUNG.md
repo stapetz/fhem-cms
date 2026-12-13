@@ -10,9 +10,12 @@ Die Bestandsaufnahme und Gruppierung der Widget-Konfigurationsdialoge steht in
 
 Die Netzwerkkarte ist ein read-only FCUI-Widget. Sie nimmt das versionierte
 `network.json`-Geräteobjekt an; die Vorschau markiert ihre Beispieldaten, echte
-Livekarten zeigen ohne Inventardaten einen Leerzustand. Modalzoom, Shift-Drag,
-Touch-Pan und Tastaturnavigation verschieben nur die Ansicht, nicht gespeicherte
-Gerätedaten.
+Livekarten zeigen ohne Inventardaten einen Leerzustand. Karte, Zoom und Status
+bleiben in einer Ansicht; eine separate Vergrößerungsansicht gibt es nicht.
+Die Spaltenzahl folgt der Kachelbreite. Auf schmalen Ansichten scrollt der
+Kartenbereich vertikal, damit Gerätekarten lesbar bleiben. Mausrad, Zoomknöpfe,
+Shift-Ziehen und Tastaturnavigation ändern nur den sichtbaren Ausschnitt, nicht
+gespeicherte Gerätedaten.
 
 Der erste manuelle Testscan ist absichtlich enger als das Epic-Zielbild:
 Das Widget speichert sein Scan-CIDR in `subnet`; es muss ein ausgerichtetes
@@ -35,6 +38,15 @@ echter FHEM-Netzwerkscan aus der automatisierten Testumgebung gestartet. Offen
 bleiben sichere Scopefreigabe fuer weitere Betriebsarten/Interfaces, Service-
 Erkennung, Herstellerdaten und die vollstaendige Metadatenpflege; diese Punkte
 bleiben in #365, #366 und #367.
+
+Als naechste Informationsstufe ist ein aufgeloester Hostname vorgesehen. Vor
+Implementierung muss #365 entscheiden, ob und unter welchen Laufzeitgrenzen
+Reverse-DNS-Anfragen an den konfigurierten lokalen Resolver erlaubt sind. #366
+muss Hostname, Quelle, Aktualitaet und Vorrang manueller Namen modellieren. Die
+Umsetzung soll ausschliesslich im vorhandenen BlockingCall-Worker mit begrenzter
+Lookup-Anzahl, Timeout und Cache erfolgen; Timeouts bleiben unbekannt statt
+Scanfehler. Danach folgen passende Backend-Fixtures und Browserpruefungen.
+Herstellerdaten, mDNS und externe Datenquellen bleiben separate Entscheidungen.
 
 ## Führendes Zielbild und bisheriger Stand
 
