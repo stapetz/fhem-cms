@@ -5,6 +5,9 @@
   "changes": [
     "Die read-only Netzwerkkarte kann ueber Einfuegen hinzugefuegt werden und bietet im Modal Zoom sowie Shift-Ziehen zum Verschieben.",
     "Ein manueller Live-Scan liest sein privates /24- bis /30-CIDR serverseitig aus dem gespeicherten Widget, nutzt UDP/ARP und keine Port- oder Dienstsuche.",
-    "Ohne Inventardaten zeigt die Live-Karte einen Leerzustand; Beispielgeraete erscheinen ausschliesslich in der gekennzeichneten Vorschau."
+    "Ohne Inventardaten zeigt die Live-Karte einen Leerzustand; Beispielgeraete erscheinen ausschliesslich in der gekennzeichneten Vorschau.",
+    "Die Widgetvorschau begrenzt das SVG auf die Kachelflaeche, auch bei grossen Inventaren.",
+    "FHEM-Client nutzt keinen festen Versionssuffix fuer eine veraltete Modulkopie.",
+    "Widgetdialog: ausgerichtete Textaktionen, passende Hoehe, CIDR-Beispiel."
   ]
 }

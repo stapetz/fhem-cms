@@ -45,13 +45,48 @@ try {
   check(map.shadowRoot.querySelector('.edge[data-wlan]'), 'renders WLAN parent links as dashed connections');
   check(map.shadowRoot.querySelector('.edge[data-unknown]')
     && map.shadowRoot.querySelector('.node-card.state-unknown'), 'unknown relationships and states remain neutral');
+  const manyDevices = Object.fromEntries(Array.from({length:46}, (_, index) => {
+    const mac = `AA:01:00:00:00:${String(index + 10).padStart(2,'0')}`;
+    return [mac,{mac,ip:`192.168.1.${index + 10}`,role:'unknown',online:true}];
+  }));
+  map.data = {example:true,status:'done',devices:manyDevices};
+  await map.updateComplete;
+  const mapPreview = map.shadowRoot.querySelector('.map-preview');
+  const mapPreviewSvg = mapPreview.querySelector('svg');
+  check(mapPreviewSvg.getBoundingClientRect().height <= mapPreview.clientHeight + 1,
+    'large inventories stay within the visible network map tile');
   await map.openConfig();
   await map.updateComplete;
   const configDialog = map.shadowRoot.querySelector('[data-config-dialog]');
+  const conditionRow = document.createElement('div');
+  conditionRow.style.cssText = 'display:flex;gap:8px';
+  const addConditionButton = document.createElement('button');
+  addConditionButton.type = 'button';
+  addConditionButton.textContent = 'Sichtbarkeitsbedingung hinzufügen';
+  const removeConditionButton = document.createElement('button');
+  removeConditionButton.type = 'button';
+  removeConditionButton.textContent = 'Bedingung entfernen';
+  conditionRow.append(addConditionButton, removeConditionButton);
+  configDialog.querySelector('form').insertBefore(conditionRow, configDialog.querySelector('.actions'));
   const configBounds = configDialog.getBoundingClientRect();
-  check(configDialog.open && configBounds.width <= 640 && configBounds.right <= innerWidth + 1,
-    'widget configuration uses a compact dialog that fits the viewport');
+  check(configDialog.open && configBounds.width <= 640 && configBounds.right <= innerWidth + 1
+    && configBounds.height < innerHeight * .9,
+    'widget configuration uses a compact content-sized dialog that fits the viewport');
+  const titleInput = configDialog.querySelector('[name=title]');
   const subnetInput = configDialog.querySelector('[name=subnet]');
+  check(configDialog.querySelector('label:has([name=subnet])').textContent.includes('Beispiel: 192.168.1.0/24'),
+    'shows an explicit CIDR syntax example beneath the subnet field');
+  check(Math.abs(titleInput.getBoundingClientRect().height - subnetInput.getBoundingClientRect().height) < 1,
+    'title and CIDR inputs use the same control height');
+  const actionButtons = [...configDialog.querySelector('.actions').querySelectorAll('button')];
+  const actionWidths = actionButtons.map(button => button.getBoundingClientRect().width);
+  check(actionWidths.every(width => width >= 96) && Math.abs(actionWidths[0] - actionWidths[1]) < 1,
+    'text action buttons use matching readable widths');
+  const addConditionBounds = addConditionButton.getBoundingClientRect();
+  const removeConditionBounds = removeConditionButton.getBoundingClientRect();
+  check(addConditionBounds.width > 48 && removeConditionBounds.width > 48
+    && addConditionBounds.right <= removeConditionBounds.left,
+    'visibility condition text actions remain readable and do not overlap');
   check(subnetInput.value === '192.168.1.0/24', 'restores the widget subnet setting');
   subnetInput.value = '192.168.2.0/24';
   subnetInput.dispatchEvent(new Event('input',{bubbles:true}));

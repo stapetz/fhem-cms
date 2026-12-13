@@ -101,8 +101,9 @@ export class FHEMCMSNetworkMap extends LitElement {
     .main { display:flex; flex:1; flex-direction:column; min-height:0; gap:8px; }
     .subtitle { flex:none; min-width:0; overflow:hidden; color:var(--cms-muted,#a5c9b2);
       font-size:.75rem; line-height:1.2; text-overflow:ellipsis; white-space:nowrap; }
-    .map-preview { position:relative; display:block; flex:1; min-height:80px; width:100%; border-radius:12px;
-      background:var(--cms-bg,#17231e); }
+    .map-preview { position:relative; display:block; flex:1; min-height:80px; width:100%; overflow:hidden;
+      border-radius:12px; background:var(--cms-bg,#17231e); }
+    .map-preview svg { display:block; width:100%; height:100%; }
     .map-preview .example { position:absolute; top:6px; right:6px; z-index:1; background:var(--cms-surface,#202e27); }
     .empty { display:grid; flex:1; min-height:80px; place-content:center; gap:8px; padding:16px;
       text-align:center; color:var(--cms-muted,#a5c9b2); }
@@ -110,9 +111,11 @@ export class FHEMCMSNetworkMap extends LitElement {
     .summary { display:flex; align-items:center; justify-content:space-between; gap:8px; min-width:0;
       color:var(--cms-muted,#a5c9b2); font-size:.8rem; }
     .summary span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-    button { display:inline-grid; place-items:center; flex:none; width:48px; height:48px; padding:8px;
+    button { display:inline-flex; align-items:center; justify-content:center; flex:none; min-width:48px; min-height:48px;
+      padding:8px 12px;
       border:1px solid var(--cms-frame,#7f8c84); border-radius:14px; color:inherit;
       background:var(--cms-surface-raised,#2a3b32); cursor:pointer; }
+    .tile button, .tools button { display:inline-grid; place-items:center; width:48px; height:48px; padding:8px; }
     button svg { width:22px; height:22px; fill:none; stroke:currentColor; stroke-width:1.8;
       stroke-linecap:round; stroke-linejoin:round; }
     button:focus-visible { outline:2px solid var(--cms-accent,#64d2ff); outline-offset:3px; }
@@ -120,7 +123,8 @@ export class FHEMCMSNetworkMap extends LitElement {
     :host([view-only]) [data-open-config] { display:none; }
     .example { padding:4px 8px; border:1px solid var(--cms-border,#43564a); border-radius:999px;
       color:var(--cms-muted,#a5c9b2); font-size:.75rem; white-space:nowrap; }
-    dialog[data-config-dialog] { width:min(94vw,38rem); height:auto; max-height:94dvh; overflow:auto; padding:20px; }
+    dialog[data-config-dialog] { width:min(94vw,38rem); height:fit-content; min-height:0;
+      max-height:min(94dvh,52rem); overflow:auto; padding:20px; }
     dialog { width:min(96vw,1100px); height:min(92dvh,820px); max-width:none; max-height:92dvh;
       padding:0; overflow:hidden; border:1px solid var(--cms-frame,#7f8c84); border-radius:20px;
         color:var(--cms-text,#edf4ef); background:var(--cms-dialog-surface,var(--cms-surface,#202e27)); font:inherit; }
@@ -162,7 +166,8 @@ export class FHEMCMSNetworkMap extends LitElement {
     form small { color:var(--cms-muted,#a5c9b2); line-height:1.4; }
     form input[type=checkbox] { width:24px; height:24px; accent-color:var(--cms-accent,#64d2ff); }
     .check { display:flex; align-items:center; gap:8px; }
-    .actions { display:flex; justify-content:flex-end; gap:8px; }
+    .actions { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:8px; }
+    .actions button { min-width:96px; }
     @container (width < 300px) { .summary { font-size:.72rem; } .tile { padding:8px; } }
     @media (max-width:560px) { .dialog-shell { padding:10px; gap:8px; } dialog[data-map-dialog] { width:calc(100vw - 16px); height:92dvh; }
       dialog[data-config-dialog] { width:min(94vw,38rem); max-height:90dvh; padding:16px; }
@@ -425,6 +430,7 @@ export class FHEMCMSNetworkMap extends LitElement {
           <label>Privater IPv4-Bereich (CIDR)
             <input name="subnet" inputmode="numeric" autocomplete="off" placeholder="192.168.1.0/24"
               .value=${this.editSubnet} @input=${event => {this.editSubnet = event.currentTarget.value;}}>
+            <small>Beispiel: 192.168.1.0/24 (Netzadresse/Prefixlänge).</small>
             <small>Nur ausgerichtete RFC1918-Netze von /24 bis /30. Der Testscan prüft keine Ports oder Dienste.</small>
           </label>
           <label class="check"><input type="checkbox" .checked=${this.editShowTitle}
