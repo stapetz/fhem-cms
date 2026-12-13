@@ -156,34 +156,169 @@ function normalizedDevices(data) {
   }));
 }
 
+function normalizedMatchValue(kind, value) {
+  if (typeof value !== 'string' || value.length > 253 || /[\x00-\x20\x7f]/.test(value)) return '';
+  const trimmed = value.trim();
+  if (kind === 'mac') {
+    const compact = trimmed.replace(/[:-]/g,'').toUpperCase();
+    return /^[0-9A-F]{12}$/.test(compact) ? compact : '';
+  }
+  if (kind === 'ip') return validIPv4(trimmed) ? trimmed : '';
+  const hostname = trimmed.replace(/\.$/,'').toLowerCase();
+  return /^[A-Za-z0-9](?:[A-Za-z0-9_.-]{0,251}[A-Za-z0-9])?$/.test(hostname)
+    && !validIPv4(hostname) ? hostname : '';
+}
+
+export function matchFhemNetworkDevices(devices, fhemDevices) {
+  const byIdentity = new Map();
+  for (const device of Array.isArray(devices) ? devices : []) {
+    const identities = {mac:[device.mac],ip:[device.ip],hostname:[device.hostname]};
+    for (const [kind,values] of Object.entries(identities)) {
+      for (const value of values) {
+        const normalized = normalizedMatchValue(kind,value);
+        if (!normalized) continue;
+        const key = `${kind}:${normalized}`;
+        if (!byIdentity.has(key)) byIdentity.set(key,new Set());
+        byIdentity.get(key).add(device.id);
+      }
+    }
+  }
+
+  const matches = new Map();
+  for (const fhemDevice of Array.isArray(fhemDevices) ? fhemDevices : []) {
+    if (typeof fhemDevice?.name !== 'string' || !/^[A-Za-z0-9_.-]{1,128}$/.test(fhemDevice.name)) continue;
+    const linkedIds = new Set();
+    const ambiguousIds = new Set();
+    for (const kind of ['mac','ip','hostname']) {
+      const values = fhemDevice.networkIdentity?.[kind];
+      if (!Array.isArray(values)) continue;
+      for (const value of values) {
+        const normalized = normalizedMatchValue(kind,value);
+        const ids = normalized ? byIdentity.get(`${kind}:${normalized}`) : undefined;
+        if (!ids?.size) continue;
+        if (ids.size > 1) ids.forEach(id => ambiguousIds.add(id));
+        else linkedIds.add([...ids][0]);
+      }
+    }
+    if (linkedIds.size > 1) linkedIds.forEach(id => ambiguousIds.add(id));
+    for (const id of new Set([...linkedIds,...ambiguousIds])) {
+      if (!matches.has(id)) matches.set(id,{devices:new Map(),ambiguous:false});
+      const entry = matches.get(id);
+      entry.devices.set(fhemDevice.name,{
+        name:fhemDevice.name,
+        alias:typeof fhemDevice.alias === 'string' ? fhemDevice.alias : '',
+        type:typeof fhemDevice.type === 'string' ? fhemDevice.type : '',
+        state:typeof fhemDevice.networkState === 'string' ? fhemDevice.networkState : '',
+      });
+      if (ambiguousIds.has(id)) entry.ambiguous = true;
+    }
+  }
+
+  return Object.fromEntries((Array.isArray(devices) ? devices : []).map(device => {
+    const entry = matches.get(device.id);
+    const linked = entry ? [...entry.devices.values()] : [];
+    const status = !linked.length ? 'none' : entry.ambiguous || linked.length > 1 ? 'ambiguous' : 'matched';
+    return [device.id,{status,devices:linked}];
+  }));
+}
+
 function nodePositions(devices, availableWidth = BASE_VIEW.width) {
   const width = Math.max(320, Math.round(availableWidth));
   const cardWidth = 220;
   const cardHeight = 92;
-  const horizontalGap = 24;
-  const verticalGap = 20;
-  const columns = Math.max(1, Math.min(9, Math.floor((width - 48 + horizontalGap) / (cardWidth + horizontalGap))));
-  const rowWidth = columns * cardWidth + (columns - 1) * horizontalGap;
-  const left = (width - rowWidth) / 2;
-  const rows = [[],[],[]];
+  const horizontalGap = 24, rowPitch = 112, indent = 28;
+  const byId = new Map(devices.map(device => [device.id,device]));
+  const children = new Map();
   for (const device of devices) {
-    const row = device.role === 'gateway' ? 0 : ['switch','ap'].includes(device.role) ? 1 : 2;
-    rows[row].push(device);
+    const parentId = device.parentId || device.meshParentId;
+    if (!byId.has(parentId) || parentId === device.id) continue;
+    if (!children.has(parentId)) children.set(parentId,[]);
+    children.get(parentId).push(device);
   }
-  const positions = new Map();
-  let y = 48;
-  rows.forEach(row => {
-    if (!row.length) return;
-    const chunks = Math.ceil(row.length / columns);
-    for (let chunk = 0; chunk < chunks; chunk++) {
-      row.slice(chunk * columns,chunk * columns + columns).forEach((device,index) => {
-        positions.set(device.id,{x:left + cardWidth / 2 + index * (cardWidth + horizontalGap),y:y + cardHeight / 2});
-      });
-      y += cardHeight + verticalGap;
-    }
-    y += verticalGap / 2;
+  const roots = devices.filter(device => !byId.has(device.parentId || device.meshParentId)
+    && (children.get(device.id)?.length || device.role === 'gateway'))
+    .sort((left,right) => Number(right.role === 'gateway') - Number(left.role === 'gateway'));
+  const visited = new Set();
+  const clusters = roots.map(root => {
+    const items = [];
+    const visit = (device,depth,parentId = '') => {
+      if (visited.has(device.id)) return;
+      visited.add(device.id);
+      items.push({device,depth,parentId});
+      for (const child of children.get(device.id) || []) visit(child,depth + 1,device.id);
+    };
+    visit(root,0);
+    return {root,items};
   });
-  return {positions,width,height:Math.max(BASE_VIEW.height,y - verticalGap / 2 + 24)};
+  const unassigned = devices.filter(device => !visited.has(device.id));
+  const maxDepth = Math.max(0,...clusters.flatMap(cluster => cluster.items.map(item => item.depth)));
+  const minColumnWidth = cardWidth + maxDepth * indent;
+  const columns = clusters.length
+    ? Math.max(1,Math.min(4,Math.floor((width - 48 + horizontalGap) / (minColumnWidth + horizontalGap)))) : 0;
+  const columnWidth = columns ? Math.max(minColumnWidth,Math.min(420,
+    Math.floor((width - 48 - horizontalGap * (columns - 1)) / columns))) : cardWidth;
+  const treeContentWidth = columns ? 48 + columns * columnWidth + horizontalGap * (columns - 1) : width;
+  const layoutWidth = Math.max(width,treeContentWidth);
+  const treeLeft = columns ? Math.max(24,Math.round((layoutWidth - treeContentWidth) / 2)) : 24;
+  const positions = new Map();
+  const sections = [], trunks = [], branches = [];
+  const clusterRows = Math.ceil(clusters.length / (columns || 1));
+  const rowHeights = Array.from({length:clusterRows},(_,row) => Math.max(0,
+    ...clusters.slice(row * columns,(row + 1) * columns).map(cluster => cluster.items.length * rowPitch)));
+  let treeTop = clusters.length ? 64 : 24;
+  if (clusters.length) sections.push({x:24,y:32,label:'Bestätigte Verbindungen'});
+  const rowOffsets = [];
+  let treeEnd = treeTop;
+  for (const rowHeight of rowHeights) {
+    rowOffsets.push(treeEnd);
+    treeEnd += rowHeight + 24;
+  }
+  clusters.forEach((cluster,index) => {
+    const column = index % columns, row = Math.floor(index / columns);
+    const columnX = treeLeft + column * (columnWidth + horizontalGap);
+    cluster.items.forEach((item,itemIndex) => {
+      const x = columnX + item.depth * indent;
+      const nodeWidth = columnWidth - item.depth * indent;
+      const y = rowOffsets[row] + itemIndex * rowPitch + cardHeight / 2;
+      positions.set(item.device.id,{x,y,width:nodeWidth,height:cardHeight,depth:item.depth});
+    });
+    const childrenByParent = new Map();
+    for (const item of cluster.items) {
+      if (!item.parentId) continue;
+      if (!childrenByParent.has(item.parentId)) childrenByParent.set(item.parentId,[]);
+      childrenByParent.get(item.parentId).push(item);
+    }
+    for (const [parentId,items] of childrenByParent) {
+      const parent = positions.get(parentId);
+      if (!parent || !items.length) continue;
+      const railX = parent.x + 10;
+      const childY = Math.max(...items.map(item => positions.get(item.device.id).y));
+      trunks.push({x:railX,y1:parent.y + cardHeight / 2,y2:childY});
+      for (const item of items) {
+        const child = positions.get(item.device.id);
+        const device = item.device;
+        branches.push({x1:railX,x2:child.x,y:child.y,
+          connectionType:device.parentId ? device.connectionType : device.meshConnectionType});
+      }
+    }
+  });
+
+  let height = clusters.length ? treeEnd : 24;
+  if (unassigned.length) {
+    const columnsForUnassigned = Math.max(1,Math.min(9,
+      Math.floor((layoutWidth - 48 + horizontalGap) / (cardWidth + horizontalGap))));
+    const rows = Math.ceil(unassigned.length / columnsForUnassigned);
+    const labelY = height + 24;
+    sections.push({x:24,y:labelY,label:`Weitere Geräte ohne bestätigten Parent (${unassigned.length})`});
+    const startY = labelY + 46 + cardHeight / 2;
+    unassigned.forEach((device,index) => {
+      const column = index % columnsForUnassigned, row = Math.floor(index / columnsForUnassigned);
+      positions.set(device.id,{x:24 + column * (cardWidth + horizontalGap),
+        y:startY + row * rowPitch,width:cardWidth,height:cardHeight,depth:0});
+    });
+    height = startY + Math.max(0,rows - 1) * rowPitch + cardHeight / 2 + 24;
+  }
+  return {positions,width:layoutWidth,height:Math.max(BASE_VIEW.height,height),trunks,branches,sections};
 }
 
 const formatView = view => `${view.x} ${view.y} ${view.width} ${view.height}`;
@@ -192,6 +327,7 @@ export class FHEMCMSNetworkMap extends LitElement {
   static properties = {
     config:{attribute:false}, data:{attribute:false}, services:{attribute:false},
     routerCandidates:{state:true}, routerMesh:{state:true}, routerLoading:{state:true}, routerError:{state:true},
+    fhemLookupStatus:{state:true}, fhemLookupError:{state:true}, fhemMatches:{state:true},
     editRouterDevice:{state:true}, editRouterRefreshMinutes:{state:true},
     viewOnly:{type:Boolean,attribute:'view-only'}, view:{state:true}, mapWidth:{state:true},
     selectedDeviceId:{state:true}, editCustomName:{state:true}, editRole:{state:true},
@@ -274,9 +410,11 @@ export class FHEMCMSNetworkMap extends LitElement {
     .node-dot { fill:var(--cms-muted,#a5c9b2); }
     .node-dot.state-online { fill:var(--cms-success,#30d158); }
     .node-dot.state-offline { fill:var(--cms-danger,#ff453a); }
-    .edge { stroke:var(--cms-frame,#7f8c84); stroke-width:3; }
+    .edge { fill:none; stroke:var(--cms-frame,#7f8c84); stroke-width:2.5; stroke-linecap:round; stroke-linejoin:round; }
+    .edge[data-trunk] { opacity:.55; }
     .edge[data-wlan] { stroke-dasharray:8 7; }
     .edge[data-unknown] { stroke-dasharray:2 7; opacity:.65; }
+    .section-label { fill:var(--cms-muted,#a5c9b2); font-size:14px; font-weight:600; }
     .node-name { fill:var(--cms-text,#edf4ef); font-size:18px; font-weight:600; }
     .node-meta { fill:var(--cms-muted,#a5c9b2); font-size:13px; }
     .status { min-height:1.2em; margin:0; color:var(--cms-danger,#ff6961); }
@@ -316,6 +454,10 @@ export class FHEMCMSNetworkMap extends LitElement {
     this.routerSourceHost = '';
     this.routerLoading = false;
     this.routerError = '';
+    this.fhemLookupStatus = 'idle';
+    this.fhemLookupError = '';
+    this.fhemMatches = {};
+    this.fhemDevices = [];
     this.editRouterDevice = '';
     this.editRouterRefreshMinutes = 15;
     this.viewOnly = false;
@@ -346,6 +488,9 @@ export class FHEMCMSNetworkMap extends LitElement {
   updated(changed) {
     this.#setMapWidth(this.clientWidth);
     if (changed.has('config')) this.#configureRouterRefresh();
+    if (this.fhemLookupStatus === 'loaded' && (changed.has('data') || changed.has('routerMesh'))) {
+      this.fhemMatches = matchFhemNetworkDevices(this.devices,this.fhemDevices);
+    }
   }
 
   connectedCallback() {
@@ -515,8 +660,29 @@ export class FHEMCMSNetworkMap extends LitElement {
     this.editConnectionType = device.connectionType;
     this.editParentMac = this.devices.find(item => item.id === (device.parentId || device.meshParentId))?.mac || '';
     this.deviceError = '';
+    void this.#loadFhemDevices();
     await this.updateComplete;
     showCmsModal(this.renderRoot.querySelector('[data-device-dialog]'));
+  }
+
+  async #loadFhemDevices() {
+    if (this.fhemLookupStatus !== 'idle') return;
+    if (this.services?.networkMapEditAllowed !== true || typeof this.services?.listAllDevices !== 'function') {
+      this.fhemLookupStatus = 'unavailable';
+      return;
+    }
+    this.fhemLookupStatus = 'loading';
+    this.fhemLookupError = '';
+    try {
+      const devices = await this.services.listAllDevices();
+      if (!Array.isArray(devices) || devices.length > 2000) throw new Error('FHEM-Geräteliste ist ungültig.');
+      this.fhemDevices = devices;
+      this.fhemMatches = matchFhemNetworkDevices(this.devices,devices);
+      this.fhemLookupStatus = 'loaded';
+    } catch (error) {
+      this.fhemLookupError = error?.message || 'FHEM-Devices konnten nicht gelesen werden.';
+      this.fhemLookupStatus = 'error';
+    }
   }
 
   async #saveDevice(event) {
@@ -618,44 +784,32 @@ export class FHEMCMSNetworkMap extends LitElement {
   #renderSvg(devices, view) {
     const layout = nodePositions(devices,this.mapWidth);
     const positions = layout.positions;
-    const byId = new Map(devices.map(device => [device.id,device]));
-    const edges = [];
-    const seenEdges = new Set();
-    for (const device of devices) {
-      const parentId = device.parentId || device.meshParentId;
-      const parent = byId.get(parentId);
-      if (!parent || parent.id === device.id) continue;
-      const edgeKey = [parent.id,device.id].sort().join('\0');
-      if (seenEdges.has(edgeKey)) continue;
-      seenEdges.add(edgeKey);
-      edges.push({device,parent,connectionType:device.parentId ? device.connectionType : device.meshConnectionType});
-    }
     return html`<svg data-map-svg viewBox=${formatView(view)} role="img" aria-label="Netzwerkkarte"
       tabindex="0" preserveAspectRatio="xMidYMin meet" @wheel=${event => this.#zoom(event)}
       @keydown=${event => this.#navigateKey(event)} @pointerdown=${event => this.#startPan(event)}
       @pointermove=${event => this.#movePan(event)} @pointerup=${event => this.#endPan(event)}
       @pointercancel=${event => this.#endPan(event)}>
       <rect x="0" y="0" width=${layout.width} height=${layout.height} rx="18" fill="var(--cms-bg,#17231e)"></rect>
-      ${edges.map(({device,parent,connectionType}) => {
-        const from = positions.get(parent.id), to = positions.get(device.id);
-        return svg`<line class="edge" ?data-wlan=${connectionType === 'wlan'}
-          ?data-unknown=${connectionType === 'unknown'}
-          x1=${from.x} y1=${from.y + 46} x2=${to.x} y2=${to.y - 46}></line>`;
-      })}
+      ${layout.sections.map(section => svg`<text class="section-label" x=${section.x} y=${section.y}>${section.label}</text>`)}
+      ${layout.trunks.map(trunk => svg`<path class="edge" data-trunk d=${`M ${trunk.x} ${trunk.y1} V ${trunk.y2}`}></path>`)}
+      ${layout.branches.map(branch => svg`<path class="edge" ?data-wlan=${branch.connectionType === 'wlan'}
+        ?data-unknown=${branch.connectionType === 'unknown'}
+        d=${`M ${branch.x1} ${branch.y} H ${branch.x2}`}></path>`)}
       ${devices.map(device => {
         const point = positions.get(device.id);
         const role = ROLE_LABELS[device.role];
         const detail = device.name === device.ip ? role : device.ip || 'IP unbekannt';
+        const nameLength = Math.max(12,Math.floor((point.width - 58) / 9));
         return svg`<g class="device-node" role="button" tabindex="0"
           aria-label="Details für ${device.name}, ${STATE_LABELS[device.state]} öffnen"
           @click=${() => this.openDevice(device.id)}
           @keydown=${event => { if (event.key === 'Enter' || event.key === ' ') {event.preventDefault(); this.openDevice(device.id);} }}>
-          <rect class="node-card state-${device.state}" x=${point.x - 110} y=${point.y - 46} width="220" height="92" rx="16"></rect>
-          <g class="role-icon" transform=${`translate(${point.x - 88} ${point.y - 13})`} aria-hidden="true">${roleGlyph(device.role)}</g>
-          <text class="node-name" x=${point.x - 68} y=${point.y - 10}>${device.name.slice(0,20)}</text>
-          <text class="node-meta" x=${point.x - 68} y=${point.y + 16}>${detail}</text>
-          <circle class="node-dot state-${device.state}" cx=${point.x - 88} cy=${point.y + 35} r="5"></circle>
-          <text class="node-meta" x=${point.x - 68} y=${point.y + 40}>${STATE_LABELS[device.state]}</text>
+          <rect class="node-card state-${device.state}" x=${point.x} y=${point.y - 46} width=${point.width} height="92" rx="16"></rect>
+          <g class="role-icon" transform=${`translate(${point.x + 24} ${point.y - 13})`} aria-hidden="true">${roleGlyph(device.role)}</g>
+          <text class="node-name" x=${point.x + 42} y=${point.y - 10}>${device.name.slice(0,nameLength)}</text>
+          <text class="node-meta" x=${point.x + 42} y=${point.y + 16}>${detail}</text>
+          <circle class="node-dot state-${device.state}" cx=${point.x + 24} cy=${point.y + 35} r="5"></circle>
+          <text class="node-meta" x=${point.x + 42} y=${point.y + 40}>${STATE_LABELS[device.state]}</text>
         </g>`;
       })}
     </svg>`;
@@ -715,6 +869,7 @@ export class FHEMCMSNetworkMap extends LitElement {
         ${this.devices.find(device => device.id === this.selectedDeviceId) ? (() => {
           const device = this.devices.find(item => item.id === this.selectedDeviceId);
           const parent = this.devices.find(item => item.id === (device.parentId || device.meshParentId));
+          const fhemMatch = this.fhemMatches[device.id];
           const canEdit = this.services?.networkMapEditAllowed === true && typeof this.services?.updateNetworkDevice === 'function';
           return html`<form @submit=${event => this.#saveDevice(event)}>
             <h2>${device.name}</h2>
@@ -726,6 +881,15 @@ export class FHEMCMSNetworkMap extends LitElement {
               <div><dt>Geräterolle</dt><dd>${ROLE_LABELS[device.role]}</dd></div>
               <div><dt>Status</dt><dd>${STATE_LABELS[device.state]}</dd></div>
               <div><dt>Zuordnung</dt><dd>${parent ? `${parent.name} · ${device.connectionType === 'lan' ? 'LAN' : device.connectionType === 'wlan' ? 'WLAN' : 'Verbindungstyp unbekannt'}` : 'Keine bestätigte Verbindung'}</dd></div>
+              ${this.services?.networkMapEditAllowed === true ? html`<div data-fhem-device-match=${fhemMatch?.status || this.fhemLookupStatus}>
+                <dt>FHEM-Device (read-only)</dt><dd>${this.fhemLookupStatus === 'loading' ? 'Wird gesucht …'
+                  : this.fhemLookupStatus === 'error' ? this.fhemLookupError
+                    : this.fhemLookupStatus === 'unavailable' ? 'Nicht verfügbar'
+                      : fhemMatch?.status === 'matched' ? fhemMatch.devices.map(match =>
+                        `${match.name}${match.type ? ` · ${match.type}` : ''}${match.state ? ` · ${match.state}` : ''}`).join('')
+                        : fhemMatch?.status === 'ambiguous' ? `Mehrdeutige Treffer: ${fhemMatch.devices.map(match => match.name).join(', ')}`
+                          : 'Kein eindeutiger Treffer'}</dd>
+              </div>` : ''}
               ${device.meshUid ? html`<div><dt>FRITZ!Box Mesh</dt><dd>${device.meshPresence === 'present' ? 'Online laut Router' : device.meshPresence === 'not-reported' ? 'Nicht als online gemeldet' : 'Status unbekannt'} · UID ${device.meshUid}</dd></div>` : ''}
               <div><dt>Zuletzt gesehen</dt><dd>${device.lastSeen || 'Unbekannt'}</dd></div>
               <div><dt>Notizen</dt><dd>${device.notes || 'Keine'}</dd></div>

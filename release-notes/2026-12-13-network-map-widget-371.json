@@ -13,9 +13,9 @@
     "Reverse-DNS-Namen werden im begrenzten Hintergrund-Worker ergaenzt; manuelle Namen haben Vorrang.",
     "Scanstatus zeigt Spinner; Klick oeffnet Details mit editierbarer Rolle und Parent.",
     "Live und Edit speichern Namen und LAN/WLAN-Parents gemeinsam pro CMS.",
-    "Bestaetigte Parent-/LAN-/WLAN-Werte zeichnen Linien; unbekannte bleiben offen.",
+    "Bestaetigte Parents bilden einen Baum; nicht zugeordnete Geraete bleiben separat.",
     "FritzSmart-Mesh: explizite read-only Auswahl, eindeutige Namen-/UID-Zuordnung.",
-    "Rollensymbole; kein Dienstscan, LAN/WLAN bleibt unbekannt.",
+    "Rollensymbole; FHEM-Matches nur exakt/read-only, kein Dienstscan.",
     "Schema-4-Editor/Upgrade entfernt; Restore fuer Schemas 5 bis 7."
   ]
 }

@@ -6,7 +6,7 @@
 <link rel="stylesheet" href="../www/fhem-cms/css/fhem-cms.css">
 <pre id="result">RUNNING</pre>
 <script type="module">
-import { parseFritzSmartMesh } from '../www/fhem-cms/components/cms-network-map.js';
+import { matchFhemNetworkDevices, parseFritzSmartMesh } from '../www/fhem-cms/components/cms-network-map.js';
 const output = document.querySelector('#result');
 let checks = 0;
 let phase = 'fixture startup';
@@ -45,6 +45,22 @@ try {
   </table>`);
   check(mesh.length === 2 && mesh[1].section === 'client' && mesh[1].remoteUid === '1'
     && mesh[1].online === true, 'parses FritzSmart Mesh rows and confirmed remote UIDs');
+  const identityMatches = matchFhemNetworkDevices([
+    {id:'AA:00:00:00:00:02',mac:'AA:00:00:00:00:02',ip:'192.168.1.10',hostname:'server.local'},
+    {id:'AA:00:00:00:00:03',mac:'AA:00:00:00:00:03',ip:'192.168.1.30',hostname:'camera.local'},
+  ],[
+    {name:'FHEM_Server',type:'FHEM',networkState:'ready',networkIdentity:{mac:['aa-00-00-00-00-02'],ip:['192.168.1.10']}},
+    {name:'Camera_A',type:'IPCAM',networkIdentity:{ip:['192.168.1.30']}},
+    {name:'Camera_B',type:'IPCAM',networkIdentity:{hostname:['camera.local']}},
+    {name:'Partial_Name',type:'FHEM',networkIdentity:{hostname:['server']}},
+  ]);
+  check(identityMatches['AA:00:00:00:00:02'].status === 'matched'
+    && identityMatches['AA:00:00:00:00:02'].devices.length === 1
+    && identityMatches['AA:00:00:00:00:02'].devices[0].name === 'FHEM_Server',
+  'links an existing FHEM device only by an exact validated MAC or IP');
+  check(identityMatches['AA:00:00:00:00:03'].status === 'ambiguous'
+    && identityMatches['AA:00:00:00:00:03'].devices.length === 2,
+  'keeps multiple exact FHEM matches explicitly ambiguous');
   const map = document.createElement('cms-network-map');
   map.config = {id:'map',type:'network-map',title:'Netzwerkkarte',subnet:'192.168.1.0/24'};
   map.data = {example:true,status:'idle',devices};
@@ -83,6 +99,27 @@ try {
   check(map.shadowRoot.querySelector('.edge[data-wlan]'), 'renders WLAN parent links as dashed connections');
   check(map.shadowRoot.querySelector('.edge[data-unknown]')
     && map.shadowRoot.querySelector('.node-card.state-unknown'), 'unknown relationships and states remain neutral');
+  const treeSvg = map.shadowRoot.querySelector('.map-preview [data-map-svg]');
+  const treeRouter = treeSvg.querySelector('.device-node[aria-label*="Router"] .node-card');
+  const treeServer = treeSvg.querySelector('.device-node[aria-label*="FHEM-Server"] .node-card');
+  const treeRect = node => ({x:Number(node.getAttribute('x')),y:Number(node.getAttribute('y')),
+    width:Number(node.getAttribute('width')),height:Number(node.getAttribute('height'))});
+  const routerRect = treeRect(treeRouter), serverRect = treeRect(treeServer);
+  const wlanBranch = treeSvg.querySelector('.edge[data-wlan]');
+  const treeTrunk = treeSvg.querySelector('.edge[data-trunk]');
+  check(serverRect.x > routerRect.x && serverRect.y > routerRect.y
+    && wlanBranch?.tagName.toLowerCase() === 'path'
+    && /V\s/.test(treeTrunk?.getAttribute('d') || '')
+    && /H\s/.test(wlanBranch?.getAttribute('d') || ''),
+  'renders confirmed parent/child topology as an indented orthogonal tree');
+  check(!treeSvg.querySelector('line.edge') && [...treeSvg.querySelectorAll('.node-card')].every((node,index,nodes) => {
+    const current = treeRect(node);
+    return nodes.slice(index + 1).every(other => {
+      const next = treeRect(other);
+      return current.x + current.width <= next.x || next.x + next.width <= current.x
+        || current.y + current.height <= next.y || next.y + next.height <= current.y;
+    });
+  }), 'tree connectors do not use crossing straight lines or overlapping cards');
   const manyDevices = Object.fromEntries(Array.from({length:46}, (_, index) => {
     const mac = `AA:01:00:00:00:${String(index + 10).padStart(2,'0')}`;
     return [mac,{mac,ip:`192.168.1.${index + 10}`,role:'unknown',online:true}];
@@ -188,9 +225,15 @@ try {
   const editorMap = document.createElement('cms-network-map');
   editorMap.config = {id:'editor',type:'network-map',subnet:'192.168.2.0/24',routerDevice:'FritzBox_Smart',routerRefreshMinutes:15};
   let editorScans = 0;
+  let fhemListCalls = 0;
   let savedDevice;
   editorMap.services = {actionsAllowed:false,networkMapScanAllowed:true,networkMapEditAllowed:true,
     getNetworkMap:async () => ({status:'done',devices}),
+    listAllDevices:async () => {
+      fhemListCalls++;
+      return [{name:'FHEM_Server',type:'FHEM',networkState:'ready',
+        networkIdentity:{mac:['AA:00:00:00:00:02']}}];
+    },
     getFritzSmartDevices:async () => [{name:'FritzBox_Smart',host:'192.168.1.1'}],
     getFritzSmartMesh:async sourceDevice => ({sourceDevice,sourceHost:'192.168.1.1',html:meshHtml}),
     updateNetworkDevice:async update => {
@@ -208,12 +251,14 @@ try {
     'network scan is independent from ordinary device-action permission in the editor');
   editorMap.shadowRoot.querySelector('.device-node[aria-label*="FHEM-Server"]').dispatchEvent(
     new MouseEvent('click',{bubbles:true,composed:true}));
+  await settle();
   await editorMap.updateComplete;
   const deviceDialog = editorMap.shadowRoot.querySelector('[data-device-dialog]');
   check(deviceDialog.open && deviceDialog.textContent.includes('192.168.1.10')
     && deviceDialog.textContent.includes('AA:00:00:00:00:02')
-    && deviceDialog.textContent.includes('Geräterolle') && deviceDialog.textContent.includes('Server'),
-  'opens device details with a readable role and map identity');
+    && deviceDialog.textContent.includes('Geräterolle') && deviceDialog.textContent.includes('Server')
+    && deviceDialog.textContent.includes('FHEM_Server') && fhemListCalls === 1 && !savedDevice,
+  'details show the exact read-only FHEM match without persisting an association');
   deviceDialog.querySelector('[name=customName]').value = 'Home server';
   deviceDialog.querySelector('[name=customName]').dispatchEvent(new Event('input',{bubbles:true}));
   deviceDialog.querySelector('[name=connectionType]').value = 'wlan';

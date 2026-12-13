@@ -12,6 +12,46 @@ export function isValidName(value) {
   return typeof value === 'string' && NAME_PATTERN.test(value) && value !== '.' && value !== '..';
 }
 
+function normalizedNetworkIdentity(item) {
+  const internals = item.Internals || {};
+  const attributes = item.Attributes || {};
+  const readings = item.Readings || {};
+  const values = {mac:[],ip:[],hostname:[]};
+  const add = (kind, value) => {
+    if (typeof value !== 'string' || value.length > 253 || /[\x00-\x20\x7f]/.test(value)) return;
+    const trimmed = value.trim();
+    if (kind === 'mac') {
+      const compact = trimmed.replace(/[:-]/g,'').toUpperCase();
+      if (/^[0-9A-F]{12}$/.test(compact)) values.mac.push(compact.match(/.{2}/g).join(':'));
+    } else if (kind === 'ip') {
+      const octets = trimmed.split('.');
+      if (octets.length === 4 && octets.every(part => /^(0|[1-9][0-9]{0,2})$/.test(part)
+        && Number(part) <= 255)) values.ip.push(trimmed);
+    } else if (/^(?:[0-9]{1,3}\.){3}[0-9]{1,3}$/.test(trimmed)) {
+      const octets = trimmed.split('.');
+      if (octets.every(part => /^(0|[1-9][0-9]{0,2})$/.test(part) && Number(part) <= 255)) {
+        values.ip.push(trimmed);
+      }
+    } else if (/^[A-Za-z0-9](?:[A-Za-z0-9_.-]{0,251}[A-Za-z0-9])?$/.test(trimmed)
+      && !/^\d+(?:\.\d+){3}$/.test(trimmed)) {
+      values.hostname.push(trimmed.replace(/\.$/,'').toLowerCase());
+    }
+  };
+  for (const key of ['MAC','MACADDR','MACAddress']) add('mac',internals[key]);
+  for (const key of ['IP','IPADDR']) add('ip',internals[key]);
+  for (const key of ['HOST','HOSTNAME']) add('hostname',internals[key]);
+  for (const key of ['mac','macaddr','macAddress']) add('mac',attributes[key]);
+  for (const key of ['ip','ipAddress']) add('ip',attributes[key]);
+  for (const key of ['host','hostname']) add('hostname',attributes[key]);
+  for (const key of ['mac','MAC','macAddress','params_sys_mac']) add('mac',readings[key]?.Value);
+  for (const key of ['ip','IP','ipAddress','INFO2_Info2_IPAddress']) add('ip',readings[key]?.Value);
+  for (const key of ['hostname','INFO2_Info2_Hostname']) add('hostname',readings[key]?.Value);
+  return Object.fromEntries(Object.entries(values).flatMap(([kind,entries]) => {
+    const unique = [...new Set(entries)];
+    return unique.length ? [[kind,unique]] : [];
+  }));
+}
+
 export function customHistoryRange(value) {
   if (typeof value !== 'string') return null;
   const match = /^(\d{1,10})_(\d{1,10})$/.exec(value);
@@ -480,7 +520,14 @@ export class FhemClient {
             }
           }
         }
+        const networkIdentity = normalizedNetworkIdentity(item);
+        const state = [item.Internals?.STATE, readings.state].find(value => typeof value === 'string'
+          || value && typeof value.Value === 'string');
+        const networkState = typeof state === 'string' ? state : state?.Value;
         return { name: item.Name, alias, type, room, rooms, parent, readings, sets,
+          ...(Object.keys(networkIdentity).length ? {networkIdentity} : {}),
+          ...(typeof networkState === 'string' && networkState.length <= 128
+            && !/[\x00-\x1f\x7f]/.test(networkState) ? {networkState} : {}),
           ...(groups ? { groups } : {}), ...(genericDeviceType ? { genericDeviceType } : {}),
           ...(genericDisplayType ? { genericDisplayType } : {}),
           ...(fmTypes ? { fmTypes } : {}),

@@ -111,10 +111,11 @@ verwenden dieselbe Liste; nur der CIDR-Bereich kommt aus der jeweiligen
 Live-/Entwurfskonfiguration. Ein Klick auf eine Geraetekarte oeffnet Details.
 Anzeigename, Rolle, Parent-Geraet und Verbindungstyp koennen dort bearbeitet
 werden. Diese Angaben bleiben beim naechsten Scan erhalten. Eine Linie wird
-nur fuer einen gespeicherten Parent gezeichnet; durchgezogen bedeutet LAN,
-gestrichelt WLAN, gepunktet einen unbekannten Verbindungstyp. Ohne bestaetigte
-Zuordnung bleibt die Topologie offen; DNS-Namen allein beweisen weder Router
-noch Mesh-Verbindung.
+nur fuer einen gespeicherten Parent gezeichnet. Bestaetigte Verbindungen
+erscheinen als eingerueckte Baumstruktur; Geraete ohne bestaetigten Parent
+stehen separat. Durchgezogen bedeutet LAN, gestrichelt WLAN, gepunktet einen
+unbekannten Verbindungstyp. DNS-Namen allein beweisen weder Router noch
+Mesh-Verbindung.
 
 Reverse-DNS-Namen erscheinen, wenn der konfigurierte Systemresolver einen
 PTR-Namen liefert. Ein fehlender oder langsamer Eintrag bleibt unbekannt.
@@ -132,6 +133,12 @@ gepunktet, bis sie manuell oder durch eine passende Routerauskunft bestätigt
 werden. Rollen können im Gerätedialog gepflegt werden; Symbol und lesbare Rolle
 werden gemeinsam angezeigt. Dienste oder offene Ports werden nicht erkannt
 oder gescannt.
+
+Beim Öffnen der Gerätedetails wird außerdem lesend nach passenden FHEM-Devices
+gesucht. Dafür werden nur gültige MAC-, IPv4- und Hostnamefelder exakt verglichen;
+Teiltreffer werden ignoriert. Mehrere Treffer erscheinen als mehrdeutig und
+werden nicht automatisch verbunden. Typ und FHEM-Zustand erscheinen nur, wenn
+sie vorliegen; die Zuordnung wird nicht gespeichert.
 
 Nur Eintraege aus der aktuellen ARP-Tabelle gelten als online; fehlende
 Eintraege werden nicht als offline behauptet. Ein leerer Scan kann bedeuten,

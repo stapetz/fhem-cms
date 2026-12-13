@@ -31,8 +31,11 @@ werden atomar unter `fhem-cms-data/<Device>/network.json` gespeichert. Das ist
 die einzige Inventarliste pro CMS-Device: Live und Edit lesen und bearbeiten
 dieselbe Datei; Live-/Entwurfskonfigurationen liefern nur den jeweiligen CIDR.
 Manuelle Anzeigenamen, Rollen, Parent-MACs und Verbindungstypen ueberstehen
-Folgescans. Nur bestaetigte Parent-/LAN-/WLAN-Werte erzeugen Topologielinien;
-DNS oder eine IP-Endung werden nicht als Mesh-Beweis behandelt. Der Browser
+Folgescans. Bestaetigte Parent-Beziehungen bilden eingerueckte Baumgruppen mit
+orthogonalen Zweigen; Geraete ohne bestaetigten Parent bleiben in einem
+separaten Raster. LAN/WLAN bleibt durchgezogen/gestrichelt markiert; unbekannte
+Verbindungstypen bleiben gepunktet. DNS oder eine IP-Endung werden nicht als
+Mesh-Beweis behandelt. Der Browser
 fragt beim Laden nur diesen lokalen Status ab; aktive Probes erfolgen nach
 manuellem Klick in Live oder Edit. Preview und Demo bleiben gesperrt.
 
@@ -67,6 +70,14 @@ Herstellerbeleg. `meshInfo` bestaetigt keinen LAN-/WLAN-Linktyp; dieser bleibt
 unbekannt, bis `lanDeviceInfo` ihn belegt oder ein Nutzer ihn pflegt. Unbekannte
 oder mehrdeutige Zuordnungen bleiben offen. Es gibt weiterhin keine
 Port-/Dienstsuche, kein mDNS und keine automatische Hostsuche.
+
+Bestehende FHEM-Devices werden im Gerätedetail zusätzlich read-only über eine
+Allowlist validierter MAC-, IPv4- und Hostnamefelder zugeordnet. Verglichen
+wird nur normalisiert und exakt; Teilstrings oder dynamische Reading-Namen wie
+`mac_...` sind keine Identität. Mehrere FHEM-Treffer oder ein Identitätswert,
+der mehreren Inventargeräten gehört, werden als mehrdeutig gezeigt. Die Liste
+wird erst beim Öffnen eines Gerätedetails geladen und nicht in `network.json`
+gespeichert. `type` und Zustand erscheinen nur, wenn FHEM sie liefert.
 
 Die Integrationsregressionen verwenden Router-Fixtures und einen lokalen
 read-only-Aufruf: beim letzten Test wurden 43 Mesh-Zeilen geliefert, davon 30

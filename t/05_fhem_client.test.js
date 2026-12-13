@@ -336,6 +336,27 @@ test('jsonlist exposes safe discovery hints and reports invalid metadata', async
   assert.deepEqual(tooMany.metadataWarnings, ['group']);
 });
 
+test('jsonlist exposes only validated network identity fields', async () => {
+  globalThis.fetch = async (url, options) => {
+    if (!options.method) return new Response('', { headers: { 'X-FHEM-csrfToken': 'token' } });
+    return new Response(JSON.stringify({Results:[
+      {Name:'Router', Internals:{TYPE:'FritzSmart', HOST:'Router.local', MAC:'aa-bb-cc-dd-ee-ff', STATE:'ready'},
+        Attributes:{ip:'192.168.1.1',host:'192.168.1.1'},
+        Readings:{INFO2_Info2_IPAddress:{Value:'192.168.1.1'},INFO2_Info2_Hostname:{Value:'router.local'}}},
+      {Name:'BadHints', Internals:{HOST:'https://example.test/x', MAC:'not-a-mac'},
+        Attributes:{ip:'999.1.1.1',hostname:'name with spaces'},
+        Readings:{'mac_00_11_22_33_44_55':{Value:'not-a-mac'},ip:{Value:'1.2.3.999'}}},
+    ]}));
+  };
+  const [router, badHints] = await new FhemClient('cms', 'https://fhem.example/fhem/').jsonlist('.*');
+  assert.deepEqual(router.networkIdentity, {
+    mac:['AA:BB:CC:DD:EE:FF'], ip:['192.168.1.1'], hostname:['router.local'],
+  });
+  assert.equal(router.networkState, 'ready');
+  assert.equal(Object.hasOwn(badHints, 'networkIdentity'), false,
+    'URLs, malformed addresses and identity-like reading keys are ignored');
+});
+
 test('versioned state uses a read-only command and checks the response shape', async () => {
   const calls = [];
   let answer = { live: { schemaVersion: 5 }, draft: null, token: 'a'.repeat(64) };
