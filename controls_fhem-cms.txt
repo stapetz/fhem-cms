@@ -23,7 +23,7 @@ UPD 2026-12-06_08:49:53 33778 www/fhem-cms/components/cms-html.js
 UPD 2026-12-06_08:49:53 19644 www/fhem-cms/components/cms-icon.js
 UPD 2026-12-06_08:50:31 39806 www/fhem-cms/components/cms-light-control.js
 UPD 2026-12-04_21:55:38 29905 www/fhem-cms/components/cms-link.js
-UPD 2026-12-13_17:29:03 24518 www/fhem-cms/components/cms-network-map.js
+UPD 2026-12-13_18:08:36 24347 www/fhem-cms/components/cms-network-map.js
 UPD 2026-12-01_09:25:21 7763 www/fhem-cms/components/cms-pin-badge.js
 UPD 2026-12-06_19:48:44 34222 www/fhem-cms/components/cms-reading-groups.js
 UPD 2026-12-06_12:34:01 24248 www/fhem-cms/components/cms-select.js

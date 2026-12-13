@@ -7,8 +7,8 @@
   Installationen.
 
 2026-12-13 - 1.57.4-dev: Netzwerkkarte als Widget (Refs #371)
-- Die read-only Netzwerkkarte kann ueber Einfuegen hinzugefuegt werden und
-  bietet im Modal Zoom sowie Shift-Ziehen zum Verschieben.
+- Die read-only Netzwerkkarte nutzt eine Ansicht mit responsiven Spalten,
+  Inline-Zoom und Shift-Ziehen.
 - Ein manueller Live-Scan liest sein privates /24- bis /30-CIDR serverseitig
   aus dem gespeicherten Widget, nutzt UDP/ARP und keine Port- oder Dienstsuche.
 - Ohne Inventardaten zeigt die Live-Karte einen Leerzustand; Beispielgeraete
@@ -18,7 +18,8 @@
 - FHEM-Client nutzt keinen festen Versionssuffix fuer eine veraltete
   Modulkopie.
 - Widgetdialog: ausgerichtete Textaktionen, passende Hoehe, CIDR-Beispiel.
-- SVG-Geraeteknoten werden in der korrekten SVG-Struktur gerendert.
+- SVG-Geraeteknoten werden korrekt gerendert; der Abschluss nennt gefundene
+  Geraete ohne Modalansicht.
 
 2026-12-06 - 1.57.4-dev: Responsive Widgettitel und Graphsteuerung (Refs #352)
 - Widgettitel passen sich der Kachelbreite an und brechen bei Bedarf um; Graph
