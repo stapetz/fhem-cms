@@ -22,6 +22,15 @@
   Geraete ohne Modalansicht.
 - Reverse-DNS-Namen werden im begrenzten Hintergrund-Worker ergaenzt; manuelle
   Namen haben Vorrang.
+- Scanstatus zeigt Spinner; Klick oeffnet Details mit editierbarer Rolle und
+  Parent.
+- Live und Edit speichern Namen und LAN/WLAN-Parents gemeinsam pro CMS.
+- Bestaetigte Parent-/LAN-/WLAN-Werte zeichnen Linien; unbekannte bleiben
+  offen.
+- FritzSmart-Mesh: explizite read-only Auswahl, eindeutige
+  Namen-/UID-Zuordnung.
+- Rollensymbole; kein Dienstscan, LAN/WLAN bleibt unbekannt.
+- Schema-4-Editor/Upgrade entfernt; Restore fuer Schemas 5 bis 7.
 
 2026-12-06 - 1.57.4-dev: Responsive Widgettitel und Graphsteuerung (Refs #352)
 - Widgettitel passen sich der Kachelbreite an und brechen bei Bedarf um; Graph
