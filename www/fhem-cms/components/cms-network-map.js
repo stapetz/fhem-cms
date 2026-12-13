@@ -26,6 +26,97 @@ function validPrivateSubnet(value) {
   return address % (2 ** (32 - Number(match[2]))) === 0;
 }
 
+export function parseFritzSmartMesh(source) {
+  if (typeof DOMParser !== 'function' || typeof source !== 'string' || source.length > 131072) return [];
+  const document = new DOMParser().parseFromString(source, 'text/html');
+  const devices = [];
+  for (const table of document.querySelectorAll('table')) {
+    let section = '';
+    let columns = [];
+    for (const row of table.rows) {
+      const cells = [...row.cells].map(cell => cell.textContent.trim());
+      if (cells.length === 1 && ['Mesh Server','Mesh Clients'].includes(cells[0])) {
+        section = cells[0] === 'Mesh Clients' ? 'client' : 'server';
+        columns = [];
+        continue;
+      }
+      if (cells[0] === 'UID' && cells.includes('remote_dev_mesh_uid')) {
+        columns = cells;
+        continue;
+      }
+      if (!section || !columns.length || cells.length !== columns.length) continue;
+      const rowData = Object.fromEntries(columns.map((column,index) => [column,cells[index]]));
+      if (!/^landevice[0-9]{1,10}$/.test(rowData.UID || '')) continue;
+      const name = [rowData.friendly_name,rowData.name].find(value => value && value.length <= 128
+        && !/[\x00-\x1f\x7f]/.test(value));
+      if (!name) continue;
+      const meshUids = [...new Set((rowData.mesh_UIDs || '').split(',').map(value => value.trim())
+        .filter(value => /^[0-9]{1,12}$/.test(value)))];
+      devices.push({uid:rowData.UID,name,vendor:typeof rowData.vendorname === 'string'
+        && rowData.vendorname.length <= 128 ? rowData.vendorname : '',section,meshUids,
+      remoteUid:/^[0-9]{1,12}$/.test(rowData.remote_dev_mesh_uid || '') ? rowData.remote_dev_mesh_uid : '',
+      online:rowData.online === '1' ? true : rowData.online === '0' ? false : null});
+      if (devices.length >= 256) return devices;
+    }
+  }
+  return devices;
+}
+
+function normalizedMeshName(value) {
+  if (typeof value !== 'string') return '';
+  return value.trim().toLowerCase().replace(/\.$/,'').replace(/\.fritz\.box$/,'');
+}
+
+function roleGlyph(role) {
+  if (role === 'gateway') return svg`<path d="M-9 -2 0 -9l9 7v9h-5V2h-8v5h-5z"/><path d="M-12 8h24"/>`;
+  if (role === 'switch') return svg`<rect x="-10" y="-6" width="20" height="12" rx="2"/><circle cx="-6" cy="0" r="1"/><circle cx="-2" cy="0" r="1"/><circle cx="2" cy="0" r="1"/><circle cx="6" cy="0" r="1"/>`;
+  if (role === 'ap') return svg`<path d="M-9 -1a13 13 0 0 1 18 0M-6 3a9 9 0 0 1 12 0M-3 7a4 4 0 0 1 6 0"/><circle cx="0" cy="10" r="1"/>`;
+  if (role === 'camera') return svg`<path d="M-10 -5h5l2-3h6l2 3h5v13h-20z"/><circle cx="0" cy="1" r="4"/>`;
+  if (role === 'server' || role === 'nas') return svg`<rect x="-8" y="-10" width="16" height="8" rx="1"/><rect x="-8" y="2" width="16" height="8" rx="1"/><path d="M-5 -6h2M-5 6h2"/>`;
+  if (role === 'printer') return svg`<path d="M-7 -8h14v5h3v11H-10V-3h3z"/><path d="M-6 3h12v5H-6zM6-1h1"/>`;
+  return svg`<rect x="-8" y="-8" width="16" height="16" rx="4"/><path d="M-4 0h8M0-4v8"/>`;
+}
+
+function addFritzSmartMesh(devices, mesh, sourceHost) {
+  if (!Array.isArray(mesh) || !mesh.length) return devices;
+  const aliases = new Map();
+  for (const device of devices) {
+    for (const value of [device.hostname,device.customName,device.name,device.ip]) {
+      const key = normalizedMeshName(value);
+      if (!key) continue;
+      if (!aliases.has(key)) aliases.set(key,[]);
+      aliases.get(key).push(device.id);
+    }
+  }
+  const meshToDevice = new Map();
+  for (const entry of mesh) {
+    const ids = new Set([entry.name,entry.friendlyName].flatMap(value => aliases.get(normalizedMeshName(value)) || []));
+    if (ids.size === 1) meshToDevice.set(entry.uid,[...ids][0]);
+  }
+  const meshUidOwners = new Map();
+  for (const entry of mesh) {
+    for (const uid of entry.meshUids || []) {
+      if (!meshUidOwners.has(uid)) meshUidOwners.set(uid,[]);
+      meshUidOwners.get(uid).push(entry);
+    }
+  }
+  const enrichment = new Map();
+  for (const entry of mesh) {
+    const id = meshToDevice.get(entry.uid);
+    if (!id) continue;
+    const device = devices.find(item => item.id === id);
+    if (!device) continue;
+    const parentRows = (meshUidOwners.get(entry.remoteUid) || []).filter(parent => parent.uid !== entry.uid);
+    const parentId = parentRows.length === 1 ? meshToDevice.get(parentRows[0].uid) || '' : '';
+    const role = sourceHost && device.ip === sourceHost ? 'gateway'
+      : entry.section === 'server' && /FRITZ!Box/i.test(entry.vendor) ? 'ap' : device.role;
+    enrichment.set(id,{...device,vendor:device.vendor || entry.vendor,role,
+      meshUid:entry.meshUids[0] || '',meshPresence:entry.online === true ? 'present' : 'unknown',
+      meshParentId:parentId,meshConnectionType:'unknown'});
+  }
+  return devices.map(device => enrichment.get(device.id) || device);
+}
+
 function normalizedDevices(data) {
   const source = data?.devices;
   const entries = Array.isArray(source) ? source.map((device, index) => [String(index),device])
@@ -40,12 +131,21 @@ function normalizedDevices(data) {
       typeof value === 'string' && value.length > 0 && value.length <= 64 && !/[\u0000-\u001f\u007f]/.test(value));
     if (!name) return [];
     seen.add(id);
-    return [{source:device,id,name}];
+    const mac = typeof device.mac === 'string' && /^(?:[0-9a-f]{2}:){5}[0-9a-f]{2}$/i.test(device.mac)
+      ? device.mac.toUpperCase() : /^(?:[0-9a-f]{2}:){5}[0-9a-f]{2}$/i.test(key) ? key.toUpperCase() : '';
+    return [{source:device,id,name,mac}];
   });
   const ids = new Set(records.map(record => record.id));
-  return records.map(({source:device,id,name}) => ({
+  return records.map(({source:device,id,name,mac}) => ({
     id,
+    mac,
     name,
+    customName:typeof device.customName === 'string' ? device.customName : '',
+    hostname:typeof device.hostname === 'string' ? device.hostname : '',
+    vendor:typeof device.vendor === 'string' ? device.vendor : '',
+    firstSeen:typeof device.firstSeen === 'string' ? device.firstSeen : '',
+    lastSeen:typeof device.lastSeen === 'string' ? device.lastSeen : '',
+    notes:typeof device.notes === 'string' ? device.notes : '',
     ip:validIPv4(device.ip) ? device.ip : '',
     role:Object.hasOwn(ROLE_LABELS, device.role) ? device.role : 'unknown',
     state:Object.hasOwn(STATE_LABELS, device.state) ? device.state
@@ -91,12 +191,18 @@ const formatView = view => `${view.x} ${view.y} ${view.width} ${view.height}`;
 export class FHEMCMSNetworkMap extends LitElement {
   static properties = {
     config:{attribute:false}, data:{attribute:false}, services:{attribute:false},
+    routerCandidates:{state:true}, routerMesh:{state:true}, routerLoading:{state:true}, routerError:{state:true},
+    editRouterDevice:{state:true}, editRouterRefreshMinutes:{state:true},
     viewOnly:{type:Boolean,attribute:'view-only'}, view:{state:true}, mapWidth:{state:true},
+    selectedDeviceId:{state:true}, editCustomName:{state:true}, editRole:{state:true},
+    editConnectionType:{state:true}, editParentMac:{state:true}, deviceError:{state:true}, deviceSaving:{state:true},
     editTitle:{state:true}, editShowTitle:{state:true}, editSubnet:{state:true}, error:{state:true},
     scanning:{state:true}, scanMessage:{state:true}, scanError:{state:true},
   };
 
   #resizeObserver;
+  #routerRefreshTimer;
+  #routerRefreshKey = '';
 
   static styles = css`
     :host { display:block; min-width:0; min-height:0; container-type:inline-size; color:var(--cms-text,inherit); }
@@ -117,7 +223,14 @@ export class FHEMCMSNetworkMap extends LitElement {
     .map-tools { position:sticky; top:8px; z-index:2; display:flex; justify-content:flex-end; gap:4px;
       height:48px; margin-bottom:-48px; padding:0 8px; pointer-events:none; }
     .map-tools button { pointer-events:auto; }
+    .map-tools button:disabled { opacity:.55; }
     .map-preview .example { position:absolute; top:6px; right:6px; z-index:1; background:var(--cms-surface,#202e27); }
+    .scan-overlay { position:absolute; inset:0; z-index:3; display:grid; place-content:center; justify-items:center;
+      gap:10px; background:var(--cms-backdrop,rgb(0 0 0 / .48)); color:var(--cms-text,#edf4ef); text-align:center; }
+    .spinner { width:36px; height:36px; border:3px solid currentColor; border-right-color:transparent;
+      border-radius:50%; animation:network-spin .8s linear infinite; }
+    @keyframes network-spin { to { transform:rotate(360deg); } }
+    @media (prefers-reduced-motion:reduce) { .spinner { animation-duration:2.4s; } }
     .empty { display:grid; flex:1; min-height:80px; place-content:center; gap:8px; padding:16px;
       text-align:center; color:var(--cms-muted,#a5c9b2); }
     .empty strong { color:var(--cms-text,inherit); }
@@ -136,6 +249,10 @@ export class FHEMCMSNetworkMap extends LitElement {
     :host([view-only]) [data-open-config] { display:none; }
     .example { padding:4px 8px; border:1px solid var(--cms-border,#43564a); border-radius:999px;
       color:var(--cms-muted,#a5c9b2); font-size:.75rem; white-space:nowrap; }
+    .router-prompt { display:flex; flex-wrap:wrap; align-items:center; gap:8px; min-width:0;
+      padding:8px 10px; border:1px solid var(--cms-frame,#7f8c84); border-radius:12px;
+      color:var(--cms-muted,#a5c9b2); background:var(--cms-surface-raised,#2a3b32); font-size:.85rem; }
+    .router-prompt span { flex:1 1 12rem; }
     dialog[data-config-dialog] { width:min(94vw,38rem); height:fit-content; min-height:0;
       max-height:min(94dvh,52rem); overflow:auto; padding:20px; }
     dialog { width:min(96vw,1100px); height:min(92dvh,820px); max-width:none; max-height:92dvh;
@@ -149,6 +266,9 @@ export class FHEMCMSNetworkMap extends LitElement {
     .legend [data-online] { background:var(--cms-success,#30d158); }
     .legend [data-offline] { background:var(--cms-danger,#ff453a); }
     .node-card { fill:var(--cms-surface-raised,#2a3b32); stroke:var(--cms-frame,#43564a); stroke-width:2; }
+    .role-icon { fill:none; stroke:var(--cms-muted,#a5c9b2); stroke-width:1.6; stroke-linecap:round; stroke-linejoin:round; }
+    .device-node { cursor:pointer; }
+    .device-node:focus-visible { outline:2px solid var(--cms-accent,#64d2ff); outline-offset:4px; }
     .state-online { stroke:var(--cms-success,#30d158); }
     .state-offline { stroke:var(--cms-danger,#ff453a); }
     .node-dot { fill:var(--cms-muted,#a5c9b2); }
@@ -166,6 +286,12 @@ export class FHEMCMSNetworkMap extends LitElement {
       border-radius:10px; color:inherit; background:var(--cms-bg,#17231e); font:inherit; }
     form small { color:var(--cms-muted,#a5c9b2); line-height:1.4; }
     form input[type=checkbox] { width:24px; height:24px; accent-color:var(--cms-accent,#64d2ff); }
+    form select { width:100%; min-width:0; min-height:48px; padding:8px 10px; border:1px solid var(--cms-frame,#43564a);
+      border-radius:10px; color:inherit; background:var(--cms-bg,#17231e); font:inherit; }
+    .device-details { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px 16px; margin:0; }
+    .device-details div { min-width:0; }
+    .device-details dt { color:var(--cms-muted,#a5c9b2); font-size:.75rem; }
+    .device-details dd { margin:2px 0 0; overflow-wrap:anywhere; }
     .check { display:flex; align-items:center; gap:8px; }
     .actions { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:8px; }
     .actions button { min-width:96px; }
@@ -176,6 +302,7 @@ export class FHEMCMSNetworkMap extends LitElement {
       .map-tools { height:48px; margin-bottom:-48px; }
       .map-tools button { width:48px; height:48px; min-width:48px; min-height:48px; }
       .legend { font-size:.72rem; }
+      .device-details { grid-template-columns:minmax(0,1fr); }
     }
   `;
 
@@ -184,6 +311,13 @@ export class FHEMCMSNetworkMap extends LitElement {
     this.config = {};
     this.data = null;
     this.services = {};
+    this.routerCandidates = [];
+    this.routerMesh = [];
+    this.routerSourceHost = '';
+    this.routerLoading = false;
+    this.routerError = '';
+    this.editRouterDevice = '';
+    this.editRouterRefreshMinutes = 15;
     this.viewOnly = false;
     this.view = null;
     this.mapWidth = BASE_VIEW.width;
@@ -195,12 +329,23 @@ export class FHEMCMSNetworkMap extends LitElement {
     this.scanMessage = '';
     this.scanError = '';
     this.panGesture = null;
+    this.selectedDeviceId = '';
+    this.editCustomName = '';
+    this.editRole = 'unknown';
+    this.editConnectionType = 'unknown';
+    this.editParentMac = '';
+    this.deviceError = '';
+    this.deviceSaving = false;
   }
 
-  get devices() { return normalizedDevices(this.data); }
+  get devices() {
+    const source = this.routerCandidates.find(item => item.name === this.config.routerDevice);
+    return addFritzSmartMesh(normalizedDevices(this.data),this.routerMesh,this.routerSourceHost || source?.host || '');
+  }
 
-  updated() {
+  updated(changed) {
     this.#setMapWidth(this.clientWidth);
+    if (changed.has('config')) this.#configureRouterRefresh();
   }
 
   connectedCallback() {
@@ -212,6 +357,10 @@ export class FHEMCMSNetworkMap extends LitElement {
       this.#resizeObserver.observe(this);
     }
     void this.#loadNetworkMap();
+    if (!this.config.routerDevice && this.services?.getFritzSmartDevices) {
+      void this.#loadRouterCandidates().then(candidates => {this.routerCandidates = candidates;});
+    }
+    this.#configureRouterRefresh();
   }
 
   #setMapWidth(hostWidth) {
@@ -222,8 +371,44 @@ export class FHEMCMSNetworkMap extends LitElement {
     }
   }
 
+  #configureRouterRefresh() {
+    const source = this.config.routerDevice || '';
+    const interval = [5,15,30,60].includes(Number(this.config.routerRefreshMinutes))
+      ? Number(this.config.routerRefreshMinutes) : 15;
+    const key = `${source}:${interval}`;
+    if (key === this.#routerRefreshKey) return;
+    this.#routerRefreshKey = key;
+    clearInterval(this.#routerRefreshTimer);
+    this.#routerRefreshTimer = undefined;
+    if (!source || typeof this.services?.getFritzSmartMesh !== 'function') {
+      this.routerMesh = [];
+      return;
+    }
+    void this.#refreshRouterMesh();
+    this.#routerRefreshTimer = setInterval(() => {
+      if (document.visibilityState !== 'hidden' && !this.scanning) void this.#refreshRouterMesh();
+    }, interval * 60 * 1000);
+  }
+
+  async #refreshRouterMesh() {
+    const source = this.config.routerDevice;
+    if (!source || this.routerLoading || typeof this.services?.getFritzSmartMesh !== 'function') return;
+    this.routerLoading = true;
+    this.routerError = '';
+    try {
+      const result = await this.services.getFritzSmartMesh(source);
+      this.routerSourceHost = result.sourceHost || '';
+      this.routerMesh = parseFritzSmartMesh(result.html);
+    } catch (error) {
+      this.routerError = error?.message || 'FRITZ!Box-Meshdaten konnten nicht geladen werden.';
+    } finally {
+      this.routerLoading = false;
+    }
+  }
+
   disconnectedCallback() {
     this.#resizeObserver?.disconnect();
+    clearInterval(this.#routerRefreshTimer);
     super.disconnectedCallback();
   }
 
@@ -244,8 +429,24 @@ export class FHEMCMSNetworkMap extends LitElement {
     this.editShowTitle = this.config.showTitle !== false;
     this.editSubnet = this.config.subnet || '';
     this.error = '';
+    this.routerCandidates = await this.#loadRouterCandidates();
+    this.editRouterDevice = this.config.routerDevice || '';
+    this.editRouterRefreshMinutes = [5,15,30,60].includes(Number(this.config.routerRefreshMinutes))
+      ? Number(this.config.routerRefreshMinutes) : 15;
     await this.updateComplete;
     showCmsModal(this.renderRoot.querySelector('[data-config-dialog]'));
+  }
+
+  async #loadRouterCandidates() {
+    if (typeof this.services?.getFritzSmartDevices !== 'function') return [];
+    try {
+      const devices = await this.services.getFritzSmartDevices();
+      this.routerError = '';
+      return Array.isArray(devices) ? devices : [];
+    } catch (error) {
+      this.routerError = error?.message || 'FRITZ!Box-Geräte konnten nicht geladen werden.';
+      return [];
+    }
   }
 
   async #saveConfig(event) {
@@ -266,9 +467,17 @@ export class FHEMCMSNetworkMap extends LitElement {
     next.showTitle = this.editShowTitle;
     if (subnet) next.subnet = subnet;
     else delete next.subnet;
+    if (this.editRouterDevice) {
+      next.routerDevice = this.editRouterDevice;
+      next.routerRefreshMinutes = Number(this.editRouterRefreshMinutes);
+    } else {
+      delete next.routerDevice;
+      delete next.routerRefreshMinutes;
+    }
     try {
       if (typeof this.services?.saveWidget !== 'function') throw new Error('Speicherdienst fehlt.');
       await this.services.saveWidget(next);
+      this.config = next;
       this.renderRoot.querySelector('[data-config-dialog]').close();
     } catch (error) {
       this.error = error?.message || 'Speichern fehlgeschlagen.';
@@ -294,6 +503,47 @@ export class FHEMCMSNetworkMap extends LitElement {
       this.scanError = error?.message || 'Netzwerkscan fehlgeschlagen.';
     } finally {
       this.scanning = false;
+    }
+  }
+
+  async openDevice(deviceId) {
+    const device = this.devices.find(item => item.id === deviceId);
+    if (!device) return;
+    this.selectedDeviceId = device.id;
+    this.editCustomName = device.customName;
+    this.editRole = device.role;
+    this.editConnectionType = device.connectionType;
+    this.editParentMac = this.devices.find(item => item.id === (device.parentId || device.meshParentId))?.mac || '';
+    this.deviceError = '';
+    await this.updateComplete;
+    showCmsModal(this.renderRoot.querySelector('[data-device-dialog]'));
+  }
+
+  async #saveDevice(event) {
+    event.preventDefault();
+    if (this.deviceSaving || this.services?.networkMapEditAllowed !== true) return;
+    const device = this.devices.find(item => item.id === this.selectedDeviceId);
+    if (!device?.mac) {
+      this.deviceError = 'Die Gerätekennung ist ungültig.';
+      return;
+    }
+    this.deviceSaving = true;
+    this.deviceError = '';
+    try {
+      const result = await this.services.updateNetworkDevice({
+        mac:device.mac,
+        customName:this.editCustomName.trim(),
+        role:this.editRole,
+        connectionType:this.editConnectionType,
+        parentMac:this.editParentMac,
+      });
+      if (!result || typeof result !== 'object' || !result.devices) throw new Error('Das Inventar wurde nicht bestätigt.');
+      this.data = result;
+      this.renderRoot.querySelector('[data-device-dialog]').close();
+    } catch (error) {
+      this.deviceError = error?.message || 'Gerätedaten konnten nicht gespeichert werden.';
+    } finally {
+      this.deviceSaving = false;
     }
   }
 
@@ -369,31 +619,43 @@ export class FHEMCMSNetworkMap extends LitElement {
     const layout = nodePositions(devices,this.mapWidth);
     const positions = layout.positions;
     const byId = new Map(devices.map(device => [device.id,device]));
+    const edges = [];
+    const seenEdges = new Set();
+    for (const device of devices) {
+      const parentId = device.parentId || device.meshParentId;
+      const parent = byId.get(parentId);
+      if (!parent || parent.id === device.id) continue;
+      const edgeKey = [parent.id,device.id].sort().join('\0');
+      if (seenEdges.has(edgeKey)) continue;
+      seenEdges.add(edgeKey);
+      edges.push({device,parent,connectionType:device.parentId ? device.connectionType : device.meshConnectionType});
+    }
     return html`<svg data-map-svg viewBox=${formatView(view)} role="img" aria-label="Netzwerkkarte"
       tabindex="0" preserveAspectRatio="xMidYMin meet" @wheel=${event => this.#zoom(event)}
       @keydown=${event => this.#navigateKey(event)} @pointerdown=${event => this.#startPan(event)}
       @pointermove=${event => this.#movePan(event)} @pointerup=${event => this.#endPan(event)}
       @pointercancel=${event => this.#endPan(event)}>
       <rect x="0" y="0" width=${layout.width} height=${layout.height} rx="18" fill="var(--cms-bg,#17231e)"></rect>
-      ${devices.map(device => {
-        const point = positions.get(device.id);
-        const parent = byId.get(device.parentId);
-        if (!parent) return '';
-        const from = positions.get(parent.id);
-        return svg`<line class="edge" ?data-wlan=${device.connectionType === 'wlan'}
-          ?data-unknown=${device.connectionType === 'unknown'}
-          x1=${from.x} y1=${from.y + 46} x2=${point.x} y2=${point.y - 46}></line>`;
+      ${edges.map(({device,parent,connectionType}) => {
+        const from = positions.get(parent.id), to = positions.get(device.id);
+        return svg`<line class="edge" ?data-wlan=${connectionType === 'wlan'}
+          ?data-unknown=${connectionType === 'unknown'}
+          x1=${from.x} y1=${from.y + 46} x2=${to.x} y2=${to.y - 46}></line>`;
       })}
       ${devices.map(device => {
         const point = positions.get(device.id);
         const role = ROLE_LABELS[device.role];
         const detail = device.name === device.ip ? role : device.ip || 'IP unbekannt';
-        return svg`<g aria-label="${device.name}, ${STATE_LABELS[device.state]}">
+        return svg`<g class="device-node" role="button" tabindex="0"
+          aria-label="Details für ${device.name}, ${STATE_LABELS[device.state]} öffnen"
+          @click=${() => this.openDevice(device.id)}
+          @keydown=${event => { if (event.key === 'Enter' || event.key === ' ') {event.preventDefault(); this.openDevice(device.id);} }}>
           <rect class="node-card state-${device.state}" x=${point.x - 110} y=${point.y - 46} width="220" height="92" rx="16"></rect>
-          <circle class="node-dot state-${device.state}" cx=${point.x - 90} cy=${point.y - 18} r="6"></circle>
-          <text class="node-name" x=${point.x - 76} y=${point.y - 12}>${device.name.slice(0,18)}</text>
-          <text class="node-meta" x=${point.x - 90} y=${point.y + 13}>${detail}</text>
-          <text class="node-meta" x=${point.x - 90} y=${point.y + 34}>${STATE_LABELS[device.state]}</text>
+          <g class="role-icon" transform=${`translate(${point.x - 88} ${point.y - 13})`} aria-hidden="true">${roleGlyph(device.role)}</g>
+          <text class="node-name" x=${point.x - 68} y=${point.y - 10}>${device.name.slice(0,20)}</text>
+          <text class="node-meta" x=${point.x - 68} y=${point.y + 16}>${detail}</text>
+          <circle class="node-dot state-${device.state}" cx=${point.x - 88} cy=${point.y + 35} r="5"></circle>
+          <text class="node-meta" x=${point.x - 68} y=${point.y + 40}>${STATE_LABELS[device.state]}</text>
         </g>`;
       })}
     </svg>`;
@@ -403,7 +665,7 @@ export class FHEMCMSNetworkMap extends LitElement {
     const devices = this.devices;
     const title = this.config.title || 'Netzwerkkarte';
     const online = devices.filter(device => device.state === 'online').length;
-    const scanError = this.scanError || (this.data?.status === 'error' ? this.data.error : '');
+    const scanError = this.scanError || this.routerError || (this.data?.status === 'error' ? this.data.error : '');
     return html`
       <article class="tile">
         ${this.config.showTitle !== false ? html`<header><h3>${title}</h3>
@@ -415,6 +677,9 @@ export class FHEMCMSNetworkMap extends LitElement {
           <div class="map-preview" data-map-stage ?data-panning=${Boolean(this.panGesture)}>
             ${devices.length ? html`
               <div class="map-tools" role="group" aria-label="Netzwerkkarte steuern">
+                ${this.config.routerDevice ? html`<button type="button" data-refresh-router aria-label="FRITZ!Box-Meshdaten aktualisieren"
+                  title="FRITZ!Box-Meshdaten aktualisieren" ?disabled=${this.routerLoading}
+                  @click=${() => this.#refreshRouterMesh()}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M5.6 9a7 7 0 0 1 11.6-2L20 12M4 12l2.8 5a7 7 0 0 0 11.6-2"/></svg></button>` : ''}
                 <button type="button" data-zoom-out aria-label="Verkleinern" title="Verkleinern"
                   @click=${() => this.#zoom(null,1.18)}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg></button>
                 <button type="button" data-zoom-in aria-label="Vergrößern" title="Vergrößern"
@@ -425,7 +690,13 @@ export class FHEMCMSNetworkMap extends LitElement {
               ${this.#renderSvg(devices,this.view || this.#fitView(devices))}
               ${this.data?.example ? html`<span class="example">Beispiel</span>` : ''}`
               : html`<div class="empty"><strong>Noch keine Netzwerkgeräte</strong><span>Die Karte bleibt leer, bis Inventardaten verfügbar sind.</span></div>`}
+            ${this.scanning || this.routerLoading ? html`<div class="scan-overlay" role="status" aria-live="polite">
+              <span class="spinner" aria-hidden="true"></span><span>${this.scanning ? 'Geräte werden gesucht …' : 'FRITZ!Box-Meshdaten werden aktualisiert …'}</span></div>` : ''}
           </div>
+          ${!this.config.routerDevice && this.routerCandidates.length ? html`<div class="router-prompt" role="status">
+            <span>FritzSmart-Gerät gefunden. Mesh-Daten verknüpfen?</span>
+            <button type="button" data-link-router @click=${() => this.openConfig()}>Verknüpfen …</button>
+          </div>` : ''}
           <div class="summary"><span>${devices.length} Geräte · ${online} online</span>
             <button type="button" data-scan aria-label="Einmaligen Netzwerkscan starten"
               title=${validPrivateSubnet(this.config.subnet) ? 'Einmaligen Netzwerkscan starten' : 'CIDR-Bereich in den Widgeteinstellungen festlegen'}
@@ -440,6 +711,48 @@ export class FHEMCMSNetworkMap extends LitElement {
           ${scanError || this.scanMessage ? html`<p class="status" role="status" ?data-error=${Boolean(scanError)}>${scanError || this.scanMessage}</p>` : ''}
         </div>
       </article>
+      <dialog data-device-dialog aria-label="Gerätedetails">
+        ${this.devices.find(device => device.id === this.selectedDeviceId) ? (() => {
+          const device = this.devices.find(item => item.id === this.selectedDeviceId);
+          const parent = this.devices.find(item => item.id === (device.parentId || device.meshParentId));
+          const canEdit = this.services?.networkMapEditAllowed === true && typeof this.services?.updateNetworkDevice === 'function';
+          return html`<form @submit=${event => this.#saveDevice(event)}>
+            <h2>${device.name}</h2>
+            <dl class="device-details">
+              <div><dt>IP-Adresse</dt><dd>${device.ip || 'Unbekannt'}</dd></div>
+              <div><dt>MAC-Adresse</dt><dd>${device.mac || device.id}</dd></div>
+              <div><dt>DNS-Name</dt><dd>${device.hostname || 'Nicht aufgelöst'}</dd></div>
+              <div><dt>Hersteller</dt><dd>${device.vendor || 'Unbekannt'}</dd></div>
+              <div><dt>Geräterolle</dt><dd>${ROLE_LABELS[device.role]}</dd></div>
+              <div><dt>Status</dt><dd>${STATE_LABELS[device.state]}</dd></div>
+              <div><dt>Zuordnung</dt><dd>${parent ? `${parent.name} · ${device.connectionType === 'lan' ? 'LAN' : device.connectionType === 'wlan' ? 'WLAN' : 'Verbindungstyp unbekannt'}` : 'Keine bestätigte Verbindung'}</dd></div>
+              ${device.meshUid ? html`<div><dt>FRITZ!Box Mesh</dt><dd>${device.meshPresence === 'present' ? 'Online laut Router' : device.meshPresence === 'not-reported' ? 'Nicht als online gemeldet' : 'Status unbekannt'} · UID ${device.meshUid}</dd></div>` : ''}
+              <div><dt>Zuletzt gesehen</dt><dd>${device.lastSeen || 'Unbekannt'}</dd></div>
+              <div><dt>Notizen</dt><dd>${device.notes || 'Keine'}</dd></div>
+            </dl>
+            ${canEdit ? html`
+              <label>Anzeigename (manuell)<input name="customName" maxlength="64" .value=${this.editCustomName}
+                @input=${event => {this.editCustomName = event.currentTarget.value;}}></label>
+              <label>Geräterolle<select name="role" .value=${this.editRole}
+                @change=${event => {this.editRole = event.currentTarget.value;}}>
+                ${Object.entries(ROLE_LABELS).map(([value,label]) => html`<option value=${value}>${label}</option>`)}</select></label>
+              <label>Verbunden mit<select name="parentMac" data-parent-mac .value=${this.editParentMac}
+                @change=${event => {this.editParentMac = event.currentTarget.value;
+                  if (!this.editParentMac) this.editConnectionType = 'unknown';}}>
+                <option value="">Keine bestätigte Zuordnung</option>
+                ${this.devices.filter(item => item.mac && item.mac !== device.mac).map(item =>
+                  html`<option value=${item.mac}>${item.customName || item.hostname || item.ip || item.mac}</option>`)}</select></label>
+              <label>Verbindungstyp<select name="connectionType" .value=${this.editConnectionType}
+                ?disabled=${!this.editParentMac}
+                @change=${event => {this.editConnectionType = event.currentTarget.value;}}>
+                <option value="unknown">Unbekannt</option><option value="lan">LAN</option><option value="wlan">WLAN</option></select></label>
+              <p class="status" role="alert">${this.deviceError}</p>
+              <div class="actions"><button type="button" @click=${() => this.renderRoot.querySelector('[data-device-dialog]').close()}>Schließen</button>
+                <button type="submit" ?disabled=${this.deviceSaving}>${this.deviceSaving ? 'Speichert …' : 'Speichern'}</button></div>
+            ` : html`<p>${this.deviceError}</p><div class="actions"><button type="button" @click=${() => this.renderRoot.querySelector('[data-device-dialog]').close()}>Schließen</button></div>`}
+          </form>`;
+        })() : html`<p>Gerätedaten nicht verfügbar.</p>`}
+      </dialog>
       <dialog data-dialog data-config-dialog aria-label="Netzwerkkarte konfigurieren">
         <form @submit=${event => this.#saveConfig(event)}>
           <h2>Netzwerkkarte konfigurieren</h2>
@@ -450,6 +763,27 @@ export class FHEMCMSNetworkMap extends LitElement {
               .value=${this.editSubnet} @input=${event => {this.editSubnet = event.currentTarget.value;}}>
             <small>Beispiel: 192.168.1.0/24 (Netzadresse/Prefixlänge).</small>
             <small>Nur ausgerichtete RFC1918-Netze von /24 bis /30. Der Testscan prüft keine Ports oder Dienste.</small>
+          </label>
+          <label>FritzSmart-Datenquelle
+            <select name="routerDevice" .value=${this.editRouterDevice}
+              @change=${event => {this.editRouterDevice = event.currentTarget.value;}}>
+              <option value="">Keine FRITZ!Box verknüpft</option>
+              ${this.config.routerDevice && !this.routerCandidates.some(device => device.name === this.config.routerDevice)
+                ? html`<option value=${this.config.routerDevice}>${this.config.routerDevice} (nicht verfügbar)</option>` : ''}
+              ${this.routerCandidates.map(device => html`<option value=${device.name}>${device.name}${device.model ? ` · ${device.model}` : ''}</option>`)}
+            </select>
+            <small>${this.routerError || (this.routerCandidates.length
+              ? 'FritzSmart gefunden. Für Mesh-Datenquelle verknüpfen; die Geräteliste bleibt CMS-weit gemeinsam.'
+              : 'Kein FritzSmart-Gerät gefunden; ARP- und Reverse-DNS-Daten bleiben verfügbar.')}</small>
+          </label>
+          <label>Meshdaten aktualisieren
+            <select name="routerRefreshMinutes" .value=${String(this.editRouterRefreshMinutes)}
+              ?disabled=${!this.editRouterDevice}
+              @change=${event => {this.editRouterRefreshMinutes = Number(event.currentTarget.value);}}>
+              <option value="5">Alle 5 Minuten</option><option value="15">Alle 15 Minuten</option>
+              <option value="30">Alle 30 Minuten</option><option value="60">Alle 60 Minuten</option>
+            </select>
+            <small>Aktualisiert nur die verknüpfte Mesh-Liste. Der aktive CIDR-Scan bleibt manuell.</small>
           </label>
           <label class="check"><input type="checkbox" .checked=${this.editShowTitle}
             @change=${event => {this.editShowTitle = event.currentTarget.checked;}}> Titel anzeigen</label>

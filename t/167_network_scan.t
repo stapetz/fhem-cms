@@ -140,8 +140,10 @@ is(scalar(@blockingCalls), 1, 'keeps at most one scan per CMS device');
 my $job = $FHEMCMS_NETWORK_SCAN_JOBS{CMS};
 my $result = encode_base64(JSON::PP->new->utf8->encode({
     name => 'CMS', token => $job->{token}, subnet => $job->{subnet}, scanDurationSec => 1.25,
-    devices => [{mac => 'AA:BB:CC:DD:EE:02',ip => '192.168.178.2',hostname => 'fritz.box',
-        hostnameLookupAttempted => 1}],
+    devices => [
+        {mac => 'AA:BB:CC:DD:EE:01',ip => '192.168.178.1',hostname => 'fritz.box',hostnameLookupAttempted => 1},
+        {mac => 'AA:BB:CC:DD:EE:02',ip => '192.168.178.2',hostname => 'fritz.box',hostnameLookupAttempted => 1},
+    ],
 }), '');
 FHEMCMS_NetworkScanDone($result);
 my $complete = JSON::PP->new->decode(FHEMCMS_Get($hash, 'CMS', 'networkmap'));
@@ -152,8 +154,45 @@ is($complete->{devices}{'AA:BB:CC:DD:EE:02'}{hostname}, 'fritz.box', 'persists t
 is($complete->{devices}{'AA:BB:CC:DD:EE:02'}{hostnameSource}, 'reverse-dns', 'records the hostname source');
 like($complete->{devices}{'AA:BB:CC:DD:EE:02'}{hostnameLastResolved}, qr/\A\d{4}-\d\d-\d\d /,
     'records when the hostname was resolved');
+my $update_device = sub {
+    my ($device) = @_;
+    return FHEMCMS_Set($hash, 'CMS', 'updateNetworkDevice', encode_base64($json->encode($device), ''));
+};
+is($update_device->({mac => 'AA:BB:CC:DD:EE:01',customName => 'FRITZ!Box',role => 'gateway',
+    connectionType => 'unknown',parentMac => ''}), undef, 'saves manual router metadata to the shared inventory');
+is($update_device->({mac => 'AA:BB:CC:DD:EE:02',customName => 'FHEM-Server',role => 'server',
+    connectionType => 'wlan',parentMac => 'AA:BB:CC:DD:EE:01'}), undef,
+    'saves a device name, role and confirmed WLAN parent in the shared inventory');
+my $edited = JSON::PP->new->decode(FHEMCMS_Get($hash, 'CMS', 'networkmap'));
+is($edited->{devices}{'AA:BB:CC:DD:EE:01'}{customName}, 'FRITZ!Box', 'shows the manually assigned name');
+is($edited->{devices}{'AA:BB:CC:DD:EE:01'}{role}, 'gateway', 'shows the manually assigned gateway role');
+is($edited->{devices}{'AA:BB:CC:DD:EE:02'}{parentMac}, 'AA:BB:CC:DD:EE:01', 'persists the selected parent');
+like($update_device->({mac => 'AA:BB:CC:DD:EE:01',customName => '',role => 'gateway',
+    connectionType => 'lan',parentMac => 'AA:BB:CC:DD:EE:02'}), qr/Zyklen/,
+    'rejects cyclic parent assignments');
+like($update_device->({mac => 'AA:BB:CC:DD:EE:02',customName => '',role => 'server',
+    connectionType => 'lan',parentMac => 'AA:BB:CC:DD:EE:99'}), qr/nicht im Inventar/,
+    'rejects a parent that is not in this CMS inventory');
+
+is(FHEMCMS_Set($hash, 'CMS', 'scanNetwork', 'live', 'map-live'), undef,
+    'starts another scan without changing the saved live widget scope');
+my $rescanJob = $FHEMCMS_NETWORK_SCAN_JOBS{CMS};
+my $rescan = encode_base64($json->encode({name => 'CMS', token => $rescanJob->{token},
+    subnet => $rescanJob->{subnet},scanDurationSec => 0.5,
+    devices => [{mac => 'AA:BB:CC:DD:EE:01',ip => '192.168.178.1'},
+        {mac => 'AA:BB:CC:DD:EE:02',ip => '192.168.178.2'}]}), '');
+FHEMCMS_NetworkScanDone($rescan);
+my $rescanned = JSON::PP->new->decode(FHEMCMS_Get($hash, 'CMS', 'networkmap'));
+is($rescanned->{devices}{'AA:BB:CC:DD:EE:01'}{customName}, 'FRITZ!Box',
+    'preserves manual names across future scans');
+is($rescanned->{devices}{'AA:BB:CC:DD:EE:01'}{role}, 'gateway',
+    'preserves manual router roles across future scans');
+is($rescanned->{devices}{'AA:BB:CC:DD:EE:02'}{connectionType}, 'wlan',
+    'preserves manual WLAN type across future scans');
+is($rescanned->{devices}{'AA:BB:CC:DD:EE:02'}{parentMac}, 'AA:BB:CC:DD:EE:01',
+    'preserves the manually selected parent across future scans');
 ok(-f File::Spec->catfile($root, 'fhem-cms-data', 'CMS', 'network.json'), 'atomically persists the network inventory');
-is($readings{CMS}{netDevicesOnline}, 1, 'updates the compact online summary reading');
+is($readings{CMS}{netDevicesOnline}, 2, 'updates the compact online summary reading');
 
 is(FHEMCMS_Set($hash, 'CMS', 'scanNetwork', 'draft', 'map-draft'), undef,
     'starts a manual scan using the saved draft widget CIDR');

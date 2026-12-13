@@ -91,8 +91,8 @@ trage den privaten Netzbereich im Widgetdialog ein, zum Beispiel
 `192.168.1.0/24`. Der Bereich wird mit der CMS-Seite gespeichert. Erlaubt sind
 ausgerichtete RFC1918-IPv4-Netze von `/24` bis `/30` (hoechstens 254
 Zieladressen). Speichere das Widget, danach kannst du den einmaligen Scan ueber
-das Scan-Symbol starten. Der Button ist nur in der Liveansicht aktiv, nicht im
-Editor oder in Vorschauen.
+das Scan-Symbol starten. Der Scan ist in Live und Edit verfuegbar, nicht in
+Vorschauen oder der Demo. Waehrenddessen dreht mittig auf der Karte ein Spinner.
 
 Der gespeicherte Bereich bleibt Teil des Network-Map-Widgets. Ein manueller
 FHEM-Set-Aufruf referenziert dieselbe Auswahl mit
@@ -105,12 +105,38 @@ Dienste geprueft und keine Folgescans gestartet. Der FHEM-Prozess braucht
 keinen Root-Zugriff; FHEM muss aber auf einem System mit `/proc/net/arp` laufen
 und das konfigurierte Netz lokal erreichen koennen.
 
-Gefundene Nachbarn werden pro CMS-Device in
-`fhem-cms-data/<Device>/network.json` gespeichert. Nur Eintraege aus der
-aktuelle ARP-Tabelle gelten als online; fehlende Eintraege werden nicht als
-offline behauptet. Fuer einen anderen Bereich das Widget bearbeiten und
-speichern. Ein leerer Scan kann bedeuten, dass das Betriebssystem keine
-aktuellen ARP-Eintraege hat oder `/proc/net/arp` nicht bereitstellt.
+Gefundene Geraete werden einmal pro CMS-Device in
+`fhem-cms-data/<Device>/network.json` gespeichert. Live- und Editansicht
+verwenden dieselbe Liste; nur der CIDR-Bereich kommt aus der jeweiligen
+Live-/Entwurfskonfiguration. Ein Klick auf eine Geraetekarte oeffnet Details.
+Anzeigename, Rolle, Parent-Geraet und Verbindungstyp koennen dort bearbeitet
+werden. Diese Angaben bleiben beim naechsten Scan erhalten. Eine Linie wird
+nur fuer einen gespeicherten Parent gezeichnet; durchgezogen bedeutet LAN,
+gestrichelt WLAN, gepunktet einen unbekannten Verbindungstyp. Ohne bestaetigte
+Zuordnung bleibt die Topologie offen; DNS-Namen allein beweisen weder Router
+noch Mesh-Verbindung.
+
+Reverse-DNS-Namen erscheinen, wenn der konfigurierte Systemresolver einen
+PTR-Namen liefert. Ein fehlender oder langsamer Eintrag bleibt unbekannt.
+Findet das CMS ein FHEM-Device vom Typ `FritzSmart`, erscheint in der Karte
+**Verknüpfen …**. Die Auswahl im Widgetdialog ist ausdrücklich; erst danach
+werden Mesh-Daten dieses Devices read-only geladen. Aktualisierungsintervalle
+von 5, 15, 30 oder 60 Minuten aktualisieren nur die Router-Mesh-Liste und
+starten keinen aktiven Netzwerkscan.
+
+Mesh-Einträge werden nur bei eindeutigen Namen und Mesh-UIDs mit der gemeinsamen
+Inventarliste verknüpft. Nicht eindeutige Geräte bleiben unverknüpft. FritzSmart
+kann Hersteller- und Mesh-Status liefern; `meshInfo` sagt nicht zuverlässig,
+ob ein direkter Link LAN oder WLAN ist. Unbekannte Verbindungstypen bleiben
+gepunktet, bis sie manuell oder durch eine passende Routerauskunft bestätigt
+werden. Rollen können im Gerätedialog gepflegt werden; Symbol und lesbare Rolle
+werden gemeinsam angezeigt. Dienste oder offene Ports werden nicht erkannt
+oder gescannt.
+
+Nur Eintraege aus der aktuellen ARP-Tabelle gelten als online; fehlende
+Eintraege werden nicht als offline behauptet. Ein leerer Scan kann bedeuten,
+dass das Betriebssystem keine aktuellen ARP-Eintraege hat oder
+`/proc/net/arp` nicht bereitstellt.
 
 ## Von FTUI nach fhem-cms umsteigen
 
@@ -372,7 +398,6 @@ dem Editor. Ein Klick stellt alle Seiten auf Schema 5 mit 12 Spalten um.
 Es gibt keine Rastervorschau, Sicherungs-Checkbox oder Einzelbestätigung mehr.
 Alternativ `/fhem/fhem-cms/examples/migration-preview.html` öffnen, das CMS-Device
 eingeben und denselben Button wählen (FHEMWEB-Webnamen gegebenenfalls anpassen).
-In FHEM ist auch `set <CMS> layoutupgrade` möglich.
 
 Alle gespeicherten Widgets, Einstellungen, Seiten und beide Platzhalterformen
 bleiben erhalten. Live und ein vorhandener Entwurf werden **getrennt** umgestellt:
@@ -407,7 +432,7 @@ Die ausgewählte Datei ersetzt immer den Live-Stand. Für einen vollständigen
 Rollback mit Entwurf beide Originaldateien bei gestopptem FHEM aus den jeweils
 zugehörigen Sicherungen wiederherstellen.
 
-`version5draft` und `migrationcommit` sind interne Schnittstellen für die Oberfläche,
+`version5draft` und `restorecommit` sind interne Schnittstellen für die Oberfläche,
 keine direkt auszuführenden Set-Menüpunkte.
 
 Für einen Rollback auf eine ältere CMS-Version ausschließlich eine zusammengehörige

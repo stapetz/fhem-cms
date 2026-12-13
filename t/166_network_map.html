@@ -6,10 +6,17 @@
 <link rel="stylesheet" href="../www/fhem-cms/css/fhem-cms.css">
 <pre id="result">RUNNING</pre>
 <script type="module">
-import '../www/fhem-cms/components/cms-network-map.js';
+import { parseFritzSmartMesh } from '../www/fhem-cms/components/cms-network-map.js';
 const output = document.querySelector('#result');
 let checks = 0;
-const check = (condition, message) => { if (!condition) throw new Error(message); checks++; };
+let phase = 'fixture startup';
+const watchdog = setTimeout(() => {
+  if (!output.dataset.result) {
+    output.textContent = JSON.stringify({error:`Timed out after ${phase}`,checks});
+    output.dataset.result = 'fail';
+  }
+},15000);
+const check = (condition, message) => { phase = message; if (!condition) throw new Error(message); checks++; };
 const settle = () => new Promise(resolve => setTimeout(resolve, 30));
 const view = svg => svg.getAttribute('viewBox').split(/\s+/).map(Number);
 const devices = {
@@ -21,25 +28,50 @@ const devices = {
   'AA:00:00:00:00:04':{mac:'AA:00:00:00:00:04',hostname:'Unbekanntes Gerät',ip:'192.168.1.40',role:'unmapped',
     parentMac:'AA:00:00:00:00:01',connectionType:'unmapped'},
 };
+const meshHtml = `<table><tr><td colspan="9">Mesh Server</td></tr>
+  <tr><td>UID</td><td>name</td><td>friendly_name</td><td>vendorname</td><td>mesh_UIDs</td><td>online</td><td>active</td><td>remote_dev_mesh_uid</td><td>mesh_clients</td></tr>
+  <tr><td>landevice1</td><td>Router</td><td>Router</td><td>FRITZ!Box 5590</td><td>1</td><td>1</td><td>1</td><td></td><td>1</td></tr>
+  <tr><td colspan="9">Mesh Clients</td></tr>
+  <tr><td>UID</td><td>name</td><td>friendly_name</td><td>vendorname</td><td>mesh_UIDs</td><td>online</td><td>active</td><td>remote_dev_mesh_uid</td><td>mesh_client</td></tr>
+  <tr><td>landevice2</td><td>FHEM-Server</td><td>FHEM-Server</td><td></td><td>2</td><td>1</td><td>1</td><td>1</td><td>1</td></tr></table>`;
 try {
+  const mesh = parseFritzSmartMesh(`<table>
+    <tr><td colspan="9">Mesh Server</td></tr>
+    <tr><td>UID</td><td>name</td><td>friendly_name</td><td>vendorname</td><td>mesh_UIDs</td><td>online</td><td>active</td><td>remote_dev_mesh_uid</td><td>mesh_clients</td></tr>
+    <tr><td>landevice1</td><td>fritz.box</td><td>fritz.box</td><td>FRITZ!Box 5590</td><td>1</td><td>1</td><td>1</td><td></td><td>1</td></tr>
+    <tr><td colspan="9">Mesh Clients</td></tr>
+    <tr><td>UID</td><td>name</td><td>friendly_name</td><td>vendorname</td><td>mesh_UIDs</td><td>online</td><td>active</td><td>remote_dev_mesh_uid</td><td>mesh_client</td></tr>
+    <tr><td>landevice2</td><td>iPhone-Stefan</td><td>iPhone-Stefan</td><td></td><td>2</td><td>1</td><td>1</td><td>1</td><td>1</td></tr>
+  </table>`);
+  check(mesh.length === 2 && mesh[1].section === 'client' && mesh[1].remoteUid === '1'
+    && mesh[1].online === true, 'parses FritzSmart Mesh rows and confirmed remote UIDs');
   const map = document.createElement('cms-network-map');
   map.config = {id:'map',type:'network-map',title:'Netzwerkkarte',subnet:'192.168.1.0/24'};
   map.data = {example:true,status:'idle',devices};
   let scanCalls = 0;
   let scannedWidget = '';
   let savedConfig;
-  map.services = {actionsAllowed:true,networkMapScanAllowed:true,
+  let resolveScan;
+  map.services = {actionsAllowed:true,networkMapScanAllowed:true,networkMapEditAllowed:true,
     saveWidget:async config => {savedConfig = structuredClone(config);},
+    getFritzSmartDevices:async () => [{name:'FritzBox_Smart',model:'FRITZ!Box 5590 Fiber',host:'192.168.1.1'}],
+    getFritzSmartMesh:async sourceDevice => ({sourceDevice,sourceHost:'192.168.1.1',html:meshHtml}),
     scanNetwork:async widgetId => {
-    scanCalls++;
-    scannedWidget = widgetId;
-    return {...map.data,status:'done'};
-  }};
+      scanCalls++;
+      scannedWidget = widgetId;
+      return new Promise(resolve => {resolveScan = () => resolve({...map.data,status:'done'});});
+    },
+    updateNetworkDevice:async update => {
+      return {...map.data,devices:{...map.data.devices,[update.mac]:{...map.data.devices[update.mac],...update}}};
+    },
+  };
   map.style.cssText = 'display:block;width:min(700px,calc(100vw - 32px));height:340px';
   document.body.append(map);
   await map.updateComplete;
   check(map.shadowRoot.querySelector('.map-preview').querySelectorAll('.node-card').length === 4,
     'renders explicit network devices in the widget preview');
+  check(map.shadowRoot.querySelectorAll('.map-preview .role-icon').length === 4,
+    'renders a type icon for each device while unknown roles use a neutral glyph');
   check(map.shadowRoot.querySelector('.node-name').textContent === 'Router'
     && map.shadowRoot.querySelector('.node-meta').textContent === '192.168.1.1',
     'shows a resolved hostname with its IP as secondary information');
@@ -75,7 +107,12 @@ try {
   const firstDeviceName = mapPreviewSvg.querySelector('.node-name').textContent;
   check(!mapPreviewSvg.querySelector('.node-meta').textContent.includes(firstDeviceName),
     'does not repeat an IP when it is already used as the device name');
-  await map.openConfig();
+  await settle();
+  const linkRouterButton = map.shadowRoot.querySelector('[data-link-router]');
+  check(linkRouterButton?.textContent.trim() === 'Verknüpfen …',
+    'offers discovered FritzSmart data for explicit linking without enabling it automatically');
+  linkRouterButton.click();
+  await settle();
   await map.updateComplete;
   const configDialog = map.shadowRoot.querySelector('[data-config-dialog]');
   const conditionRow = document.createElement('div');
@@ -94,6 +131,14 @@ try {
     'widget configuration uses a compact content-sized dialog that fits the viewport');
   const titleInput = configDialog.querySelector('[name=title]');
   const subnetInput = configDialog.querySelector('[name=subnet]');
+  const routerSelect = configDialog.querySelector('[name=routerDevice]');
+  check(routerSelect.options.length === 2 && routerSelect.options[1].value === 'FritzBox_Smart',
+    'offers discovered FritzSmart devices for explicit linking');
+  routerSelect.value = 'FritzBox_Smart';
+  routerSelect.dispatchEvent(new Event('change',{bubbles:true}));
+  const routerInterval = configDialog.querySelector('[name=routerRefreshMinutes]');
+  routerInterval.value = '15';
+  routerInterval.dispatchEvent(new Event('change',{bubbles:true}));
   check(configDialog.querySelector('label:has([name=subnet])').textContent.includes('Beispiel: 192.168.1.0/24'),
     'shows an explicit CIDR syntax example beneath the subnet field');
   check(Math.abs(titleInput.getBoundingClientRect().height - subnetInput.getBoundingClientRect().height) < 1,
@@ -112,9 +157,13 @@ try {
   subnetInput.dispatchEvent(new Event('input',{bubbles:true}));
   configDialog.querySelector('button[type=submit]').click();
   await settle();
-  check(savedConfig?.subnet === '192.168.2.0/24', 'saves the CIDR with the CMS widget configuration');
-  map.config = {...map.config,subnet:savedConfig.subnet};
+  check(savedConfig?.subnet === '192.168.2.0/24' && savedConfig.routerDevice === 'FritzBox_Smart'
+    && savedConfig.routerRefreshMinutes === 15, 'saves CIDR and explicit FritzSmart source settings');
+  map.config = {...map.config,subnet:savedConfig.subnet,routerDevice:savedConfig.routerDevice,
+    routerRefreshMinutes:savedConfig.routerRefreshMinutes};
   await map.updateComplete;
+  await settle();
+  check(map.routerMesh.length === 2, 'loads linked mesh data from the selected FritzSmart device');
   await map.openConfig();
   await map.updateComplete;
   const invalidSubnet = map.shadowRoot.querySelector('[data-config-dialog]');
@@ -127,22 +176,59 @@ try {
   invalidSubnet.querySelector('button[type=button]').click();
   await settle();
   map.shadowRoot.querySelector('[data-scan]').click();
+  await map.updateComplete;
+  check(map.scanning && map.shadowRoot.querySelector('.scan-overlay[role=status]')
+    && map.shadowRoot.querySelector('.scan-overlay .spinner'),
+    'shows a centered spinner while a network scan is running');
+  resolveScan();
   await settle();
   check(scanCalls === 1 && scannedWidget === 'map' && map.config.subnet === '192.168.2.0/24'
     && map.data.status === 'done', 'scan button passes the widget ID whose saved CIDR is resolved server-side');
   check(map.scanMessage.includes('46 Geräte gefunden'), 'reports found devices using clear user-facing terminology');
   const editorMap = document.createElement('cms-network-map');
-  editorMap.config = {id:'editor',type:'network-map',subnet:'192.168.2.0/24'};
+  editorMap.config = {id:'editor',type:'network-map',subnet:'192.168.2.0/24',routerDevice:'FritzBox_Smart',routerRefreshMinutes:15};
   let editorScans = 0;
-  editorMap.services = {actionsAllowed:false,networkMapScanAllowed:true,
+  let savedDevice;
+  editorMap.services = {actionsAllowed:false,networkMapScanAllowed:true,networkMapEditAllowed:true,
     getNetworkMap:async () => ({status:'done',devices}),
+    getFritzSmartDevices:async () => [{name:'FritzBox_Smart',host:'192.168.1.1'}],
+    getFritzSmartMesh:async sourceDevice => ({sourceDevice,sourceHost:'192.168.1.1',html:meshHtml}),
+    updateNetworkDevice:async update => {
+      savedDevice = structuredClone(update);
+      return {...editorMap.data,devices:{...editorMap.data.devices,[update.mac]:{...editorMap.data.devices[update.mac],...update}}};
+    },
     scanNetwork:async subnet => {editorScans++; return {status:'done',devices,subnet};}};
   document.body.append(editorMap);
   await editorMap.updateComplete;
   await settle();
   check(editorMap.devices.length === 4, 'editor lazily reads the persisted inventory');
+  check(editorMap.devices.find(device => device.name === 'FHEM-Server')?.meshParentId === 'AA:00:00:00:00:01',
+    'matches FritzSmart UID parents to the one shared CMS device list');
   check(!editorMap.shadowRoot.querySelector('[data-scan]').disabled,
     'network scan is independent from ordinary device-action permission in the editor');
+  editorMap.shadowRoot.querySelector('.device-node[aria-label*="FHEM-Server"]').dispatchEvent(
+    new MouseEvent('click',{bubbles:true,composed:true}));
+  await editorMap.updateComplete;
+  const deviceDialog = editorMap.shadowRoot.querySelector('[data-device-dialog]');
+  check(deviceDialog.open && deviceDialog.textContent.includes('192.168.1.10')
+    && deviceDialog.textContent.includes('AA:00:00:00:00:02')
+    && deviceDialog.textContent.includes('Geräterolle') && deviceDialog.textContent.includes('Server'),
+  'opens device details with a readable role and map identity');
+  deviceDialog.querySelector('[name=customName]').value = 'Home server';
+  deviceDialog.querySelector('[name=customName]').dispatchEvent(new Event('input',{bubbles:true}));
+  deviceDialog.querySelector('[name=connectionType]').value = 'wlan';
+  deviceDialog.querySelector('[name=connectionType]').dispatchEvent(new Event('change',{bubbles:true}));
+  deviceDialog.querySelector('[data-parent-mac]').value = 'AA:00:00:00:00:01';
+  deviceDialog.querySelector('[data-parent-mac]').dispatchEvent(new Event('change',{bubbles:true}));
+  deviceDialog.querySelector('button[type=submit]').click();
+  await settle();
+  check(savedDevice?.customName === 'Home server' && savedDevice.parentMac === 'AA:00:00:00:00:01'
+    && savedDevice.connectionType === 'wlan' && !deviceDialog.open,
+    'saves manual name and WLAN parent through the shared inventory service');
+  check(editorMap.devices.find(device => device.mac === 'AA:00:00:00:00:02')?.name === 'Home server',
+    'updates the same inventory shown in edit mode after saving');
+  check(editorMap.shadowRoot.querySelector('.edge[data-wlan]'),
+    'renders a dashed WLAN link only after a parent and WLAN type are saved');
   editorMap.shadowRoot.querySelector('[data-scan]').click();
   await settle();
   check(editorScans === 1, 'editor can start the explicit read-only network scan');
@@ -203,6 +289,8 @@ try {
 } catch (error) {
   output.textContent = JSON.stringify({error:error.stack || String(error),checks});
   output.dataset.result = 'fail';
+} finally {
+  clearTimeout(watchdog);
 }
 </script>
 </html>

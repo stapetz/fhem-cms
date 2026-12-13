@@ -10,6 +10,12 @@
     "FHEM-Client nutzt keinen festen Versionssuffix fuer eine veraltete Modulkopie.",
     "Widgetdialog: ausgerichtete Textaktionen, passende Hoehe, CIDR-Beispiel.",
     "SVG-Geraeteknoten werden korrekt gerendert; der Abschluss nennt gefundene Geraete ohne Modalansicht.",
-    "Reverse-DNS-Namen werden im begrenzten Hintergrund-Worker ergaenzt; manuelle Namen haben Vorrang."
+    "Reverse-DNS-Namen werden im begrenzten Hintergrund-Worker ergaenzt; manuelle Namen haben Vorrang.",
+    "Scanstatus zeigt Spinner; Klick oeffnet Details mit editierbarer Rolle und Parent.",
+    "Live und Edit speichern Namen und LAN/WLAN-Parents gemeinsam pro CMS.",
+    "Bestaetigte Parent-/LAN-/WLAN-Werte zeichnen Linien; unbekannte bleiben offen.",
+    "FritzSmart-Mesh: explizite read-only Auswahl, eindeutige Namen-/UID-Zuordnung.",
+    "Rollensymbole; kein Dienstscan, LAN/WLAN bleibt unbekannt.",
+    "Schema-4-Editor/Upgrade entfernt; Restore fuer Schemas 5 bis 7."
   ]
 }

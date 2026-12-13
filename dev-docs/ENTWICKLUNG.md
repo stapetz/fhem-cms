@@ -8,7 +8,7 @@ Die Bestandsaufnahme und Gruppierung der Widget-Konfigurationsdialoge steht in
 
 ## Network-Map: erster Testscan (Refs #365, #367, #371)
 
-Die Netzwerkkarte ist ein read-only FCUI-Widget. Sie nimmt das versionierte
+Die Netzwerkkarte ist ein FCUI-Widget ohne FHEM-Geraetebefehle. Sie nimmt das versionierte
 `network.json`-Geräteobjekt an; die Vorschau markiert ihre Beispieldaten, echte
 Livekarten zeigen ohne Inventardaten einen Leerzustand. Karte, Zoom und Status
 bleiben in einer Ansicht; eine separate Vergrößerungsansicht gibt es nicht.
@@ -27,17 +27,25 @@ anschliessend `/proc/net/arp` gelesen. Es gibt keine TCP-/Port-/Dienstsuche,
 keine automatische Wiederholung und keinen Scan beliebiger Routen. Fehlende
 ARP-Eintraege werden nicht als offline interpretiert; Rollen und Verbindungen
 bleiben unbekannt, bis sie belegbar oder manuell gepflegt sind. Die Resultate
-werden atomar unter `fhem-cms-data/<Device>/network.json` gespeichert. Der
-Browser fragt beim Laden nur diesen lokalen Status ab; aktive Probes erfolgen
-ausschliesslich nach einem manuellen Klick in der Liveansicht. Editor-, Preview-
-und Demo-Modi koennen den Scanservice nicht aufrufen.
+werden atomar unter `fhem-cms-data/<Device>/network.json` gespeichert. Das ist
+die einzige Inventarliste pro CMS-Device: Live und Edit lesen und bearbeiten
+dieselbe Datei; Live-/Entwurfskonfigurationen liefern nur den jeweiligen CIDR.
+Manuelle Anzeigenamen, Rollen, Parent-MACs und Verbindungstypen ueberstehen
+Folgescans. Nur bestaetigte Parent-/LAN-/WLAN-Werte erzeugen Topologielinien;
+DNS oder eine IP-Endung werden nicht als Mesh-Beweis behandelt. Der Browser
+fragt beim Laden nur diesen lokalen Status ab; aktive Probes erfolgen nach
+manuellem Klick in Live oder Edit. Preview und Demo bleiben gesperrt.
+
+Geräte-Metadaten aktualisiert `updateNetworkDevice` ausschliesslich in der
+gemeinsamen `network.json`; die Backendvalidierung verlangt existierende MACs,
+Parents und einen zyklenfreien Graphen. Ein Klick auf eine Karten-SVG-Gruppe
+oeffnet den Detaildialog. Rolle, Hersteller, Status und bestätigte Zuordnung
+stehen dort auch als Text; die Karte verwendet dazu passende Rollensymbole.
+Während des Workers zeigt die Inlinekarte einen zentrierten Spinner.
 
 Geprueft sind Scopevalidierung, ARP-Fixtures, Workerstart/Timeoutstatus,
 Persistenz sowie Browserbedienung auf Desktop und bei 390 px. Es wurde kein
-echter FHEM-Netzwerkscan aus der automatisierten Testumgebung gestartet. Offen
-bleiben sichere Scopefreigabe fuer weitere Betriebsarten/Interfaces, Service-
-Erkennung, Herstellerdaten und die vollstaendige Metadatenpflege; diese Punkte
-bleiben in #365, #366 und #367.
+echter FHEM-Netzwerkscan aus der automatisierten Testumgebung gestartet.
 
 Reverse-DNS-Namen werden fuer ARP-Treffer innerhalb des expliziten CIDR im
 BlockingCall-Worker ueber den konfigurierten Systemresolver ermittelt. Ein
@@ -48,12 +56,23 @@ den Scan. Erfolgreiche Namen speichern Quelle und Aufloesungszeit. Manuelle
 als Sekundaerinformation sichtbar. Der Systemresolver kann DNS-Anfragen an
 seinen konfigurierten Upstream weiterleiten.
 
-Reverse DNS identifiziert weder Router noch direkte LAN-/WLAN-Verbindungen.
-`role` und `parentId` bleiben ohne belastbare Evidenz unbekannt. Eine FRITZ!Box-
-Mesh-Ansicht benoetigt eine separate, read-only Routerintegration mit expliziter
-Freigabe, Berechtigungs- und Credential-Entscheidung in #365; diese Daten duerfen
-nicht aus IP-Endungen oder PTR-Namen abgeleitet werden. Herstellerdaten, mDNS
-und externe Datenquellen bleiben ebenfalls separate Entscheidungen.
+FritzSmart ist als explizit verknuepfbare, read-only Mesh-Quelle integriert.
+Die Quelle wird nur nach Auswahl im Widgetdialog abgefragt; Aktualisierung liest
+`meshInfo` und startet keinen Netzwerk- oder CIDR-Scan. Der Parser begrenzt die
+Antwort auf 128 KiB und 256 Eintraege. Mesh-Clients werden nur bei eindeutigem
+normalisiertem Host-/Anzeigenamen einer Inventaradresse zugeordnet. Parent-Links
+entstehen nur ueber eindeutige Mesh-UID-Zuordnung. Ein FRITZ!Box-Host wird anhand
+der Routerquelle markiert; die AP-Rolle benoetigt FritzSmart-Server- und
+Herstellerbeleg. `meshInfo` bestaetigt keinen LAN-/WLAN-Linktyp; dieser bleibt
+unbekannt, bis `lanDeviceInfo` ihn belegt oder ein Nutzer ihn pflegt. Unbekannte
+oder mehrdeutige Zuordnungen bleiben offen. Es gibt weiterhin keine
+Port-/Dienstsuche, kein mDNS und keine automatische Hostsuche.
+
+Die Integrationsregressionen verwenden Router-Fixtures und einen lokalen
+read-only-Aufruf: beim letzten Test wurden 43 Mesh-Zeilen geliefert, davon 30
+eindeutig mit 50 Inventareintraegen verknuepft und 20 Parent-Beziehungen
+abgeleitet. Es wurde kein echter Netzwerkscan und kein schreibender
+FHEM-Device-Befehl ausgefuehrt.
 
 ## Führendes Zielbild und bisheriger Stand
 
@@ -1875,7 +1894,7 @@ Zahlenpräfixe als gültig übernahm. Readings werden nie zurückgeschrieben, un
 Hausverbrauch wird nicht hergeleitet.
 
 Regression: `node --test t/85_solar_energy.test.js t/105_pin_readings.test.js`,
-`prove t/01_fhemcms.t t/85_solar_energy.t t/02_refactoring_legacy.t` und
+`prove t/01_fhemcms.t t/85_solar_energy.t` und
 `node --test --test-name-pattern='SolarFlow design preserves live flows|Solar und Energiefluss configures cross-device|All widget configuration dialogs show previews without writes' t/35_schema5_scaling.test.js`.
 Erwartet: gemischte Einheiten, beide Vorzeichen, ältere Konfigurationen,
 ungültige und fehlende Werte, Pins sowie Speichern und Vorschau funktionieren
@@ -4061,24 +4080,17 @@ stehen in [ABNAHME.md](./ABNAHME.md).
 
 ### FCUI-Übergangsarchitektur
 
-**Aktueller Entwicklungsstand:** Die Umstellung erfolgt auf ausdrücklichen
-Entwicklerwunsch über einen einzigen Button `Jetzt umstellen` bzw.
-`set <CMS> layoutupgrade`, ohne Vorschau, Sicherungs-Checkbox oder weitere
-Bestätigung. Widgets und Konfiguration bleiben auf ihren Seiten erhalten;
-Positionen und Größen dürfen vollständig neu vergeben werden. Live und ein
-vorhandener Entwurf werden getrennt umgestellt und bytegenau gesichert.
-Das `layout-upgrade.json`-Journal bindet die Originale über ihre Backup-Dateien.
-Ein unterbrochener Auftrag wird beim Neustart fortgesetzt; bis zum Abschluss
-bleiben Layout-Leseverträge und konkurrierende Konfigurationsschreibwege gesperrt.
-Bei externen Änderungen wird sichtbar abgelehnt statt überschrieben.
-Die internen Verträge `version5draft` und `migrationcommit` bleiben für Editor
-und Restore registriert, werden aber nicht im Set-Menü angeboten.
-Die folgenden Vorschau-/Entwurfssperren beschreiben den abgelösten historischen
-Migrationsablauf und gelten nicht für `layoutupgrade`. Für Restore bleibt die
-Entwurfssperre bestehen. Lokale isolierte Browser- und Transaktionstests ersetzen
-keine FHEMWEB-/Geräteabnahme auf gesicherten Testdaten.
-Ältere Stände benötigen für Rollback eine zusammengehörige Code-, Asset- und
-Datensicherung.
+**Aktueller Entwicklungsstand:** Der Device-Einstieg unterstützt Schema 5, 6
+und 7. Schema 4 startet keinen Legacy-Renderer mehr; die Schema-4-zu-5-
+Konvertierungsseite, der `layoutupgrade`-Befehl und der Rasterplaner wurden
+entfernt. Die Sicherungsseite bleibt für geprüfte Wiederherstellungen der
+aktiven Schemas 5 bis 7 verfügbar. Historische Sicherungen können serverseitig
+noch gelesen und geprüft werden, aber der aktuelle Client lehnt sie als
+Live-Wiederherstellung ab. Vor einem Rollback gehören Code, Assets und Daten
+zusammen auf eine isolierte Testinstanz.
+
+Die folgenden Abschnitte mit „Migration“ dokumentieren teilweise den früheren
+Schema-4-Übergang und sind keine Beschreibung aktuell verfügbarer Funktionen.
 
 Neue Datenverzeichnisse erhalten eine validierte Schema-5-Startkonfiguration.
 Eine fehlende Live-Datei in einem bereits vorhandenen Datenverzeichnis wird
@@ -4411,6 +4423,10 @@ Funktionen:
   Schutzmaßnahmen nicht vorausgesetzt werden: Nur zusammengehörige Code-,
   Asset- und Datensicherungen auf einer isolierten Instanz wiederherstellen.
 
+**Archiviert: Schema-4-Konverter (entfernt).** Die folgenden Details halten
+nur die frühere Implementierungshistorie fest. Die genannten Planer, Vorschau-
+und Schreibfunktionen sind im aktuellen Quellstand nicht verfügbar.
+
 Die interne Rasteranalyse
 `fcui/layout-migration.js` ermittelt für Schema 4 die exakt umrechenbaren
 gespeicherten Koordinaten und markiert die übrigen Positionen und Breiten.
@@ -4480,9 +4496,10 @@ Vorschläge und manuelle Positionen bleiben nur bis zum Schließen der Seite im
 Browser. Eine Umstellung erfolgt erst nach Serverprüfung und ausdrücklicher
 Bestätigung; der Schreibpfad setzt alle Sicherungen und Prüfungen erneut durch.
 
-Die Vorschauseite kann auch über `get <CMS> migrationbackups` vorhandene
-Backup-Namen laden und mit `get <CMS> migrationrestorepreview <Backup>` den
-validierten Live-Stand und das Backup der Schemata 1–5 als Text anzeigen. Die
+Die Backup-Verwaltungsseite kann über `get <CMS> restorebackups` vorhandene
+Backup-Namen laden und mit `get <CMS> restorereview <Backup>` den
+validierten Live-Stand und das Backup anzeigen. Die aktuelle Oberfläche
+akzeptiert zur Wiederherstellung nur Schemas 5–7. Die
 Befehle legen kein Datenverzeichnis an und ändern keine Konfiguration. Ein
 vorhandener Entwurf, ungültige Daten oder Symlinks sperren die Backup-Prüfung.
 Die Zustandskennung bindet beide Dateiinhalte, ist aber keine Benutzerbestätigung
@@ -4490,9 +4507,7 @@ oder Autorisierung. Der versionierte Restore-Schreibpfad prüft den Zustand erne
 allein ersetzt keine externe vollständige Sicherung.
 Der Integrationstest `t/09_restore_client_integration.test.js` verbindet den
 JavaScript-Client mit dem echten Perl-Get auf isolierten Testdateien. Er prüft
-auch den Übergang vom Legacy-Positionsplan über den serverseitigen Schema-5-
-Kandidaten zum Gridstack-Rastervertrag einschließlich Platzhaltern, Medienpfad
-und Entwurfssperre. Der getrennte Schema-5-Lesevertrag wird mit Live und Entwurf,
+auch den Schema-5-Lesevertrag mit Live und Entwurf,
 geänderter Zustandskennung und gemischten Formaten ebenfalls gegen echtes Perl
 geprüft. FHEMWEB, Authentifizierung und ein echter Restore werden dabei nicht
 geprüft.
@@ -4524,9 +4539,8 @@ ausschließlich isolierte temporäre Verzeichnisse. Die Dateisynchronisierung un
 das atomare Umbenennen ersetzen keine vollständige externe Sicherung von
 Konfiguration, Medien, Modul und Assets; insbesondere sind Stromausfall und
 unkoordinierte externe Dateischreiber damit nicht vollständig abgesichert.
-Der interne `FHEMCMS_MigrationCommand` und die vorbereiteten JavaScript-Module
-`fcui-migration-transport.js` und `fcui-migration-controller.js` verbinden
-Migrations- und Restore-Vorschauen mit diesen Transaktionen. Der Controller
+Der interne `FHEMCMS_RestoreCommand` und der Backup-/Restore-Transport verbinden
+Restore-Vorschauen mit diesen Transaktionen. Der `BackupRestoreController`
 vergleicht die angezeigte Migrationsquelle mit der Serverantwort, hält den
 geprüften Plan unveränderlich und verlangt eine ausdrückliche Bestätigung.
 Nach jedem Schreibversuch, auch bei verlorener Antwort oder Fehler, ist eine
@@ -4803,9 +4817,6 @@ nach Veröffentlichung und ein bytegenaues Backup. DOM und Gridstack sind
 dabei Stubs, keine vollständige Browser- oder FHEMWEB-Abnahme.
 Der Set-Befehl `version5draft` ist registriert; die Tests ersetzen keine
 Prüfung mit echtem FHEMWEB und vollständiger Oberfläche.
-Die interne JavaScript-Funktion `migrationPositions` formt nur vollständig
-aufgelöste, kollisionsfreie Ergebnisse der effektiven Vorschau in diesen
-Positionsplan um; sie speichert und überträgt ihn nicht.
 Der vorbereitete `Schema5LivePage`-Baustein verwaltet für eine Seite Snapshots
 über den bestehenden FHEMWEB-Client: Inform-Hinweise und Wiederverbindung lösen
 einen gebündelten Refresh aus, alle 30 Sekunden wird zusätzlich abgefragt.
@@ -4922,21 +4933,21 @@ Für spätere automatisierte Regressionstests ist folgender Umfang festgelegt:
 
 | Prüfung | Vorgehen und erwartetes Ergebnis |
 |---|---|
-| Schema und Layout | Beispiele laden und erneut speichern; Seiten, Widgettypen, Einstellungen und 48-Spalten-Koordinaten bleiben erhalten. Schema 1–3 wird auf 4 migriert; ungültige Daten werden erkennbar abgewiesen. |
+| Schema und Layout | Aktive Ansichten verwenden Schema 5–7; Schema 4 startet keinen Editor. Ungültige oder gemischte aktive Formate werden erkennbar abgewiesen. |
 | Entwurf und Veröffentlichung | Live und abweichenden Entwurf lesen; Vorschau zeigt Entwurf, Ansicht Live. Veröffentlichen übernimmt den Entwurf und erzeugt ein Live-Backup. Fehlgeschlagenes Speichern oder Publish darf Live nicht überschreiben. |
 | Backup und Restore | Auf isolierter Testkopie einen bekannten Live-Stand sichern, verändern und per Restore zurückholen; Werte und Medienreferenzen stimmen wieder, ein bestehender Entwurf bleibt unverändert. |
 | Browser und Bindings | Beide Seiten und alle Widgets rendern; beide Platzhaltervarianten inklusive Filter zeigen dieselben erwarteten Testwerte, Änderungen aktualisieren sich. Seitenwechsel und Entfernen räumen Abos auf; Offline/Fehler und Wiederverbindung sind sichtbar. |
 | Sicherheit | Unzulässiges HTML und Schemafelder werden serverseitig abgelehnt; Daten erscheinen nur als Text. Session-/CSRF- und Rechtefehler sowie unerlaubte Befehle werden erkennbar behandelt. |
 
 Repräsentative synthetische Backend-Testbeispiele sind in
-`t/02_refactoring_legacy.t` und `t/03_refactoring_migration.t` enthalten.
+`t/01_fhemcms.t`, `t/03_refactoring_migration.t` und `t/92_schema6_persistence.t` enthalten.
 Automatisierte Browserprüfungen sind noch nicht erstellt; der Plan ist kein
 Nachweis einer erfolgreichen Geräteprüfung.
 
 Basisprüfung für das Backend: `prove t/01_fhemcms.t` aus dem Repository-Root.
 Am 08.11.2026 lokal bestanden: 363 Tests; dabei wird ein temporäres FHEM-Umfeld
 mit Stubs verwendet, keine echte FHEM-Instanz. Die Tests decken unter anderem
-Schema-Migration, Validierung, Entwurf/Publish und Restore ab; sie ersetzen keine
+Schema-Validierung, Entwurf/Publish und Restore ab; sie ersetzen keine
 Browser-, Berechtigungs-, Geräte- oder vollständigen Migrationsprüfungen.
 
 Manuelle Abnahme auf einer freigegebenen isolierten Testinstanz mit zuvor

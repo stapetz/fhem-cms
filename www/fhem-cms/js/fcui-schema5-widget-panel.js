@@ -48,7 +48,7 @@ const WIDGET_TYPES = [
   ['fhem-chart', 'Diagramm', 'g', 6, 10, { device: '', reading: '' }],
   ['fhem-graph', 'Graph', 'graph', 6, 10, {series: [], chartType:'line', aggregation:'last', range:'24h', granularity:'auto'}],
   ['fhem-calllist', 'Anrufliste', 'a', 6, 6, { device: '', limit: 5, columns: ['state', 'party', 'timestamp', 'duration'] }],
-  ['network-map', 'Netzwerkkarte', 'network', 8, 7, {subnet:''}],
+  ['network-map', 'Netzwerkkarte', 'network', 8, 7, {subnet:'', routerDevice:'', routerRefreshMinutes:15}],
   ['fhem-container', 'Widget-Container', 'container', 6, 6, { title: '', showTitle: true }],
   ['fhem-solarflow', 'SolarFlow', 'f', 5, 14, { readings: {} }],
   ['fhem-solar-energy', 'Solar und Energiefluss', 'e', 12, 12, { readings: {}, sections: [] }],

@@ -191,6 +191,71 @@ sub FHEMCMS_NetworkMapGet {
     return JSON::PP->new->utf8->canonical->encode($result);
 }
 
+sub FHEMCMS_NetworkMapUpdate {
+    my ($name, $encoded) = @_;
+    return 'Ungueltiges Device' if (!FHEMCMS_ValidName($name));
+    return 'Ungueltiger Netzwerkgeraete-Datensatz'
+        if (!defined($encoded) || ref($encoded) || length($encoded) > 8192
+            || $encoded !~ /\A[A-Za-z0-9+\/=]+\z/);
+    my $text = decode_base64($encoded);
+    return 'Netzwerkgeraete-Datensatz ist zu gross' if (length($text) > 4096);
+    my $update = eval { JSON::PP->new->utf8->decode($text) };
+    return 'Netzwerkgeraete-Datensatz enthaelt ungueltiges JSON'
+        if ($@ || ref($update) ne 'HASH');
+    my %allowed = map { $_ => 1 } qw(mac customName role connectionType parentMac);
+    return 'Netzwerkgeraete-Datensatz enthaelt unbekannte Felder'
+        if (grep { !$allowed{$_} } keys %{$update});
+
+    my $mac = uc($update->{mac} // '');
+    return 'Ungueltige MAC-Adresse' if ($mac !~ $FHEMCMS_NETWORK_MAC);
+    my $customName = $update->{customName};
+    return 'Ungueltiger Anzeigename' if (!defined($customName) || ref($customName)
+        || length($customName) > 64 || $customName =~ /[\x00-\x1f\x7f]/);
+    my %roles = map { $_ => 1 } qw(gateway switch ap server nas iot camera printer client unknown);
+        return 'Ungueltige Geraeterolle' if (!defined($update->{role}) || ref($update->{role}) || !$roles{$update->{role}});
+    return 'Ungueltiger Verbindungstyp' if (!defined($update->{connectionType}) || ref($update->{connectionType})
+        || $update->{connectionType} !~ /\A(?:lan|wlan|unknown)\z/);
+    my $parentMac = uc($update->{parentMac} // '');
+    return 'Ungueltige Parent-MAC-Adresse'
+        if ($parentMac ne '' && $parentMac !~ $FHEMCMS_NETWORK_MAC);
+    return 'Ein Geraet kann nicht sein eigener Parent sein' if ($parentMac ne '' && $parentMac eq $mac);
+    return 'Linktyp erfordert einen bestaetigten Parent'
+        if ($parentMac eq '' && $update->{connectionType} ne 'unknown');
+
+    my ($dirError, $dataDir) = FHEMCMS_CreateDataDir($name, 1);
+    return $dirError if (defined($dirError));
+    my ($data, $readError) = FHEMCMS_NetworkMapLoad($dataDir);
+    return $readError if (defined($readError));
+    return 'Netzwerkgeraet wurde nicht im Inventar gefunden' if (!exists($data->{devices}{$mac}));
+    if ($parentMac ne '') {
+        return 'Parent-Geraet wurde nicht im Inventar gefunden' if (!exists($data->{devices}{$parentMac}));
+        my %visited = ($mac => 1);
+        my $cursor = $parentMac;
+        for (1 .. 1024) {
+            return 'Topologie darf keine Zyklen enthalten' if ($visited{$cursor}++);
+            my $parent = $data->{devices}{$cursor};
+            last if (ref($parent) ne 'HASH');
+            my $next = uc($parent->{parentMac} // $parent->{parentId} // '');
+            last if ($next eq '');
+            return 'Topologie enthaelt eine ungueltige Parent-Referenz'
+                if ($next !~ $FHEMCMS_NETWORK_MAC || !exists($data->{devices}{$next}));
+            $cursor = $next;
+        }
+    }
+
+    my $device = $data->{devices}{$mac};
+    if ($customName ne '') { $device->{customName} = $customName; }
+    else { delete($device->{customName}); }
+    $device->{role} = $update->{role};
+    $device->{connectionType} = $update->{connectionType};
+    if ($parentMac ne '') { $device->{parentMac} = $parentMac; }
+    else { delete($device->{parentMac}); delete($device->{parentId}); }
+    my $json = JSON::PP->new->utf8->canonical->pretty->encode($data);
+    return 'Netzwerkdaten ueberschreiten das Speicherlimit' if (length($json) > $FHEMCMS_MAX_CONFIG_BYTES);
+    my $path = File::Spec->catfile($dataDir, 'network.json');
+    return FHEMCMS_WizardAtomicWrite($path, $json);
+}
+
 sub FHEMCMS_NetworkScanResolveSubnet {
     my ($name, $source, $widgetId) = @_;
     return (undef, 'Ungueltige Scanquelle') if (!defined($source) || $source !~ /\A(?:live|draft)\z/);
@@ -333,8 +398,9 @@ sub FHEMCMS_NetworkScanDone {
         next if ($mac !~ $FHEMCMS_NETWORK_MAC);
         my $old = $devices{$mac} // {};
         my %device = %{$old};
-        @device{qw(mac ip role connectionType state online)} =
-            ($mac, $found->{ip}, 'unknown', 'unknown', 'online', JSON::PP::true);
+        @device{qw(mac ip state online)} = ($mac, $found->{ip}, 'online', JSON::PP::true);
+        $device{role} //= 'unknown';
+        $device{connectionType} //= 'unknown';
         if ($found->{hostnameLookupAttempted}) {
             if (defined($found->{hostname})) {
                 $device{hostname} = $found->{hostname};
