@@ -1571,7 +1571,7 @@ export class FHEMCMSNetworkMap extends LitElement {
           </form>`;
         })() : html`<p>Gerätedaten nicht verfügbar.</p>`}
       </dialog>
-      <dialog data-dialog data-service-dialog aria-label="Bestätigten Dienst öffnen"
+      <dialog data-service-dialog aria-label="Bestätigten Dienst öffnen"
         @close=${() => {this.activeService = null;}}>
         ${this.activeService ? html`<div class="service-content">
           <header><h2>${this.activeService.name}</h2>

@@ -197,6 +197,8 @@ try {
   await settle();
   await map.updateComplete;
   const configDialog = map.shadowRoot.querySelector('[data-config-dialog]');
+  check(map.shadowRoot.querySelector('[data-dialog]') === configDialog,
+    'the configuration dialog is the only dialog offered to the shared widget panel');
   const conditionRow = document.createElement('div');
   conditionRow.style.cssText = 'display:flex;gap:8px';
   const addConditionButton = document.createElement('button');
