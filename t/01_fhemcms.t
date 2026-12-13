@@ -233,8 +233,8 @@ my ($latest) = FHEMCMS_ListBackups($dataDir);
 is(FHEMCMS_Set($hash, $name, 'restore', $latest), undef, 'set restore restores a backup');
 like(FHEMCMS_Set($hash, $name, 'restore', '../x'), qr/Ungueltiger Backup-Name/, 'set restore rejects bad names');
 like(FHEMCMS_Set($hash, $name, 'bogus'), qr/Unknown argument/, 'set rejects unknown commands');
-like(FHEMCMS_Set($hash, $name, 'migrationcommit'), qr/interner Befehl.*Migration \/ Restore/,
-    'direct migration command explains the required interface');
+like(FHEMCMS_Set($hash, $name, 'restorecommit'), qr/restorecommit erwartet/,
+    'internal restore command validates its arguments');
 
 unlink(File::Spec->catfile($dataDir, 'config.json'));
 remove_tree($dataDir);

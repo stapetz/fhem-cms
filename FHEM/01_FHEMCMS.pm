@@ -105,11 +105,6 @@ sub FHEMCMS_Define {
 
     my ($dataError, $dataDir, $created) = FHEMCMS_CreateDataDir($name);
     return $dataError if (defined($dataError));
-    if (FHEMCMS_UpgradePending($dataDir)) {
-        my (undef, $upgradeError) = FHEMCMS_FinishLayoutUpgrade($dataDir);
-        return $upgradeError if (defined($upgradeError));
-        Log3($name, 3, "FHEMCMS ($name): unterbrochene Layoutumstellung abgeschlossen");
-    }
     $error = FHEMCMS_EnsureConfig($name, $dataDir, $created);
     return $error if (defined($error));
 
@@ -229,33 +224,6 @@ sub FHEMCMS_Get {
         });
     }
 
-    if ($cmd eq 'migrationstate') {
-        return 'migrationstate erwartet keine Parameter' if (@args);
-        return 'Ungueltiges Device' if (!FHEMCMS_ValidName($name));
-        my ($error, $dataDir) = FHEMCMS_CreateDataDir($name, 1);
-        return $error if (defined($error));
-        my (undef, $source, $readError) = FHEMCMS_ReadMigrationSource($dataDir);
-        return $readError if (defined($readError));
-        return JSON::PP->new->utf8->canonical->encode($source);
-    }
-
-    if ($cmd eq 'migrationpreview') {
-        return 'migrationpreview erwartet genau einen Base64-Parameter' if (@args != 1);
-        return 'Ungueltiges Device' if (!FHEMCMS_ValidName($name));
-        return 'Migrationsplan ist nicht Base64-kodiert' if (!defined($args[0]) || ref($args[0]));
-        return 'Migrationsplan ist zu gross' if (length($args[0]) > 2 * $FHEMCMS_MAX_CONFIG_BYTES);
-        return 'Migrationsplan ist nicht Base64-kodiert' if ($args[0] !~ /\A[A-Za-z0-9+\/]+={0,2}\z/);
-        my $decoded = decode_base64($args[0]);
-        return 'Migrationsplan ist zu gross' if (length($decoded) > $FHEMCMS_MAX_CONFIG_BYTES);
-        my $plan = eval { JSON::PP->new->utf8->decode($decoded) };
-        return 'Migrationsplan ist kein gueltiges JSON' if ($@ || !defined($plan));
-        my ($error, $dataDir) = FHEMCMS_CreateDataDir($name, 1);
-        return $error if (defined($error));
-        my ($candidate, $token, $previewError, $source) = FHEMCMS_PreviewLayoutMigration($dataDir, $plan);
-        return $previewError if (defined($previewError));
-        return JSON::PP->new->utf8->canonical->encode({config => $candidate, source => $source, token => $token});
-    }
-
     if ($cmd eq 'version5state' || $cmd eq 'version6state') {
         return "$cmd erwartet keine Parameter" if (@args);
         return 'Ungueltiges Device' if (!FHEMCMS_ValidName($name));
@@ -276,8 +244,8 @@ sub FHEMCMS_Get {
         return JSON::PP->new->utf8->canonical->encode({items => $blueprints, token => $token});
     }
 
-    if ($cmd eq 'migrationbackups') {
-        return 'migrationbackups erwartet keine Parameter' if (@args);
+    if ($cmd eq 'restorebackups') {
+        return 'restorebackups erwartet keine Parameter' if (@args);
         return 'Ungueltiges Device' if (!FHEMCMS_ValidName($name));
         my ($error, $dataDir) = FHEMCMS_CreateDataDir($name, 1);
         return $error if (defined($error));
@@ -287,13 +255,13 @@ sub FHEMCMS_Get {
         return JSON::PP->new->utf8->canonical->encode(\@backups);
     }
 
-    if ($cmd eq 'migrationrestorepreview') {
-        return 'migrationrestorepreview erwartet genau einen Backup-Namen' if (@args != 1);
+    if ($cmd eq 'restorereview') {
+        return 'restorereview erwartet genau einen Backup-Namen' if (@args != 1);
         return 'Ungueltiges Device' if (!FHEMCMS_ValidName($name));
         my ($error, $dataDir) = FHEMCMS_CreateDataDir($name, 1);
         return $error if (defined($error));
         my ($backupBytes, $token, $previewError, $liveBytes) =
-            FHEMCMS_PreviewMigrationRestore($dataDir, $args[0]);
+            FHEMCMS_PreviewBackupRestore($dataDir, $args[0]);
         return $previewError if (defined($previewError));
         my $json = JSON::PP->new->utf8->canonical;
         return $json->encode({
@@ -345,7 +313,7 @@ sub FHEMCMS_Get {
         return JSON::PP->new->utf8->encode([FHEMCMS_ListIcons()]);
     }
 
-    return 'Unknown argument ' . $cmd . ', choose one of url:noArg statisticsconsent:noArg networkmap:noArg config:noArg draft:noArg status:noArg backups:noArg media:noArg assets:noArg icons:noArg logreadings logdevices systemlogs:noArg ftuisources ftuidevices:noArg fuipmigration history weather weathergeocode weatherdevices:noArg weatherstations weathertemperature layoutformat:noArg migrationstate:noArg migrationpreview migrationbackups:noArg migrationrestorepreview version5state:noArg version6state:noArg version5blueprints:noArg';
+    return 'Unknown argument ' . $cmd . ', choose one of url:noArg statisticsconsent:noArg networkmap:noArg config:noArg draft:noArg status:noArg backups:noArg media:noArg assets:noArg icons:noArg logreadings logdevices systemlogs:noArg ftuisources ftuidevices:noArg fuipmigration history weather weathergeocode weatherdevices:noArg weatherstations weathertemperature layoutformat:noArg restorebackups:noArg restorereview version5state:noArg version6state:noArg version5blueprints:noArg';
 }
 
 # Abgelehnte Schreibbefehle werden mit Befehl und Fehlertext protokolliert, nie mit den uebergebenen Inhalten.
@@ -353,10 +321,7 @@ sub FHEMCMS_Set {
     my ($hash, $name, $cmd, @args) = @_;
     my $result = FHEMCMS_SetCommand($hash, $name, $cmd, @args);
     if (defined($result) && length($result) && defined($cmd)
-        && $cmd =~ /\A(?:config|draft|restore|publish|discard|media|magicmedia|magicmediacleanup|magicmediarelease|purge|rebuild|scanNetwork|version[56]draft|version5blueprints|migrationcommit|layoutupgrade)\z/
-        && !($cmd eq 'layoutupgrade' && $result =~ /\A\{.*"schemaVersion":5\}\z/)
-        && !($cmd eq 'migrationcommit'
-            && $result =~ /\A\{"backup":"config\.json\.\d{8}-\d{6}(?:-\d+)?\.bak"\}\z/)
+        && $cmd =~ /\A(?:config|draft|restore|restorecommit|publish|discard|media|magicmedia|magicmediacleanup|magicmediarelease|purge|rebuild|scanNetwork|updateNetworkDevice|version[56]draft|version5blueprints)\z/
         && !($cmd eq 'version5blueprints' && $result =~ /\A\{"token":"[0-9a-f]{64}"\}\z/)) {
         my $reason = substr($result, 0, 200);
         $reason =~ s/[\x00-\x1f\x7f]/ /g;
@@ -384,6 +349,11 @@ sub FHEMCMS_SetCommand {
         return FHEMCMS_NetworkScanStart($hash, $name, @args);
     }
 
+    if ($cmd eq 'updateNetworkDevice') {
+        return 'updateNetworkDevice erwartet einen kodierten Datensatz' if (@args != 1);
+        return FHEMCMS_NetworkMapUpdate($name, $args[0]);
+    }
+
     if ($cmd eq 'purge') {
         return 'purge erwartet den Device-Namen als Bestaetigung' if (@args != 1);
         return 'Ungueltiges Device' if (!FHEMCMS_ValidName($name));
@@ -398,20 +368,6 @@ sub FHEMCMS_SetCommand {
 
     return 'Die Daten dieses Devices wurden geloescht; bitte das Device loeschen oder FHEM neu starten'
         if (defined($name) && $FHEMCMS_PURGED{$name});
-
-    if ($cmd eq 'layoutupgrade') {
-        return 'layoutupgrade erwartet keine Parameter' if (@args);
-        return 'Ungueltiges Device' if (!FHEMCMS_ValidName($name));
-        my ($error, $dataDir) = FHEMCMS_CreateDataDir($name, 1);
-        return $error if (defined($error));
-        my ($result, $upgradeError) = FHEMCMS_UpgradeLayout($dataDir);
-        return $upgradeError if (defined($upgradeError));
-        my $backups = defined($result->{backup}) ? "Live-Sicherung: $result->{backup}"
-            : 'Schema 5 bereits aktiv';
-        $backups .= "; Entwurfssicherung: $result->{draftBackup}" if (defined($result->{draftBackup}));
-        Log3($name, 3, "FHEMCMS ($name): $backups; Live und Entwurf getrennt erhalten");
-        return JSON::PP->new->utf8->canonical->encode($result);
-    }
 
     if ($cmd eq 'version5blueprints') {
         return 'version5blueprints erwartet Zustandskennung und Base64-Daten' if (@args != 2);
@@ -437,15 +393,23 @@ sub FHEMCMS_SetCommand {
         return JSON::PP->new->utf8->canonical->encode({token => sha256_hex($bytes)});
     }
 
-    if ($cmd eq 'version5draft' || $cmd eq 'version6draft' || $cmd eq 'migrationcommit') {
+    if ($cmd eq 'restorecommit') {
+        return 'restorecommit erwartet Zustandskennung und Backup-Namen' if (@args != 2);
+        return 'Ungueltiges Device' if (!FHEMCMS_ValidName($name));
+        my ($error, $dataDir) = FHEMCMS_CreateDataDir($name, 1);
+        return $error if (defined($error));
+        my ($backup, $restoreError) = FHEMCMS_RestoreCommand($dataDir, @args);
+        return $restoreError if (defined($restoreError));
+        return JSON::PP->new->utf8->canonical->encode({backup => $backup});
+    }
+
+    if ($cmd eq 'version5draft' || $cmd eq 'version6draft') {
         return 'Ungueltiges Device' if (!FHEMCMS_ValidName($name));
         my ($error, $dataDir) = FHEMCMS_CreateDataDir($name, 1);
         return $error if (defined($error));
         return FHEMCMS_Version5DraftCommand($dataDir, @args) if ($cmd eq 'version5draft');
         return FHEMCMS_LayoutDraftCommand($dataDir, 1, @args) if ($cmd eq 'version6draft');
-        my ($backup, $migrationError) = FHEMCMS_MigrationCommand($dataDir, @args);
-        return $migrationError if (defined($migrationError));
-        return JSON::PP->new->utf8->canonical->encode({backup => $backup});
+        return FHEMCMS_LayoutDraftCommand($dataDir, 1, @args);
     }
 
     if ($cmd eq 'assets') {
@@ -555,7 +519,7 @@ sub FHEMCMS_SetUsage {
         splice(@backups, $FHEMCMS_USAGE_BACKUPS) if (@backups > $FHEMCMS_USAGE_BACKUPS);
     }
     my $restore = @backups ? 'restore:' . join(',', @backups) : 'restore';
-    return "config draft publish:noArg discard:noArg $restore rebuild:noArg media purge statisticsconsent:0,1 scanNetwork:live,draft layoutupgrade:noArg version5blueprints";
+    return "config draft publish:noArg discard:noArg $restore rebuild:noArg media purge statisticsconsent:0,1 scanNetwork:live,draft updateNetworkDevice version5blueprints";
 }
 
 sub FHEMCMS_Summary {
@@ -1289,10 +1253,18 @@ sub FHEMCMS_ValidateConfig {
             if ($widget->{type} eq 'fhem-container') {
                 $err = $widgetExact->($widget, 'Widget', ['id', 'type', 'grid'], ['title', 'showTitle']);
             } elsif ($widget->{type} eq 'network-map') {
-                $err = $widgetExact->($widget, 'Widget', ['id', 'type', 'grid'], ['title', 'showTitle', 'subnet']);
+                $err = $widgetExact->($widget, 'Widget', ['id', 'type', 'grid'],
+                    ['title', 'showTitle', 'subnet', 'routerDevice', 'routerRefreshMinutes']);
                 return 'Ungueltiger Netzwerk-Scanbereich'
                     if (exists($widget->{subnet}) && (!defined($widget->{subnet}) || ref($widget->{subnet})
                         || ($widget->{subnet} ne '' && defined(FHEMCMS_NetworkSubnetError($widget->{subnet})))));
+                return 'Ungueltiges FritzSmart-Device'
+                    if (exists($widget->{routerDevice}) && (!defined($widget->{routerDevice})
+                        || ref($widget->{routerDevice}) || ($widget->{routerDevice} ne ''
+                            && !FHEMCMS_ValidName($widget->{routerDevice}))));
+                return 'Ungueltiges Mesh-Aktualisierungsintervall'
+                    if (exists($widget->{routerRefreshMinutes}) && (ref($widget->{routerRefreshMinutes})
+                        || $widget->{routerRefreshMinutes} !~ /\A(?:5|15|30|60)\z/));
             } elsif ($widget->{type} eq 'text') {
                 my $body = exists($widget->{html}) ? 'html' : 'markdown';
                 $err = $widgetExact->($widget, 'Widget', ['id', 'type', $body, 'grid'], ['title', 'showTitle']);
@@ -3636,108 +3608,6 @@ sub FHEMCMS_LegacyWriteGuard {
     return undef;
 }
 
-# Rein vorbereitend: Schema 5 wird weder von der bestehenden API angenommen noch gespeichert.
-sub FHEMCMS_PrepareLayoutMigration {
-    my ($source, $positions) = @_;
-    my $error = FHEMCMS_ValidateConfig($source);
-    return (undef, "Ausgangskonfiguration ist ungueltig: $error") if (defined($error));
-    return (undef, 'Ungueltiger Migrationsplan')
-        if (ref($positions) ne 'HASH' || keys(%{$positions}) != 2
-            || !exists($positions->{navigation}) || ref($positions->{pages}) ne 'ARRAY'
-            || @{$positions->{pages}} != @{$source->{pages}});
-
-    my $checkGrid = sub {
-        my ($grid) = @_;
-        return 0 if (ref($grid) ne 'HASH' || keys(%{$grid}) != 4);
-        for my $key (qw(col row w h)) {
-            return 0 if (!exists($grid->{$key}) || !defined($grid->{$key}) || ref($grid->{$key})
-                || $grid->{$key} !~ /\A[0-9]{1,6}\z/ || $grid->{$key} < 1);
-        }
-        return $grid->{col} + $grid->{w} <= 13 && $grid->{row} + $grid->{h} <= 1001;
-    };
-    return (undef, 'Ungueltige Navigationsposition') if (!$checkGrid->($positions->{navigation}));
-
-    my %pages;
-    for my $page (@{$positions->{pages}}) {
-        return (undef, 'Ungueltige Seite im Migrationsplan')
-            if (ref($page) ne 'HASH' || keys(%{$page}) != 2 || !defined($page->{id})
-                || ref($page->{id}) || $page->{id} !~ /\A[A-Za-z0-9_-]{1,64}\z/
-                || ref($page->{widgets}) ne 'ARRAY' || $pages{$page->{id}});
-        $pages{$page->{id}} = $page;
-    }
-
-    my $json = JSON::PP->new->utf8->canonical;
-    my $candidate = $json->decode($json->encode($source));
-    $candidate->{schemaVersion} = 5;
-    $candidate->{settings} //= {};
-    $candidate->{settings}{layoutMode} = 'grid';
-    $candidate->{settings}{gridColumns} = 12;
-    $candidate->{navigation} //= {orientation => 'horizontal'};
-    $candidate->{navigation}{grid} = {%{$positions->{navigation}}};
-
-    for my $page (@{$candidate->{pages}}) {
-        my $plan = $pages{$page->{id}};
-        return (undef, 'Seite im Migrationsplan fehlt')
-            if (!$plan || @{$plan->{widgets}} != @{$page->{widgets}});
-        my %widgets;
-        for my $widget (@{$plan->{widgets}}) {
-            return (undef, 'Ungueltiges Widget im Migrationsplan')
-                if (ref($widget) ne 'HASH' || keys(%{$widget}) != 2
-                    || !defined($widget->{id}) || ref($widget->{id})
-                    || $widget->{id} !~ /\A[A-Za-z0-9_-]{1,64}\z/
-                    || $widgets{$widget->{id}} || !$checkGrid->($widget->{grid}));
-            $widgets{$widget->{id}} = $widget->{grid};
-        }
-        my @grids = ($candidate->{navigation}{grid});
-        for my $widget (@{$page->{widgets}}) {
-            return (undef, 'Widget-ID __nav ist fuer die Navigation reserviert')
-                if ($widget->{id} eq '__nav');
-            return (undef, 'Widget im Migrationsplan fehlt') if (!$widgets{$widget->{id}});
-            my $grid = $widgets{$widget->{id}};
-            for my $other (@grids) {
-                return (undef, 'Ueberschneidung im Migrationsplan')
-                    if ($grid->{col} < $other->{col} + $other->{w}
-                        && $other->{col} < $grid->{col} + $grid->{w}
-                        && $grid->{row} < $other->{row} + $other->{h}
-                        && $other->{row} < $grid->{row} + $grid->{h});
-            }
-            $widget->{grid} = {%{$grid}};
-            push(@grids, $widget->{grid});
-        }
-    }
-    return (undef, 'Konfiguration ist zu gross')
-        if (length(JSON::PP->new->utf8->canonical->pretty->encode($candidate)) > $FHEMCMS_MAX_CONFIG_BYTES);
-    $error = FHEMCMS_ValidateConfig($candidate, 5);
-    return (undef, "Zielkonfiguration ist ungueltig: $error") if (defined($error));
-    return ($candidate, undef);
-}
-
-sub FHEMCMS_ReadMigrationSource {
-    my ($dataDir) = @_;
-    return (undef, undef, FHEMCMS_UpgradePending($dataDir)) if (FHEMCMS_UpgradePending($dataDir));
-    my $draft = File::Spec->catfile($dataDir, 'draft.json');
-    return (undef, undef, 'Entwurf vorhanden: zuerst veroeffentlichen oder verwerfen') if (-e $draft || -l $draft);
-    my $live = File::Spec->catfile($dataDir, 'config.json');
-    return (undef, undef, 'Live-Konfiguration darf kein Symlink sein') if (-l $live);
-    my ($bytes, $error) = FHEMCMS_ReadFile($live);
-    return (undef, undef, $error) if (defined($error));
-    my ($source, $parseError) = FHEMCMS_ParseConfig($bytes);
-    return (undef, undef, "Live-Konfiguration ist ungueltig: $parseError") if (defined($parseError));
-    return ($bytes, $source, undef);
-}
-
-# Nur Vorschau: Ein spaeterer Schreibpfad muss denselben Zustand erneut pruefen.
-sub FHEMCMS_PreviewLayoutMigration {
-    my ($dataDir, $positions) = @_;
-    my ($bytes, $source, $error) = FHEMCMS_ReadMigrationSource($dataDir);
-    return (undef, undef, $error) if (defined($error));
-    my ($candidate, $planError) = FHEMCMS_PrepareLayoutMigration($source, $positions);
-    return (undef, undef, $planError) if (defined($planError));
-    my $target = JSON::PP->new->utf8->canonical->encode($candidate);
-    my $token = sha256_hex(length($bytes) . ':' . $bytes . length($target) . ':' . $target);
-    return ($candidate, $token, undef, $source);
-}
-
 # Der Lesevertrag ist getrennt versioniert.
 sub FHEMCMS_ReadVersion5State {
     my ($dataDir, $allowFreeform) = @_;
@@ -4285,7 +4155,7 @@ sub FHEMCMS_PublishVersion5Draft {
         unlink($tmp) or Log3('FHEMCMS', 1, "FHEMCMS: temporaere Datei konnte nicht entfernt werden: $!");
         return (undef, "Veroeffentlichung konnte nicht vorbereitet werden: $reason");
     }
-    my ($backup, $backupError) = FHEMCMS_CreateMigrationBackup($dataDir, $live);
+    my ($backup, $backupError) = FHEMCMS_CreateRollbackBackup($dataDir, $live);
     if (defined($backupError)) {
         unlink($tmp) or Log3('FHEMCMS', 1, "FHEMCMS: temporaere Datei konnte nicht entfernt werden: $!");
         return (undef, $backupError);
@@ -4345,31 +4215,8 @@ sub FHEMCMS_UpgradePending {
     my ($dataDir) = @_;
     my $journal = File::Spec->catfile($dataDir, 'layout-upgrade.json');
     return (-e $journal || -l $journal)
-        ? 'Layoutumstellung unvollstaendig; layoutupgrade erneut ausfuehren oder FHEM neu starten; Sicherungen pruefen'
+        ? 'Historische Layoutumstellung unvollstaendig; CMS-Zugriff gesperrt, Sicherungen pruefen'
         : undef;
-}
-
-sub FHEMCMS_AutomaticLayout {
-    my ($bytes) = @_;
-    my ($source, $error) = FHEMCMS_ParseConfig($bytes);
-    return (undef, $error) if (defined($error));
-    my @pages;
-    for my $page (@{$source->{pages}}) {
-        my @widgets;
-        my $index = 0;
-        for my $widget (@{$page->{widgets}}) {
-            push(@widgets, {id => $widget->{id}, grid => {
-                col => 1 + 4 * ($index % 3), row => 2 + 3 * int($index / 3), w => 4, h => 3,
-            }});
-            $index++;
-        }
-        push(@pages, {id => $page->{id}, widgets => \@widgets});
-    }
-    my ($config, $planError) = FHEMCMS_PrepareLayoutMigration($source, {
-        navigation => {col => 1, row => 1, w => 12, h => 1}, pages => \@pages,
-    });
-    return (undef, $planError) if (defined($planError));
-    return (JSON::PP->new->utf8->canonical->pretty->encode($config), undef);
 }
 
 sub FHEMCMS_WriteUpgradeFile {
@@ -4409,144 +4256,16 @@ sub FHEMCMS_WriteUpgradeFile {
     return $error;
 }
 
-sub FHEMCMS_UpgradeLayout {
-    my ($dataDir) = @_;
-    return FHEMCMS_FinishLayoutUpgrade($dataDir) if (FHEMCMS_UpgradePending($dataDir));
-    my ($format, $formatError) = FHEMCMS_ReadLayoutFormat($dataDir);
-    return (undef, $formatError) if (defined($formatError));
-    if ($format == 5) {
-        my (undef, $stateError) = FHEMCMS_ReadVersion5State($dataDir);
-        return (undef, $stateError) if (defined($stateError));
-        return ({schemaVersion => 5, backup => undef, draftBackup => undef}, undef);
-    }
-    my @originals;
-    for my $file ('config.json', 'draft.json') {
-        my $path = File::Spec->catfile($dataDir, $file);
-        return (undef, "Symlink fuer $file ist nicht erlaubt") if (-l $path);
-        next if ($file eq 'draft.json' && !-e $path);
-        my ($bytes, $readError) = FHEMCMS_ReadFile($path);
-        return (undef, "$file: $readError") if (defined($readError));
-        my (undef, $conversionError) = FHEMCMS_AutomaticLayout($bytes);
-        return (undef, "$file: $conversionError") if (defined($conversionError));
-        push(@originals, $bytes);
-    }
-    my @backups;
-    for my $bytes (@originals) {
-        my ($backup, $backupError) = FHEMCMS_CreateMigrationBackup($dataDir, $bytes);
-        return (undef, $backupError) if (defined($backupError));
-        push(@backups, $backup);
-    }
-    my $journal = {backup => $backups[0], draftBackup => $backups[1]};
-    my $error = FHEMCMS_WriteUpgradeFile(File::Spec->catfile($dataDir, 'layout-upgrade.json'),
-        JSON::PP->new->utf8->canonical->encode($journal), 0);
-    return (undef, $error) if (defined($error));
-    return FHEMCMS_FinishLayoutUpgrade($dataDir);
-}
-
-# Das Journal bindet beide Originale. Nach einem Abbruch wird nur derselbe Auftrag fortgesetzt.
-sub FHEMCMS_FinishLayoutUpgrade {
-    my ($dataDir) = @_;
-    my $journalPath = File::Spec->catfile($dataDir, 'layout-upgrade.json');
-    return (undef, 'Umstellungsjournal darf kein Symlink sein') if (-l $journalPath);
-    my ($bytes, $readError) = FHEMCMS_ReadFile($journalPath);
-    return (undef, $readError) if (defined($readError));
-    my $journal = eval { JSON::PP->new->utf8->decode($bytes) };
-    return (undef, 'Ungueltiges Umstellungsjournal; Sicherungen pruefen')
-        if ($@ || ref($journal) ne 'HASH' || keys(%{$journal}) != 2
-            || !exists($journal->{backup}) || !exists($journal->{draftBackup}));
-    my @entries;
-    for my $pair (['config.json', 'backup'], ['draft.json', 'draftBackup']) {
-        my ($file, $key) = @{$pair};
-        my $path = File::Spec->catfile($dataDir, $file);
-        return (undef, "Symlink fuer $file ist nicht erlaubt") if (-l $path);
-        my $backup = $journal->{$key};
-        if ($file eq 'draft.json' && !defined($backup)) {
-            return (undef, 'Entwurf wurde nach Beginn der Umstellung angelegt; Sicherungen pruefen') if (-e $path);
-            next;
-        }
-        return (undef, 'Ungueltige Sicherung im Umstellungsjournal')
-            if (!defined($backup) || ref($backup)
-                || $backup !~ /\Aconfig\.json\.\d{8}-\d{6}(?:-\d+)?\.bak\z/);
-        my $backupPath = File::Spec->catfile($dataDir, $backup);
-        return (undef, 'Umstellungssicherung darf kein Symlink sein') if (-l $backupPath);
-        my ($original, $backupError) = FHEMCMS_ReadFile($backupPath);
-        return (undef, $backupError) if (defined($backupError));
-        my ($target, $conversionError) = FHEMCMS_AutomaticLayout($original);
-        return (undef, $conversionError) if (defined($conversionError));
-        my ($current, $currentError) = FHEMCMS_ReadFile($path);
-        return (undef, $currentError) if (defined($currentError));
-        return (undef, "$file wurde ausserhalb der Umstellung geaendert; Sicherungen pruefen")
-            if ($current ne $original && $current ne $target);
-        push(@entries, {path => $path, original => $original, target => $target});
-    }
-    for my $entry (@entries) {
-        my ($current, $error) = FHEMCMS_ReadFile($entry->{path});
-        return (undef, $error) if (defined($error));
-        next if ($current eq $entry->{target});
-        return (undef, 'Zustand waehrend der Umstellung geaendert; Sicherungen pruefen')
-            if (-l $entry->{path} || $current ne $entry->{original});
-        $error = FHEMCMS_WriteUpgradeFile($entry->{path}, $entry->{target}, 1);
-        return (undef, "$error; Umstellung unvollstaendig, Sicherungen und Journal erhalten") if (defined($error));
-    }
-    for my $entry (@entries) {
-        my ($current, $error) = FHEMCMS_ReadFile($entry->{path});
-        return (undef, defined($error) ? $error : 'Umstellung konnte nicht verifiziert werden')
-            if (defined($error) || $current ne $entry->{target});
-    }
-    return (undef, "Umstellungsjournal konnte nicht entfernt werden: $!") if (!unlink($journalPath));
-    return ({%{$journal}, schemaVersion => 5}, undef);
-}
-
-# Zustandsgebundener Migrations- und Restore-Vertrag.
-sub FHEMCMS_MigrationCommand {
-    my ($dataDir, $action, @args) = @_;
-    return (undef, 'migrationcommit ist ein interner Befehl; bitte Migration / Restore im CMS verwenden')
-        if (!defined($action) || $action eq '');
-    return (undef, 'Unbekannte Migrationsaktion')
-        if (ref($action) || $action !~ /\A(?:migrate|restore)\z/);
-    return (undef, "Migrationsaktion $action erwartet zwei Parameter") if (@args != 2);
-    my ($token, $payload) = @args;
-    return (undef, 'Ungueltige Vorschau-Bestaetigung')
+# Zustandsgebundener Restore-Vertrag.
+sub FHEMCMS_RestoreCommand {
+    my ($dataDir, $token, $backupName) = @_;
+    return (undef, 'Ungueltige Restore-Bestaetigung')
         if (!defined($token) || ref($token) || $token !~ /\A[0-9a-f]{64}\z/);
-    if ($action eq 'restore') {
-        return FHEMCMS_CommitMigrationRestore($dataDir, $payload, $token);
-    }
-    return (undef, 'Migrationsplan ist nicht Base64-kodiert')
-        if (!defined($payload) || ref($payload));
-    return (undef, 'Migrationsplan ist zu gross') if (length($payload) > 2 * $FHEMCMS_MAX_CONFIG_BYTES);
-    return (undef, 'Migrationsplan ist nicht Base64-kodiert')
-        if ($payload !~ /\A[A-Za-z0-9+\/]+={0,2}\z/);
-    my $bytes = decode_base64($payload);
-    return (undef, 'Migrationsplan ist nicht Base64-kodiert') if (encode_base64($bytes, '') ne $payload);
-    return (undef, 'Migrationsplan ist zu gross') if (length($bytes) > $FHEMCMS_MAX_CONFIG_BYTES);
-    my $plan = eval { JSON::PP->new->utf8->decode($bytes) };
-    return (undef, 'Migrationsplan ist kein gueltiges JSON') if ($@ || !defined($plan));
-    return FHEMCMS_CommitLayoutMigration($dataDir, $plan, $token);
-}
-
-# Zustandsgebundene Migration.
-sub FHEMCMS_CommitLayoutMigration {
-    my ($dataDir, $positions, $expectedToken) = @_;
-    return (undef, 'Ungueltige Vorschau-Bestaetigung')
-        if (!defined($expectedToken) || ref($expectedToken) || $expectedToken !~ /\A[0-9a-f]{64}\z/);
-    my ($candidate, $token, $error) = FHEMCMS_PreviewLayoutMigration($dataDir, $positions);
-    return (undef, $error) if (defined($error));
-    return (undef, 'Vorschau ist veraltet; bitte erneut pruefen')
-        if ($token ne $expectedToken);
-
-    my $live = File::Spec->catfile($dataDir, 'config.json');
-    my ($original, $readError) = FHEMCMS_ReadFile($live);
-    return (undef, $readError) if (defined($readError));
-    my $target = JSON::PP->new->utf8->canonical->encode($candidate);
-    return (undef, 'Vorschau ist veraltet; bitte erneut pruefen')
-        if (sha256_hex(length($original) . ':' . $original . length($target) . ':' . $target) ne $expectedToken);
-    my $encoded = JSON::PP->new->utf8->canonical->pretty->encode($candidate);
-    return (undef, 'Konfiguration ist zu gross') if (length($encoded) > $FHEMCMS_MAX_CONFIG_BYTES);
-    return FHEMCMS_ReplaceMigrationLive($dataDir, $original, $encoded);
+    return FHEMCMS_CommitBackupRestore($dataDir, $backupName, $token);
 }
 
 # Atomarer Austausch nur nach verifiziertem Backup und erneuter Zustandspruefung.
-sub FHEMCMS_ReplaceMigrationLive {
+sub FHEMCMS_ReplaceLiveWithRollback {
     my ($dataDir, $original, $encoded) = @_;
     my $live = File::Spec->catfile($dataDir, 'config.json');
     my $draft = File::Spec->catfile($dataDir, 'draft.json');
@@ -4555,9 +4274,9 @@ sub FHEMCMS_ReplaceMigrationLive {
     my ($current, $currentError) = FHEMCMS_ReadFile($live);
     return (undef, $currentError) if (defined($currentError));
     return (undef, 'Vorschau ist veraltet; bitte erneut pruefen') if ($current ne $original);
-    my $tmp = File::Spec->catfile($dataDir, 'config.json.migration.tmp');
+    my $tmp = File::Spec->catfile($dataDir, 'config.json.restore.tmp');
     my $out;
-    return (undef, "Temporaere Migrationsdatei konnte nicht angelegt werden: $!")
+    return (undef, "Temporaere Restore-Datei konnte nicht angelegt werden: $!")
         if (!sysopen($out, $tmp, O_WRONLY | O_CREAT | O_EXCL, 0640));
     binmode($out, ':raw');
     my $written = print {$out} $encoded;
@@ -4565,13 +4284,13 @@ sub FHEMCMS_ReplaceMigrationLive {
     my $closed = close($out);
     if (!$written || !$synced || !$closed) {
         my $reason = "$!";
-        unlink($tmp) or Log3('FHEMCMS', 1, "FHEMCMS: temporaere Migrationsdatei konnte nicht entfernt werden: $!");
-        return (undef, "Migrationsdatei konnte nicht geschrieben werden: $reason");
+        unlink($tmp) or Log3('FHEMCMS', 1, "FHEMCMS: temporaere Restore-Datei konnte nicht entfernt werden: $!");
+        return (undef, "Restore-Datei konnte nicht geschrieben werden: $reason");
     }
 
-    my ($backup, $backupError) = FHEMCMS_CreateMigrationBackup($dataDir, $original);
+    my ($backup, $backupError) = FHEMCMS_CreateRollbackBackup($dataDir, $original);
     if (defined($backupError)) {
-        unlink($tmp) or Log3('FHEMCMS', 1, "FHEMCMS: temporaere Migrationsdatei konnte nicht entfernt werden: $!");
+        unlink($tmp) or Log3('FHEMCMS', 1, "FHEMCMS: temporaere Restore-Datei konnte nicht entfernt werden: $!");
         return (undef, $backupError);
     }
     my $checkError;
@@ -4585,19 +4304,19 @@ sub FHEMCMS_ReplaceMigrationLive {
             : $check ne $original ? 'Vorschau ist veraltet; bitte erneut pruefen' : undef;
     }
     if (defined($checkError)) {
-        unlink($tmp) or Log3('FHEMCMS', 1, "FHEMCMS: temporaere Migrationsdatei konnte nicht entfernt werden: $!");
+        unlink($tmp) or Log3('FHEMCMS', 1, "FHEMCMS: temporaere Restore-Datei konnte nicht entfernt werden: $!");
         return (undef, $checkError);
     }
     if (!rename($tmp, $live)) {
         my $reason = "$!";
-        unlink($tmp) or Log3('FHEMCMS', 1, "FHEMCMS: temporaere Migrationsdatei konnte nicht entfernt werden: $!");
-        return (undef, "Migration konnte nicht gespeichert werden: $reason");
+        unlink($tmp) or Log3('FHEMCMS', 1, "FHEMCMS: temporaere Restore-Datei konnte nicht entfernt werden: $!");
+        return (undef, "Restore konnte nicht gespeichert werden: $reason");
     }
     return ($backup, undef);
 }
 
 # Die Vorschau ist lesend; der Schreibbefehl prueft sie erneut.
-sub FHEMCMS_PreviewMigrationRestore {
+sub FHEMCMS_PreviewBackupRestore {
     my ($dataDir, $backupName) = @_;
     return (undef, undef, FHEMCMS_UpgradePending($dataDir)) if (FHEMCMS_UpgradePending($dataDir));
     return (undef, undef, 'Ungueltiger Backup-Name')
@@ -4629,21 +4348,21 @@ sub FHEMCMS_PreviewMigrationRestore {
     return ($backupBytes, $token, undef, $liveBytes);
 }
 
-sub FHEMCMS_CommitMigrationRestore {
+sub FHEMCMS_CommitBackupRestore {
     my ($dataDir, $backupName, $expectedToken) = @_;
     return (undef, 'Ungueltige Vorschau-Bestaetigung')
         if (!defined($expectedToken) || ref($expectedToken) || $expectedToken !~ /\A[0-9a-f]{64}\z/);
-    my ($backupBytes, $token, $error) = FHEMCMS_PreviewMigrationRestore($dataDir, $backupName);
+    my ($backupBytes, $token, $error) = FHEMCMS_PreviewBackupRestore($dataDir, $backupName);
     return (undef, $error) if (defined($error));
     return (undef, 'Vorschau ist veraltet; bitte erneut pruefen') if ($token ne $expectedToken);
     my ($liveBytes, $readError) = FHEMCMS_ReadFile(File::Spec->catfile($dataDir, 'config.json'));
     return (undef, $readError) if (defined($readError));
     return (undef, 'Vorschau ist veraltet; bitte erneut pruefen')
         if (sha256_hex(length($liveBytes) . ':' . $liveBytes . length($backupBytes) . ':' . $backupBytes) ne $expectedToken);
-    return FHEMCMS_ReplaceMigrationLive($dataDir, $liveBytes, $backupBytes);
+    return FHEMCMS_ReplaceLiveWithRollback($dataDir, $liveBytes, $backupBytes);
 }
 
-sub FHEMCMS_CreateMigrationBackup {
+sub FHEMCMS_CreateRollbackBackup {
     my ($dataDir, $bytes) = @_;
     my $stamp = strftime('%Y%m%d-%H%M%S', localtime());
     my ($name, $path, $out);
@@ -4655,22 +4374,22 @@ sub FHEMCMS_CreateMigrationBackup {
             $created = 1;
             last;
         }
-        return (undef, "Migrationsbackup konnte nicht angelegt werden: $!") if (!$!{EEXIST});
+        return (undef, "Rollback-Sicherung konnte nicht angelegt werden: $!") if (!$!{EEXIST});
     }
-    return (undef, 'Kein freier Name fuer Migrationsbackup') if (!$created);
+    return (undef, 'Kein freier Name fuer Rollback-Sicherung') if (!$created);
     binmode($out, ':raw');
     my $written = print {$out} $bytes;
     my $synced = $written && $out->sync();
     my $closed = close($out);
     if (!$written || !$synced || !$closed) {
         my $reason = "$!";
-        unlink($path) or Log3('FHEMCMS', 1, "FHEMCMS: unvollstaendiges Migrationsbackup konnte nicht entfernt werden: $!");
-        return (undef, "Migrationsbackup konnte nicht geschrieben werden: $reason");
+        unlink($path) or Log3('FHEMCMS', 1, "FHEMCMS: unvollstaendige Rollback-Sicherung konnte nicht entfernt werden: $!");
+        return (undef, "Rollback-Sicherung konnte nicht geschrieben werden: $reason");
     }
     my ($verify, $error) = FHEMCMS_ReadFile($path);
     if (defined($error) || $verify ne $bytes) {
-        unlink($path) or Log3('FHEMCMS', 1, "FHEMCMS: ungueltiges Migrationsbackup konnte nicht entfernt werden: $!");
-        return (undef, defined($error) ? "Migrationsbackup nicht lesbar: $error" : 'Migrationsbackup stimmt nicht ueberein');
+        unlink($path) or Log3('FHEMCMS', 1, "FHEMCMS: ungueltige Rollback-Sicherung konnte nicht entfernt werden: $!");
+        return (undef, defined($error) ? "Rollback-Sicherung nicht lesbar: $error" : 'Rollback-Sicherung stimmt nicht ueberein');
     }
     return ($name, undef);
 }
@@ -4889,9 +4608,6 @@ appear only in the labelled widget preview.</p>
     geprueft. Im BlockingCall-Worker wird pro Host
     eine leere UDP-Nachbarprobe gesendet und anschliessend Linux
     <code>/proc/net/arp</code> gelesen. Es gibt keine automatische Wiederholung.</li>
-    <li><code>set &lt;name&gt; layoutupgrade</code>: stellt aeltere Layoutdaten auf
-    Schema 5 um. Live und vorhandener Entwurf werden getrennt gesichert;
-    Positionen und Groessen werden neu vergeben. Vorher Daten sichern.</li>
     <li><code>set &lt;name&gt; purge &lt;name&gt;</code>: loescht die zugehoerigen
     CMS-Daten, Bilder und Startseite dauerhaft. Der wiederholte Device-Name
     bestaetigt die Loeschung. Anschliessend das FHEM-Device loeschen.

@@ -1,5 +1,5 @@
-import { createMigrationTransport } from './fcui-migration-transport.js';
-import { MigrationController } from './fcui-migration-controller.js';
+import { createBackupRestoreTransport } from './fcui-migration-transport.js';
+import { BackupRestoreController } from './fcui-migration-controller.js';
 
 function element(tag, text) {
   const result = document.createElement(tag);
@@ -7,8 +7,7 @@ function element(tag, text) {
   return result;
 }
 
-/* Sicherungen / Wiederherstellung als Editor-Dialog: Backups laden, prüfen und
-   über den abgesicherten MigrationController wiederherstellen. */
+/* Sicherungen / Wiederherstellung als Editor-Dialog mit Zustandsprüfung. */
 export class Schema5BackupPanel {
   #root;
   #client;
@@ -32,7 +31,7 @@ export class Schema5BackupPanel {
   #createController;
 
   constructor({ root, client, browser = window, onClose, createController }) {
-    if (!root || root.children.length || !client || typeof client.getMigrationBackups !== 'function'
+    if (!root || root.children.length || !client || typeof client.getRestoreBackups !== 'function'
       || !browser || typeof browser.confirm !== 'function' || typeof onClose !== 'function') {
       throw new Error('Dienste und leerer Container für Sicherungen erforderlich');
     }
@@ -42,7 +41,7 @@ export class Schema5BackupPanel {
     this.#onClose = onClose;
     this.#createController = typeof createController === 'function'
       ? createController
-      : () => new MigrationController(createMigrationTransport(client));
+      : () => new BackupRestoreController(createBackupRestoreTransport(client));
     const heading = element('h2', 'Sicherungen / Wiederherstellung');
     const hint = element('p', 'Für eine Wiederherstellung vorher eine vollständige externe Sicherung erstellen und prüfen. '
       + 'Ein vorhandener Entwurf muss veröffentlicht oder verworfen werden. Die ausgewählte Sicherung ersetzt den Live-Stand; '
@@ -135,7 +134,7 @@ export class Schema5BackupPanel {
     this.#select.replaceChildren();
     this.#setBusy(true);
     try {
-      const names = await this.#client.getMigrationBackups();
+      const names = await this.#client.getRestoreBackups();
       if (this.#closed) return;
       for (const name of names) {
         const option = element('option', name);

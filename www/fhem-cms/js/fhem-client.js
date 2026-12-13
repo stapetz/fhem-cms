@@ -501,8 +501,11 @@ export class FhemClient {
   async getLayoutFormat() {
     const text = await this.command(`get ${this.cmsDevice} layoutformat`);
     const result = await this.parseJsonResult(text, 'Das Layoutformat konnte nicht gelesen werden');
+    if (result?.schemaVersion === 4) {
+      throw new Error('Layoutformat 4 wird nicht mehr unterstützt');
+    }
     if (!result || typeof result !== 'object' || Array.isArray(result)
-      || ![4, 5, 6, 7].includes(result.schemaVersion)
+      || ![5, 6, 7].includes(result.schemaVersion)
       || (result.schemaVersion >= 6 && result.freeform !== true)
       || (result.schemaVersion === 7 && result.widgetTree !== true)
       || (result.widgetTree !== undefined && typeof result.widgetTree !== 'boolean')) {
@@ -512,42 +515,6 @@ export class FhemClient {
     this.freeformSupported = result.freeform === true || result.schemaVersion >= 6;
     this.widgetTreeSupported = result.widgetTree === true;
     return result.schemaVersion;
-  }
-
-  async upgradeLayout() {
-    const text = await this.command(`set ${this.cmsDevice} layoutupgrade`);
-    const result = await this.parseJsonResult(text, 'Die Umstellung wurde nicht bestätigt');
-    if (!result || typeof result !== 'object' || Array.isArray(result) || result.schemaVersion !== 5
-      || ![result.backup, result.draftBackup].every((name) => name === null
-        || (typeof name === 'string' && BACKUP_NAME.test(name)))) {
-      throw new Error('Ungültige Bestätigung der Umstellung; Zustand und Sicherungen prüfen');
-    }
-    await this.getVersion5State();
-    return result;
-  }
-
-  async getMigrationSource() {
-    const text = await this.command(`get ${this.cmsDevice} migrationstate`);
-    const source = await this.parseJsonResult(text, 'Die Migrationsquelle konnte nicht gelesen werden');
-    if (!source || typeof source !== 'object' || Array.isArray(source)
-      || !/^[0-9]{1,6}$/.test(String(source.schemaVersion)) || Number(source.schemaVersion) !== 4
-      || !Array.isArray(source.pages)) {
-      throw new Error('Unerwartete Antwort für die Migrationsquelle');
-    }
-    return source;
-  }
-
-  async previewMigration(positions) {
-    const text = await this.command(
-      `get ${this.cmsDevice} migrationpreview ${toBase64(JSON.stringify(positions))}`);
-    const result = await this.parseJsonResult(text, 'Die Migrationsvorschau konnte nicht geprüft werden');
-    if (!result || typeof result !== 'object' || !result.config || !result.source
-      || result.config.schemaVersion !== 5 || Number(result.source.schemaVersion) !== 4
-      || typeof result.token !== 'string'
-      || !STATE_TOKEN.test(result.token)) {
-      throw new Error('Unerwartete Antwort für die Migrationsvorschau');
-    }
-    return result;
   }
 
   async getVersion5State() {
@@ -583,6 +550,29 @@ export class FhemClient {
       throw new Error('FHEM lieferte einen ungültigen Netzwerkinventar-Zustand');
     }
     return result;
+  }
+
+  async updateNetworkDevice(device) {
+    if (this.demoMode) throw new Error('Netzwerkgeräte können in der Demo nicht bearbeitet werden');
+    const roles = ['gateway','switch','ap','server','nas','iot','camera','printer','client','unknown'];
+    if (!device || typeof device !== 'object' || Array.isArray(device)
+      || typeof device.mac !== 'string' || !/^(?:[0-9a-f]{2}:){5}[0-9a-f]{2}$/i.test(device.mac)
+      || typeof device.customName !== 'string' || device.customName.length > 64
+      || /[\x00-\x1f\x7f]/.test(device.customName)
+      || !roles.includes(device.role) || !['lan','wlan','unknown'].includes(device.connectionType)
+      || (device.parentMac !== '' && (typeof device.parentMac !== 'string'
+        || !/^(?:[0-9a-f]{2}:){5}[0-9a-f]{2}$/i.test(device.parentMac)
+        || device.parentMac.toUpperCase() === device.mac.toUpperCase()))
+      || (!device.parentMac && device.connectionType !== 'unknown')) {
+      throw new Error('Ungültige Gerätezuordnung');
+    }
+    const payload = {
+      mac:device.mac.toUpperCase(),customName:device.customName,role:device.role,
+      connectionType:device.connectionType,parentMac:device.parentMac?.toUpperCase?.() || '',
+    };
+    const result = await this.command(`set ${this.cmsDevice} updateNetworkDevice ${toBase64(JSON.stringify(payload))}`);
+    if (result) throw new Error(result);
+    return this.getNetworkMap();
   }
 
   async scanNetwork(widgetId, source) {
@@ -683,15 +673,18 @@ export class FhemClient {
     return list.filter((name) => typeof name === 'string' && BACKUP_NAME.test(name));
   }
 
-  async previewMigrationRestore(name) {
+  async previewBackupRestore(name) {
     if (typeof name !== 'string' || !BACKUP_NAME.test(name)) {
       throw new Error('Ungültiger Backup-Name');
     }
-    const text = await this.command(`get ${this.cmsDevice} migrationrestorepreview ${name}`);
+    const text = await this.command(`get ${this.cmsDevice} restorereview ${name}`);
     const result = await this.parseJsonResult(text, 'Die Wiederherstellungsvorschau konnte nicht gelesen werden');
+    if (Number(result?.backup?.schemaVersion) < 5) {
+      throw new Error('Dieses Backup verwendet ein nicht mehr unterstütztes Layoutformat');
+    }
     const isSupported = (config) => config && typeof config === 'object' && !Array.isArray(config)
       && /^[0-9]{1,6}$/.test(String(config.schemaVersion))
-      && Number(config.schemaVersion) >= 1
+      && Number(config.schemaVersion) >= 5
       && Number(config.schemaVersion) <= (this.widgetTreeSupported ? 7 : this.freeformSupported ? 6 : 5);
     if (!result || typeof result !== 'object' || Array.isArray(result)
       || !isSupported(result.live) || !isSupported(result.backup)
@@ -701,8 +694,8 @@ export class FhemClient {
     return result;
   }
 
-  async getMigrationBackups() {
-    const text = await this.command(`get ${this.cmsDevice} migrationbackups`);
+  async getRestoreBackups() {
+    const text = await this.command(`get ${this.cmsDevice} restorebackups`);
     const list = await this.parseJsonResult(text, 'Die Backup-Liste konnte nicht gelesen werden');
     if (!Array.isArray(list) || list.some((name) => typeof name !== 'string' || !BACKUP_NAME.test(name))) {
       throw new Error('Unerwartete Antwort für die Backup-Liste');
@@ -849,6 +842,35 @@ export class FhemClient {
       }
       return result;
     }
+  }
+
+  async getFritzSmartDevices() {
+      const text = await this.command('jsonlist2 TYPE=FritzSmart');
+      let result;
+      try { result = JSON.parse(text); } catch { throw new Error('FHEM lieferte keine gültige FritzSmart-Geräteliste'); }
+      if (!result || typeof result !== 'object' || !Array.isArray(result.Results) || result.Results.length > 32) {
+        throw new Error('FHEM lieferte eine ungültige FritzSmart-Geräteliste');
+      }
+      return result.Results.flatMap(item => {
+        if (!item || !isValidName(item.Name) || item.Internals?.TYPE !== 'FritzSmart') return [];
+        const def = typeof item.Internals.DEF === 'string' ? item.Internals.DEF : '';
+        const host = typeof item.Internals.HOST === 'string' ? item.Internals.HOST
+          : /^[A-Za-z0-9.-]{1,253}$/.test(def) ? def : '';
+        const model = typeof item.Internals.MODEL === 'string' && item.Internals.MODEL.length <= 128
+          ? item.Internals.MODEL : '';
+        return [{name:item.Name,host,model}];
+      });
+    }
+
+  async getFritzSmartMesh(deviceName) {
+      if (!isValidName(deviceName)) throw new Error('Ungültiges FritzSmart-Device');
+      const devices = await this.getFritzSmartDevices();
+      if (!devices.some(device => device.name === deviceName)) throw new Error('FritzSmart-Device nicht gefunden');
+      const html = await this.command(`get ${deviceName} meshInfo`);
+      if (typeof html !== 'string' || html.length > 131072 || !/<table\b/i.test(html)) {
+        throw new Error('FRITZ!Box lieferte keine gültige Mesh-Übersicht');
+      }
+      return {sourceDevice:deviceName,sourceHost:devices.find(device => device.name === deviceName)?.host || '',html};
   }
 
   async logReadings(device, source = 'auto') {

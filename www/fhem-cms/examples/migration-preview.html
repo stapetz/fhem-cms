@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>CMS umstellen / Sicherungen</title>
+  <title>CMS-Sicherungen</title>
   <link rel="stylesheet" href="../css/fhem-cms.css">
   <style>
     /* Seitenstil im CMS-Design: nutzt die Farbvariablen aus fhem-cms.css. */
@@ -70,22 +70,14 @@
 </head>
 <body>
   <main>
-    <h1>CMS umstellen</h1>
-    <p>Alle Widgets bleiben mit ihren Einstellungen auf den jeweiligen Seiten erhalten.
-      Live und ein vorhandener Entwurf werden getrennt gesichert und auf 12 Spalten
-      umgestellt. Positionen und Größen werden neu vergeben und können danach im
-      Editor angepasst werden. Medien und bestehende Sicherungen bleiben unverändert.</p>
-    <form id="device-form" class="cms-card">
+    <h1>CMS-Sicherungen</h1>
+    <p>Vor einer Wiederherstellung eine vollständige externe Sicherung erstellen und prüfen.
+      Ein vorhandener Entwurf muss veröffentlicht oder verworfen werden.</p>
+    <section class="cms-card">
       <label>CMS-Device <input id="device" required maxlength="128" autocomplete="off"></label>
-      <button class="cms-button" id="upgrade" type="submit">Jetzt umstellen</button>
-      <p id="status" role="status">Die Umstellung startet erst beim Klick auf „Jetzt umstellen“.</p>
-      <a id="open-cms" hidden>CMS-Editor öffnen</a>
-    </form>
+    </section>
     <details class="cms-card">
       <summary>Sicherungen / Wiederherstellung</summary>
-      <p>Für eine Wiederherstellung vorher eine vollständige externe Sicherung erstellen
-        und prüfen. Ein vorhandener Entwurf muss veröffentlicht oder verworfen werden.
-        Live- und Entwurfssicherungen sind getrennte Dateien; Namen nach der Umstellung notieren.</p>
       <button class="cms-button" id="load-backups" type="button">Backups laden</button>
       <label>Backup <select id="backup" disabled></select></label>
       <button class="cms-button" id="preview-backup" type="button" disabled>Backup prüfen</button>
@@ -100,6 +92,6 @@
     </details>
   </main>
   <script type="module" src="../js/fcui-migration-preview.js?v=0.5.4"
-    onerror="document.getElementById('status').textContent='Fehler: CMS-Umstellung konnte nicht geladen werden.'"></script>
+    onerror="document.getElementById('backup-status').textContent='Fehler: Sicherungsverwaltung konnte nicht geladen werden.'"></script>
 </body>
 </html>

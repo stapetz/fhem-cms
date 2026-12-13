@@ -148,14 +148,6 @@ export class CmsPage {
     this.publishButton = this.button('Veröffentlichen', () => this.publish());
     this.discardButton = this.button('Entwurf verwerfen', () => this.discard());
     this.backupsButton = this.button('Backups …', () => this.showBackups());
-    this.migrationButton = this.button('Jetzt umstellen', () => this.upgradeLayout());
-    this.upgradeNotice = document.createElement('section');
-    this.upgradeNotice.hidden = VIEW_MODE;
-    this.upgradeMessage = document.createElement('p');
-    this.upgradeMessage.setAttribute('role', 'status');
-    this.upgradeMessage.textContent = 'Neues 12-Spalten-Layout: Widgets und Einstellungen bleiben erhalten. '
-      + 'Live und Entwurf werden getrennt gesichert und umgestellt; Positionen danach manuell anpassen.';
-    this.upgradeNotice.append(this.upgradeMessage, this.migrationButton);
     this.purgeButton = this.button('Daten löschen …', () => this.showPurgeDialog());
     this.showGrid = !VIEW_MODE && readGridPreference(window, this.client,
       (message) => { this.statusLine.textContent = message; });
@@ -252,7 +244,7 @@ export class CmsPage {
     this.grid.setAttribute('aria-label', 'Widgets');
     this.grid.setAttribute('aria-live', 'polite');
 
-    shell.append(this.upgradeNotice, this.toolbar, this.grid);
+    shell.append(this.toolbar, this.grid);
   }
 
   button(label, onClick) {
@@ -1886,27 +1878,6 @@ export class CmsPage {
     }
   }
 
-  async upgradeLayout() {
-    if (this.upgrading || this.stopped) return;
-    this.upgrading = true;
-    this.migrationButton.disabled = true;
-    this.toolbar.inert = true;
-    this.grid.inert = true;
-    this.upgradeMessage.textContent = 'Live und Entwurf werden gesichert und umgestellt …';
-    try {
-      await this.flushLayout();
-      await this.flushDraftWrites();
-      if (this.stopped) return;
-      this.stop();
-      await this.client.upgradeLayout();
-      window.location.reload();
-    } catch (error) {
-      this.stop();
-      this.upgradeMessage.textContent = `Umstellung nicht bestätigt: ${error.message}. `
-        + 'Zustand und Sicherungen prüfen, dann Seite neu laden. Die Bearbeitung bleibt gesperrt.';
-    }
-  }
-
   setDraft(value) {
     this.hasDraft = value;
     this.publishButton.disabled = !value;
@@ -2097,9 +2068,8 @@ export class CmsPage {
   }
 }
 
-export async function startCmsDevice(client, startLegacy, startSchema5) {
+export async function startCmsDevice(client, startSchema5) {
   const format = await client.getLayoutFormat();
-  if (format === 4) return startLegacy();
   if ([5, 6, 7].includes(format) && typeof startSchema5 === 'function') return startSchema5();
   throw new Error(`Layoutformat ${format} kann hier nicht bearbeitet oder angezeigt werden`);
 }
@@ -2111,10 +2081,14 @@ async function startSchema5Device(client, shell, card, isSuspended) {
   if (isSuspended()) return;
   const liveClient = new FhemClient(client.cmsDevice, client.endpoint);
   const services = {...createSchema5WidgetServices(client), actionsAllowed:VIEW_MODE && !PREVIEW_MODE,
-    networkMapScanAllowed:!PREVIEW_MODE && !SETTINGS_PREVIEW && !client.demoMode};
+    networkMapScanAllowed:!PREVIEW_MODE && !SETTINGS_PREVIEW && !client.demoMode,
+    networkMapEditAllowed:!PREVIEW_MODE && !SETTINGS_PREVIEW && !client.demoMode};
   if (!PREVIEW_MODE && !SETTINGS_PREVIEW && !client.demoMode) {
     services.getNetworkMap = () => client.getNetworkMap();
     services.scanNetwork = widgetId => client.scanNetwork(widgetId, VIEW_MODE ? 'live' : 'draft');
+    services.updateNetworkDevice = device => client.updateNetworkDevice(device);
+    services.getFritzSmartDevices = () => client.getFritzSmartDevices();
+    services.getFritzSmartMesh = deviceName => client.getFritzSmartMesh(deviceName);
   }
   if (!VIEW_MODE) {
     const root = document.createElement('section');
@@ -2182,13 +2156,7 @@ async function initializeCms() {
   window.addEventListener('pageshow', onPageShow);
   try {
     const client = new FhemClient(cmsDevice);
-    await startCmsDevice(client, () => {
-      if (suspended) return;
-      const page = new CmsPage(cmsDevice, shell, card, client.adminMenuEnabled);
-      const started = page.start();
-      removeStartupListeners();
-      return started;
-    }, async () => {
+    await startCmsDevice(client, async () => {
       if (suspended) return;
       await startSchema5Device(client, shell, card, () => suspended);
       if (!suspended) removeStartupListeners();

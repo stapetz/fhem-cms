@@ -52,7 +52,7 @@ Tablet oder Wanddisplay bedienen. Die wichtigsten Prinzipien sind:
 - Destruktive Aktionen beschreiben ihre konkrete Auswirkung und verwenden den
   für den jeweiligen freigegebenen Ablauf festgelegten Bestätigungsweg. Die
   allgemeine UX-Regel ist keine Erlaubnis, einen bereits abgestimmten Ablauf
-  wie `layoutupgrade` eigenmächtig zu verändern.
+  eigenmächtig zu verändern.
 
 ### Touch, Tastatur und responsive Darstellung
 
