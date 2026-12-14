@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-14",
+  "version": "1.57.4-dev",
+  "title": "Netzwerkkarte: HTTP-Dienste in HTTPS-Ansicht",
+  "changes": [
+    "HTTP-Dienste oeffnen in einer HTTPS-Ansicht im neuen Tab statt im blockierten Dialog.",
+    "Der Diensteintrag kuendigt diesen Rueckfall an."
+  ]
+}

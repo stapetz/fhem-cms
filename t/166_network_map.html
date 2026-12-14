@@ -6,7 +6,7 @@
 <link rel="stylesheet" href="../www/fhem-cms/css/fhem-cms.css">
 <pre id="result">RUNNING</pre>
 <script type="module">
-import { appSuggestions, buildNetworkDocumentation, loadRemoteAppCatalog, matchFhemNetworkDevices, parseFritzSmartMesh, scanAgeText } from '../www/fhem-cms/components/cms-network-map.js';
+import { appSuggestions, buildNetworkDocumentation, loadRemoteAppCatalog, matchFhemNetworkDevices, parseFritzSmartMesh, scanAgeText, serviceLaunchMode } from '../www/fhem-cms/components/cms-network-map.js';
 const output = document.querySelector('#result');
 let checks = 0;
 let phase = 'fixture startup';
@@ -424,6 +424,15 @@ try {
     && launchedService.querySelector('.service-fallback[rel="noopener noreferrer"]'),
     'opens a modal only on click with an isolated iframe and new-tab fallback');
   const serviceCloses = launchedService.querySelectorAll('.cms-close-button');
+  const launch = (openMode,url,embeddable,protocol) => serviceLaunchMode({openMode,url,embeddable},protocol);
+  check(launch('modal','http://192.168.1.10/',undefined,'http:') === 'modal'
+    && launch('modal','http://192.168.1.10/',undefined,'https:') === 'tab'
+    && launch('smart','http://192.168.1.10/',true,'https:') === 'tab'
+    && launch('modal','https://192.168.1.10/',undefined,'https:') === 'modal'
+    && launch('smart','https://192.168.1.10/',true,'https:') === 'modal'
+    && launch('smart','https://192.168.1.10/',false,'https:') === 'tab'
+    && launch('tab','https://192.168.1.10/',true,'https:') === 'tab',
+    'an HTTP service is never embedded into an HTTPS view; other modes keep their meaning');
   const serviceCloseBox = serviceCloses[0]?.getBoundingClientRect();
   check(serviceCloses.length === 1 && serviceCloses[0].matches('.detail-header [data-service-close]')
     && serviceCloseBox.width >= 47.5 && serviceCloseBox.height >= 47.5
@@ -436,6 +445,21 @@ try {
     'the service dialog uses the shared detail header with exactly one close X');
   launchedService.querySelector('[data-service-close]').click();
   await until(() => !launchedService.querySelector('iframe'));
+  await editorMap.updateComplete;
+  check(!persistedService.querySelector('[data-service-mixed]'), 'no mixed-content hint on a matching scheme');
+  editorMap.pageProtocol = 'https:';
+  await editorMap.updateComplete;
+  let mixedOpened;
+  const openBeforeMixed = window.open;
+  window.open = (url,target,features) => { mixedOpened = {url,target,features}; return null; };
+  persistedService.querySelector('.service-item .service-heading button').click();
+  await settle();
+  window.open = openBeforeMixed;
+  check(persistedService.querySelector('[data-service-mixed]')?.textContent.includes('neuen Tab')
+    && mixedOpened?.target === '_blank' && mixedOpened.features.includes('noopener')
+    && !launchedService.open && !launchedService.querySelector('iframe'),
+    'in an HTTPS view an HTTP service announces and uses a new tab instead of a blocked iframe');
+  editorMap.pageProtocol = location.protocol;
   await editorMap.updateComplete;
   check(!launchedService.open && !launchedService.querySelector('iframe') && persistedService.open,
     'closing the modal removes its iframe while preserving the device editor');

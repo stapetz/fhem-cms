@@ -137,6 +137,16 @@ Dialog und bei `embeddable: false` direkt einen neuen Tab. Wird die URL eines
 Eintrags geändert, verwirft der Dialog dessen Metadaten und die Bestätigung.
 `faviconUrl` wird nur gespeichert, nicht geladen: ohne Klick ruft der Browser
 weiterhin keine Geräteadresse auf.
+Mixed Content (Refs #372): `serviceLaunchMode(service, pageProtocol)`
+bestimmt den tatsächlichen Start. Läuft das CMS über HTTPS und ist die
+Dienst-URL `http:`, würde der Browser das Iframe blockieren; der Dienst
+öffnet dann unabhängig vom Startmodus in einem neuen Tab, und der Eintrag
+kündigt das an (`[data-service-mixed]`). `pageProtocol` ist eine
+Komponenten-Eigenschaft (Standard `location.protocol`), damit der Fall ohne
+HTTPS-Testserver prüfbar ist. Unverändert offen ist die Entscheidung, ob
+„Dialog“ und „Smart“ bei unbekannter Einbettbarkeit weiter den Dialog
+versuchen (Stand) oder wie im Storytext nur bei positivem Beleg.
+
 Die Herkunft ist je Dienst sichtbar (Refs #368): Einträge mit
 Erkennungsmetadaten tragen „Automatisch erkannt“ (`[data-service-meta]`),
 alle übrigen „Manuell eingetragen“ (`[data-service-origin]`). Das gilt auch

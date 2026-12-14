@@ -52,6 +52,16 @@ function normalizedManualService(service) {
   } catch { return null; }
 }
 
+// Eine HTTP-Oberfläche lässt sich in der HTTPS-Ansicht des CMS nicht einbetten (Mixed Content).
+const mixedContent = (service, pageProtocol) => pageProtocol === 'https:' && /^http:/i.test(service?.url || '');
+
+// Tatsächlicher Start eines bestätigten Dienstes: 'tab' oder 'modal'.
+export function serviceLaunchMode(service, pageProtocol = globalThis.location?.protocol) {
+  if (service.openMode === 'tab' || mixedContent(service,pageProtocol)) return 'tab';
+  if (service.openMode === 'smart') return service.embeddable === false ? 'tab' : 'modal';
+  return 'modal';
+}
+
 const APP_CATALOG_URL = 'https://raw.githubusercontent.com/homarr-labs/dashboard-icons/main/tree.json';
 const APP_ICON_CDN = 'https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/';
 const APP_CATALOG_KEY = 'fhem-cms:service-app-catalog:v1';
@@ -541,7 +551,7 @@ export class FHEMCMSNetworkMap extends LitElement {
     appSearchTarget:{state:true}, appCatalog:{state:true}, appCatalogStatus:{state:true},
     editConnectionType:{state:true}, editParentMac:{state:true}, deviceError:{state:true}, deviceSaving:{state:true},
     editTitle:{state:true}, editShowTitle:{state:true}, editSubnet:{state:true}, error:{state:true},
-    scanning:{state:true}, scanMessage:{state:true}, scanError:{state:true},
+    scanning:{state:true}, scanMessage:{state:true}, scanError:{state:true}, pageProtocol:{state:true},
   };
 
   #resizeObserver;
@@ -753,6 +763,7 @@ export class FHEMCMSNetworkMap extends LitElement {
     this.editSubnet = '';
     this.error = '';
     this.scanning = false;
+    this.pageProtocol = globalThis.location?.protocol || '';
     this.scanMessage = '';
     this.scanError = '';
     this.panGesture = null;
@@ -1300,8 +1311,7 @@ export class FHEMCMSNetworkMap extends LitElement {
       this.serviceError = 'Nur ausdrücklich bestätigte HTTP(S)-URLs können geöffnet werden.';
       return;
     }
-    const mode = valid.openMode === 'smart' ? valid.embeddable === false ? 'tab' : 'modal' : valid.openMode;
-    if (mode === 'tab') {
+    if (serviceLaunchMode(valid,this.pageProtocol) === 'tab') {
       this.#openServiceTab(valid);
       return;
     }
@@ -1668,6 +1678,8 @@ export class FHEMCMSNetworkMap extends LitElement {
                       service.embeddable === false ? 'Einbettung laut Antwortkopf blockiert' : '']
                       .filter(Boolean).join(' · ')}</div>`
                     : html`<div class="service-note" data-service-origin>Manuell eingetragen</div>`}
+                  ${service.openMode !== 'tab' && mixedContent(service,this.pageProtocol)
+                    ? html`<div class="service-note" data-service-mixed>Öffnet in einem neuen Tab: Eine HTTP-Seite lässt sich in der HTTPS-Ansicht des CMS nicht einbetten.</div>` : ''}
                   ${canEdit ? html`<div class="service-editor">
                     <label>Dienstname<input name="serviceName" maxlength="64" .value=${service.name}
                       @input=${event => this.#updateManualService(service.id,'name',event.currentTarget.value)}></label>
