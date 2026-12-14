@@ -650,13 +650,14 @@ export class FHEMCMSNetworkMap extends LitElement {
     dialog[data-device-dialog], dialog[data-service-dialog] {
       -webkit-backdrop-filter:blur(12px); backdrop-filter:blur(12px); }
     dialog[data-device-dialog][open], dialog[data-service-dialog][open] { display:flex; flex-direction:column; }
-    dialog[data-device-dialog] form { display:flex; flex:1; flex-direction:column; gap:0; min-height:0; }
+    /* Kein flex:1 (Basis 0): In Safari fällt ein Dialog mit inhaltsabhängiger Höhe sonst auf null Höhe zusammen. */
+    dialog[data-device-dialog] form { display:flex; flex:0 1 auto; flex-direction:column; gap:0; min-height:0; }
     .detail-header { display:flex; flex:none; align-items:center; justify-content:space-between; gap:12px;
       padding:12px 16px; border-bottom:1px solid rgba(128,128,128,.25); }
     .detail-heading { display:grid; gap:2px; min-width:0; }
     .detail-header h3 { margin:0; font-size:1.25rem; line-height:1.2; text-align:left; overflow-wrap:anywhere; }
     .detail-subtitle { margin:0; color:var(--cms-muted,#a5c9b2); font-size:.9rem; overflow-wrap:anywhere; }
-    .detail-body { display:grid; flex:1; align-content:start; gap:16px; min-height:0; padding:16px; overflow:auto;
+    .detail-body { display:grid; flex:0 1 auto; align-content:start; gap:16px; min-height:0; padding:16px; overflow:auto;
       overscroll-behavior:contain; container-type:inline-size; }
     .detail-card { display:grid; gap:.75rem; min-width:0; ${unsafeCSS(detailCardCss)} }
     .detail-card > h4 { margin:0; font-size:1rem; }
@@ -734,10 +735,12 @@ export class FHEMCMSNetworkMap extends LitElement {
     .summary-actions { display:flex; flex:none; gap:4px; }
     .node-logo { pointer-events:none; }
     dialog[data-service-dialog] { width:min(96vw,1100px); height:min(92dvh,820px); padding:0; }
-    .service-content { display:grid; flex:1; grid-template-rows:minmax(0,1fr) auto; gap:12px; min-height:0; padding:16px; }
-    .service-content iframe { display:block; width:100%; height:100%; min-height:0; border:1px solid var(--cms-frame,#7f8c84);
-      border-radius:8px; background:var(--cms-bg,#17231e); }
-    .service-fallback { overflow-wrap:anywhere; }
+    /* Flex statt Grid mit height:100%: Safari löst die Prozenthöhe des Iframes sonst gegen den ganzen Bereich auf
+       und schiebt es über den Tab-Link. Der Dienstdialog hat eine feste Höhe, daher ist die Basis 0 hier sicher. */
+    .service-content { display:flex; flex:1 1 0; flex-direction:column; gap:12px; min-height:0; padding:16px; }
+    .service-content iframe { display:block; flex:1 1 0; box-sizing:border-box; width:100%; min-height:0;
+      border:1px solid var(--cms-frame,#7f8c84); border-radius:8px; background:var(--cms-bg,#17231e); }
+    .service-fallback { flex:none; overflow-wrap:anywhere; }
     .check { display:flex; align-items:center; gap:8px; }
     .actions { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:8px; }
     .actions button { min-width:96px; }

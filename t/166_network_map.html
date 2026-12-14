@@ -530,6 +530,10 @@ try {
     && detailHeader.getBoundingClientRect().top >= dialogBox.top - 1
     && savePosition.bottom <= dialogBox.bottom + 1 && savePosition.top >= detailBody.getBoundingClientRect().bottom - 1,
     'the device dialog keeps header and save footer fixed while only the detail body scrolls');
+  check(getComputedStyle(probeDialog.querySelector('form')).flexBasis === 'auto'
+    && getComputedStyle(detailBody).flexBasis === 'auto' && dialogBox.height > 200
+    && detailBody.getBoundingClientRect().height > 100,
+    'the content-sized device dialog uses no zero flex basis, which collapses it to a line in Safari');
   detailBody.scrollTop = detailBody.scrollHeight;
   const probePosition = probeButton.getBoundingClientRect();
   check(probePosition.bottom <= detailBody.getBoundingClientRect().bottom + 1
@@ -866,7 +870,8 @@ try {
     && linkedDialog.querySelector('[name=routerRefreshMinutes]').value === '30'
     && !linkedDialog.querySelector('[name=routerRefreshMinutes]').disabled,
     'the configuration dialog preselects the linked FritzSmart device and its interval');
-  check(linkedStyle.borderTopLeftRadius === '16px' && linkedStyle.paddingTop === '20px'
+  check(linkedStyle.borderTopLeftRadius === '16px'
+    && linkedStyle.paddingTop === (matchMedia('(max-width:560px)').matches ? '16px' : '20px')
     && getComputedStyle(linkedDialog.querySelector('[name=title]')).borderTopLeftRadius === '8px'
     && linkedDialog.querySelectorAll('.cms-close-button').length === 1,
     'the configuration dialog uses the common dialog frame and field shape');
@@ -977,7 +982,10 @@ try {
 
   mapStage.querySelector('[data-reset]').click();
   await map.updateComplete;
-  check(typeof Touch === 'function' && typeof TouchEvent === 'function', 'the browser under test can synthesize touch events');
+  // Desktop-WebKit kennt Touch, kann es aber nicht konstruieren; dort entfällt nur dieser synthetische Abschnitt.
+  const canTouch = (() => { try { return Boolean(new Touch({identifier:0,target:document.body})); } catch { return false; } })();
+  check(canTouch || !/Chrome\//.test(navigator.userAgent), 'Chrome under test can synthesize touch events');
+  if (canTouch) {
   const touchBox = svg.getBoundingClientRect();
   const touchTarget = map.shadowRoot.querySelector('.device-node');
   const fingers = points => points.map(([clientX,clientY],identifier) => new Touch({identifier,target:touchTarget,clientX,clientY}));
@@ -1037,6 +1045,7 @@ try {
   touch('touchend',[]);
   await map.updateComplete;
   check(view(svg).join() === afterLift.join(), 'three fingers do not move the map');
+  }
   mapStage.querySelector('[data-reset]').click();
   await map.updateComplete;
 

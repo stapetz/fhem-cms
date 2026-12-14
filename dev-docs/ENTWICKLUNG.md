@@ -86,6 +86,23 @@ der Kandidaten die Option „(nicht verfügbar)“, wodurch ohne `.selected`
 „Keine FRITZ!Box verknüpft“ erschien, obwohl die Verknüpfung bestand
 (gespeichert wurde stets der Zustand, nicht die Anzeige).
 
+Safari (Befund Stefan, 2026-12-14, Refs #371): Der Gerätedialog erschien
+nur als Strich. Ursache: Der Dialog ist inhaltsabhängig hoch
+(`height:fit-content`), Formular und `[data-detail-body]` hatten aber
+`flex:1` (Basis 0) mit `min-height:0`. Chromium behandelt die Basis bei
+unbestimmter Containerhöhe als Inhaltshöhe, WebKit nimmt 0, der Dialog
+schrumpft auf seinen Rahmen. Beide verwenden jetzt `flex:0 1 auto`: Die
+Höhe folgt dem Inhalt und schrumpft erst an `max-height`, dann scrollt der
+Detailbereich. Im Dienstdialog überdeckte in WebKit zusätzlich das Iframe
+(`height:100%` in einer Grid-Zeile) den Tab-Link; `.service-content` ist
+jetzt eine Flex-Spalte. Regel für neue Dialoge: `flex:1` nur in Containern
+mit fester Höhe. Geprüft mit Playwright-WebKit 1.47.2 (WebKit 18, in einem
+temporären Ordner außerhalb des Repos, nicht Teil der CI): Vorher
+Dialoghöhe 2 px, danach in WebKit und Chrome identische Maße; die ganze
+Fixture `t/166_network_map.html` läuft in WebKit bei 1440, 820 und 390 px
+durch (der synthetische Touch-Abschnitt entfällt dort, weil Desktop-WebKit
+`Touch` nicht konstruieren kann). Echtes Safari bleibt Stefans Abnahme.
+
 Alle drei Dialoge des Widgets teilen Rahmen und Feldform der übrigen
 CMS-Dialoge (`--cms-border`, Radius 1rem, Felder .5rem, Ziele 48 px). Der
 Dienstdialog `[data-service-dialog]` nutzt denselben `.detail-header`; der
