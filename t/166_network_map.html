@@ -386,6 +386,9 @@ try {
   check(editorMap.editServices.length === 1 && editorMap.editServices[0].confirmed
     && editorMap.editServices[0].openMode === 'modal',
     'adds a manually confirmed absolute URL with its selected launch mode');
+  check(serviceDialog.querySelector('.service-item [data-service-origin]')?.textContent === 'Manuell eingetragen'
+    && !serviceDialog.querySelector('.service-item [data-service-meta]'),
+    'labels a manually entered service as user input');
   serviceDialog.querySelector('button[type=submit]').click();
   await settle();
   check(savedDevice.services?.[0]?.url === `${location.origin}${location.pathname}`
@@ -523,6 +526,8 @@ try {
     && probeDialog.querySelector('[data-probe-status]').textContent.includes('2 Web-Oberflächen erkannt, davon 2 neu')
     && probeDialog.querySelectorAll('.service-item [name=serviceMode]')[0].value === 'smart',
     'refreshes the service list in the open dialog after detection');
+  check(!probeDialog.querySelector('.service-item [data-service-origin]'),
+    'detected services are not labelled as manual entries');
   const detectedMeta = probeDialog.querySelector('[data-service-meta]').textContent;
   check(detectedMeta.includes('Automatisch erkannt') && detectedMeta.includes('nginx')
     && detectedMeta.includes('Einbettung laut Antwortkopf blockiert')

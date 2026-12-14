@@ -137,6 +137,10 @@ Dialog und bei `embeddable: false` direkt einen neuen Tab. Wird die URL eines
 Eintrags geändert, verwirft der Dialog dessen Metadaten und die Bestätigung.
 `faviconUrl` wird nur gespeichert, nicht geladen: ohne Klick ruft der Browser
 weiterhin keine Geräteadresse auf.
+Die Herkunft ist je Dienst sichtbar (Refs #368): Einträge mit
+Erkennungsmetadaten tragen „Automatisch erkannt“ (`[data-service-meta]`),
+alle übrigen „Manuell eingetragen“ (`[data-service-origin]`). Das gilt auch
+für einen erkannten Dienst, dessen URL der Nutzer geändert hat.
 
 „Web-UI automatisch erkennen“ ist eine ausschließlich nutzerinitiierte
 Ausnahme vom Grundsatz „keine Dienstsuche“ (Entscheidung Stefan, 2026-12-13):

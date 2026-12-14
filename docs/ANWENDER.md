@@ -137,6 +137,8 @@ Im Kopf stehen Name, Hersteller, IP-Adresse und DNS-Name sowie das
 Schließen-X. Darunter folgen die Karten „Geräteinformationen“, „Name und
 Zuordnung“ und „Bestätigte Dienste“; dieser Bereich scrollt, **Schließen**
 und **Speichern** bleiben unten immer sichtbar.
+Jeder Dienst nennt seine Herkunft: „Automatisch erkannt“ oder „Manuell
+eingetragen“.
 Ein im Dialog geöffneter Dienst zeigt im Kopf Name und Adresse und wird
 über dasselbe Schließen-X beendet. Der Konfigurationsdialog der Karte zeigt
 die verknüpfte FRITZ!Box jetzt auch beim Öffnen korrekt an.

@@ -1666,7 +1666,8 @@ export class FHEMCMSNetworkMap extends LitElement {
                   ${service.embeddable !== undefined ? html`<div class="service-note" data-service-meta>${
                     ['Automatisch erkannt',service.serverSoftware,
                       service.embeddable === false ? 'Einbettung laut Antwortkopf blockiert' : '']
-                      .filter(Boolean).join(' · ')}</div>` : ''}
+                      .filter(Boolean).join(' · ')}</div>`
+                    : html`<div class="service-note" data-service-origin>Manuell eingetragen</div>`}
                   ${canEdit ? html`<div class="service-editor">
                     <label>Dienstname<input name="serviceName" maxlength="64" .value=${service.name}
                       @input=${event => this.#updateManualService(service.id,'name',event.currentTarget.value)}></label>
