@@ -458,11 +458,32 @@ try {
     && probeButton.textContent.includes('Web-UI automatisch erkennen') && probeCalls.length === 0
     && probeButton.getBoundingClientRect().height >= 47.5,
     'offers web UI detection in the device dialog without probing on open');
-  probeDialog.scrollTop = probeDialog.scrollHeight;
-  const savePosition = probeDialog.querySelector('button[type=submit]').getBoundingClientRect();
-  check(getComputedStyle(probeDialog).overflowY === 'auto'
-    && savePosition.bottom <= probeDialog.getBoundingClientRect().bottom + 1,
-    'the device dialog scrolls so detection and save stay reachable below the fold');
+  const detailBody = probeDialog.querySelector('[data-detail-body]');
+  const detailHeader = probeDialog.querySelector('.detail-header');
+  const dialogBox = probeDialog.getBoundingClientRect();
+  const savePosition = probeDialog.querySelector('.detail-footer button[type=submit]').getBoundingClientRect();
+  check(getComputedStyle(probeDialog).overflowY === 'hidden' && getComputedStyle(probeDialog).display === 'flex'
+    && getComputedStyle(probeDialog).paddingTop === '0px' && getComputedStyle(detailBody).overflowY === 'auto'
+    && detailHeader.getBoundingClientRect().top >= dialogBox.top - 1
+    && savePosition.bottom <= dialogBox.bottom + 1 && savePosition.top >= detailBody.getBoundingClientRect().bottom - 1,
+    'the device dialog keeps header and save footer fixed while only the detail body scrolls');
+  detailBody.scrollTop = detailBody.scrollHeight;
+  const probePosition = probeButton.getBoundingClientRect();
+  check(probePosition.bottom <= detailBody.getBoundingClientRect().bottom + 1
+    && probeDialog.querySelector('.detail-footer button[type=submit]').getBoundingClientRect().bottom <= dialogBox.bottom + 1,
+    'scrolling the detail body reaches detection while save stays visible');
+  const closeButtons = probeDialog.querySelectorAll('.cms-close-button');
+  const closeBox = closeButtons[0]?.getBoundingClientRect();
+  check(closeButtons.length === 1 && closeButtons[0].closest('.detail-header') && closeBox.width >= 47.5
+    && closeBox.height >= 47.5 && closeButtons[0].querySelector('svg path')?.getAttribute('d') === 'M4 4l16 16M20 4L4 20'
+    && detailHeader.querySelector('h3[data-device-title]').textContent === 'Home server'
+    && probeDialog.getAttribute('aria-labelledby') === detailHeader.querySelector('h3').id
+    && probeDialog.querySelectorAll('.detail-body > .detail-card').length === 3,
+    'the device dialog uses the shared detail header with one close X and detail cards');
+  const roleSelect = getComputedStyle(probeDialog.querySelector('[name=role]'));
+  check(roleSelect.appearance === 'none' && roleSelect.backgroundImage.includes('data:image/svg+xml')
+    && probeDialog.querySelector('[name=role]').getBoundingClientRect().height >= 47.5,
+    'selects use the shared arrow instead of the native system control');
   const setProbeField = async (name,value) => {
     probeDialog.querySelector(`[name=${name}]`).value = value;
     probeDialog.querySelector(`[name=${name}]`).dispatchEvent(new Event('input',{bubbles:true}));
@@ -561,7 +582,14 @@ try {
   check(vendorDialog.textContent.includes('Reolink Innovation') && vendorDialog.querySelector('[name=role]').value === 'media'
     && [...vendorDialog.querySelector('[name=role]').options].some(option => option.value === 'media' && option.textContent === 'Medien'),
     'renders the refreshed vendor name and the media role');
-  vendorDialog.querySelector('.actions button[type=button]').click();
+  check(vendorDialog.querySelector('[data-detail-body]').scrollTop === 0,
+    'a newly opened device starts at the top of the detail body');
+  check(vendorDialog.querySelector('[data-device-subtitle]')?.textContent.split(' · ')[0] === 'Reolink Innovation'
+    && vendorDialog.querySelector('[data-device-subtitle]').textContent.includes('192.168.1.30'),
+    'shows the full vendor name in the header of the device dialog');
+  vendorDialog.querySelector('[data-close-device]').click();
+  await settle();
+  check(!vendorDialog.open, 'the header X closes the device dialog');
   await settle();
 
   editorMap.shadowRoot.querySelector('.device-node[aria-label*="Home server"]').dispatchEvent(
@@ -734,6 +762,105 @@ try {
   pointer('pointerup',canvas.left + canvas.width / 2 + 40,0);
   await map.updateComplete;
   check(view(svg)[0] !== beforePan[0], 'Shift+drag pans the inline canvas');
+
+  const freshMap = document.createElement('cms-network-map');
+  freshMap.style.cssText = 'display:block;width:760px;height:420px';
+  freshMap.config = {id:'fresh',type:'network-map',subnet:'192.168.1.0/24'};
+  freshMap.data = {status:'done',devices};
+  freshMap.services = {networkMapScanAllowed:false,networkMapEditAllowed:true,listAllDevices:async () => [],
+    updateNetworkDevice:async () => ({})};
+  document.body.append(freshMap);
+  await freshMap.updateComplete;
+  await freshMap.openDevice(freshMap.devices.find(device => device.ip === '192.168.1.30').id);
+  await freshMap.updateComplete;
+  const freshDialog = freshMap.shadowRoot.querySelector('[data-device-dialog]');
+  check(freshDialog.open && freshDialog.querySelector('[name=role]').value === 'camera'
+    && freshDialog.querySelector('[name=parentMac]').value === 'AA:00:00:00:00:01'
+    && freshDialog.querySelector('[name=connectionType]').value === 'wlan',
+    'the first opened device dialog preselects the stored role, parent and connection type');
+  freshDialog.close();
+  freshMap.remove();
+
+  mapStage.querySelector('[data-reset]').click();
+  await map.updateComplete;
+  const wheel = (deltaY,init = {}) => {
+    const event = new WheelEvent('wheel',{bubbles:true,cancelable:true,composed:true,deltaY,
+      clientX:canvas.left + canvas.width / 2,clientY:canvas.top + canvas.height / 2,...init});
+    svg.dispatchEvent(event);
+    return event;
+  };
+  const fullView = view(svg);
+  const plainWheel = wheel(120);
+  await map.updateComplete;
+  check(!plainWheel.defaultPrevented && view(svg).join() === fullView.join(),
+    'a plain wheel on the full map neither zooms nor blocks scrolling');
+  const zoomWheel = wheel(-120,{ctrlKey:true});
+  await map.updateComplete;
+  const zoomedView = view(svg);
+  check(zoomWheel.defaultPrevented && zoomedView[2] < fullView[2], 'Ctrl+wheel zooms into the map');
+  const metaWheel = wheel(-120,{metaKey:true});
+  await map.updateComplete;
+  const closeView = view(svg);
+  check(metaWheel.defaultPrevented && closeView[2] < zoomedView[2], 'Cmd+wheel zooms as well');
+  const scrollWheel = wheel(60);
+  await map.updateComplete;
+  check(scrollWheel.defaultPrevented && view(svg)[1] > closeView[1] && view(svg)[2] === closeView[2]
+    && view(svg)[0] === closeView[0], 'a plain wheel scrolls the zoomed map section without zooming');
+  for (let step = 0; step < 80; step++) wheel(400);
+  await map.updateComplete;
+  const bottomView = view(svg);
+  const edgeWheel = wheel(400);
+  await map.updateComplete;
+  check(Math.abs(bottomView[1] + bottomView[3] - fullView[3]) < 1 && !edgeWheel.defaultPrevented
+    && view(svg)[1] === bottomView[1], 'at the map edge the wheel is released to the surrounding scroll area');
+  const sideWheel = wheel(60,{shiftKey:true});
+  await map.updateComplete;
+  check(sideWheel.defaultPrevented && view(svg)[0] > bottomView[0] && view(svg)[1] === bottomView[1],
+    'Shift+wheel scrolls the zoomed map sideways');
+
+  mapStage.querySelector('[data-reset]').click();
+  await map.updateComplete;
+  const spacePointer = (type, x, buttons) => svg.dispatchEvent(new PointerEvent(type, {bubbles:true,
+    pointerId:22,pointerType:'mouse',isPrimary:true,button:0,buttons,
+    clientX:x,clientY:canvas.top + canvas.height / 2}));
+  const beforePlainDrag = view(svg);
+  spacePointer('pointerdown',canvas.left + canvas.width / 2,1);
+  spacePointer('pointermove',canvas.left + canvas.width / 2 + 40,1);
+  spacePointer('pointerup',canvas.left + canvas.width / 2 + 40,0);
+  await map.updateComplete;
+  check(view(svg).join() === beforePlainDrag.join(), 'dragging without Space or Shift does not move the map');
+  mapStage.dispatchEvent(new PointerEvent('pointerenter',{pointerType:'mouse'}));
+  const spaceDown = new KeyboardEvent('keydown',{code:'Space',key:' ',bubbles:true,cancelable:true});
+  window.dispatchEvent(spaceDown);
+  check(spaceDown.defaultPrevented && mapStage.classList.contains('pan-ready')
+    && getComputedStyle(svg).cursor === 'grab', 'holding Space over the map arms panning with a grab cursor');
+  spacePointer('pointerdown',canvas.left + canvas.width / 2,1);
+  check(mapStage.classList.contains('panning') && getComputedStyle(svg).cursor === 'grabbing',
+    'Space+drag shows the grabbing cursor');
+  spacePointer('pointermove',canvas.left + canvas.width / 2 + 40,1);
+  spacePointer('pointerup',canvas.left + canvas.width / 2 + 40,0);
+  await map.updateComplete;
+  check(view(svg)[0] < beforePlainDrag[0] && view(svg)[2] === beforePlainDrag[2],
+    'Space+drag pans the map like the charts');
+  const dialogAfterPan = map.shadowRoot.querySelector('[data-device-dialog]');
+  map.shadowRoot.querySelector('.device-node').dispatchEvent(new MouseEvent('click',{bubbles:true,composed:true}));
+  await settle();
+  check(!dialogAfterPan.open, 'a click while Space is held does not open device details');
+  window.dispatchEvent(new KeyboardEvent('keyup',{code:'Space',key:' ',bubbles:true}));
+  mapStage.dispatchEvent(new PointerEvent('pointerleave',{pointerType:'mouse'}));
+  check(!mapStage.classList.contains('pan-ready') && !mapStage.classList.contains('panning'),
+    'releasing Space ends the pan mode');
+  const keyNode = map.shadowRoot.querySelector('.device-node');
+  keyNode.dispatchEvent(new KeyboardEvent('keydown',{key:' ',code:'Space',bubbles:true,cancelable:true}));
+  await settle();
+  check(!dialogAfterPan.open, 'Space on a focused device waits for the key release');
+  keyNode.dispatchEvent(new KeyboardEvent('keyup',{key:' ',code:'Space',bubbles:true}));
+  await settle();
+  await map.updateComplete;
+  check(dialogAfterPan.open, 'releasing Space on a focused device opens its details');
+  dialogAfterPan.close();
+  mapStage.querySelector('[data-reset]').click();
+  await map.updateComplete;
 
   const quoted = parseFritzSmartMesh(`<table><tr><td colspan="9">Mesh Clients</td></tr>
     <tr><td>UID</td><td>name</td><td>friendly_name</td><td>vendorname</td><td>mesh_UIDs</td><td>online</td><td>active</td><td>remote_dev_mesh_uid</td><td>mesh_client</td></tr>

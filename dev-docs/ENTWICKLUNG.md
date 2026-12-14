@@ -13,9 +13,22 @@ Die Netzwerkkarte ist ein FCUI-Widget ohne FHEM-Geraetebefehle. Sie nimmt das ve
 Livekarten zeigen ohne Inventardaten einen Leerzustand. Karte, Zoom und Status
 bleiben in einer Ansicht; eine separate Vergrößerungsansicht gibt es nicht.
 Die Spaltenzahl folgt der Kachelbreite. Auf schmalen Ansichten scrollt der
-Kartenbereich vertikal, damit Gerätekarten lesbar bleiben. Mausrad, Zoomknöpfe,
-Shift-Ziehen und Tastaturnavigation ändern nur den sichtbaren Ausschnitt, nicht
-gespeicherte Gerätedaten.
+Kartenbereich vertikal, damit Gerätekarten lesbar bleiben. Zoomknöpfe,
+Strg/Cmd+Mausrad, Ziehen mit gehaltener Leertaste oder Shift und
+Tastaturnavigation ändern nur den sichtbaren Ausschnitt, nicht gespeicherte
+Gerätedaten.
+
+Mausrad und Verschieben: Das Mausrad allein zoomt nicht. `#wheel` verschiebt
+einen vergrößerten Ausschnitt (Shift+Rad seitlich) nur bis zum Kartenrand und
+ruft nur dann `preventDefault()` auf; sonst scrollt der Browser `.map-preview`
+und danach die umgebende Seite bzw. das Modal. `.map-preview` trägt deshalb
+bewusst kein `overscroll-behavior:contain` (es blockiert in Chrome auch dann,
+wenn die Karte gar nicht überläuft). Strg/Cmd+Rad zoomt um den Mauszeiger.
+Leertaste+Ziehen nutzt `createSpacebarPan` aus `js/pan-gesture.js` wie die
+Diagramme (Klassen `pan-ready`/`panning`); Shift+Ziehen bleibt erhalten. Ein
+Klick nach einem Ziehvorgang oder bei gehaltener Leertaste öffnet keine
+Details, und die Leertaste auf einem fokussierten Geräteknoten löst wie bei
+Schaltflächen erst beim Loslassen aus.
 
 Der erste manuelle Testscan ist absichtlich enger als das Epic-Zielbild:
 Das Widget speichert sein Scan-CIDR in `subnet`; es muss ein ausgerichtetes
@@ -44,6 +57,15 @@ gemeinsamen `network.json`; die Backendvalidierung verlangt existierende MACs,
 Parents und einen zyklenfreien Graphen. Ein Klick auf eine Karten-SVG-Gruppe
 oeffnet den Detaildialog. Rolle, Hersteller, Status und bestätigte Zuordnung
 stehen dort auch als Text; die Karte verwendet dazu passende Rollensymbole.
+Der Dialog `[data-device-dialog]` folgt dem gemeinsamen Detaildialog (Volvo,
+Wetter): `.detail-header` mit Titel, Zusatzzeile (Hersteller, IP, DNS-Name)
+und dem gemeinsamen Schließen-X, scrollender `[data-detail-body]` mit Karten
+aus `detailCardCss` und fester `.detail-footer` mit Schließen/Speichern. Der
+Kopf wird in jedem Zweig gerendert, damit `installCloseButton` kein zweites X
+ergänzt; während Speichern oder Web-UI-Erkennung bleibt der Dialog offen.
+Auswahllisten mit dynamischen Optionen setzen `.selected` an den Optionen,
+weil `.value` am `<select>` beim ersten Rendern vor den Optionen gesetzt wird
+und sonst die erste Option (Rolle „Gateway“) angezeigt würde.
 Während des Workers zeigt die Inlinekarte einen zentrierten Spinner.
 
 Geprueft sind Scopevalidierung, ARP-Fixtures, Workerstart/Timeoutstatus,

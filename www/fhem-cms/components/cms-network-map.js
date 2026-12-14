@@ -1,5 +1,7 @@
-import { LitElement, css, html, svg } from '../js/fcui-runtime.js';
+import { LitElement, css, html, svg, unsafeCSS } from '../js/fcui-runtime.js';
 import { showCmsModal } from '../js/modal-dialog.js';
+import { createSpacebarPan } from '../js/pan-gesture.js';
+import { detailCardCss } from '../js/widget-design.js';
 
 const BASE_VIEW = {x:0, y:0, width:800, height:500};
 const ROLE_LABELS = {
@@ -534,6 +536,9 @@ export class FHEMCMSNetworkMap extends LitElement {
   #routerRefreshTimer;
   #routerRefreshKey = '';
   #fhemLookupPromise;
+  #panController;
+  #panClickGuard = false;
+  #spaceNode = '';
   #iconRequests = new Set();
   #iconsLoading = false;
   #iconsCaching = false;
@@ -551,8 +556,9 @@ export class FHEMCMSNetworkMap extends LitElement {
     .main { display:flex; flex:1; flex-direction:column; min-height:0; gap:8px; }
     .subtitle { flex:none; min-width:0; overflow:hidden; color:var(--cms-muted,#a5c9b2);
       font-size:.75rem; line-height:1.2; text-overflow:ellipsis; white-space:nowrap; }
+    /* Kein overscroll-behavior:contain: am Kartenende scrollt das Mausrad die umgebende Seite bzw. das Modal weiter. */
     .map-preview { position:relative; display:block; flex:1; min-height:80px; width:100%; overflow:auto;
-      overscroll-behavior:contain; scrollbar-gutter:stable; border-radius:12px; background:var(--cms-bg,#17231e); }
+      scrollbar-gutter:stable; border-radius:12px; background:var(--cms-bg,#17231e); }
     .map-preview svg { display:block; width:100%; height:auto; min-height:100%; touch-action:pan-y; }
     .map-tools { position:sticky; top:8px; z-index:2; display:flex; justify-content:flex-end; gap:4px;
       height:48px; margin-bottom:-48px; padding:0 8px; pointer-events:none; }
@@ -592,9 +598,41 @@ export class FHEMCMSNetworkMap extends LitElement {
     dialog { width:min(96vw,1100px); height:min(92dvh,820px); max-width:none; max-height:92dvh;
       padding:0; overflow:hidden; border:1px solid var(--cms-frame,#7f8c84); border-radius:20px;
         color:var(--cms-text,#edf4ef); background:var(--cms-dialog-surface,var(--cms-surface,#202e27)); font:inherit; }
-    dialog[data-device-dialog] { overflow:auto; }
+    /* Gerätedetails folgen dem gemeinsamen Detaildialog: Kopf, scrollender Inhalt mit Karten, fester Fuß. */
+    dialog[data-device-dialog] { width:min(94vw,1100px); max-width:calc(100vw - 24px); height:fit-content;
+      max-height:calc(100vh - 24px); max-height:calc(100dvh - 24px); padding:0; overflow:hidden;
+      border:1px solid var(--cms-border,#43564a); border-radius:1rem;
+      -webkit-backdrop-filter:blur(12px); backdrop-filter:blur(12px); }
+    dialog[data-device-dialog][open] { display:flex; flex-direction:column; }
+    dialog[data-device-dialog] form { display:flex; flex:1; flex-direction:column; gap:0; min-height:0; }
+    .detail-header { display:flex; flex:none; align-items:center; justify-content:space-between; gap:12px;
+      padding:12px 16px; border-bottom:1px solid rgba(128,128,128,.25); }
+    .detail-heading { display:grid; gap:2px; min-width:0; }
+    .detail-header h3 { margin:0; font-size:1.25rem; line-height:1.2; text-align:left; overflow-wrap:anywhere; }
+    .detail-subtitle { margin:0; color:var(--cms-muted,#a5c9b2); font-size:.9rem; overflow-wrap:anywhere; }
+    .detail-body { display:grid; flex:1; align-content:start; gap:16px; min-height:0; padding:16px; overflow:auto;
+      overscroll-behavior:contain; container-type:inline-size; }
+    .detail-card { display:grid; gap:.75rem; min-width:0; ${unsafeCSS(detailCardCss)} }
+    .detail-card > h4 { margin:0; font-size:1rem; }
+    .detail-fields { grid-template-columns:repeat(2,minmax(0,1fr)); }
+    .detail-fields > h4 { grid-column:1/-1; }
+    .detail-body > .status:empty { display:none; }
+    .detail-footer { flex:none; padding:12px 16px; border-top:1px solid rgba(128,128,128,.25); }
+    dialog[data-device-dialog] label { gap:.25rem; font-size:.9rem; }
+    dialog[data-device-dialog] input:not([type=checkbox]), dialog[data-device-dialog] select {
+      padding:.4rem .5rem; border:1px solid var(--cms-border,#43564a); border-radius:.5rem; }
+    dialog[data-device-dialog] select { padding-right:1.6em; }
+    dialog[data-device-dialog] button:not(.cms-close-button) { padding:.35rem .9rem;
+      border:1px solid var(--cms-border,#43564a); border-radius:.5rem; }
+    dialog[data-device-dialog] button:not(.cms-close-button):hover:not(:disabled) {
+      background:var(--cms-surface-hover,#34493e); }
+    @container (width < 560px) {
+      .detail-fields, .detail-body .service-editor, .detail-body .service-probe { grid-template-columns:minmax(0,1fr); }
+      .detail-body .service-editor .check { grid-column:auto; }
+    }
     dialog::backdrop { background:var(--cms-backdrop,rgb(0 0 0 / .62)); }
-    .map-preview[data-panning] svg { cursor:grabbing; }
+    .map-preview.pan-ready svg { cursor:grab; }
+    .map-preview[data-panning] svg, .map-preview.panning svg { cursor:grabbing; }
     .legend { display:flex; flex-wrap:wrap; gap:8px 16px; color:var(--cms-muted,#a5c9b2); font-size:.8rem; }
     .legend span { display:inline-flex; align-items:center; gap:6px; }
     .legend i { width:10px; height:10px; border-radius:50%; background:var(--cms-muted,#a5c9b2); }
@@ -626,12 +664,15 @@ export class FHEMCMSNetworkMap extends LitElement {
     form input[type=checkbox] { width:24px; height:24px; accent-color:var(--cms-accent,#64d2ff); }
     form select { width:100%; min-width:0; min-height:48px; padding:8px 10px; border:1px solid var(--cms-frame,#43564a);
       border-radius:10px; color:inherit; background:var(--cms-bg,#17231e); font:inherit; }
-    .device-details { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px 16px; margin:0; }
+    /* Einheitliche Auswahllisten: eigener Pfeil statt Systemdarstellung (Safari). */
+    form select { appearance:none; -webkit-appearance:none;
+      background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%238a9a8f' stroke-width='1.5' stroke-linecap='round'/%3E%3C/svg%3E");
+      background-repeat:no-repeat; background-position:right .5em center; background-size:.65em; padding-right:1.6em; }
+    .device-details { display:grid; grid-template-columns:repeat(auto-fit,minmax(13rem,1fr)); gap:12px 16px; margin:0; }
     .device-details div { min-width:0; }
-    .device-details dt { color:var(--cms-muted,#a5c9b2); font-size:.75rem; }
+    .device-details dt { color:var(--cms-muted,#a5c9b2); font-size:.8rem; }
     .device-details dd { margin:2px 0 0; overflow-wrap:anywhere; }
     .service-list { display:grid; gap:10px; min-width:0; }
-    .service-list h3 { margin:0; font-size:1rem; }
     .service-item { display:grid; gap:8px; min-width:0; padding:10px; border:1px solid var(--cms-frame,#7f8c84);
       border-radius:8px; background:var(--cms-surface-raised,#2a3b32); }
     .service-heading { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px; }
@@ -742,6 +783,11 @@ export class FHEMCMSNetworkMap extends LitElement {
 
   updated(changed) {
     this.#setMapWidth(this.clientWidth);
+    // Wie bei den Diagrammen: Leertaste über der Karte schaltet das Verschieben mit der Maus frei.
+    if (!this.#panController) {
+      const stage = this.renderRoot.querySelector('[data-map-stage]');
+      if (stage) this.#panController = createSpacebarPan(stage);
+    }
     if (changed.has('config')) this.#configureRouterRefresh();
     if (this.fhemLookupStatus === 'loaded'
       && (changed.has('data') || changed.has('routerMesh') || changed.has('routerDeviceInfo'))) {
@@ -816,6 +862,8 @@ export class FHEMCMSNetworkMap extends LitElement {
   disconnectedCallback() {
     this.#resizeObserver?.disconnect();
     clearInterval(this.#routerRefreshTimer);
+    this.#panController?.dispose();
+    this.#panController = undefined;
     super.disconnectedCallback();
   }
 
@@ -937,7 +985,11 @@ export class FHEMCMSNetworkMap extends LitElement {
     if (device.meshUid && device.meshOnly) void this.#loadRouterDeviceInfo(device.meshUid);
     void this.#loadFhemDevices();
     await this.updateComplete;
-    showCmsModal(this.renderRoot.querySelector('[data-device-dialog]'));
+    const dialog = this.renderRoot.querySelector('[data-device-dialog]');
+    showCmsModal(dialog);
+    // Jedes Gerät beginnt oben, auch wenn zuvor in einem anderen Gerät gescrollt wurde.
+    const body = dialog.querySelector('[data-detail-body]');
+    if (body) body.scrollTop = 0;
   }
 
   async #loadFhemDevices() {
@@ -1056,6 +1108,24 @@ export class FHEMCMSNetworkMap extends LitElement {
       return {...manual,url:value,confirmed:false};
     });
     this.serviceError = '';
+  }
+
+  #closeDevice() {
+    if (this.deviceSaving || this.probing) return;
+    this.renderRoot.querySelector('[data-device-dialog]')?.close();
+  }
+
+  // Kopf wie in den übrigen Detaildialogen: Titel, Zusatzzeile und das gemeinsame Schließen-X.
+  #deviceHeader(title, subtitle) {
+    return html`<header class="detail-header">
+      <div class="detail-heading">
+        <h3 id="network-device-title" data-device-title>${title}</h3>
+        ${subtitle ? html`<p class="detail-subtitle" data-device-subtitle>${subtitle}</p>` : ''}
+      </div>
+      <button type="button" class="cms-close-button" data-close-device aria-label="Gerätedetails schließen"
+        title="Gerätedetails schließen" @click=${() => this.#closeDevice()}>
+        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 4l16 16M20 4L4 20"/></svg></button>
+    </header>`;
   }
 
   async #loadServiceIcons() {
@@ -1293,8 +1363,39 @@ export class FHEMCMSNetworkMap extends LitElement {
     this.view = {x:point.x - ratioX * width, y:point.y - ratioY * height, width, height};
   }
 
+  // Mausrad allein scrollt: zuerst den vergrößerten Kartenausschnitt, an dessen Rand die Karte bzw. Seite.
+  // Strg/Cmd + Mausrad (auch die Pinch-Geste des Trackpads) vergrößert und verkleinert.
+  #wheel(event) {
+    if (event.ctrlKey || event.metaKey) {
+      this.#zoom(event);
+      return;
+    }
+    const view = this.view;
+    if (!view) return;
+    const layout = this.#fitView();
+    const bounds = event.currentTarget.getBoundingClientRect();
+    const scale = Math.min(bounds.width / view.width,bounds.height / view.height);
+    if (!(scale > 0)) return;
+    const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? bounds.height : 1;
+    const horizontal = event.shiftKey && !event.deltaX ? event.deltaY : event.deltaX;
+    const vertical = event.shiftKey && !event.deltaX ? 0 : event.deltaY;
+    // Nur in Scrollrichtung bis zum Kartenrand; ein per Ziehen darüber hinaus verschobener Ausschnitt springt nicht.
+    const shift = (position,delta,size,total) => {
+      if (!delta) return position;
+      const next = position + delta * unit / scale;
+      return delta > 0 ? Math.min(next,Math.max(position,Math.max(0,total - size)))
+        : Math.max(next,Math.min(position,Math.min(0,total - size)));
+    };
+    const x = shift(view.x,horizontal,view.width,layout.width);
+    const y = shift(view.y,vertical,view.height,layout.height);
+    if (Math.abs(x - view.x) < .5 && Math.abs(y - view.y) < .5) return;
+    event.preventDefault();
+    this.view = {...view,x,y};
+  }
+
   #startPan(event) {
-    if (event.button !== 0 || event.pointerType !== 'mouse' || !event.shiftKey) return;
+    if (event.button !== 0 || event.pointerType !== 'mouse'
+      || !(event.shiftKey || this.#panController?.active)) return;
     event.preventDefault();
     const view = this.view || this.#fitView();
     this.view = view;
@@ -1302,6 +1403,8 @@ export class FHEMCMSNetworkMap extends LitElement {
     const scale = Math.min(bounds.width / view.width,bounds.height / view.height);
     this.panGesture = {id:event.pointerId, clientX:event.clientX, clientY:event.clientY, scale, view:{...view}};
     event.currentTarget.parentElement.dataset.panning = '';
+    this.#panController?.start();
+    this.#spaceNode = '';
     try { event.currentTarget.setPointerCapture(event.pointerId); } catch {}
   }
 
@@ -1309,14 +1412,21 @@ export class FHEMCMSNetworkMap extends LitElement {
     if (!this.panGesture || this.panGesture.id !== event.pointerId) return;
     if (event.pointerType !== 'touch' && !(event.buttons & 1)) return;
     const gesture = this.panGesture;
+    if (Math.abs(event.clientX - gesture.clientX) + Math.abs(event.clientY - gesture.clientY) > 3) gesture.moved = true;
     this.view = {...gesture.view, x:gesture.view.x - (event.clientX - gesture.clientX) / gesture.scale,
       y:gesture.view.y - (event.clientY - gesture.clientY) / gesture.scale};
   }
 
   #endPan(event) {
     if (!this.panGesture || this.panGesture.id !== event.pointerId) return;
+    // Das Loslassen nach dem Verschieben darf nicht als Klick auf ein Gerät gelten.
+    if (this.panGesture.moved) {
+      this.#panClickGuard = true;
+      setTimeout(() => {this.#panClickGuard = false;},0);
+    }
     this.panGesture = null;
     delete event.currentTarget.parentElement.dataset.panning;
+    this.#panController?.stop();
   }
 
   #navigateKey(event) {
@@ -1342,7 +1452,7 @@ export class FHEMCMSNetworkMap extends LitElement {
     const layout = nodePositions(devices,this.mapWidth);
     const positions = layout.positions;
     return html`<svg data-map-svg viewBox=${formatView(view)} role="img" aria-label="Netzwerkkarte"
-      tabindex="0" preserveAspectRatio="xMidYMin meet" @wheel=${event => this.#zoom(event)}
+      tabindex="0" preserveAspectRatio="xMidYMin meet" @wheel=${event => this.#wheel(event)}
       @keydown=${event => this.#navigateKey(event)} @pointerdown=${event => this.#startPan(event)}
       @pointermove=${event => this.#movePan(event)} @pointerup=${event => this.#endPan(event)}
       @pointercancel=${event => this.#endPan(event)}>
@@ -1371,8 +1481,19 @@ export class FHEMCMSNetworkMap extends LitElement {
           ? `${device.vendor.slice(0,vendorRoom - 1).trimEnd()}…` : device.vendor : '';
         return svg`<g class="device-node" role="button" tabindex="0"
           aria-label="Details für ${device.name}, ${STATE_LABELS[device.state]}${device.vendor ? `, Hersteller ${device.vendor}` : ''} öffnen"
-          @click=${() => this.openDevice(device.id)}
-          @keydown=${event => { if (event.key === 'Enter' || event.key === ' ') {event.preventDefault(); this.openDevice(device.id);} }}>
+          @click=${() => { if (!this.#panClickGuard && !this.#panController?.active) this.openDevice(device.id); }}
+          @keydown=${event => {
+            if (event.key === 'Enter') {event.preventDefault(); this.openDevice(device.id);}
+            // Leertaste öffnet wie bei Schaltflächen erst beim Loslassen, damit Leertaste + Ziehen verschieben kann.
+            else if (event.key === ' ') {event.preventDefault(); if (!event.repeat) this.#spaceNode = device.id;}
+          }}
+          @keyup=${event => {
+            if (event.key !== ' ') return;
+            const pending = this.#spaceNode === device.id;
+            this.#spaceNode = '';
+            if (pending) this.openDevice(device.id);
+          }}
+          @blur=${() => {this.#spaceNode = '';}}>
           <rect class="node-card state-${device.state}" x=${point.x} y=${point.y - 46} width=${point.width} height="92" rx="16"></rect>
           <g class="role-icon" transform=${`translate(${point.x + 24} ${point.y - 13})`} aria-hidden="true">${roleGlyph(device.role)}</g>
           <text class="node-name" x=${point.x + 42} y=${point.y - 10}>${device.name.slice(0,nameLength)}</text>
@@ -1455,7 +1576,8 @@ export class FHEMCMSNetworkMap extends LitElement {
           ${statusText ? html`<p class="status" role="status" ?data-error=${Boolean(scanError)}>${statusText}</p>` : ''}
         </div>
       </article>
-      <dialog data-device-dialog aria-label="Gerätedetails">
+      <dialog data-device-dialog aria-labelledby="network-device-title"
+        @cancel=${event => { if (this.deviceSaving || this.probing) event.preventDefault(); }}>
         ${this.devices.find(device => device.id === this.selectedDeviceId) ? (() => {
           const device = this.devices.find(item => item.id === this.selectedDeviceId);
           const parent = this.devices.find(item => item.id === (device.parentId || device.meshParentId));
@@ -1468,8 +1590,12 @@ export class FHEMCMSNetworkMap extends LitElement {
           const routerDetails = device.meshUid ? this.routerDeviceInfo[device.meshUid] : undefined;
           const canProbe = canEdit && Boolean(device.ip) && typeof this.services?.probeNetworkServices === 'function';
           const servicesDirty = JSON.stringify(this.editServices) !== JSON.stringify(device.services || []);
+          const subtitle = [device.vendor,device.ip && device.ip !== device.name ? device.ip : '',
+            device.hostname && device.hostname !== device.name ? device.hostname : ''].filter(Boolean).join(' · ');
           return html`<form @submit=${event => this.#saveDevice(event)}>
-            <h2>${device.name}</h2>
+            ${this.#deviceHeader(device.name,subtitle)}
+            <div class="detail-body" data-detail-body>
+            <section class="detail-card" aria-label="Geräteinformationen">
             <dl class="device-details">
               <div><dt>IP-Adresse</dt><dd>${device.ip || 'Unbekannt'}</dd></div>
               <div><dt>MAC-Adresse</dt><dd>${device.mac || 'Unbekannt'}</dd></div>
@@ -1497,24 +1623,30 @@ export class FHEMCMSNetworkMap extends LitElement {
               <div><dt>Zuletzt gesehen</dt><dd>${device.lastSeen || 'Unbekannt'}</dd></div>
               <div><dt>Notizen</dt><dd>${device.notes || 'Keine'}</dd></div>
             </dl>
+            </section>
             ${canEdit ? html`
+              <section class="detail-card detail-fields" aria-labelledby="network-device-assignment">
+              <h4 id="network-device-assignment">Name und Zuordnung</h4>
               <label>Anzeigename (manuell)<input name="customName" maxlength="64" .value=${this.editCustomName}
                 @input=${event => {this.editCustomName = event.currentTarget.value;}}></label>
               <label>Geräterolle<select name="role" .value=${this.editRole}
                 @change=${event => {this.editRole = event.currentTarget.value;}}>
-                ${Object.entries(ROLE_LABELS).map(([value,label]) => html`<option value=${value}>${label}</option>`)}</select></label>
+                ${Object.entries(ROLE_LABELS).map(([value,label]) =>
+                  html`<option value=${value} .selected=${value === this.editRole}>${label}</option>`)}</select></label>
               <label>Verbunden mit<select name="parentMac" data-parent-mac .value=${this.editParentMac}
                 @change=${event => {this.editParentMac = event.currentTarget.value;
                   if (!this.editParentMac) this.editConnectionType = 'unknown';}}>
                 <option value="">Keine bestätigte Zuordnung</option>
                 ${this.devices.filter(item => item.mac && item.mac !== device.mac).map(item =>
-                  html`<option value=${item.mac}>${item.customName || item.hostname || item.ip || item.mac}</option>`)}</select></label>
+                  html`<option value=${item.mac} .selected=${item.mac === this.editParentMac}>${
+                    item.customName || item.hostname || item.ip || item.mac}</option>`)}</select></label>
               <label>Verbindungstyp<select name="connectionType" .value=${this.editConnectionType}
                 ?disabled=${!this.editParentMac}
                 @change=${event => {this.editConnectionType = event.currentTarget.value;}}>
                 <option value="unknown">Unbekannt</option><option value="lan">LAN</option><option value="wlan">WLAN</option></select></label>
-              <section class="service-list" aria-label="Bestätigte Dienste">
-                <h3>Bestätigte Dienste</h3>
+              </section>
+              <section class="detail-card service-list" aria-labelledby="network-device-services">
+                <h4 id="network-device-services">Bestätigte Dienste</h4>
                 ${this.editServices.length ? this.editServices.map(service => html`<div class="service-item">
                   <div class="service-heading"><span class="service-title">${this.#logo(this.#iconUrl(service.appType))}<strong>${service.name}</strong></span>
                     <button type="button" ?disabled=${!normalizedManualService(service)}
@@ -1575,13 +1707,16 @@ export class FHEMCMSNetworkMap extends LitElement {
                   <button type="button" data-add-service @click=${() => this.#addManualService()}>Dienst hinzufügen</button>
                 </div>` : ''}
                 <p class="status" role="alert">${this.serviceError}</p>
-              </section>
+              </section>` : ''}
               <p class="status" role="alert">${this.deviceError}</p>
-              <div class="actions"><button type="button" @click=${() => this.renderRoot.querySelector('[data-device-dialog]').close()}>Schließen</button>
-                <button type="submit" ?disabled=${this.deviceSaving}>${this.deviceSaving ? 'Speichert …' : 'Speichern'}</button></div>
-            ` : html`<p>${this.deviceError}</p><div class="actions"><button type="button" @click=${() => this.renderRoot.querySelector('[data-device-dialog]').close()}>Schließen</button></div>`}
+            </div>
+            <footer class="detail-footer actions">
+              <button type="button" data-close-device-footer @click=${() => this.#closeDevice()}>Schließen</button>
+              ${canEdit ? html`<button type="submit" ?disabled=${this.deviceSaving}>${this.deviceSaving ? 'Speichert …' : 'Speichern'}</button>` : ''}
+            </footer>
           </form>`;
-        })() : html`<p>Gerätedaten nicht verfügbar.</p>`}
+        })() : html`${this.#deviceHeader('Gerätedetails','')}
+          <div class="detail-body"><p>Gerätedaten nicht verfügbar.</p></div>`}
       </dialog>
       <dialog data-service-dialog aria-label="Bestätigten Dienst öffnen"
         @close=${() => {this.activeService = null;}}>

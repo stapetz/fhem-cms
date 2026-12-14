@@ -117,6 +117,22 @@ stehen separat. Durchgezogen bedeutet LAN, gestrichelt WLAN, gepunktet einen
 unbekannten Verbindungstyp. DNS-Namen allein beweisen weder Router noch
 Mesh-Verbindung.
 
+**Bedienung der Karte:** Das Mausrad scrollt die Karte und danach die Seite
+bzw. das umgebende Fenster; es vergrößert nicht mehr. **Strg + Mausrad**
+(am Mac auch Cmd + Mausrad) vergrößert und verkleinert um den Mauszeiger,
+ebenso die Knöpfe **+**, **−** und **Gesamtansicht**. Zum Verschieben den
+Mauszeiger über die Karte bewegen, die **Leertaste gedrückt halten** und mit
+der Maus ziehen – wie bei den Diagrammen; Shift + Ziehen funktioniert
+weiterhin. Bei vergrößerter Karte verschiebt das Mausrad zuerst den
+Ausschnitt (Shift + Mausrad seitlich). Mit Tastaturfokus auf der Karte
+verschieben die Pfeiltasten, `+`/`-` zoomen und `0` zeigt wieder alles.
+
+**Gerätedetails:** Der Dialog ist wie die übrigen Detaildialoge aufgebaut:
+Im Kopf stehen Name, Hersteller, IP-Adresse und DNS-Name sowie das
+Schließen-X. Darunter folgen die Karten „Geräteinformationen“, „Name und
+Zuordnung“ und „Bestätigte Dienste“; dieser Bereich scrollt, **Schließen**
+und **Speichern** bleiben unten immer sichtbar.
+
 Reverse-DNS-Namen erscheinen, wenn der konfigurierte Systemresolver einen
 PTR-Namen liefert. Ein fehlender oder langsamer Eintrag bleibt unbekannt.
 Findet das CMS ein FHEM-Device vom Typ `FritzSmart`, erscheint in der Karte
@@ -182,7 +198,8 @@ eine andere Rolle wählt, behält sie dauerhaft. Ein bereits eingetragener
 Hersteller wird nie überschrieben.
 
 Der Hersteller steht auf der Gerätekachel neben dem Status (bei wenig Platz
-gekürzt) und vollständig in den Gerätedetails. Eine nur vorgeschlagene Rolle
+gekürzt) und vollständig in den Gerätedetails – dort im Kopf unter dem
+Gerätenamen und im Feld „Hersteller“. Eine nur vorgeschlagene Rolle
 ist in den Details und im Markdownexport als Vorschlag gekennzeichnet und
 gilt nicht als bestätigt: Ein Gerät mit vorgeschlagener Rolle „Gateway“
 erscheint deshalb nicht unter „Bestätigte Verbindungen“, solange ihm kein

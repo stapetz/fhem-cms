@@ -1,0 +1,13 @@
+{
+  "date": "2026-12-14",
+  "version": "1.57.4-dev",
+  "title": "Netzwerkkarte: Detaildialog und Kartenbedienung",
+  "changes": [
+    "Geraetedetails im Aufbau der anderen Detaildialoge: Kopf, Karten, fester Fuss.",
+    "Hersteller, IP und DNS-Name stehen im Kopf unter dem Geraetenamen.",
+    "Mausrad scrollt Karte und Seite; Strg/Cmd + Mausrad zoomt.",
+    "Leertaste halten und ziehen verschiebt die Karte wie bei den Diagrammen.",
+    "Rolle und Zuordnung sind beim ersten Oeffnen eines Geraets korrekt vorbelegt.",
+    "Auswahllisten im Dialog nutzen den einheitlichen Pfeil auch in Safari."
+  ]
+}
