@@ -28,7 +28,7 @@ UPD 2026-12-14_09:44:53 33801 www/fhem-cms/components/cms-html.js
 UPD 2026-12-06_08:49:53 19644 www/fhem-cms/components/cms-icon.js
 UPD 2026-12-06_08:50:31 39806 www/fhem-cms/components/cms-light-control.js
 UPD 2026-12-04_21:55:38 29905 www/fhem-cms/components/cms-link.js
-UPD 2026-12-14_12:00:04 103965 www/fhem-cms/components/cms-network-map.js
+UPD 2026-12-14_12:16:48 106880 www/fhem-cms/components/cms-network-map.js
 UPD 2026-12-01_09:25:21 7763 www/fhem-cms/components/cms-pin-badge.js
 UPD 2026-12-06_19:48:44 34222 www/fhem-cms/components/cms-reading-groups.js
 UPD 2026-12-06_12:34:01 24248 www/fhem-cms/components/cms-select.js
@@ -136,7 +136,7 @@ UPD 2026-10-31_10:55:33 3145 www/fhem-cms/js/markdown.js
 UPD 2026-12-04_21:55:38 3451 www/fhem-cms/js/modal-dialog.js
 UPD 2026-12-06_08:45:36 928 www/fhem-cms/js/navigation-item.js
 UPD 2026-12-06_08:45:36 368 www/fhem-cms/js/page-live-url.js
-UPD 2026-11-28_09:39:24 6426 www/fhem-cms/js/pan-gesture.js
+UPD 2026-12-14_12:16:48 8510 www/fhem-cms/js/pan-gesture.js
 UPD 2026-12-01_09:25:19 1194 www/fhem-cms/js/pin-behavior.js
 UPD 2026-12-01_15:43:33 5408 www/fhem-cms/js/pin-editor.js
 UPD 2026-12-02_20:22:15 3837 www/fhem-cms/js/pin-gesture.js
