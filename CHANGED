@@ -14,7 +14,11 @@
 - Manuell gewaehlte Rollen bleiben vor Vorschlaegen geschuetzt.
 - Dienste mit App-Typ und Vorschlaegen im Dialog; Logos an Diensten und
   Geraeteknoten.
+- Logos liegen im Assetmanager-Ordner device-icons; eigene <app-typ>.svg/.png
+  gelten.
 - Externe Logo- und Katalogabrufe nur mit attr allowExternalLookups 1.
+- Assetmanager erlaubt gepruefte, passive SVG-Bilder; Auslieferung nur
+  abgeschottet.
 
 2026-12-13 - 1.57.4-dev: Netzwerkkarte als Widget (Refs #371)
 - Die read-only Netzwerkkarte nutzt eine Ansicht mit responsiven Spalten,
