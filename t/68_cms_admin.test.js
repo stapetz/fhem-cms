@@ -232,7 +232,7 @@ test('admin configuration uses schema 5/6 draft controllers and rejects older sc
     assert.deepEqual(calls, ['get CMS layoutformat', 'get CMS version6state']);
     version = 4;
     calls.length = 0;
-    await assert.rejects(createCmsConfigurationSession('CMS', base), /Schema 5 bis 7/);
+    await assert.rejects(createCmsConfigurationSession('CMS', base), /Layoutformat 4 wird nicht mehr unterstützt/);
     assert.deepEqual(calls, ['get CMS layoutformat']);
     await assert.rejects(createCmsConfigurationSession('../CMS', base), /Device-Name/);
   } finally { globalThis.fetch = previous; }
