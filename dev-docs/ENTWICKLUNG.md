@@ -78,6 +78,14 @@ Kopf steht immer im DOM, auch ohne aktiven Dienst, damit
 `installCloseButton` kein zweites, überlagerndes X anhängt.
 Während des Workers zeigt die Inlinekarte einen zentrierten Spinner.
 
+Stand des Inventars (Refs #370): Online-/Offlineangaben stammen aus dem
+letzten Scan. Die Zusammenfassung nennt deshalb unter der Gerätezahl
+`meta.lastScan` als „Letzter Scan: TT.MM.JJJJ HH:MM“ und ab einem vollen Tag
+das Alter („vor 3 Tagen“, `data-stale`); ohne gespeicherten Zeitpunkt steht
+dort „unbekannt“. `scanAgeText()` ist exportiert und rein. FHEM liefert
+Serverzeit ohne Zone, deshalb wird das Alter nur in ganzen Tagen genannt.
+Beispieldaten zeigen keinen Scanzeitpunkt.
+
 Geprueft sind Scopevalidierung, ARP-Fixtures, Workerstart/Timeoutstatus,
 Persistenz sowie Browserbedienung auf Desktop und bei 390 px. Es wurde kein
 echter FHEM-Netzwerkscan aus der automatisierten Testumgebung gestartet.

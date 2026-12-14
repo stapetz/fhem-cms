@@ -99,6 +99,18 @@ export function appSuggestions(query, local = [], remote = [], limit = 8) {
     .slice(0,limit).map(item => item.entry);
 }
 
+// Alter des Inventars: Online-/Offlineangaben stammen aus dem letzten Scan und können veraltet sein.
+// FHEM liefert Serverzeit ohne Zone; das Alter wird deshalb nur in ganzen Tagen genannt.
+export function scanAgeText(lastScan, now = Date.now()) {
+  const match = /^(\d{4})-(\d\d)-(\d\d) (\d\d):(\d\d)(?::\d\d)?$/.exec(typeof lastScan === 'string' ? lastScan : '');
+  if (!match) return 'Letzter Scan: unbekannt';
+  const [,year,month,day,hour,minute] = match;
+  const time = new Date(Number(year),Number(month) - 1,Number(day),Number(hour),Number(minute)).getTime();
+  const days = Number.isFinite(time) ? Math.floor((now - time) / 86400000) : 0;
+  return `Letzter Scan: ${day}.${month}.${year} ${hour}:${minute}${
+    days >= 1 ? ` · vor ${days === 1 ? '1 Tag' : `${days} Tagen`}` : ''}`;
+}
+
 function ouiStatusText(oui) {
   if (!oui || typeof oui !== 'object') return '';
   if (oui.status === 'updating') return 'Hersteller-DB wird aktualisiert …';
@@ -577,6 +589,7 @@ export class FHEMCMSNetworkMap extends LitElement {
     .summary { display:flex; align-items:center; justify-content:space-between; gap:8px; min-width:0;
       color:var(--cms-muted,#a5c9b2); font-size:.8rem; }
     .summary span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    .summary-text { display:grid; gap:2px; min-width:0; }
     button { display:inline-flex; align-items:center; justify-content:center; flex:none; min-width:48px; min-height:48px;
       padding:8px 12px;
       border:1px solid var(--cms-frame,#7f8c84); border-radius:14px; color:inherit;
@@ -1511,6 +1524,7 @@ export class FHEMCMSNetworkMap extends LitElement {
       || (this.data?.status === 'error' ? this.data.error : '');
     const statusText = scanError || this.scanMessage || this.exportStatus;
     const ouiText = ouiStatusText(this.data?.oui);
+    const scanAge = scanAgeText(this.data?.meta?.lastScan);
     return html`
       <article class="tile">
         ${this.config.showTitle !== false ? html`<header><h3>${title}</h3>
@@ -1547,7 +1561,9 @@ export class FHEMCMSNetworkMap extends LitElement {
             <span>FritzSmart-Gerät gefunden. Mesh-Daten verknüpfen?</span>
             <button type="button" data-link-router @click=${() => this.openConfig()}>Verknüpfen …</button>
           </div>` : ''}
-          <div class="summary"><span>${devices.length} Geräte · ${online} online</span>
+          <div class="summary"><div class="summary-text"><span>${devices.length} Geräte · ${online} online</span>
+            ${devices.length && this.data && !this.data.example ? html`<span data-scan-age
+              ?data-stale=${scanAge.includes(' · vor ')} title=${scanAge}>${scanAge}</span>` : ''}</div>
             <div class="summary-actions">
             ${this.services?.networkMapEditAllowed === true && typeof this.services?.updateOuiDb === 'function'
               ? html`<button type="button" data-update-oui aria-label="Hersteller-DB aktualisieren"

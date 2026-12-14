@@ -117,6 +117,11 @@ stehen separat. Durchgezogen bedeutet LAN, gestrichelt WLAN, gepunktet einen
 unbekannten Verbindungstyp. DNS-Namen allein beweisen weder Router noch
 Mesh-Verbindung.
 
+**Stand der Daten:** Unter der Gerätezahl steht, wann zuletzt gescannt
+wurde, zum Beispiel „Letzter Scan: 14.12.2026 10:41“. Ist der Scan älter als
+ein Tag, steht das Alter dabei („vor 3 Tagen“). Online und Offline geben den
+Stand dieses Scans wieder; für aktuelle Angaben den Scan erneut starten.
+
 **Bedienung der Karte:** Das Mausrad scrollt die Karte und danach die Seite
 bzw. das umgebende Fenster; es vergrößert nicht mehr. **Strg + Mausrad**
 (am Mac auch Cmd + Mausrad) vergrößert und verkleinert um den Mauszeiger,

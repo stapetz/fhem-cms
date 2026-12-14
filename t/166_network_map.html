@@ -6,7 +6,7 @@
 <link rel="stylesheet" href="../www/fhem-cms/css/fhem-cms.css">
 <pre id="result">RUNNING</pre>
 <script type="module">
-import { appSuggestions, buildNetworkDocumentation, loadRemoteAppCatalog, matchFhemNetworkDevices, parseFritzSmartMesh } from '../www/fhem-cms/components/cms-network-map.js';
+import { appSuggestions, buildNetworkDocumentation, loadRemoteAppCatalog, matchFhemNetworkDevices, parseFritzSmartMesh, scanAgeText } from '../www/fhem-cms/components/cms-network-map.js';
 const output = document.querySelector('#result');
 let checks = 0;
 let phase = 'fixture startup';
@@ -817,6 +817,27 @@ try {
     && linkedDialog.querySelectorAll('.cms-close-button').length === 1,
     'the configuration dialog uses the common dialog frame and field shape');
   linkedDialog.close();
+  const scanNow = new Date(2026,11,14,12,0).getTime();
+  check(scanAgeText('2026-12-14 10:41:02',scanNow) === 'Letzter Scan: 14.12.2026 10:41'
+    && scanAgeText('2026-12-13 11:59:00',scanNow) === 'Letzter Scan: 13.12.2026 11:59 · vor 1 Tag'
+    && scanAgeText('2026-12-01 08:00:00',scanNow) === 'Letzter Scan: 01.12.2026 08:00 · vor 13 Tagen'
+    && scanAgeText('2026-12-15 08:00:00',scanNow) === 'Letzter Scan: 15.12.2026 08:00'
+    && scanAgeText(undefined,scanNow) === 'Letzter Scan: unbekannt'
+    && scanAgeText('<b>gestern</b>',scanNow) === 'Letzter Scan: unbekannt',
+    'the scan age names date and whole days and treats missing or invalid values as unknown');
+  const ageNode = () => linkedMap.shadowRoot.querySelector('[data-scan-age]');
+  check(ageNode()?.textContent === 'Letzter Scan: unbekannt' && !ageNode().hasAttribute('data-stale'),
+    'an inventory without a stored scan time says so instead of looking current');
+  linkedMap.data = {status:'done',meta:{lastScan:'2020-01-02 03:04:05'},devices};
+  await linkedMap.updateComplete;
+  check(ageNode().textContent.startsWith('Letzter Scan: 02.01.2020 03:04 · vor ') && ageNode().hasAttribute('data-stale')
+    && ageNode().title === ageNode().textContent,
+    'an old inventory shows its scan time and age so stale online states are distinguishable');
+  linkedMap.data = {example:true,status:'done',meta:{lastScan:'2020-01-02 03:04:05'},devices};
+  await linkedMap.updateComplete;
+  check(!ageNode(), 'example data shows no scan time');
+  const summaryBox = linkedMap.shadowRoot.querySelector('.summary').getBoundingClientRect();
+  check(summaryBox.right <= linkedMap.getBoundingClientRect().right + 1, 'the summary keeps its width with the scan time');
   linkedMap.remove();
 
   mapStage.querySelector('[data-reset]').click();
