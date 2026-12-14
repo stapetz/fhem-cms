@@ -735,6 +735,64 @@ try {
   await map.updateComplete;
   check(view(svg)[0] !== beforePan[0], 'Shift+drag pans the inline canvas');
 
+  const quoted = parseFritzSmartMesh(`<table><tr><td colspan="9">Mesh Clients</td></tr>
+    <tr><td>UID</td><td>name</td><td>friendly_name</td><td>vendorname</td><td>mesh_UIDs</td><td>online</td><td>active</td><td>remote_dev_mesh_uid</td><td>mesh_client</td></tr>
+    <tr><td>landevice7</td><td>tablet</td><td>tablet</td><td>""</td><td>7</td><td>1</td><td>1</td><td></td><td>1</td></tr>
+    <tr><td>landevice8</td><td>phone</td><td>phone</td><td>"AVM GmbH"</td><td>8</td><td>1</td><td>1</td><td></td><td>1</td></tr></table>`);
+  check(quoted.length === 2 && quoted[0].vendor === '' && quoted[1].vendor === 'AVM GmbH',
+    'an empty quoted router vendor is not shown as a vendor name');
+
+  const vendorMap = document.createElement('cms-network-map');
+  vendorMap.style.cssText = 'display:block;width:760px;height:560px';
+  vendorMap.config = {id:'vendors',type:'network-map',subnet:'192.168.3.0/24'};
+  const longVendor = 'AVM Audiovisuelles Marketing und Computersysteme GmbH';
+  vendorMap.data = {status:'done',devices:{
+    'AA:00:00:00:01:01':{mac:'AA:00:00:00:01:01',hostname:'router',ip:'192.168.3.1',role:'gateway',online:true},
+    'AA:00:00:00:01:02':{mac:'AA:00:00:00:01:02',hostname:'pi',ip:'192.168.3.2',role:'server',roleSource:'oui',
+      vendor:'Raspberry Pi',online:true,parentMac:'AA:00:00:00:01:01',connectionType:'lan'},
+    'AA:00:00:00:01:03':{mac:'AA:00:00:00:01:03',hostname:'hmlan',ip:'192.168.3.3',role:'gateway',roleSource:'oui',
+      vendor:'eQ-3 / Homematic',online:true},
+    'AA:00:00:00:01:04':{mac:'AA:00:00:00:01:04',hostname:'repeater',ip:'192.168.3.4',role:'ap',roleSource:'manual',
+      vendor:longVendor,online:true},
+    'AA:00:00:00:01:05':{mac:'AA:00:00:00:01:05',hostname:'phone',ip:'192.168.3.5',role:'unknown'},
+  }};
+  vendorMap.services = {networkMapScanAllowed:false,networkMapEditAllowed:true,listAllDevices:async () => []};
+  document.body.append(vendorMap);
+  await vendorMap.updateComplete;
+  await settle();
+  const vendorNode = name => vendorMap.shadowRoot.querySelector(`.device-node[aria-label*="Details für ${name}"]`);
+  const stateText = name => vendorNode(name).querySelector('[data-node-state]');
+  check(stateText('pi').textContent === 'Online · Raspberry Pi' && stateText('phone').textContent === 'Unbekannt'
+    && vendorNode('pi').getAttribute('aria-label').includes('Hersteller Raspberry Pi'),
+    'device tiles show the vendor next to the state when it is known');
+  const longText = stateText('repeater');
+  const repeaterCard = vendorNode('repeater').querySelector('.node-card');
+  check(longText.textContent.startsWith('Online · AVM Audio') && longText.textContent.endsWith('…')
+    && longText.getComputedTextLength() <= Number(repeaterCard.getAttribute('width')) - 50
+    && vendorNode('repeater').getAttribute('aria-label').includes(longVendor),
+    'a long vendor name is shortened to the tile while the full name stays accessible');
+  const sectionLabels = [...vendorMap.shadowRoot.querySelectorAll('.section-label')].map(label => label.textContent);
+  const cardY = name => Number(vendorNode(name).querySelector('.node-card').getAttribute('y'));
+  check(sectionLabels.some(label => label === 'Weitere Geräte ohne bestätigten Parent (3)')
+    && cardY('hmlan') > cardY('pi') && cardY('hmlan') === cardY('repeater'),
+    'a gateway role that is only suggested by the vendor list is not shown as a confirmed network root');
+  await vendorMap.openDevice('AA:00:00:00:01:03');
+  await vendorMap.updateComplete;
+  const vendorDialog2 = vendorMap.shadowRoot.querySelector('[data-device-dialog]');
+  check(vendorDialog2.querySelector('[data-role-detail]').textContent.replace(/\s+/g,' ').trim()
+    === 'Gateway (Vorschlag aus der Herstellerliste, nicht bestätigt)' && vendorDialog2.textContent.includes('eQ-3 / Homematic'),
+    'details label a suggested role as unconfirmed and show the vendor');
+  vendorDialog2.close();
+  await vendorMap.openDevice('AA:00:00:00:01:01');
+  await vendorMap.updateComplete;
+  check(vendorMap.shadowRoot.querySelector('[data-role-detail]').textContent.trim() === 'Gateway',
+    'a role without suggestion marker is shown as is');
+  vendorMap.shadowRoot.querySelector('[data-device-dialog]').close();
+  const vendorDoc = buildNetworkDocumentation({devices:vendorMap.devices,subnet:'192.168.3.0/24'});
+  check(vendorDoc.includes('| Gateway \\(Vorschlag\\) |') && vendorDoc.includes('| Raspberry Pi | Server \\(Vorschlag\\) |')
+    && vendorDoc.includes('| Gateway | Online |'), 'the documentation export marks suggested roles');
+  vendorMap.remove();
+
   const empty = document.createElement('cms-network-map');
   empty.config = {id:'empty',type:'network-map'};
   empty.data = null;

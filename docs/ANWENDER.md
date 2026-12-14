@@ -181,6 +181,14 @@ ersetzt nur die Rollen „Unbekannt“ und „Client“. Wer im Gerätedialog be
 eine andere Rolle wählt, behält sie dauerhaft. Ein bereits eingetragener
 Hersteller wird nie überschrieben.
 
+Der Hersteller steht auf der Gerätekachel neben dem Status (bei wenig Platz
+gekürzt) und vollständig in den Gerätedetails. Eine nur vorgeschlagene Rolle
+ist in den Details und im Markdownexport als Vorschlag gekennzeichnet und
+gilt nicht als bestätigt: Ein Gerät mit vorgeschlagener Rolle „Gateway“
+erscheint deshalb nicht unter „Bestätigte Verbindungen“, solange ihm kein
+Gerät zugeordnet ist. Nach einem Update bitte die CMS-Seite neu laden, damit
+die neue Oberfläche aktiv wird.
+
 Die Schaltfläche **Hersteller-DB aktualisieren** (Datenbank-Symbol neben dem
 Scan) lädt die vollständige, öffentliche Herstellerliste von Wireshark
 (rund 40.000 Einträge) auf den FHEM-Server und ergänzt fehlende Hersteller.

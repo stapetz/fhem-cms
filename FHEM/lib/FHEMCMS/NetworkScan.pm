@@ -229,7 +229,8 @@ sub FHEMCMS_NetworkMapLoad {
             $safeDevice{services} = $services;
         }
         delete($safeDevice{roleSource})
-            if (exists($safeDevice{roleSource}) && (ref($safeDevice{roleSource}) || ($safeDevice{roleSource} // '') ne 'manual'));
+            if (exists($safeDevice{roleSource}) && (ref($safeDevice{roleSource})
+                || ($safeDevice{roleSource} // '') !~ /\A(?:manual|oui)\z/));
         $safeDevice{mac} = uc($mac);
         $devices{uc($mac)} = \%safeDevice;
     }
@@ -325,7 +326,8 @@ sub FHEMCMS_NetworkMapUpdate {
     }
 
     my $device = $data->{devices}{$mac};
-    # Nur eine vom Herstellervorschlag abweichende Wahl gilt als manuell und bleibt vor Vorschlaegen geschuetzt.
+    # Nur eine vom Herstellervorschlag abweichende Wahl gilt als manuell; ein unveraendert gespeicherter
+    # Vorschlag bleibt als solcher markiert (roleSource "oui") und gilt nicht als bestaetigt.
     FHEMCMS_NetworkOuiApply({$mac => $device});
     $device->{roleSource} = 'manual' if ($update->{role} ne ($device->{role} // 'unknown'));
     if ($customName ne '') { $device->{customName} = $customName; }

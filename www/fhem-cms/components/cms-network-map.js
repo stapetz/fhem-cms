@@ -141,7 +141,7 @@ export function parseFritzSmartMesh(source) {
       const meshUids = [...new Set((rowData.mesh_UIDs || '').split(',').map(value => value.trim())
         .filter(value => /^[0-9]{1,12}$/.test(value)))];
       devices.push({uid:rowData.UID,name,vendor:typeof rowData.vendorname === 'string'
-        && rowData.vendorname.length <= 128 ? rowData.vendorname : '',section,meshUids,
+        && rowData.vendorname.length <= 128 ? rowData.vendorname.replace(/^["'\s]+|["'\s]+$/g,'') : '',section,meshUids,
       remoteUid:/^[0-9]{1,12}$/.test(rowData.remote_dev_mesh_uid || '') ? rowData.remote_dev_mesh_uid : '',
       online:rowData.online === '1' ? true : rowData.online === '0' ? false : null});
       if (devices.length >= 256) return devices;
@@ -249,6 +249,7 @@ function addFritzSmartMesh(devices, mesh, sourceHost, detailsByUid = {}) {
         || info?.deviceType === 'plc' ? info.deviceType : device?.meshConnectionType || 'unknown',
       ...(info?.state?.length ? {routerState:info.state.join(' · ')} : {}),
       role,
+      roleSuggested:Boolean(device?.roleSuggested) && role === device.role,
       meshUid:entry.uid,meshPresence:entry.online === true ? 'present' : 'unknown',
       meshParentId:parentId};
     enrichment.set(id,enriched);
@@ -288,6 +289,8 @@ function normalizedDevices(data) {
     notes:typeof device.notes === 'string' ? device.notes : '',
     ip:validIPv4(device.ip) ? device.ip : '',
     role:Object.hasOwn(ROLE_LABELS, device.role) ? device.role : 'unknown',
+    // Rollenvorschlag aus der Herstellerliste: sichtbar, aber nicht bestätigt.
+    roleSuggested:device.roleSource === 'oui' && Object.hasOwn(ROLE_LABELS, device.role),
     state:Object.hasOwn(STATE_LABELS, device.state) ? device.state
       : typeof device.online === 'boolean' ? device.online ? 'online' : 'offline' : 'unknown',
     connectionType:['lan','wlan'].includes(device.connectionType) ? device.connectionType : 'unknown',
@@ -377,7 +380,7 @@ function nodePositions(devices, availableWidth = BASE_VIEW.width) {
     children.get(parentId).push(device);
   }
   const roots = devices.filter(device => !byId.has(device.parentId || device.meshParentId)
-    && (children.get(device.id)?.length || device.role === 'gateway'))
+    && (children.get(device.id)?.length || (device.role === 'gateway' && !device.roleSuggested)))
     .sort((left,right) => Number(right.role === 'gateway') - Number(left.role === 'gateway'));
   const visited = new Set();
   const clusters = roots.map(root => {
@@ -480,7 +483,8 @@ export function buildNetworkDocumentation({devices = [], fhemMatches = {}, subne
     const meshType = device.meshDeviceType === 'plc' ? 'Powerline'
       : device.meshDeviceType === 'lan' ? 'LAN' : device.meshDeviceType === 'wlan' ? 'WLAN' : '';
     return [device.name,device.ip || 'Keine IPv4',device.mac || 'Keine MAC',device.vendor || 'Unbekannt',
-      ROLE_LABELS[device.role] || ROLE_LABELS.unknown,STATE_LABELS[device.state] || STATE_LABELS.unknown,
+      `${ROLE_LABELS[device.role] || ROLE_LABELS.unknown}${device.roleSuggested ? ' (Vorschlag)' : ''}`,
+      STATE_LABELS[device.state] || STATE_LABELS.unknown,
       parent?.name || 'Kein bestätigter Parent',
       parent ? linkType === 'lan' ? 'LAN' : linkType === 'wlan' ? 'WLAN'
         : linkType === 'plc' ? 'Powerline' : 'Unbekannt' : 'Unbekannt',
@@ -1360,8 +1364,13 @@ export class FHEMCMSNetworkMap extends LitElement {
         const nameLength = Math.max(12,Math.floor((point.width - 58) / 9));
         const logos = [...new Set((device.services || []).map(service => this.#iconUrl(service.appType)).filter(Boolean))]
           .slice(0,point.width >= 220 ? 3 : 2);
+        const stateLabel = STATE_LABELS[device.state];
+        const vendorRoom = Math.floor((point.width - 58 - (logos.length ? logos.length * 24 + 8 : 0)) / 7.2)
+          - stateLabel.length - 3;
+        const vendor = device.vendor && vendorRoom >= 4 ? device.vendor.length > vendorRoom
+          ? `${device.vendor.slice(0,vendorRoom - 1).trimEnd()}…` : device.vendor : '';
         return svg`<g class="device-node" role="button" tabindex="0"
-          aria-label="Details für ${device.name}, ${STATE_LABELS[device.state]} öffnen"
+          aria-label="Details für ${device.name}, ${STATE_LABELS[device.state]}${device.vendor ? `, Hersteller ${device.vendor}` : ''} öffnen"
           @click=${() => this.openDevice(device.id)}
           @keydown=${event => { if (event.key === 'Enter' || event.key === ' ') {event.preventDefault(); this.openDevice(device.id);} }}>
           <rect class="node-card state-${device.state}" x=${point.x} y=${point.y - 46} width=${point.width} height="92" rx="16"></rect>
@@ -1369,7 +1378,7 @@ export class FHEMCMSNetworkMap extends LitElement {
           <text class="node-name" x=${point.x + 42} y=${point.y - 10}>${device.name.slice(0,nameLength)}</text>
           <text class="node-meta" x=${point.x + 42} y=${point.y + 16}>${detail}</text>
           <circle class="node-dot state-${device.state}" cx=${point.x + 24} cy=${point.y + 35} r="5"></circle>
-          <text class="node-meta" x=${point.x + 42} y=${point.y + 40}>${STATE_LABELS[device.state]}</text>
+          <text class="node-meta" data-node-state x=${point.x + 42} y=${point.y + 40}>${stateLabel}${vendor ? ` · ${vendor}` : ''}</text>
           ${logos.map((url,index) => svg`<image class="node-logo" data-node-logo href=${url} aria-hidden="true"
             x=${point.x + point.width - 14 - 24 * (index + 1)} y=${point.y + 20} width="20" height="20"
             @error=${() => {this.brokenIcons = new Set([...this.brokenIcons,url]);}}></image>`)}
@@ -1466,7 +1475,8 @@ export class FHEMCMSNetworkMap extends LitElement {
               <div><dt>MAC-Adresse</dt><dd>${device.mac || 'Unbekannt'}</dd></div>
               <div><dt>DNS-Name</dt><dd>${device.hostname || 'Nicht aufgelöst'}</dd></div>
               <div><dt>Hersteller</dt><dd>${device.vendor || 'Unbekannt'}</dd></div>
-              <div><dt>Geräterolle</dt><dd>${ROLE_LABELS[device.role]}</dd></div>
+              <div><dt>Geräterolle</dt><dd data-role-detail>${ROLE_LABELS[device.role]}${device.roleSuggested
+                ? ' (Vorschlag aus der Herstellerliste, nicht bestätigt)' : ''}</dd></div>
               <div><dt>Status</dt><dd>${STATE_LABELS[device.state]}</dd></div>
               <div><dt>Zuordnung</dt><dd>${parent ? `${parent.name} · ${connectionLabel}` : 'Keine bestätigte Verbindung'}</dd></div>
               ${device.meshUid ? html`<div><dt>Routergerät</dt><dd>${routerDetails?.pending ? 'Routerdetails werden geladen …'

@@ -6,6 +6,7 @@
     "Hersteller aus der MAC-Adresse: Basisliste mit Rollenvorschlag, neue Rolle Medien.",
     "Hersteller-DB aktualisieren laedt die Wireshark-Liste im Hintergrund, max. woechentlich.",
     "Manuell gewaehlte Rollen bleiben vor Vorschlaegen geschuetzt.",
+    "Geraetekacheln zeigen den Hersteller; Rollenvorschlaege gelten als unbestaetigt.",
     "Dienste mit App-Typ und Vorschlaegen im Dialog; Logos an Diensten und Geraeteknoten.",
     "Logos liegen im Assetmanager-Ordner device-icons; eigene <app-typ>.svg/.png gelten.",
     "Externe Logo- und Katalogabrufe nur mit attr allowExternalLookups 1.",

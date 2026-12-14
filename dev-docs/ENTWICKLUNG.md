@@ -154,11 +154,24 @@ liefert nur Hersteller. Die Datei wird nicht dauerhaft im Speicher gehalten:
 Präfixe, die Eintragszahl wird je Dateistand (Größe, mtime) gemerkt.
 
 `FHEMCMS_NetworkOuiApply` setzt `vendor` nur, wenn er leer ist. Eine Rolle
-wird nur übernommen, wenn sie fehlt, `unknown` oder `client` ist. Abweichend
-von der ersten Vorgabe schützt `roleSource: "manual"` eine bewusst gewählte
-Rolle: `updateNetworkDevice` setzt das Feld, sobald die gespeicherte Rolle vom
-aktuellen Vorschlag abweicht. Ohne diesen Schutz ließe sich für ein Gerät mit
-Rollenvorschlag weder „Client“ noch „Unbekannt“ speichern. Angewendet wird die
+wird nur übernommen, wenn sie fehlt, `unknown`, `client` oder selbst ein
+früherer Vorschlag ist. Abweichend von der ersten Vorgabe schützt
+`roleSource: "manual"` eine bewusst gewählte Rolle: `updateNetworkDevice`
+setzt das Feld, sobald die gespeicherte Rolle vom aktuellen Vorschlag
+abweicht. Ohne diesen Schutz ließe sich für ein Gerät mit Rollenvorschlag
+weder „Client“ noch „Unbekannt“ speichern.
+
+Ein Vorschlag ist keine bestätigte Rolle und trägt `roleSource: "oui"`; das
+gilt auch für eine gespeicherte Rolle, die dem Vorschlag entspricht und nicht
+als manuell markiert ist. Anlass war die Testinstanz (2026-12-14): Vier
+eQ-3-Geräte erhielten den Tabellenvorschlag `gateway` und standen dadurch als
+Wurzeln unter „Bestätigte Verbindungen“. Die Karte behandelt ein Gateway
+deshalb nur noch dann als Wurzel ohne Kinder, wenn die Rolle nicht bloß
+vorgeschlagen ist; Details und Markdownexport kennzeichnen Vorschläge. Die
+Gerätekachel zeigt den Hersteller neben dem Status, gekürzt auf die
+Kachelbreite und den Platz neben Dienst-Logos; der volle Name steht im
+`aria-label` und in den Details. Einen von FritzSmart als `""` gemeldeten
+leeren Hersteller zeigt die Karte nicht mehr als Namen an. Angewendet wird die
 Auflösung beim Scanabschluss (beide Stufen, gespeichert), nach
 `updateOuiDb` (beide Stufen, gespeichert), beim manuellen Speichern eines
 Geräts und bei `get networkmap` (nur Stufe 1, nur in der Antwort, kein

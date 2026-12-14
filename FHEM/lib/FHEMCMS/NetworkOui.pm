@@ -92,7 +92,8 @@ sub FHEMCMS_NetworkOuiCacheLookup {
     return \%found;
 }
 
-# Ergaenzt fehlende Hersteller; eine Rolle nur, wenn sie leer, unknown oder client und nicht manuell gesetzt ist.
+# Ergaenzt fehlende Hersteller. Eine Rolle wird nur vorgeschlagen, wenn sie leer, unknown, client oder selbst
+# ein frueherer Vorschlag ist; roleSource "oui" kennzeichnet sie als unbestaetigt, "manual" schuetzt die Wahl des Nutzers.
 sub FHEMCMS_NetworkOuiApply {
     my ($devices, $dataDir) = @_;
     return 0 if (ref($devices) ne 'HASH');
@@ -115,9 +116,13 @@ sub FHEMCMS_NetworkOuiApply {
             $changed++;
         }
         my $role = (defined($device->{role}) && !ref($device->{role})) ? $device->{role} : '';
-        if ($hit->{role} ne '' && $role ne $hit->{role} && $role =~ /\A(?:|unknown|client)\z/
-            && ($device->{roleSource} // '') ne 'manual') {
-            $device->{role} = $hit->{role};
+        my $source = (defined($device->{roleSource}) && !ref($device->{roleSource})) ? $device->{roleSource} : '';
+        next if ($hit->{role} eq '' || $source eq 'manual');
+        if ($role ne $hit->{role} && ($role =~ /\A(?:|unknown|client)\z/ || $source eq 'oui')) {
+            @{$device}{qw(role roleSource)} = ($hit->{role}, 'oui');
+            $changed++;
+        } elsif ($role eq $hit->{role} && $source ne 'oui') {
+            $device->{roleSource} = 'oui';
             $changed++;
         }
     }
