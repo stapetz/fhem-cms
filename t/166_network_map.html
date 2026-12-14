@@ -967,6 +967,71 @@ try {
   mapStage.querySelector('[data-reset]').click();
   await map.updateComplete;
 
+  mapStage.querySelector('[data-reset]').click();
+  await map.updateComplete;
+  check(typeof Touch === 'function' && typeof TouchEvent === 'function', 'the browser under test can synthesize touch events');
+  const touchBox = svg.getBoundingClientRect();
+  const touchTarget = map.shadowRoot.querySelector('.device-node');
+  const fingers = points => points.map(([clientX,clientY],identifier) => new Touch({identifier,target:touchTarget,clientX,clientY}));
+  const touch = (type,points,cancelable = true) => {
+    const touches = fingers(points);
+    const event = new TouchEvent(type,{bubbles:true,composed:true,cancelable,touches,targetTouches:touches,changedTouches:touches});
+    touchTarget.dispatchEvent(event);
+    return event;
+  };
+  const centerX = touchBox.left + touchBox.width / 2, centerY = touchBox.top + 120;
+  const beforeTouch = view(svg);
+  const oneFinger = touch('touchstart',[[centerX,centerY]]);
+  const oneMove = touch('touchmove',[[centerX,centerY + 60]]);
+  touch('touchend',[]);
+  await map.updateComplete;
+  check(!oneFinger.defaultPrevented && !oneMove.defaultPrevented && view(svg).join() === beforeTouch.join(),
+    'one finger is left to native scrolling and does not move the map view');
+  const twoStart = touch('touchstart',[[centerX - 40,centerY],[centerX + 40,centerY]]);
+  const twoMove = touch('touchmove',[[centerX - 10,centerY + 30],[centerX + 70,centerY + 30]]);
+  await map.updateComplete;
+  const pannedTouch = view(svg);
+  const unit = beforeTouch[2] / touchBox.width;
+  check(twoStart.defaultPrevented && twoMove.defaultPrevented && Math.abs(pannedTouch[2] - beforeTouch[2]) < .01
+    && Math.abs(pannedTouch[0] - (beforeTouch[0] - 30 * unit)) < 1 && Math.abs(pannedTouch[1] - (beforeTouch[1] - 30 * unit)) < 1,
+    'two fingers moved together pan the map by exactly the finger travel');
+  touch('touchmove',[[centerX - 80,centerY],[centerX + 80,centerY]]);
+  await map.updateComplete;
+  const pinched = view(svg);
+  const anchor = current => current[0] + (centerX - touchBox.left) * current[2] / touchBox.width;
+  check(Math.abs(pinched[2] - beforeTouch[2] / 2) < .01 && Math.abs(pinched[3] - beforeTouch[3] / 2) < .01
+    && Math.abs(anchor(pinched) - anchor(beforeTouch)) < 1,
+    'spreading two fingers zooms in around the finger midpoint');
+  touch('touchmove',[[centerX - 4,centerY],[centerX + 4,centerY]]);
+  await map.updateComplete;
+  check(view(svg)[2] === map.mapWidth * 2, 'pinching together stops at the smallest zoom level');
+  touch('touchmove',[[centerX - 80,centerY],[centerX + 80,centerY]]);
+  touch('touchend',[[centerX - 80,centerY]]);
+  await map.updateComplete;
+  const afterLift = view(svg);
+  touch('touchmove',[[centerX - 200,centerY + 90]]);
+  touch('touchend',[]);
+  await map.updateComplete;
+  const touchDialog = map.shadowRoot.querySelector('[data-device-dialog]');
+  touchTarget.dispatchEvent(new MouseEvent('click',{bubbles:true,composed:true}));
+  await settle();
+  check(view(svg).join() === afterLift.join() && !touchDialog.open,
+    'lifting one finger ends the gesture and the lift does not open device details');
+  await new Promise(resolve => setTimeout(resolve,350));
+  const scrolling = touch('touchstart',[[centerX - 40,centerY],[centerX + 40,centerY]],false);
+  touch('touchmove',[[centerX - 10,centerY + 30],[centerX + 70,centerY + 30]],false);
+  touch('touchend',[]);
+  await map.updateComplete;
+  check(!scrolling.defaultPrevented && view(svg).join() === afterLift.join(),
+    'a second finger during native scrolling does not start a competing gesture');
+  touch('touchstart',[[centerX - 40,centerY],[centerX + 40,centerY],[centerX,centerY + 80]]);
+  touch('touchmove',[[centerX - 90,centerY],[centerX + 90,centerY],[centerX,centerY + 80]]);
+  touch('touchend',[]);
+  await map.updateComplete;
+  check(view(svg).join() === afterLift.join(), 'three fingers do not move the map');
+  mapStage.querySelector('[data-reset]').click();
+  await map.updateComplete;
+
   const quoted = parseFritzSmartMesh(`<table><tr><td colspan="9">Mesh Clients</td></tr>
     <tr><td>UID</td><td>name</td><td>friendly_name</td><td>vendorname</td><td>mesh_UIDs</td><td>online</td><td>active</td><td>remote_dev_mesh_uid</td><td>mesh_client</td></tr>
     <tr><td>landevice7</td><td>tablet</td><td>tablet</td><td>""</td><td>7</td><td>1</td><td>1</td><td></td><td>1</td></tr>

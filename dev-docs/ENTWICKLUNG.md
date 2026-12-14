@@ -30,6 +30,21 @@ Klick nach einem Ziehvorgang oder bei gehaltener Leertaste öffnet keine
 Details, und die Leertaste auf einem fokussierten Geräteknoten löst wie bei
 Schaltflächen erst beim Loslassen aus.
 
+Touch (Tablet/Smartphone, Refs #371): `createTwoFingerGesture(surface,
+{start, move, end})` in `js/pan-gesture.js` meldet Fingermitte und
+Fingerabstand relativ zum Start. Die Karte hält damit den Kartenpunkt unter
+der Fingermitte fest (Verschieben) und teilt die Ausschnittbreite durch das
+Abstandsverhältnis (Zoom, gleiche Grenzen wie die Zoomknöpfe). Ein Finger
+bleibt dem Browser überlassen und scrollt nativ (`touch-action:pan-y`). Die
+Geste beginnt nur, wenn genau zwei Finger auf der Karte liegen und das
+Ereignis abbrechbar ist; läuft bereits ein natives Scrollen, entsteht keine
+konkurrierende Geste. Ein dritter Finger oder das Abheben beendet sie, und
+das Abheben öffnet 300 ms lang keine Gerätedetails. Geprüft mit
+synthetischen Touch-Ereignissen in `t/166_network_map.html` und einmal mit
+emuliertem Multi-Touch über das Chromium-DevTools-Protokoll (ein Finger
+scrollt, zwei Finger verschieben und zoomen, Seite zoomt nicht mit). Nicht
+geprüft: echtes Tablet und Safari/iPadOS.
+
 Der erste manuelle Testscan ist absichtlich enger als das Epic-Zielbild:
 Das Widget speichert sein Scan-CIDR in `subnet`; es muss ein ausgerichtetes
 RFC1918-IPv4-Netz von `/24` bis `/30` sein. `set <CMS> scanNetwork live|draft

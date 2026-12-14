@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-14",
+  "version": "1.57.4-dev",
+  "title": "Netzwerkkarte: Zwei-Finger-Bedienung",
+  "changes": [
+    "Tablet/Smartphone: zwei Finger verschieben die Karte und zoomen per Spreizen.",
+    "Ein Finger scrollt weiterhin; Antippen oeffnet die Geraetedetails."
+  ]
+}

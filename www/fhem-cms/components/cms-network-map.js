@@ -1,6 +1,6 @@
 import { LitElement, css, html, svg, unsafeCSS } from '../js/fcui-runtime.js';
 import { showCmsModal } from '../js/modal-dialog.js';
-import { createSpacebarPan } from '../js/pan-gesture.js';
+import { createSpacebarPan, createTwoFingerGesture } from '../js/pan-gesture.js';
 import { detailCardCss } from '../js/widget-design.js';
 
 const BASE_VIEW = {x:0, y:0, width:800, height:500};
@@ -565,6 +565,8 @@ export class FHEMCMSNetworkMap extends LitElement {
   #fhemLookupPromise;
   #panController;
   #panClickGuard = false;
+  #touchGesture;
+  #touchView = null;
   #spaceNode = '';
   #iconRequests = new Set();
   #iconsLoading = false;
@@ -812,6 +814,17 @@ export class FHEMCMSNetworkMap extends LitElement {
       const stage = this.renderRoot.querySelector('[data-map-stage]');
       if (stage) this.#panController = createSpacebarPan(stage);
     }
+    // Touch: zwei Finger verschieben und zoomen den Ausschnitt, ein Finger scrollt weiterhin nativ.
+    if (!this.#touchGesture) {
+      const stage = this.renderRoot.querySelector('[data-map-stage]');
+      if (stage) {
+        this.#touchGesture = createTwoFingerGesture(stage,{
+          start:origin => this.#startTouchView(stage,origin),
+          move:state => this.#moveTouchView(state),
+          end:() => this.#endTouchView(),
+        });
+      }
+    }
     if (changed.has('config')) this.#configureRouterRefresh();
     if (this.fhemLookupStatus === 'loaded'
       && (changed.has('data') || changed.has('routerMesh') || changed.has('routerDeviceInfo'))) {
@@ -888,6 +901,8 @@ export class FHEMCMSNetworkMap extends LitElement {
     clearInterval(this.#routerRefreshTimer);
     this.#panController?.dispose();
     this.#panController = undefined;
+    this.#touchGesture?.dispose();
+    this.#touchGesture = undefined;
     super.disconnectedCallback();
   }
 
@@ -1414,6 +1429,39 @@ export class FHEMCMSNetworkMap extends LitElement {
     if (Math.abs(x - view.x) < .5 && Math.abs(y - view.y) < .5) return;
     event.preventDefault();
     this.view = {...view,x,y};
+  }
+
+  // Zwei-Finger-Geste: Der Kartenpunkt unter der Fingermitte bleibt unter den Fingern; der Fingerabstand zoomt.
+  #startTouchView(stage, origin) {
+    const svg = stage.querySelector('[data-map-svg]');
+    if (!svg) return false;
+    const view = this.view || this.#fitView();
+    const bounds = svg.getBoundingClientRect();
+    const scale = Math.min(bounds.width / view.width,bounds.height / view.height);
+    if (!(scale > 0)) return false;
+    // preserveAspectRatio xMidYMin: waagerecht zentriert, oben bündig.
+    const left = bounds.left + (bounds.width - view.width * scale) / 2;
+    this.view = view;
+    this.#touchView = {view:{...view},scale,left,top:bounds.top,
+      x:view.x + (origin.x - left) / scale,y:view.y + (origin.y - bounds.top) / scale};
+    return true;
+  }
+
+  #moveTouchView({x, y, scale}) {
+    const gesture = this.#touchView;
+    if (!gesture || !(scale > 0)) return;
+    const width = Math.max(240,Math.min(this.mapWidth * 2,gesture.view.width / scale));
+    const height = width * gesture.view.height / gesture.view.width;
+    const pixels = gesture.scale * gesture.view.width / width;
+    this.view = {x:gesture.x - (x - gesture.left) / pixels,y:gesture.y - (y - gesture.top) / pixels,width,height};
+  }
+
+  #endTouchView() {
+    if (!this.#touchView) return;
+    this.#touchView = null;
+    // Das Abheben der Finger darf kein Gerät öffnen.
+    this.#panClickGuard = true;
+    setTimeout(() => {this.#panClickGuard = false;},300);
   }
 
   #startPan(event) {

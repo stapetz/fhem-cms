@@ -132,6 +132,11 @@ weiterhin. Bei vergrößerter Karte verschiebt das Mausrad zuerst den
 Ausschnitt (Shift + Mausrad seitlich). Mit Tastaturfokus auf der Karte
 verschieben die Pfeiltasten, `+`/`-` zoomen und `0` zeigt wieder alles.
 
+**Tablet und Smartphone:** Mit **zwei Fingern** lässt sich die Karte
+verschieben; Auseinander- und Zusammenziehen der Finger vergrößert und
+verkleinert. Ein Finger scrollt wie gewohnt, Antippen öffnet die
+Gerätedetails. **Gesamtansicht** zeigt wieder alles.
+
 **Gerätedetails:** Der Dialog ist wie die übrigen Detaildialoge aufgebaut:
 Im Kopf stehen Name, Hersteller, IP-Adresse und DNS-Name sowie das
 Schließen-X. Darunter folgen die Karten „Geräteinformationen“, „Name und
