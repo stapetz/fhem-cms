@@ -17,6 +17,12 @@
 - Die Zusammenfassung nennt den Zeitpunkt des letzten Scans.
 - Ab einem Tag steht das Alter dabei, damit veraltete Onlineangaben auffallen.
 
+2026-12-14 - 1.57.4-dev: Netzwerkkarte: Geraetedialog in Safari
+- Safari zeigte den Geraetedialog nur als Strich; er hat wieder seine volle
+  Hoehe.
+- Im Dienstdialog ueberdeckt die eingebettete Seite den Tab-Link in Safari
+  nicht mehr.
+
 2026-12-14 - 1.57.4-dev: Netzwerkkarte: Zwei-Finger-Bedienung
 - Tablet/Smartphone: zwei Finger verschieben die Karte und zoomen per Spreizen.
 - Ein Finger scrollt weiterhin; Antippen oeffnet die Geraetedetails.
