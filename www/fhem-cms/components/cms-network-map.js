@@ -55,12 +55,25 @@ function normalizedManualService(service) {
 // Eine HTTP-Oberfläche lässt sich in der HTTPS-Ansicht des CMS nicht einbetten (Mixed Content).
 const mixedContent = (service, pageProtocol) => pageProtocol === 'https:' && /^http:/i.test(service?.url || '');
 
+// Warum ein Dienst trotz Startmodus „Dialog“ oder „Smart“ in einem neuen Tab öffnet ('' = Dialog möglich).
+// Unbekannte Einbettbarkeit gilt für „Smart“ als nicht einbettbar; „Dialog“ bleibt die ausdrückliche Wahl.
+export function serviceTabReason(service, pageProtocol = globalThis.location?.protocol) {
+  if (service.openMode === 'tab') return '';
+  if (mixedContent(service,pageProtocol)) return 'mixed';
+  if (service.embeddable === false) return 'blocked';
+  return service.openMode === 'smart' && service.embeddable !== true ? 'unknown' : '';
+}
+
 // Tatsächlicher Start eines bestätigten Dienstes: 'tab' oder 'modal'.
 export function serviceLaunchMode(service, pageProtocol = globalThis.location?.protocol) {
-  if (service.openMode === 'tab' || mixedContent(service,pageProtocol)) return 'tab';
-  if (service.openMode === 'smart') return service.embeddable === false ? 'tab' : 'modal';
-  return 'modal';
+  return service.openMode === 'tab' || serviceTabReason(service,pageProtocol) ? 'tab' : 'modal';
 }
+
+const TAB_REASONS = {
+  mixed:'Öffnet in einem neuen Tab: Eine HTTP-Seite lässt sich in der HTTPS-Ansicht des CMS nicht einbetten.',
+  blocked:'Öffnet in einem neuen Tab: Die Seite lehnt das Einbetten ab.',
+  unknown:'Öffnet in einem neuen Tab: Einbettbarkeit nicht geprüft. Dafür die Web-UI-Erkennung ausführen oder den Startmodus „Dialog“ wählen.',
+};
 
 const APP_CATALOG_URL = 'https://raw.githubusercontent.com/homarr-labs/dashboard-icons/main/tree.json';
 const APP_ICON_CDN = 'https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/';
@@ -1731,8 +1744,9 @@ export class FHEMCMSNetworkMap extends LitElement {
                       service.embeddable === false ? 'Einbettung laut Antwortkopf blockiert' : '']
                       .filter(Boolean).join(' · ')}</div>`
                     : html`<div class="service-note" data-service-origin>Manuell eingetragen</div>`}
-                  ${service.openMode !== 'tab' && mixedContent(service,this.pageProtocol)
-                    ? html`<div class="service-note" data-service-mixed>Öffnet in einem neuen Tab: Eine HTTP-Seite lässt sich in der HTTPS-Ansicht des CMS nicht einbetten.</div>` : ''}
+                  ${serviceTabReason(service,this.pageProtocol) ? html`<div class="service-note"
+                    data-service-tab-hint=${serviceTabReason(service,this.pageProtocol)}>${
+                    TAB_REASONS[serviceTabReason(service,this.pageProtocol)]}</div>` : ''}
                   ${canEdit ? html`<div class="service-editor">
                     <label>Dienstname<input name="serviceName" maxlength="64" .value=${service.name}
                       @input=${event => this.#updateManualService(service.id,'name',event.currentTarget.value)}></label>

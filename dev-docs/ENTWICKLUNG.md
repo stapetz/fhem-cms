@@ -154,7 +154,7 @@ Dienste eines Inventargeräts haben das Schema `id`, `name`, `url`, `openMode`
 Erkennungsmetadaten `appType`, `serverSoftware`, `embeddable` und `faviconUrl`.
 Andere Felder weist `FHEMCMS_NetworkServicesValidate` ab; ein `customUrl` gibt
 es nicht, `url` ist die vom Nutzer gepflegte Adresse. `smart` öffnet den
-Dialog und bei `embeddable: false` direkt einen neuen Tab. Wird die URL eines
+Dialog nur bei `embeddable: true`, sonst einen neuen Tab. Wird die URL eines
 Eintrags geändert, verwirft der Dialog dessen Metadaten und die Bestätigung.
 `faviconUrl` wird nur gespeichert, nicht geladen: ohne Klick ruft der Browser
 weiterhin keine Geräteadresse auf.
@@ -162,11 +162,20 @@ Mixed Content (Refs #372): `serviceLaunchMode(service, pageProtocol)`
 bestimmt den tatsächlichen Start. Läuft das CMS über HTTPS und ist die
 Dienst-URL `http:`, würde der Browser das Iframe blockieren; der Dienst
 öffnet dann unabhängig vom Startmodus in einem neuen Tab, und der Eintrag
-kündigt das an (`[data-service-mixed]`). `pageProtocol` ist eine
-Komponenten-Eigenschaft (Standard `location.protocol`), damit der Fall ohne
-HTTPS-Testserver prüfbar ist. Unverändert offen ist die Entscheidung, ob
-„Dialog“ und „Smart“ bei unbekannter Einbettbarkeit weiter den Dialog
-versuchen (Stand) oder wie im Storytext nur bei positivem Beleg.
+kündigt das an. `pageProtocol` ist eine Komponenten-Eigenschaft (Standard
+`location.protocol`), damit der Fall ohne HTTPS-Testserver prüfbar ist.
+
+Einbettungsbeleg (Refs #372, umgesetzt nach Empfehlung, 2026-12-14):
+`serviceTabReason()` nennt den Grund, aus dem ein Dienst trotz „Dialog“
+oder „Smart“ in einem neuen Tab öffnet, und der Eintrag zeigt ihn als
+`[data-service-tab-hint="mixed|blocked|unknown"]`:
+- `mixed`: HTTP-Dienst in HTTPS-Ansicht (siehe oben).
+- `blocked`: `embeddable: false`, die Seite lehnt das Einbetten ab; gilt
+  auch für „Dialog“, weil der Dialog leer bliebe.
+- `unknown`: „Smart“ ohne Beleg. Unbekannte Einbettbarkeit gilt als nicht
+  einbettbar; `smart` öffnet den Dialog nur noch bei `embeddable: true`.
+„Dialog“ bleibt bei unbekannter Einbettbarkeit die ausdrückliche Wahl des
+Nutzers und öffnet den Dialog mit Tab-Fallback.
 
 Die Herkunft ist je Dienst sichtbar (Refs #368): Einträge mit
 Erkennungsmetadaten tragen „Automatisch erkannt“ (`[data-service-meta]`),

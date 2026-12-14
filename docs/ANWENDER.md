@@ -187,8 +187,12 @@ Zugangsdaten, Query-Strings und Fragmente sind nicht erlaubt. Ein Klick öffnet 
 Dienst wahlweise in einem neuen Tab mit `noopener` oder in einem isolierten Dialog.
 Der Dialog bietet einen Tab-Fallback, falls die Zielseite keine Einbettung zulässt.
 Ohne Klick wird die URL nicht aufgerufen. Der Startmodus **Smart** öffnet den
-Dialog und weicht direkt auf einen neuen Tab aus, wenn für den Dienst bekannt
-ist, dass er das Einbetten blockiert.
+Dialog nur, wenn die Web-UI-Erkennung bestätigt hat, dass sich die Seite
+einbetten lässt; sonst öffnet er einen neuen Tab. Für einen manuell
+eingetragenen Dienst heißt das: neuer Tab, bis die Erkennung gelaufen ist
+oder der Startmodus **Dialog** gewählt wird. Lehnt eine Seite das Einbetten
+ab, öffnet sie auch im Startmodus Dialog in einem neuen Tab. Der Eintrag
+nennt jeweils den Grund.
 
 **Web-UI automatisch erkennen** im Gerätedialog erspart das Abtippen: Erst nach
 dem Klick fragt der FHEM-Server im Hintergrund einzelne HTTP(S)-Ports der

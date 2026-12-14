@@ -6,7 +6,7 @@
 <link rel="stylesheet" href="../www/fhem-cms/css/fhem-cms.css">
 <pre id="result">RUNNING</pre>
 <script type="module">
-import { appSuggestions, buildNetworkDocumentation, loadRemoteAppCatalog, matchFhemNetworkDevices, parseFritzSmartMesh, scanAgeText, serviceLaunchMode } from '../www/fhem-cms/components/cms-network-map.js';
+import { appSuggestions, buildNetworkDocumentation, loadRemoteAppCatalog, matchFhemNetworkDevices, parseFritzSmartMesh, scanAgeText, serviceLaunchMode, serviceTabReason } from '../www/fhem-cms/components/cms-network-map.js';
 const output = document.querySelector('#result');
 let checks = 0;
 let phase = 'fixture startup';
@@ -450,6 +450,14 @@ try {
     && launch('smart','https://192.168.1.10/',false,'https:') === 'tab'
     && launch('tab','https://192.168.1.10/',true,'https:') === 'tab',
     'an HTTP service is never embedded into an HTTPS view; other modes keep their meaning');
+  const reason = (openMode,embeddable,protocol = 'http:') =>
+    serviceTabReason({openMode,url:'http://192.168.1.10/',embeddable},protocol);
+  check(reason('smart',undefined) === 'unknown' && launch('smart','http://192.168.1.10/',undefined,'http:') === 'tab'
+    && reason('smart',true) === '' && reason('smart',false) === 'blocked'
+    && reason('modal',undefined) === '' && reason('modal',true) === ''
+    && reason('modal',false) === 'blocked' && launch('modal','http://192.168.1.10/',false,'http:') === 'tab'
+    && reason('tab',false) === '' && reason('modal',true,'https:') === 'mixed',
+    'smart needs positive embedding evidence, a refused embedding always uses a tab, dialog stays an explicit choice');
   const serviceCloseBox = serviceCloses[0]?.getBoundingClientRect();
   check(serviceCloses.length === 1 && serviceCloses[0].matches('.detail-header [data-service-close]')
     && serviceCloseBox.width >= 47.5 && serviceCloseBox.height >= 47.5
@@ -463,7 +471,7 @@ try {
   launchedService.querySelector('[data-service-close]').click();
   await until(() => !launchedService.querySelector('iframe'));
   await editorMap.updateComplete;
-  check(!persistedService.querySelector('[data-service-mixed]'), 'no mixed-content hint on a matching scheme');
+  check(!persistedService.querySelector('[data-service-tab-hint]'), 'an explicit dialog on a matching scheme shows no tab hint');
   editorMap.pageProtocol = 'https:';
   await editorMap.updateComplete;
   let mixedOpened;
@@ -472,7 +480,7 @@ try {
   persistedService.querySelector('.service-item .service-heading button').click();
   await settle();
   window.open = openBeforeMixed;
-  check(persistedService.querySelector('[data-service-mixed]')?.textContent.includes('neuen Tab')
+  check(persistedService.querySelector('[data-service-tab-hint="mixed"]')?.textContent.includes('neuen Tab')
     && mixedOpened?.target === '_blank' && mixedOpened.features.includes('noopener')
     && !launchedService.open && !launchedService.querySelector('iframe'),
     'in an HTTPS view an HTTP service announces and uses a new tab instead of a blocked iframe');
