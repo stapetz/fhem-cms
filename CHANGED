@@ -7,6 +7,10 @@
 - Leertaste halten und ziehen verschiebt die Karte wie bei den Diagrammen.
 - Rolle und Zuordnung sind beim ersten Oeffnen eines Geraets korrekt vorbelegt.
 - Auswahllisten im Dialog nutzen den einheitlichen Pfeil auch in Safari.
+- Dienstdialog: ein Schliessen-X im Kopf statt zwei ueberlagerter
+  Schaltflaechen.
+- Konfigurationsdialog zeigt die verknuepfte FRITZ!Box beim Oeffnen korrekt an.
+- Herstellerliste: eQ-3/Homematic und Philips Hue als Smart Home statt Gateway.
 
 2026-12-13 - 1.57.4-dev: Optionale Installationsstatistik (Refs #376, #377)
 - CMS-Devices zeigen beim ersten Aufruf eine ungepruefte Opt-in-Abfrage; die
