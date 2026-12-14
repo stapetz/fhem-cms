@@ -1,6 +1,6 @@
 import { showCmsModal } from '../js/modal-dialog.js';
 import { MAX_FREE_DEVICES, checkSource, elementText, extractDevices, lookupValue, placeholderText, renderTemplate, sanitize } from '../js/freehtml.js';
-import { ASSET_IMAGE, assetImageUrl } from '../js/asset-contract.js';
+import { ASSET_IMAGE, ASSET_ROUTED, assetImageUrl } from '../js/asset-contract.js';
 import { diagnoseFreeHtml } from '../js/freehtml-diagnostics.js';
 import { openPlaceholderPicker } from '../js/placeholder-picker.js';
 import { titleVisibilityField, titleVisibilityStyles } from '../js/dialog-groups.js';
@@ -370,10 +370,10 @@ class FHEMCMSHtml extends HTMLElement {
     const rendered = renderTemplate(this.template, (device, reading) => this.lookup(device, reading));
     for (const image of rendered.querySelectorAll('img[src]')) {
       const source = image.getAttribute('src');
-      if (ASSET_IMAGE.test(source) && source.endsWith('.webp')) image.setAttribute('src', assetImageUrl(source));
+      if (ASSET_IMAGE.test(source) && ASSET_ROUTED.test(source)) image.setAttribute('src', assetImageUrl(source));
     }
     const resolveCssImages = css => css.replace(
-      /\/\*[\s\S]*?\*\/|"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|url\s*\(\s*(["']?)(media\/[0-9a-f]{32}\.webp)\1\s*\)/gi,
+      /\/\*[\s\S]*?\*\/|"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|url\s*\(\s*(["']?)(media\/[0-9a-f]{32}\.(?:webp|svg))\1\s*\)/gi,
       (match, _quote, source) => source && ASSET_IMAGE.test(source) ? `url("${assetImageUrl(source)}")` : match);
     for (const node of rendered.querySelectorAll('[style]')) {
       node.setAttribute('style', resolveCssImages(node.getAttribute('style')));

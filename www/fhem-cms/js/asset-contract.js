@@ -1,11 +1,13 @@
-export const ASSET_IMAGE = /^media\/[0-9a-f]{32}\.(?:png|jpg|gif|webp)$/;
+export const ASSET_IMAGE = /^media\/[0-9a-f]{32}\.(?:png|jpg|gif|webp|svg)$/;
+// WebP und SVG liefert nur die Sandbox-Route aus; SVG liegt nicht im Web-Verzeichnis.
+export const ASSET_ROUTED = /\.(?:webp|svg)$/;
 export const ASSET_DOCUMENT = /^\.\.\/\.\.\/fhemcms-assets\/[A-Za-z0-9_.-]{1,128}\/[0-9a-f]{32}$/;
-export const ASSET_BLOCKED = /^(?:html?|xhtml|svgz?|xml|js|mjs|cjs|jsx|ts|tsx|css|php\d*|phtml|pl|pm|py|rb|sh|bash|zsh|bat|cmd|ps1|exe|dll|com|msi|jar|wasm|vbs|vbe|wsf|hta|lnk|url|swf|shtml|cgi|asp|aspx|jsp|docm|xlsm|pptm)$/;
+export const ASSET_BLOCKED = /^(?:html?|xhtml|svgz|xml|js|mjs|cjs|jsx|ts|tsx|css|php\d*|phtml|pl|pm|py|rb|sh|bash|zsh|bat|cmd|ps1|exe|dll|com|msi|jar|wasm|vbs|vbe|wsf|hta|lnk|url|swf|shtml|cgi|asp|aspx|jsp|docm|xlsm|pptm)$/;
 const ID = /^[0-9a-f]{32}$/;
 
 export function assetImageUrl(href, base = globalThis.document?.baseURI) {
   if (typeof href !== 'string' || !ASSET_IMAGE.test(href)) throw new Error('Ungültiger Bildpfad');
-  if (!href.endsWith('.webp')) return href;
+  if (!ASSET_ROUTED.test(href)) return href;
   if (typeof base !== 'string') throw new Error('CMS-Bildadresse nicht verfügbar');
   const page = new URL(base);
   const match = page.pathname.match(/^(.*\/)fhem-cms\/([A-Za-z0-9_.-]{1,128})\/(?:index\.html)?$/);

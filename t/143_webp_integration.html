@@ -22,11 +22,13 @@ const wait = async predicate => {
   }
   throw new Error('Zeitüberschreitung beim Laden von WebP');
 };
-const id = 'a'.repeat(32);
-const href = `media/${id}.webp`;
-const asset = {id, name:'Bild.webp', folder:'root', image:true, bytes:42, href};
+// ?format=svg prüft dieselben Wege für SVG, das wie WebP nur über die Bildroute ausgeliefert wird.
+const format = new URLSearchParams(location.search).get('format') === 'svg' ? 'svg' : 'webp';
+const id = (format === 'svg' ? 'c' : 'a').repeat(32);
+const href = `media/${id}.${format}`;
+const asset = {id, name:`Bild.${format}`, folder:'root', image:true, bytes:42, href};
 const catalog = {token:'b'.repeat(64), folders:[], assets:[asset], totalBytes:42,
-  policy:{types:{webp:true}, imageBytes:100, documentBytes:100, totalBytes:100}};
+  policy:{types:{[format]:true}, imageBytes:100, documentBytes:100, totalBytes:100}};
 let widget, editor, freeform, link, freeHtml;
 try {
   history.replaceState(null, '', '/www/fhem-cms/CMS/index.html');

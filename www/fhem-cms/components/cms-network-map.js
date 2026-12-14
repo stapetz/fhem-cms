@@ -1060,7 +1060,7 @@ export class FHEMCMSNetworkMap extends LitElement {
     try {
       this.serviceIcons = await this.services.getServiceIcons();
     } catch {
-      this.serviceIcons = {external:false,icons:[],pending:[],missing:[],catalog:[]};
+      this.serviceIcons = {external:false,folder:'device-icons',icons:{},pending:[],missing:[],catalog:[]};
     } finally {
       this.#iconsLoading = false;
     }
@@ -1071,7 +1071,7 @@ export class FHEMCMSNetworkMap extends LitElement {
     const state = this.serviceIcons;
     if (!state?.external || this.#iconsCaching || this.services?.networkMapEditAllowed !== true
       || typeof this.services?.cacheServiceIcons !== 'function') return;
-    const known = new Set([...state.icons,...state.missing]);
+    const known = new Set([...Object.keys(state.icons),...state.missing]);
     const wanted = [...new Set(normalizedDevices(this.data).flatMap(device => device.services)
       .map(service => service.appType).filter(slug => typeof slug === 'string' && slug !== 'web'
         && APP_SLUG.test(slug) && !known.has(slug) && !this.#iconRequests.has(slug)))].slice(0,8);
@@ -1086,10 +1086,11 @@ export class FHEMCMSNetworkMap extends LitElement {
   }
 
   #iconUrl(appType) {
-    if (typeof appType !== 'string' || !this.serviceIcons?.icons.includes(appType)
+    const icons = this.serviceIcons?.icons;
+    if (typeof appType !== 'string' || !icons || !Object.hasOwn(icons,appType)
       || typeof this.services?.serviceIconUrl !== 'function') return '';
     try {
-      const url = this.services.serviceIconUrl(appType);
+      const url = this.services.serviceIconUrl(icons[appType]);
       return this.brokenIcons.has(url) ? '' : url;
     } catch { return ''; }
   }
@@ -1132,7 +1133,8 @@ export class FHEMCMSNetworkMap extends LitElement {
         ? 'Vorschläge aus der lokalen App-Liste und dem Dashboard-Icons-Katalog.'
         : this.appCatalogStatus === 'loading' ? 'Dashboard-Icons-Katalog wird geladen …'
           : this.appCatalogStatus === 'error' ? 'Dashboard-Icons-Katalog nicht erreichbar; Vorschläge aus der lokalen App-Liste.'
-            : 'Vorschläge aus der lokalen App-Liste.'}</small>` : ''}
+            : 'Vorschläge aus der lokalen App-Liste.'}</small>
+        <small>Eigenes Logo: Bild „&lt;app-typ&gt;.svg“ oder „.png“ im Assetmanager-Ordner „${this.serviceIcons?.folder || 'device-icons'}“ ablegen.</small>` : ''}
     </div>`;
   }
 

@@ -469,7 +469,7 @@ my @badHtml = (
     ['<a>x</a>', 'link without href'],
     ['<img src="https://evil.example/x.png">', 'external image'],
     ['<img src="media/../../x.png">', 'image path traversal'],
-    ['<img src="media/' . $md5 . '.svg">', 'svg image'],
+    ['<img src="media/' . $md5 . '.svgz">', 'compressed svg image'],
     ['<p>a</div>', 'mismatched close'],
     ['<p>a', 'unclosed element'],
     ['<p>a < b</p>', 'raw less-than'],
@@ -509,6 +509,7 @@ is(read_file($mediaFile), $png, 'media content is unchanged');
 is(FHEMCMS_Set($pHash, $pName, 'media', $mediaB64), $mediaRes, 'same upload returns the same name');
 is(FHEMCMS_Get($pHash, $pName, 'media'), '["' . substr($mediaRes, 6) . '"]', 'get media lists the file');
 is(FHEMCMS_ValidateHtml("<p><img src=\"$mediaRes\"></p>"), undef, 'uploaded media path is valid html');
+is(FHEMCMS_ValidateHtml('<p><img src="media/' . $md5 . '.svg"></p>'), undef, 'an SVG image asset reference is valid html');
 like(FHEMCMS_Set($pHash, $pName, 'media', MIME::Base64::encode_base64("<svg xmlns='x'><script/></svg>" . ('a' x 20), '')),
     qr/Nur PNG/, 'media rejects svg');
 like(FHEMCMS_Set($pHash, $pName, 'media', MIME::Base64::encode_base64("GIF89a" . ("\0" x 20), '')) , qr{\.gif\z}, 'media accepts gif');

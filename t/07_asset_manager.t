@@ -37,7 +37,7 @@ my $state = $call->({op => 'list'});
 is($state->{policy}{imageBytes}, 3145728, 'image default 3 MiB');
 is($state->{policy}{documentBytes}, 20971520, 'document default 20 MiB');
 is($state->{policy}{totalBytes}, 524288000, 'total default 500 MiB');
-ok($state->{policy}{types}{$_}, "$_ enabled by default") for qw(pdf doc docx xls xlsx ppt pptx odt ods odp txt csv png jpg jpeg gif);
+ok($state->{policy}{types}{$_}, "$_ enabled by default") for qw(pdf doc docx xls xlsx ppt pptx odt ods odp txt csv png jpg jpeg gif svg);
 my $change = sub {
     my (%request) = @_;
     my $reply = $call->({%request, token => $state->{token}});
@@ -158,7 +158,7 @@ ok(grep($_->{id} eq $pdf->{id}, @{$state->{assets}}), 'existing disabled-type do
 $policy->{types}{epub} = JSON::PP::true;
 ok(!$change->(op => 'policy', policy => $policy)->{error}, 'additional passive type enabled');
 ok(!$upload->('Book.epub', "PK\x03\x04example book")->{error}, 'additional type can be uploaded');
-for my $ext (qw(html svg js sh exe php docm)) {
+for my $ext (qw(html svgz xml js sh exe php docm)) {
     my $bad = $json->decode($json->encode($policy));
     $bad->{types}{$ext} = JSON::PP::true;
     like($change->(op => 'policy', policy => $bad)->{error}, qr/Dateityp/, "active $ext cannot be enabled");
@@ -409,4 +409,124 @@ like($change->(op => 'delete', id => $webpAsset->{id})->{error}, qr/verwendet/,
     'referenced WebP background is protected from deletion');
 write_bytes("$dir/draft.json", $initial);
 ok(!$change->(op => 'delete', id => $webpAsset->{id})->{error}, 'unreferenced WebP can be deleted');
+
+my $svg = qq{<?xml version="1.0" encoding="UTF-8" standalone="no"?>\n<!-- Logo -->\n}
+    . qq{<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">\n}
+    . qq{<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" }
+    . qq{xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" xmlns:svg="http://www.w3.org/2000/svg" viewBox="0 0 8 8">}
+    . qq{<metadata><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><cc:Work xmlns:cc="http://creativecommons.org/ns#"/></rdf:RDF></metadata>}
+    . qq{<style><![CDATA[.a{fill:url(#g)}]]></style><defs><linearGradient id="g"><stop offset="0"/></linearGradient></defs>}
+    . qq{<path class="a" d="M0 0h8v8H0z"/><use xlink:href="#g"/><text x="1" y="5">K\xc3\xbcche</text>}
+    . qq{<image width="1" height="1" href="data:image/png;base64,iVBORw0KGgo="/></svg>\n};
+ok(FHEMCMS_AssetSvgSafe($svg), 'a passive SVG with gradients, text, metadata and an embedded raster image is accepted');
+$reply = $upload->('Logo.svg', $svg);
+ok(!$reply->{error}, 'SVG upload succeeds by default');
+my ($svgAsset) = grep { $_->{id} eq $reply->{selected} } @{$state->{assets}};
+ok($svgAsset->{image} && $svgAsset->{href} =~ m{\Amedia/[0-9a-f]{32}\.svg\z}, 'SVG is an image asset with a stable image reference');
+(my $svgFile = $svgAsset->{href}) =~ s{\Amedia/}{};
+ok(!-e "$root/www/fhem-cms/CMS/media/$svgFile" && -f "$dir/assets/$svgFile",
+    'SVG is stored outside the FHEMWEB document root');
+$FW_chash = {FD => 1};
+@buffers = ();
+my @svgResponse = FHEMCMS_AssetImage("/fhemcms-images/CMS/$svgAsset->{id}");
+ok(!defined($svgResponse[0]) && $buffers[0] =~ m{Content-Type: image/svg\+xml\r\n}
+    && $buffers[0] =~ /Content-Security-Policy: sandbox\r\n/ && $buffers[0] =~ /X-Content-Type-Options: nosniff\r\n/,
+    'SVG is only served through the sandboxed image route with a fixed type');
+FHEMCMS_AssetDownloadChunk($FW_chash);
+is($buffers[1], $svg, 'SVG stream preserves bytes');
+FHEMCMS_AssetDownloadChunk($FW_chash);
+my $assetCount = scalar(@{$state->{assets}});
+my %unsafeSvg = (
+    'script element' => '<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>',
+    'event attribute' => '<svg xmlns="http://www.w3.org/2000/svg" onload="alert(1)"><path d="M0 0"/></svg>',
+    'event attribute after slash' => '<svg xmlns="http://www.w3.org/2000/svg"><path d="M0 0"/onclick="alert(1)"/></svg>',
+    'script link' => '<svg xmlns="http://www.w3.org/2000/svg"><a href="javascript:alert(1)"><path d="M0 0"/></a></svg>',
+    'foreign content' => '<svg xmlns="http://www.w3.org/2000/svg"><foreignObject><b>x</b></foreignObject></svg>',
+    'XHTML namespace prefix' => '<svg xmlns="http://www.w3.org/2000/svg"><x:script xmlns:x="http://www.w3.org/1999/xhtml">alert(1)</x:script></svg>',
+    'rebound metadata prefix' => '<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="http://www.w3.org/1999/xhtml"><inkscape:script>alert(1)</inkscape:script></svg>',
+    'character reference in namespace' => '<svg xmlns="http://www.w3.org/2000/svg" xmlns:rdf="http://www.w3.org/1999/xhtm&#108;"><rdf:script>alert(1)</rdf:script></svg>',
+    'element in a prefixed SVG namespace' => '<svg xmlns="http://www.w3.org/2000/svg" xmlns:svg="http://www.w3.org/2000/svg"><svg:script>alert(1)</svg:script></svg>',
+    'animation' => '<svg xmlns="http://www.w3.org/2000/svg"><set attributeName="href" to="x"/><path d="M0 0"/></svg>',
+    'external use' => '<svg xmlns="http://www.w3.org/2000/svg"><use href="https://evil.example/x.svg#a"/></svg>',
+    'unquoted external use' => '<svg xmlns="http://www.w3.org/2000/svg"><use xlink:href=https://evil.example/x.svg#a /></svg>',
+    'nested SVG data image' => '<svg xmlns="http://www.w3.org/2000/svg"><image href="data:image/svg+xml;base64,AAAA"/></svg>',
+    'external image' => '<svg xmlns="http://www.w3.org/2000/svg"><image href="http://192.168.1.1/x.png"/></svg>',
+    'style import' => '<svg xmlns="http://www.w3.org/2000/svg"><style>@import "https://evil.example/x.css";</style><path d="M0 0"/></svg>',
+    'external paint' => '<svg xmlns="http://www.w3.org/2000/svg"><path fill="url(https://evil.example/x)" d="M0 0"/></svg>',
+    'escaped style' => '<svg xmlns="http://www.w3.org/2000/svg"><style>a{background:\75rl(x)}</style><path d="M0 0"/></svg>',
+    'entity declaration' => '<!DOCTYPE svg [<!ENTITY x "y">]><svg xmlns="http://www.w3.org/2000/svg"><path d="M0 0"/></svg>',
+    'stylesheet instruction' => '<?xml version="1.0"?><?xml-stylesheet href="x.xsl"?><svg xmlns="http://www.w3.org/2000/svg"><path d="M0 0"/></svg>',
+    'foreign encoding' => '<?xml version="1.0" encoding="UTF-7"?><svg xmlns="http://www.w3.org/2000/svg"><path d="M0 0"/></svg>',
+    'base override' => '<svg xmlns="http://www.w3.org/2000/svg" xml:base="https://evil.example/"><path d="M0 0"/></svg>',
+    'HTML wrapper' => '<html><body><svg xmlns="http://www.w3.org/2000/svg"><path d="M0 0"/></svg></body></html>',
+    'invalid UTF-8' => "<svg xmlns=\"http://www.w3.org/2000/svg\"><path d=\"M0 0\"/>\xff</svg>",
+    'NUL byte' => "<svg xmlns=\"http://www.w3.org/2000/svg\"><path d=\"M0 0\"/>\x00</svg>",
+);
+for my $kind (sort keys %unsafeSvg) {
+    ok(!FHEMCMS_AssetSvgSafe($unsafeSvg{$kind}), "SVG check rejects: $kind");
+}
+like($upload->('Active.svg', $unsafeSvg{'script element'})->{error}, qr/aktive oder externe Inhalte/,
+    'an SVG with a script is rejected when the upload is finished');
+is(scalar(@{$state->{assets}}), $assetCount, 'a rejected SVG is not added to the catalog');
+opendir(my $storeDir, "$dir/assets") or die $!;
+my @storeFiles = grep { !/\A\.\.?\z/ } readdir($storeDir);
+closedir($storeDir);
+is(scalar(grep { /\.upload\z/ || /\.svg\z/ && $_ ne $svgFile } @storeFiles), 0, 'a rejected SVG leaves no file behind');
+like($change->(op => 'begin', name => 'Huge.svg', size => 1048577, folder => 'root')->{error}, qr/1 MiB/,
+    'SVG size is bounded before the upload starts');
+like($change->(op => 'begin', name => 'Variant.png', size => 40, folder => $svgAsset->{folder}, variantOf => $svgAsset->{id})->{error},
+    qr/keine Bildvarianten/, 'SVG images cannot have raster variants');
+like($change->(op => 'begin', name => 'packed.svgz', size => 40, folder => 'root')->{error}, qr/gesperrt/,
+    'compressed SVG stays blocked');
+my $withSvg = $json->decode($initial);
+$withSvg->{pages}[0]{background} = $svgAsset->{href};
+is(FHEMCMS_ValidateConfig($withSvg, 5), undef, 'SVG background is schema-valid');
+write_bytes("$dir/draft.json", $json->encode($withSvg));
+like($change->(op => 'delete', id => $svgAsset->{id})->{error}, qr/verwendet/, 'referenced SVG is protected from deletion');
+write_bytes("$dir/draft.json", $initial);
+
+@timers = ();
+is(FHEMCMS_AssetImport('CMS', 'device-icons', 'grafana.svg', 'svg',
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 4 4"><circle cx="2" cy="2" r="2"/></svg>'), undef,
+    'the server can import a checked SVG into a named folder');
+is(FHEMCMS_AssetImport('CMS', 'Device-Icons', 'omv.png', 'png', "\x89PNG\r\n\x1a\n\x00\x00\x00\x0dIHDR" . ("\x01" x 60)), undef,
+    'the server can import a PNG into the same folder regardless of case');
+$state = $call->({op => 'list'});
+my @iconFolders = grep { lc($_->{name}) eq 'device-icons' } @{$state->{folders}};
+is(scalar(@iconFolders), 1, 'the import folder is created once directly below the root folder');
+is($iconFolders[0]{parent}, 'root', 'the import folder is a root folder');
+my %imported = map { $_->{name} => $_ } grep { $_->{folder} eq $iconFolders[0]{id} } @{$state->{assets}};
+is_deeply([sort keys %imported], ['grafana.svg', 'omv.png'], 'imported images appear in the asset catalog');
+ok($imported{'omv.png'}{image} && -f "$root/www/fhem-cms/CMS/$imported{'omv.png'}{href}"
+    && $imported{'grafana.svg'}{href} =~ /\.svg\z/ && defined($imported{'grafana.svg'}{uploadedAt}),
+    'imported images follow the regular asset storage rules');
+like(FHEMCMS_AssetImport('CMS', 'device-icons', 'copy.png', 'png', "\x89PNG\r\n\x1a\n\x00\x00\x00\x0dIHDR" . ("\x01" x 60)),
+    qr/bereits vorhanden/, 'an identical image is not imported twice');
+like(FHEMCMS_AssetImport('CMS', 'device-icons', 'bad.svg', 'svg', $unsafeSvg{'event attribute'}), qr/ungueltig/,
+    'the import checks SVG content itself');
+like(FHEMCMS_AssetImport('CMS', 'device-icons', 'bad.png', 'png', 'GIF89a' . ('x' x 80)), qr/ungueltig/,
+    'the import checks the PNG signature');
+like(FHEMCMS_AssetImport('CMS', '../outside', 'x.png', 'png', "\x89PNG\r\n\x1a\n\x00\x00\x00\x0dIHDR" . ("\x02" x 60)), qr/Ungueltiger Import/,
+    'the import rejects path-like folder names');
+like(FHEMCMS_AssetImport('CMS', 'device-icons', 'x.gif', 'gif', 'GIF89a'), qr/Ungueltiger Import/, 'the import only accepts PNG and SVG');
+my $pending = $change->(op => 'begin', name => 'Later.png', size => length($png), folder => 'root');
+like(FHEMCMS_AssetImport('CMS', 'device-icons', 'plex.png', 'png', "\x89PNG\r\n\x1a\n\x00\x00\x00\x0dIHDR" . ("\x03" x 60)), qr/Upload laeuft/,
+    'the import does not change the catalog while a browser upload is running');
+$call->({op => 'cancel', upload => $pending->{upload}});
+my $noSvg = $json->decode($json->encode($state->{policy}));
+$noSvg->{types}{svg} = JSON::PP::false;
+ok(!$change->(op => 'policy', policy => $noSvg)->{error}, 'administration can disable SVG');
+like($upload->('Other.svg', '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2 2"><rect width="2" height="2"/></svg>')->{error},
+    qr/gesperrt/, 'a disabled SVG type is blocked');
+like(FHEMCMS_AssetImport('CMS', 'device-icons', 'plex.svg', 'svg',
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 3 3"><rect width="3" height="3"/></svg>'), qr/gesperrt/,
+    'the import respects a disabled type');
+ok(!$call->({op => 'list'})->{policy}{types}{svg}, 'a disabled SVG type stays disabled after reloading the catalog');
+my $preSvgCatalog = $json->decode(do { local $/; open(my $in, '<:raw', "$dir/assets.json") or die $!; <$in> });
+delete($preSvgCatalog->{policy}{types}{svg});
+write_bytes("$dir/assets.json", $json->encode($preSvgCatalog));
+$state = $call->({op => 'list'});
+ok($state->{policy}{types}{svg}, 'a catalog from before the SVG support allows SVG by default');
+ok(!$change->(op => 'delete', id => $svgAsset->{id})->{error}, 'unreferenced SVG can be deleted');
+ok(!-e "$dir/assets/$svgFile", 'deleting an SVG removes its file');
 done_testing();

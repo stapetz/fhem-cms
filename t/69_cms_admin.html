@@ -321,11 +321,15 @@ try {
   check(!$('#asset-policy-dialog').open && assetStates.Keep.policy.imageBytes === 3145728
     && assetCalls.every(call => call.request.op === 'list'), 'cancel never saves edited asset policy');
   await assetOpen('Drop');
-  for (const ext of ['svg', 'js', 'php', 'pdf']) {
+  for (const ext of ['svgz', 'js', 'php', 'pdf']) {
     assetInput('#asset-policy-new-type', ext);
     $('#asset-policy-add-type').click();
     check($('#asset-policy-status').hasAttribute('data-error'), `${ext} blocked or duplicate type is explicit`);
   }
+  assetInput('#asset-policy-new-type', 'svg');
+  $('#asset-policy-add-type').click();
+  check($('[data-asset-type="svg"]')?.checked && !$('#asset-policy-status').hasAttribute('data-error'),
+    'SVG is no longer a blocked type and can be enabled');
   assetInput('#asset-policy-new-type', '.EPUB');
   $('#asset-policy-add-type').click();
   check($('[data-asset-type="epub"]').checked && !assetStates.Drop.policy.types.epub,

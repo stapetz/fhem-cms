@@ -231,10 +231,11 @@ test('vendor database updates wait for the background job and validate its statu
 
 test('service icons are requested by validated slug and addressed through the CMS icon route', async () => {
   const client = new FhemClient('CMS.1','https://fhem.example/fhem/');
-  const state = extra => ({external:true,icons:[],pending:[],missing:[],
+  const svgIcon = `media/${'a'.repeat(32)}.svg`, pngIcon = `media/${'b'.repeat(32)}.png`;
+  const state = extra => ({external:true,folder:'device-icons',icons:{},pending:[],missing:[],
     catalog:[{appType:'omv',name:'OpenMediaVault',icon:'openmediavault'},{appType:'fhem',name:'FHEM'}],...extra});
-  const states = [state({pending:['grafana','omv']}),state({icons:['omv'],pending:['grafana']}),
-    state({icons:['grafana','omv'],missing:['nothing']})];
+  const states = [state({pending:['grafana','omv']}),state({icons:{omv:svgIcon},pending:['grafana']}),
+    state({icons:{grafana:pngIcon,omv:svgIcon},missing:['nothing']})];
   const commands = [];
   client.command = async command => {
     commands.push(command);
@@ -243,19 +244,25 @@ test('service icons are requested by validated slug and addressed through the CM
     throw new Error(`Unexpected command: ${command}`);
   };
   const icons = await client.cacheServiceIcons(['omv','grafana']);
-  assert.deepEqual(icons.icons,['grafana','omv']);
+  assert.deepEqual(icons.icons,{grafana:pngIcon,omv:svgIcon});
   assert.deepEqual(commands,['set CMS.1 cacheServiceIcons omv,grafana','get CMS.1 serviceicons',
     'get CMS.1 serviceicons','get CMS.1 serviceicons']);
-  assert.equal(client.serviceIconUrl('home-assistant'),'https://fhem.example/fhem/fhemcms-icons/CMS.1/home-assistant');
+  assert.equal(client.serviceIconUrl(svgIcon),`https://fhem.example/fhem/fhemcms-images/CMS.1/${'a'.repeat(32)}`,
+    'SVG logos are only addressed through the sandboxed image route');
+  assert.equal(client.serviceIconUrl(pngIcon),`https://fhem.example/fhem/fhem-cms/CMS.1/media/${'b'.repeat(32)}.png`,
+    'PNG logos use the regular asset media path');
 
   commands.length = 0;
   for (const slugs of [[],['Grafana'],['../x'],['a/b'],['a b'],['omv','omv'],['x'.repeat(33)],
     Array.from({length:9},(_,index) => `app${index}`),'omv']) {
     await assert.rejects(client.cacheServiceIcons(slugs),/Ungültige Icon-Kennung/);
   }
-  assert.throws(() => client.serviceIconUrl('../config'),/Ungültige Icon-Kennung/);
+  for (const href of ['../config','media/../x.svg',`media/${'a'.repeat(32)}.svgz`,'https://evil.example/x.svg','omv']) {
+    assert.throws(() => client.serviceIconUrl(href),/Ungültiger Bildpfad/);
+  }
   assert.deepEqual(commands,[],'invalid icon requests never reach FHEMWEB');
-  for (const broken of [{external:'yes'},{icons:['../x']},{pending:'omv'},{catalog:[{appType:'Bad Type',name:'x'}]},
+  for (const broken of [{external:'yes'},{icons:['omv']},{icons:{'../x':svgIcon}},{icons:{omv:'https://evil.example/x.svg'}},
+    {icons:{omv:'media/x.svg'}},{folder:''},{pending:'omv'},{catalog:[{appType:'Bad Type',name:'x'}]},
     {catalog:[{appType:'x',name:''}]},{catalog:[{appType:'x',name:'X',icon:'https://evil.example/x'}]}]) {
     client.command = async () => JSON.stringify(state(broken));
     await assert.rejects(client.getServiceIcons(),/ungültigen Icon-Zustand/);
@@ -264,7 +271,7 @@ test('service icons are requested by validated slug and addressed through the CM
   await assert.rejects(client.cacheServiceIcons(['omv']),/nicht freigegeben/);
   const demo = new FhemClient('CMS','https://fhem.example/fhem/');
   demo.demoMode = true;
-  assert.deepEqual(await demo.getServiceIcons(),{external:false,icons:[],pending:[],missing:[],catalog:[]});
+  assert.deepEqual(await demo.getServiceIcons(),{external:false,folder:'device-icons',icons:{},pending:[],missing:[],catalog:[]});
 });
 
 test('network map edits accept the media role', async () => {

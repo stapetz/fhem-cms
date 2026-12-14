@@ -198,10 +198,20 @@ Im Dienstformular schlägt das Feld **App-Typ** beim Tippen passende Apps vor.
 Ohne weitere Freigabe stammen die Vorschläge aus der mitgelieferten App-Liste
 und Dienste zeigen ein Standardsymbol.
 
+Logos liegen im **Assetmanager** im Ordner `device-icons` (direkt unter dem
+Stammordner). Ein Bild mit dem Dateinamen des App-Typs, zum Beispiel
+`grafana.svg` oder `home-assistant.png`, wird als Logo dieses App-Typs an den
+Diensten und auf der Gerätekarte gezeigt. Eigene Logos können Sie dort einfach
+hochladen; das funktioniert ohne jede externe Freigabe. Weil es normale Assets
+sind, lassen sie sich auch in Bild/Slideshow, LinkWidget, Texten und freiem
+HTML auswählen. Wird ein Logo gelöscht oder umbenannt, erscheint wieder das
+Standardsymbol.
+
 Mit `attr <CMS> allowExternalLookups 1` (Standard: aus) lädt FHEM das Logo
-eines App-Typs einmalig aus dem Projekt „Dashboard Icons“ über jsDelivr,
-speichert es im CMS-Datenverzeichnis und zeigt es an den Diensten und auf der
-Gerätekarte. Zusätzlich lädt der Browser für die App-Suche die Icon-Liste von
+eines App-Typs einmalig aus dem Projekt „Dashboard Icons“ über jsDelivr und
+legt es als SVG, ersatzweise als PNG, in diesem Ordner ab; der Ordner wird
+beim ersten Logo angelegt. Ist der Assetmanager gerade geöffnet, übernimmt er
+den ergänzten Katalog bei der nächsten Aktion mit einem Hinweis. Zusätzlich lädt der Browser für die App-Suche die Icon-Liste von
 GitHub (sieben Tage im Browser zwischengespeichert) und Logo-Vorschauen von
 jsDelivr. Übertragen wird dabei nur der Name der App, keine Geräteadresse;
 GitHub und jsDelivr sehen jedoch die IP-Adresse des FHEM-Servers bzw. des
@@ -1961,8 +1971,8 @@ Die [Galerieanleitung mit Screenshots und GIF](BILDERGALERIE.md) zeigt den Ablau
 aus lokalen Assets anlegen. Wählen Sie einzelne Bilder in ihrer gewünschten
 Reihenfolge oder einen Ordner im Assetmanager. Der Ordner enthält nur seine
 direkten Bilder; Änderungen werden beim nächsten Durchlauf beziehungsweise
-spätestens nach 30 Sekunden eingelesen. Unterstützt werden PNG, JPEG, GIF und
-WebP, sofern der jeweilige Dateityp im Assetmanager freigegeben ist.
+spätestens nach 30 Sekunden eingelesen. Unterstützt werden PNG, JPEG, GIF,
+WebP und SVG, sofern der jeweilige Dateityp im Assetmanager freigegeben ist.
 Bei einer turnusmäßigen Aktualisierung zwischen Bildwechseln bleibt das
 gerade angezeigte Bild erhalten, solange es im Ordner vorhanden ist. Wurde es
 entfernt, beginnt die Bildfolge mit dem ersten verfügbaren Bild.
@@ -2122,7 +2132,7 @@ zusätzliche Benutzerrolle ein.
 
 | Vorgabe | Standard |
 |---|---|
-| Bilder | PNG, JPEG, GIF, WebP; höchstens 3 MiB je Datei |
+| Bilder | PNG, JPEG, GIF, WebP, SVG; höchstens 3 MiB je Datei (SVG höchstens 1 MiB) |
 | Dokumente | PDF, Word (`doc`, `docx`), Excel (`xls`, `xlsx`), PowerPoint (`ppt`, `pptx`), OpenDocument (`odt`, `ods`, `odp`), TXT und CSV |
 | Dokumentgröße | höchstens 20 MiB je Datei |
 | Gesamtspeicher | 500 MiB je CMS-Device |
@@ -2134,8 +2144,17 @@ ergänzt und freigegeben werden.
 In freiem HTML können lokale WebP-Bilder auch in CSS-Hintergründen über
 `url(media/<Asset-ID>.webp)` eingebunden werden; der gespeicherte Pfad bleibt
 dabei unverändert.
-Weitere Endungen können ergänzt werden; aktive Web-/Skriptformate wie HTML,
-SVG oder JavaScript bleiben gesperrt. Bestehende Dateien eines später gesperrten
+**SVG** ist als Bildtyp freigegeben, auch in bestehenden Assetkatalogen, und
+kann unter **Assetmanager verwalten** abgeschaltet werden. Angenommen werden
+nur passive Vektorgrafiken: SVG-Dateien mit Skripten, Ereignisattributen,
+Animationen, eingebettetem HTML oder Verweisen auf externe Adressen weist der
+Upload mit einer Meldung ab. In Inkscape hilft dann **Speichern als →
+Normales SVG** bzw. **Optimiertes SVG**. SVG-Bilder werden nicht im
+Web-Verzeichnis abgelegt, sondern ausschließlich über eine abgeschottete
+Bildadresse ausgeliefert; Bildvarianten und der Bildeditor stehen für SVG
+nicht zur Verfügung. Komprimiertes SVG (`svgz`) bleibt gesperrt.
+Weitere Endungen können ergänzt werden; aktive Web-/Skriptformate wie HTML
+oder JavaScript bleiben gesperrt. Bestehende Dateien eines später gesperrten
 Typs bleiben erhalten. Größenlimits lassen sich konfigurieren, mit technischen
 Obergrenzen von 50 MiB je Datei und 2048 MiB gesamt. Ein niedrigeres Limit löscht
 keine vorhandenen Assets, verhindert aber weitere Uploads, solange es überschritten

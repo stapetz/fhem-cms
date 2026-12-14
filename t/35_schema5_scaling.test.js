@@ -412,6 +412,13 @@ async function testServer() {
       response.end(Buffer.from('UklGRiIAAABXRUJQVlA4IBYAAAAwAQCdASoBAAEADsD+JaQAA3AAAAAA', 'base64'));
       return;
     }
+    if (new URL(request.url, 'http://localhost').pathname === `/www/fhemcms-images/CMS/${'c'.repeat(32)}`) {
+      response.setHeader('Content-Type', 'image/svg+xml');
+      response.setHeader('X-Content-Type-Options', 'nosniff');
+      response.setHeader('Content-Security-Policy', 'sandbox');
+      response.end('<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1" viewBox="0 0 1 1"><rect width="1" height="1"/></svg>');
+      return;
+    }
     if (new URL(request.url, 'http://localhost').pathname === '/fhem/icons/temp_temperature') {
       response.setHeader('Content-Type', 'image/svg+xml');
       response.end('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20"><path d="M8 2h4v11a4 4 0 1 1-4 0z"/></svg>');
@@ -529,6 +536,8 @@ for (const [name, fixtures] of [
   ['image variants crop, resize and select without changing original',
     [['61_asset_image.html', 75], ['61_asset_image.html?touch=1', 75]]],
   ['WebP renders in slideshow and rich text without changing stored paths', [['143_webp_integration.html', 25]]],
+  ['SVG renders through the sandboxed image route in text, HTML, links, backgrounds and slideshows',
+    [['143_webp_integration.html?format=svg', 25]]],
   ['modal page preserves the main page and closes by keyboard and backdrop', [['62_page_modal.html', 35]]],
   ['thermostat picker and target commands follow device capabilities',
     [['34_thermostat_device.html', 18], ['34_thermostat_device.html?width=390', 18]]],

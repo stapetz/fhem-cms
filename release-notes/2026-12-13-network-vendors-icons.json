@@ -7,6 +7,8 @@
     "Hersteller-DB aktualisieren laedt die Wireshark-Liste im Hintergrund, max. woechentlich.",
     "Manuell gewaehlte Rollen bleiben vor Vorschlaegen geschuetzt.",
     "Dienste mit App-Typ und Vorschlaegen im Dialog; Logos an Diensten und Geraeteknoten.",
-    "Externe Logo- und Katalogabrufe nur mit attr allowExternalLookups 1."
+    "Logos liegen im Assetmanager-Ordner device-icons; eigene <app-typ>.svg/.png gelten.",
+    "Externe Logo- und Katalogabrufe nur mit attr allowExternalLookups 1.",
+    "Assetmanager erlaubt gepruefte, passive SVG-Bilder; Auslieferung nur abgeschottet."
   ]
 }

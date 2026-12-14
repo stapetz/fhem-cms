@@ -67,7 +67,6 @@ sub FHEMCMS_Initialize {
     $modHash->{AttrList} = 'adminMenu:0,1 statisticsConsent:0,1 allowExternalLookups:0,1 dbLog fileLog historySource:auto,dblog,filelog ' . ($readingFnAttributes // '');
     $data{FWEXT}{'/fhemcms-assets'}{FUNC} = 'FHEMCMS_AssetDownload';
     $data{FWEXT}{'/fhemcms-images'}{FUNC} = 'FHEMCMS_AssetImage';
-    $data{FWEXT}{'/fhemcms-icons'}{FUNC} = 'FHEMCMS_ServiceIconImage';
     $data{FWEXT}{'/fhemcms-admin'}{FUNC} = 'FHEMCMS_AdminEndpoint';
 }
 
@@ -1203,7 +1202,7 @@ sub FHEMCMS_ValidateConfig {
         }
         return 'Ungueltiges Hintergrundbild'
             if (exists($page->{background}) && (ref($page->{background}) || !defined($page->{background})
-                || $page->{background} !~ m{\Amedia/[0-9a-f]{32}\.(?:png|jpg|gif|webp)\z}));
+                || $page->{background} !~ m{\Amedia/[0-9a-f]{32}\.(?:png|jpg|gif|webp|svg)\z}));
         return 'Ungueltige Seiten-ID'
             if (ref($page->{id}) || !defined($page->{id}) || $page->{id} !~ $id);
         return "Doppelte Seiten-ID '$page->{id}'" if ($pageIds{$page->{id}}++);
@@ -2234,7 +2233,7 @@ sub FHEMCMS_ValidateLinks {
             return 'Ungueltiges externes Linkziel' if ($link->{target} !~ /\A(?:self|tab|window)\z/);
         }
         return 'Ungueltiges Linkbild' if (exists($link->{image}) && (!defined($link->{image}) || ref($link->{image})
-            || $link->{image} !~ m{\Amedia/[0-9a-f]{32}\.(?:png|jpg|gif|webp)\z}));
+            || $link->{image} !~ m{\Amedia/[0-9a-f]{32}\.(?:png|jpg|gif|webp|svg)\z}));
         my $grid = $link->{grid};
         return 'Ungueltiges Linkraster' if (ref($grid) ne 'HASH' || join(',', sort keys %{$grid}) ne 'col,h,row,w');
         for my $key (qw(col row w h)) {
@@ -2683,7 +2682,7 @@ sub FHEMCMS_ValidateHtml {
                         if ($decoded !~ m{\A(?:https?://[A-Za-z0-9._~:/?\#\[\]\@!\$&'()*+,;=%-]{1,2000}|mailto:[A-Za-z0-9._%+-]{1,64}\@[A-Za-z0-9.-]{1,255}|\#/[A-Za-z0-9_-]{1,64}|\.\./\.\./fhemcms-assets/[A-Za-z0-9_.-]{1,128}/[0-9a-f]{32})\z});
                 } elsif ($attr eq 'src') {
                     return 'ungueltige Bildquelle'
-                        if ($decoded !~ m{\Amedia/[0-9a-f]{32}\.(?:png|jpg|gif|webp)\z});
+                        if ($decoded !~ m{\Amedia/[0-9a-f]{32}\.(?:png|jpg|gif|webp|svg)\z});
                 } elsif ($attr eq 'style') {
                     return 'ungueltige Farbe'
                         if ($value !~ /\A(?:color:\#[0-9a-f]{6}(?:;background-color:\#[0-9a-f]{6})?|background-color:\#[0-9a-f]{6})\z/);
@@ -4053,7 +4052,7 @@ sub FHEMCMS_SaveFreeformRollback {
         return $failure->("$file: $writeError") if (defined($writeError));
     }
     for my $entry ([$mediaDir, 'media', $FHEMCMS_MEDIA_NAME],
-        [File::Spec->catdir($dataDir, 'assets'), 'assets', qr/\A[0-9a-f]{32}\.bin\z/]) {
+        [File::Spec->catdir($dataDir, 'assets'), 'assets', qr/\A[0-9a-f]{32}\.(?:bin|svg)\z/]) {
         my ($sourceDir, $subdir, $filePattern) = @{$entry};
         return $failure->('Assetverzeichnis darf kein Symlink sein') if (-l $sourceDir);
         next if (!-e $sourceDir);
@@ -4669,7 +4668,9 @@ downloaded from jsDelivr after
     technischer Transportbefehl der Netzwerkkarte. Nur mit
     <code>attr &lt;name&gt; allowExternalLookups 1</code> laedt FHEM fuer bis
     zu acht App-Kennungen je ein Logo aus dem Projekt Dashboard Icons ueber
-    jsDelivr und speichert es im CMS-Datenverzeichnis.</li>
+    jsDelivr und legt es als <code>&lt;app&gt;.svg</code> oder
+    <code>&lt;app&gt;.png</code> im Assetmanager-Ordner
+    <code>device-icons</code> ab.</li>
     <li><code>set &lt;name&gt; purge &lt;name&gt;</code>: loescht die zugehoerigen
     CMS-Daten, Bilder und Startseite dauerhaft. Der wiederholte Device-Name
     bestaetigt die Loeschung. Anschliessend das FHEM-Device loeschen.
@@ -4707,9 +4708,10 @@ downloaded from jsDelivr after
         Statistikzustimmung.</li>
         <li><code>get &lt;name&gt; networkmap</code>: liest Scanstatus, letztes
         Ergebnis und Netzbereich fuer das Network-Map-Widget.</li>
-        <li><code>get &lt;name&gt; serviceicons</code>: liest die lokal
-        gespeicherten Dienst-Logos, die lokale App-Liste und ob externe Abrufe
-        freigegeben sind.</li>
+        <li><code>get &lt;name&gt; serviceicons</code>: liest die Dienst-Logos
+        aus dem Assetmanager-Ordner <code>device-icons</code> (Dateiname
+        <code>&lt;app&gt;.svg|png|webp|jpg|gif</code>), die lokale App-Liste
+        und ob externe Abrufe freigegeben sind.</li>
     <li><code>get &lt;name&gt; status</code>: zeigt an, ob ein Entwurf vorhanden ist.</li>
     <li><code>get &lt;name&gt; backups</code>: verfuegbare Konfigurationssicherungen.</li>
     <li><code>get &lt;name&gt; media</code>: gespeicherte Bilder.</li>
@@ -4742,7 +4744,8 @@ downloaded from jsDelivr after
         <li><code>allowExternalLookups 0|1</code>: Standard ist aus. Mit
         <code>1</code> darf die Netzwerkkarte Logos fuer Dienste mit App-Typ
         einmalig von <code>cdn.jsdelivr.net</code> (Projekt Dashboard Icons)
-        laden und lokal speichern; der Browser darf fuer die App-Suche im
+        laden und im Assetmanager-Ordner <code>device-icons</code> ablegen;
+        der Browser darf fuer die App-Suche im
         Dienstdialog die Icon-Liste von <code>raw.githubusercontent.com</code>
         und Logo-Vorschauen von <code>cdn.jsdelivr.net</code> abrufen.
         Uebertragen wird dabei nur der Name der App, keine Geraeteadresse.</li>

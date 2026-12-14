@@ -278,7 +278,8 @@ try {
   const probeCalls = [];
   let ouiCalls = 0;
   const iconCacheCalls = [];
-  const iconState = {external:true,icons:['fhem'],pending:[],missing:[],catalog:[
+  const iconHref = slug => `media/${[...slug].map(char => char.charCodeAt(0).toString(16)).join('').padEnd(32,'0').slice(0,32)}.${slug === 'shelly' ? 'png' : 'svg'}`;
+  const iconState = {external:true,folder:'device-icons',icons:{fhem:iconHref('fhem')},pending:[],missing:[],catalog:[
     {appType:'omv',name:'OpenMediaVault',icon:'openmediavault'},{appType:'fhem',name:'FHEM'},{appType:'shelly',name:'Shelly'}]};
   const localIcon = slug => `data:image/svg+xml,${encodeURIComponent(
     '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8"><rect width="8" height="8"/></svg>')}#${slug}`;
@@ -317,10 +318,14 @@ try {
     getServiceIcons:async () => structuredClone(iconState),
     cacheServiceIcons:async slugs => {
       iconCacheCalls.push([...slugs]);
-      iconState.icons.push(...slugs);
+      for (const slug of slugs) iconState.icons[slug] = iconHref(slug);
       return structuredClone(iconState);
     },
-    serviceIconUrl:slug => slug === 'shelly' ? `${location.origin}/t/missing-service-icon.svg` : localIcon(slug),
+    serviceIconUrl:href => {
+      const slug = Object.keys(iconState.icons).find(key => iconState.icons[key] === href);
+      if (!slug) throw new Error('unknown asset reference');
+      return slug === 'shelly' ? `${location.origin}/t/missing-service-icon.png` : localIcon(slug);
+    },
     scanNetwork:async subnet => {editorScans++; return {status:'done',devices,subnet};}};
   document.body.append(editorMap);
   await editorMap.updateComplete;
@@ -595,7 +600,7 @@ try {
     const storage = {getItem:() => JSON.stringify({time:Date.now() - 8 * 86400000,slugs:['old']}),setItem() {}};
     check(JSON.stringify(await loadRemoteAppCatalog(storage)) === '["grafana","home-assistant","fhem","openmediavault"]'
       && catalogRequests.length === 2, 'reloads an app catalog older than seven days');
-    iconState.icons.push('grafana');
+    iconState.icons.grafana = iconHref('grafana');
     editorMap.serviceIcons = structuredClone(iconState);
     appInput.value = 'Graf';
     appInput.dispatchEvent(new Event('input',{bubbles:true}));

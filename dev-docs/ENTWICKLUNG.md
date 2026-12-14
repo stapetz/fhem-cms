@@ -184,40 +184,94 @@ und in `get networkmap` unter `oui` (`status`, `entries`, `curated`,
 Auftrag skizzierten `action=`-Endpunkte laufen Start und Status wie alle
 Editoraufrufe über FHEMWEB-`set`/`get` und damit über `fwcsrf`.
 
+### SVG im Assetmanager (Entscheidung Stefan, 2026-12-14)
+
+SVG ist ein regulärer Bildtyp des Assetmanagers und standardmäßig erlaubt;
+`svgz` bleibt fest gesperrt. Ein Katalog ohne `svg`-Eintrag in
+`policy.types` (alle Kataloge vor dieser Änderung, weil SVG nie wählbar war)
+gilt beim Laden als `svg: true`; ein ausdrückliches `false` aus der globalen
+Administration bleibt erhalten. SVG ist aktiver Inhalt, deshalb gelten zwei
+voneinander unabhängige Schutzschichten:
+
+1. **Ablage außerhalb von `www/`.** `FHEMCMS_AssetFileDir` legt
+   `<md5>.svg` in `fhem-cms-data/<Device>/assets/` ab (wie Dokumente), nie in
+   `www/fhem-cms/<Device>/media/`. Die Referenz bleibt `media/<md5>.svg`,
+   damit alle Bildverträge gleich bleiben; ausgeliefert wird ausschließlich
+   über `/fhemcms-images/<Device>/<id>` mit `Content-Security-Policy:
+   sandbox`, `nosniff` und festem Typ. `assetImageUrl` leitet deshalb `.svg`
+   wie `.webp` auf diese Route (`ASSET_ROUTED`); Richtext und freies HTML
+   nutzen dieselbe Prüfung, auch für `url(media/….svg)` in CSS.
+2. **Inhaltsprüfung `FHEMCMS_AssetSvgSafe`** beim Abschluss des Uploads und
+   beim serverseitigen Import: gültiges UTF-8, höchstens 1 MiB, Wurzel
+   `<svg>`, XML-Deklaration nur ohne fremde Kodierung, `DOCTYPE` nur ohne
+   interne Teilmenge, Elemente nur aus einer Positivliste (Formen, Verläufe,
+   Masken, Filter, Text, `style`, `use`, `image`, `metadata` sowie
+   Inkscape-/RDF-Metadaten mit festen Präfixen). Abgewiesen werden Skripte,
+   `foreignObject`, Links, Animationen, Ereignisattribute, numerische
+   Zeichenreferenzen, Backslashes, `@import`, `xml:base`, Verweise außer
+   `#id` und eingebetteten Rasterbildern (`data:image/png|jpeg|gif|webp`)
+   sowie Metadaten-Präfixe, die an den XHTML-, SVG- oder MathML-Namensraum
+   gebunden sind. Die Prüfung weist ab und schreibt nichts um.
+
+SVG hat keine Bildvarianten und keinen Rastereditor. Der Freeform-Snapshot
+verlinkt `.svg` aus dem Assetspeicher mit. Seitenhintergrund, LinkWidget und
+`src` in freiem HTML akzeptieren `media/<id>.svg` (Backend und Frontend).
+Dateien, die jemand von Hand nach `media/` legt, werden als SVG weiterhin
+nicht in den Katalog übernommen. Die statische Verwaltungsseite nutzt die
+neue Cache-Kennung `admin-20261214-1`, damit ihr Richtlinieneditor die
+geänderte Sperrliste lädt.
+
+`FHEMCMS_AssetImport` trägt ein serverseitig geladenes PNG oder SVG in einen
+benannten Ordner direkt unter dem Stammordner ein (Inhaltsprüfung, Richtlinie,
+Speicher- und Mengenlimits, Abbild-ID = MD5 wie beim Upload). Solange für das
+Device ein Browser-Upload läuft, wird nicht importiert, weil dessen Abschluss
+den unveränderten Katalog erwartet. Ändert der Server den Katalog, während
+der Assetmanager offen ist, lädt dieser bei der nächsten Aktion den Stand neu
+und zeigt einen Hinweis statt des Tokenkonflikts.
+
+Geprüft: `prove t/07_asset_manager.t` (24 Angriffsmuster, Ablageort,
+Auslieferung, Import, Richtlinie), `t/143_asset_image_url.test.js`,
+`143_webp_integration.html?format=svg` (Text, Editor, freies HTML samt CSS,
+LinkWidget, Freeform-Hintergrund und Slideshow über eine Route mit
+Sandbox-Kopf), `51_asset_manager.html` und `69_cms_admin.html`. 40 von 40
+echten Dashboard-Icons bestehen die Inhaltsprüfung.
+
 ### Dienst-Icons und App-Katalog
 
-`FHEM/lib/FHEMCMS/ServiceIcons.pm`. `attr <CMS> allowExternalLookups 1`
-(Standard aus) ist die einzige Freigabe für diese externen Abrufe.
-`set <CMS> cacheServiceIcons a,b` (1 bis 8 Kennungen `[a-z0-9-]`, höchstens
-32 Zeichen) lädt je App `svg/<icon>.svg` von
+`FHEM/lib/FHEMCMS/ServiceIcons.pm`. Logos sind normale Bild-Assets im
+Assetmanager-Ordner `device-icons` (direkt unter dem Stammordner, Name ohne
+Groß-/Kleinschreibung). Zugeordnet wird über den Dateinamen
+`<app-typ>.svg|png|webp|jpg|gif`; bei mehreren Dateien gewinnt SVG vor PNG.
+Dadurch gelten eigene Uploads ohne jede externe Freigabe als Logo, und die
+Bilder stehen in allen Bildauswahlen des CMS bereit. Der frühere eigene Cache
+`service-icons/` und die Route `/fhemcms-icons` sind entfallen (nur auf `dev`
+vorhanden gewesen, keine Migration). Dienste verweisen über den App-Typ,
+nicht über eine Asset-ID; ein gelöschtes Logo fällt auf das Standardsymbol
+zurück, einen Löschschutz gibt es dafür nicht. Wird der Ordner umbenannt,
+legt der nächste Abruf einen neuen an.
+
+`attr <CMS> allowExternalLookups 1` (Standard aus) ist die einzige Freigabe
+für externe Abrufe. `set <CMS> cacheServiceIcons a,b` (1 bis 8 Kennungen
+`[a-z0-9-]`, höchstens 32 Zeichen) lädt je App `svg/<icon>.svg` von
 `https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons`; `icon` in
 `service_signatures.json` nennt einen vom `appType` abweichenden Dateinamen
-(z. B. `omv` → `openmediavault`). Höchstens 8 Abrufe laufen gleichzeitig, der
-Cache fasst 200 Dateien. Ein HTTP-Fehler merkt das Icon bis zum FHEM-Neustart
-als fehlend vor, ein Netzfehler nicht.
+(z. B. `omv` → `openmediavault`). Besteht das SVG die Inhaltsprüfung nicht
+oder ist SVG in der Assetrichtlinie abgeschaltet, wird das PNG derselben App
+geladen (höchstens 512 KiB). Höchstens 8 Abrufe laufen gleichzeitig, der
+Ordner nimmt auf diesem Weg höchstens 200 Logos auf. Ein HTTP-Fehler merkt
+das Icon bis zum FHEM-Neustart als fehlend vor; ein Netzfehler oder ein
+laufender Browser-Upload nicht.
 
-Abweichend vom Auftrag liegt der Cache nicht unter
-`www/fhem-cms/assets/service-icons/`, sondern unter
-`fhem-cms-data/<Device>/service-icons/` und wird über die FHEMWEB-Route
-`/fhemcms-icons/<Device>/<app>` ausgeliefert. Grund: FHEMWEB liefert Dateien
-unter `www/` ohne Schutzkopf aus; ein fremdes SVG wäre dort bei direktem
-Aufruf aktiver Inhalt im FHEM-Ursprung. Die Route nutzt wie Bilder
-`FHEMCMS_AssetStream` (`Content-Security-Policy: sandbox`, `nosniff`, fester
-Typ) und prüft FHEMWEB-Rechte. Zusätzlich nimmt
-`FHEMCMS_ServiceIconSvgSafe` ein SVG nur an, wenn es gültiges UTF-8 ist, nur
-Elemente einer Positivliste enthält und weder Ereignisattribute, externe
-Verweise, `DOCTYPE`/Verarbeitungsanweisungen noch `@import` trägt; sonst wird
-das PNG derselben App geladen (Signaturprüfung, höchstens 512 KiB). Von 30
-geprüften echten Icons bestanden 28 die SVG-Prüfung.
-
-`get <CMS> serviceicons` liefert `external`, `icons`, `pending`, `missing`
-und `catalog` (App-Liste aus `service_signatures.json`). Die Karte lädt
-diesen Stand erst, wenn ein Gerät Dienste hat oder ein Gerätedialog geöffnet
-wird, und fordert bei Freigabe jedes fehlende Icon gespeicherter Dienste
-genau einmal je Seitenaufruf an. Logos erscheinen an Dienstzeilen und bis zu
-drei auf dem Geräteknoten; ohne Logo steht ein Standardsymbol. `faviconUrl`
-dient weiterhin nicht als Ersatz, damit der Browser ohne Klick keine
-Geräteadresse aufruft. `appType` ist jetzt ein editierbares Dienstfeld mit
+`get <CMS> serviceicons` liefert `external`, `folder`, `icons` (App-Typ →
+`media/<id>.<endung>`), `pending`, `missing` und `catalog` (App-Liste aus
+`service_signatures.json`). Die Karte lädt diesen Stand erst, wenn ein Gerät
+Dienste hat oder ein Gerätedialog geöffnet wird, und fordert bei Freigabe
+jedes fehlende Icon gespeicherter Dienste genau einmal je Seitenaufruf an.
+`serviceIconUrl` bildet aus der Referenz die Adresse; SVG und WebP laufen
+über die Bildroute. Logos erscheinen an Dienstzeilen und bis zu drei auf dem
+Geräteknoten; ohne Logo steht ein Standardsymbol. `faviconUrl` dient
+weiterhin nicht als Ersatz, damit der Browser ohne Klick keine
+Geräteadresse aufruft. `appType` ist ein editierbares Dienstfeld mit
 Vorschlägen im Dialog (kein `datalist`); „Automatisch erkannt“ hängt deshalb
 an `embeddable`. Eine unspezifische Erkennung (`web`) überschreibt einen vom
 Nutzer gewählten App-Typ nicht. Bei Freigabe lädt der Browser beim ersten
@@ -226,19 +280,13 @@ Fokus des Feldes `tree.json` des Icon-Projekts von
 7 Tage in `localStorage`, ohne Hell-/Dunkel-Varianten) und zeigt
 Logo-Vorschauen direkt von jsDelivr; sonst gilt die lokale App-Liste.
 
-Geprüft: `prove t/169_network_oui.t` (148 Tests, auch gegen Mutationen der
+Geprüft: `prove t/169_network_oui.t` (auch gegen Mutationen der
 Schutzregeln), `node --test t/168_network_scan_client.test.js` und
-`t/166_network_map.html` (101 Checks, ohne externe Anfragen). Die echte
+`t/166_network_map.html` (102 Checks, ohne externe Anfragen). Die echte
 Wireshark-Liste (40.418 Präfixe) lief lokal durch Parser, Worker und
 Anreicherung; Online-Katalog und Logo-Vorschau liefen einmal real im Browser.
-Nicht geprüft sind `HttpUtils`/`BlockingCall` in einer echten FHEM-Instanz
-und die Auslieferung der Route durch FHEMWEB.
-
-Die Integrationsregressionen verwenden Router-Fixtures und einen lokalen
-read-only-Aufruf: beim letzten Test wurden 43 Mesh-Zeilen geliefert, davon 30
-eindeutig mit 50 Inventareintraegen verknuepft und 20 Parent-Beziehungen
-abgeleitet. Es wurde kein echter Netzwerkscan und kein schreibender
-FHEM-Device-Befehl ausgefuehrt.
+Nicht geprüft sind `HttpUtils`/`BlockingCall` und der SVG-Upload samt
+Auslieferung in einer echten FHEM-Instanz.
 
 ## Führendes Zielbild und bisheriger Stand
 
@@ -1308,7 +1356,8 @@ speichert erst nach explizitem Speichern. Abbruch/X/Escape pruefen Dirty/Busy.
 
 Der bestehende FhemClient-Assetpfad bleibt massgeblich: FHEMWEB-Rechte und CSRF,
 Katalogtoken, serverseitige Typ-/Groessenvalidierung und feste Sperre aktiver
-Web-/Skriptformate bleiben unveraendert. Es wird keine neue Adminrolle behauptet.
+Web-/Skriptformate bleiben unveraendert (SVG ist seit 2026-12-14 ein geprueftes
+Bildformat, siehe „SVG im Assetmanager“). Es wird keine neue Adminrolle behauptet.
 Speichern ist erst bestaetigt, wenn response.state den angefragten Richtlinien
 entspricht. Fehler bleiben sichtbar; Neu laden aktualisiert Konflikttoken und
 Katalog, ohne automatischen Schreibretry. Tests: t/51_asset_manager.html,

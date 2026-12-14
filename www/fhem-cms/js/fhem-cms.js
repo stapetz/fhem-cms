@@ -2091,7 +2091,7 @@ async function startSchema5Device(client, shell, card, isSuspended) {
     services.updateOuiDb = () => client.updateOuiDb();
     services.getServiceIcons = () => client.getServiceIcons();
     services.cacheServiceIcons = slugs => client.cacheServiceIcons(slugs);
-    services.serviceIconUrl = slug => client.serviceIconUrl(slug);
+    services.serviceIconUrl = href => client.serviceIconUrl(href);
     services.getFritzSmartDevices = () => client.getFritzSmartDevices();
     services.getFritzSmartMesh = deviceName => client.getFritzSmartMesh(deviceName);
     services.getFritzSmartLanDeviceInfo = (deviceName, uid) => client.getFritzSmartLanDeviceInfo(deviceName, uid);

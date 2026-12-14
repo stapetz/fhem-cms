@@ -1,4 +1,4 @@
-import { validateAssetState } from './asset-contract.js';
+import { ASSET_IMAGE, ASSET_ROUTED, validateAssetState } from './asset-contract.js';
 import { isValidSetCommand } from './set-command.js';
 import { validFtuiPath } from './ftui-import-parser.js';
 import { validateFuipMigration } from './fuip-import-parser.js';
@@ -755,13 +755,18 @@ export class FhemClient {
   }
 
   async getServiceIcons() {
-    if (this.demoMode) return {external:false,icons:[],pending:[],missing:[],catalog:[]};
+    if (this.demoMode) return {external:false,folder:'device-icons',icons:{},pending:[],missing:[],catalog:[]};
     const result = await this.parseJsonResult(
       await this.command(`get ${this.cmsDevice} serviceicons`), 'Die Dienst-Icons konnten nicht gelesen werden');
     const slugList = list => Array.isArray(list) && list.length <= 500
       && list.every(slug => typeof slug === 'string' && SERVICE_ICON_SLUG.test(slug));
     if (!result || typeof result !== 'object' || Array.isArray(result) || typeof result.external !== 'boolean'
-      || !slugList(result.icons) || !slugList(result.pending) || !slugList(result.missing)
+      || typeof result.folder !== 'string' || !result.folder.trim() || result.folder.length > 128
+      || !result.icons || typeof result.icons !== 'object' || Array.isArray(result.icons)
+      || Object.keys(result.icons).length > 2000
+      || Object.entries(result.icons).some(([slug, href]) => !SERVICE_ICON_SLUG.test(slug)
+        || typeof href !== 'string' || !ASSET_IMAGE.test(href))
+      || !slugList(result.pending) || !slugList(result.missing)
       || !Array.isArray(result.catalog) || result.catalog.length > 500
       || result.catalog.some(entry => !entry || typeof entry !== 'object' || Array.isArray(entry)
         || typeof entry.appType !== 'string' || !/^[a-z0-9_-]{1,32}$/.test(entry.appType)
@@ -790,11 +795,14 @@ export class FhemClient {
     return current;
   }
 
-  serviceIconUrl(slug) {
-    if (typeof slug !== 'string' || !SERVICE_ICON_SLUG.test(slug)) throw new Error('Ungültige Icon-Kennung');
+  // Bildreferenz aus dem Assetkatalog (media/<id>.<endung>) als Adresse; WebP und SVG nur über die Sandbox-Route.
+  serviceIconUrl(href) {
+    if (typeof href !== 'string' || !ASSET_IMAGE.test(href)) throw new Error('Ungültiger Bildpfad');
     const url = new URL(this.endpoint);
     url.search = ''; url.hash = '';
-    url.pathname = `${url.pathname}/fhemcms-icons/${encodeURIComponent(this.cmsDevice)}/${slug}`;
+    const device = encodeURIComponent(this.cmsDevice);
+    url.pathname = ASSET_ROUTED.test(href) ? `${url.pathname}/fhemcms-images/${device}/${href.slice(6, 38)}`
+      : `${url.pathname}/fhem-cms/${device}/${href}`;
     return url.href;
   }
 

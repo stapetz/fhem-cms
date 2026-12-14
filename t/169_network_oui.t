@@ -16,6 +16,8 @@ my (@blockingCalls, @requests, @buffers, %readings);
 my $authorized = 1;
 
 sub Log3 { return; }
+sub InternalTimer { return; }
+sub RemoveInternalTimer { return; }
 my $runWorker = 1;
 sub BlockingCall {
     my ($worker, $arg, $done) = @_;
@@ -41,7 +43,6 @@ require './FHEM/01_FHEMCMS.pm';
 my $module = {};
 FHEMCMS_Initialize($module);
 like($module->{AttrList}, qr/\ballowExternalLookups:0,1\b/, 'offers the opt-in attribute for external lookups');
-is($data{FWEXT}{'/fhemcms-icons'}{FUNC}, 'FHEMCMS_ServiceIconImage', 'registers the service icon route');
 my $root = tempdir(CLEANUP => 1);
 my $dataDir = File::Spec->catdir($root, 'fhem-cms-data', 'CMS');
 make_path($dataDir);
@@ -229,14 +230,19 @@ unlink($cache);
 
 like(FHEMCMS_Attr('set', 'CMS', 'allowExternalLookups', '2'), qr/0 oder 1/, 'validates the external lookup attribute');
 is(FHEMCMS_Attr('set', 'CMS', 'allowExternalLookups', '1'), undef, 'accepts the external lookup opt-in');
+like(FHEMCMS_Get($hash, 'CMS', 'serviceicons'), qr/Assetkatalog ist nicht lesbar/,
+    'reports an unavailable asset catalog instead of guessing');
+make_path(File::Spec->catdir($root, 'www', 'fhem-cms', 'CMS', 'media'));
 my $icons = JSON::PP->new->utf8->decode(FHEMCMS_Get($hash, 'CMS', 'serviceicons'));
 ok(!$icons->{external} && JSON::PP::is_bool($icons->{external}), 'external lookups are off by default');
-is_deeply([@{$icons}{qw(icons pending missing)}], [[], [], []], 'starts without cached icons');
+is($icons->{folder}, 'device-icons', 'names the asset folder that holds the logos');
+is_deeply([@{$icons}{qw(icons pending missing)}], [{}, [], []], 'starts without logos');
 my ($omv) = grep { $_->{appType} eq 'omv' } @{$icons->{catalog}};
 is_deeply($omv, {appType => 'omv', name => 'OpenMediaVault', icon => 'openmediavault'},
     'offers the local app catalog with icon aliases');
 ok(@{$icons->{catalog}} >= 30 && !(grep { $_->{appType} !~ /\A[a-z0-9_-]{1,32}\z/ } @{$icons->{catalog}}),
     'the local app catalog only contains valid app types');
+ok(!exists($data{FWEXT}{'/fhemcms-icons'}), 'does not register a separate icon route');
 
 $before = scalar(@requests);
 like(FHEMCMS_Set($hash, 'CMS', 'cacheServiceIcons', 'grafana'), qr/nicht freigegeben/,
@@ -263,19 +269,25 @@ is_deeply(JSON::PP->new->utf8->decode(FHEMCMS_Get($hash, 'CMS', 'serviceicons'))
 is(FHEMCMS_Set($hash, 'CMS', 'cacheServiceIcons', 'omv'), undef, 'accepts a repeated request');
 is(scalar(@requests), $before + 4, 'does not request a pending icon twice');
 
+my $assets = sub { return JSON::PP->new->utf8->decode(FHEMCMS_AssetsDispatch('CMS', {op => 'list'})); };
 $omvRequest->{code} = 200;
 FHEMCMS_ServiceIconDone($omvRequest, '', $svg);
-my $iconDir = File::Spec->catdir($dataDir, 'service-icons');
-ok(-f File::Spec->catfile($iconDir, 'omv.svg'), 'stores a safe SVG under the app type outside the web root');
-ok(!-e File::Spec->catdir($root, 'www'), 'does not write below the FHEMWEB document root');
+my $catalogState = $assets->();
+my ($iconFolder) = grep { $_->{name} eq 'device-icons' && $_->{parent} eq 'root' } @{$catalogState->{folders}};
+ok($iconFolder, 'creates the asset folder device-icons on the first download');
+my ($omvAsset) = grep { $_->{name} eq 'omv.svg' } @{$catalogState->{assets}};
+ok($omvAsset && $omvAsset->{folder} eq $iconFolder->{id} && $omvAsset->{image} && $omvAsset->{href} =~ m{\Amedia/[0-9a-f]{32}\.svg\z},
+    'stores a safe SVG as a regular image asset named after the app type');
+(my $omvFile = $omvAsset->{href}) =~ s{\Amedia/}{};
+ok(-f File::Spec->catfile($dataDir, 'assets', $omvFile)
+    && !-e File::Spec->catfile($root, 'www', 'fhem-cms', 'CMS', 'media', $omvFile),
+    'keeps the downloaded SVG outside the FHEMWEB document root');
 $grafanaRequest->{code} = 200;
 FHEMCMS_ServiceIconDone($grafanaRequest, '', '<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>');
 is($requests[-1]{url}, 'https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/grafana.png',
     'falls back to the PNG when the SVG is not safe');
 $requests[-1]{code} = 200;
 FHEMCMS_ServiceIconDone($requests[-1], '', $png);
-ok(-f File::Spec->catfile($iconDir, 'grafana.png') && !-e File::Spec->catfile($iconDir, 'grafana.svg'),
-    'stores the PNG fallback and never the rejected SVG');
 $opnsenseRequest->{code} = 404;
 FHEMCMS_ServiceIconDone($opnsenseRequest, '', 'not found');
 $requests[-1]{code} = 200;
@@ -283,64 +295,59 @@ FHEMCMS_ServiceIconDone($requests[-1], '', '<html>not a png</html>');
 FHEMCMS_ServiceIconDone($nothingRequest, 'connect to cdn.jsdelivr.net:443 timed out', '');
 $icons = JSON::PP->new->utf8->decode(FHEMCMS_Get($hash, 'CMS', 'serviceicons'));
 ok($icons->{external}, 'reports the opt-in to the browser');
-is_deeply([@{$icons}{qw(icons pending missing)}], [[qw(grafana omv)], [], ['opnsense']],
-    'lists cached icons, remembers a missing icon and forgets a network error');
+is_deeply([sort keys %{$icons->{icons}}], [qw(grafana omv)], 'lists the logos found in the asset folder');
+is($icons->{icons}{omv}, $omvAsset->{href}, 'addresses a logo by its asset image reference');
+like($icons->{icons}{grafana}, qr{\Amedia/[0-9a-f]{32}\.png\z}, 'stores the PNG fallback and never the rejected SVG');
+is(scalar(grep { $_->{name} =~ /\Agrafana\./ } @{$assets->()->{assets}}), 1, 'the rejected SVG is not in the catalog');
+is_deeply([@{$icons}{qw(pending missing)}], [[], ['opnsense']],
+    'remembers a missing icon and forgets a network error');
 $before = scalar(@requests);
 is(FHEMCMS_Set($hash, 'CMS', 'cacheServiceIcons', 'omv,opnsense,nothing'), undef, 'accepts a later request');
 is(scalar(@requests), $before + 1, 'only retries the icon that failed with a network error');
 FHEMCMS_ServiceIconDone($requests[-1], 'offline', '');
+
+my $ownPng = "\x89PNG\r\n\x1a\n\x00\x00\x00\x0dIHDR" . ("\x07" x 60);
+is(FHEMCMS_AssetImport('CMS', 'device-icons', 'Plex.png', 'png', $ownPng), undef, 'a user image can be placed in the folder');
+is(FHEMCMS_AssetImport('CMS', 'device-icons', 'notes about plex.png', 'png', $ownPng . 'x'), undef, 'other files may live in the folder');
+$attr{CMS}{allowExternalLookups} = '0';
+$icons = JSON::PP->new->utf8->decode(FHEMCMS_Get($hash, 'CMS', 'serviceicons'));
+is_deeply([sort keys %{$icons->{icons}}], [qw(grafana omv plex)],
+    'a file named after an app type is used as its logo without external lookups, other names are ignored');
+$attr{CMS}{allowExternalLookups} = '1';
+is(FHEMCMS_Set($hash, 'CMS', 'cacheServiceIcons', 'plex'), undef, 'accepts a request for a logo that exists locally');
+is(scalar(@requests), $before + 1, 'never downloads a logo that is already in the folder');
+
+my $current = $assets->();
+my $begin = JSON::PP->new->utf8->decode(FHEMCMS_AssetsDispatch('CMS',
+    {op => 'begin', token => $current->{token}, folder => 'root', name => 'Later.png', size => length($png) + 1}));
+ok($begin->{upload}, 'a browser upload is running');
+is(FHEMCMS_Set($hash, 'CMS', 'cacheServiceIcons', 'jellyfin'), undef, 'requests a logo during a browser upload');
+$requests[-1]{code} = 200;
+FHEMCMS_ServiceIconDone($requests[-1], '', $svg =~ s/0 0 8 8/0 0 9 9/r);
+$icons = JSON::PP->new->utf8->decode(FHEMCMS_Get($hash, 'CMS', 'serviceicons'));
+ok(!exists($icons->{icons}{jellyfin}) && !@{$icons->{pending}} && !(grep { $_ eq 'jellyfin' } @{$icons->{missing}}),
+    'does not change the catalog during a browser upload and leaves the logo retryable');
+is($assets->()->{token}, $current->{token}, 'the running upload still sees an unchanged catalog');
+FHEMCMS_AssetsDispatch('CMS', {op => 'cancel', upload => $begin->{upload}});
 {
-    local $FHEMCMS_SERVICE_ICON_MAX_FILES = 2;
-    is(FHEMCMS_Set($hash, 'CMS', 'cacheServiceIcons', 'plex'), undef, 'accepts a request at the cache limit');
-    is(scalar(@requests), $before + 1, 'does not grow the icon cache beyond its limit');
+    local $FHEMCMS_SERVICE_ICON_MAX_FILES = 3;
+    $before = scalar(@requests);
+    is(FHEMCMS_Set($hash, 'CMS', 'cacheServiceIcons', 'jellyfin'), undef, 'accepts a request at the logo limit');
+    is(scalar(@requests), $before, 'does not grow the logo folder beyond its limit');
 }
-
-for my $unsafe (
-    '<svg xmlns="http://www.w3.org/2000/svg" onload="alert(1)"><path d="M0 0"/></svg>',
-    '<svg xmlns="http://www.w3.org/2000/svg"><a href="javascript:alert(1)"><path d="M0 0"/></a></svg>',
-    '<svg xmlns="http://www.w3.org/2000/svg"><foreignObject><b>x</b></foreignObject></svg>',
-    '<svg xmlns="http://www.w3.org/2000/svg"><x:script xmlns:x="http://www.w3.org/1999/xhtml">alert(1)</x:script></svg>',
-    '<svg xmlns="http://www.w3.org/2000/svg"><use href="https://evil.example/x.svg#a"/></svg>',
-    '<svg xmlns="http://www.w3.org/2000/svg"><use xlink:href=https://evil.example/x.svg#a /></svg>',
-    '<svg xmlns="http://www.w3.org/2000/svg"><image href="data:image/png;base64,AAAA"/></svg>',
-    '<svg xmlns="http://www.w3.org/2000/svg"><style>@import "https://evil.example/x.css";</style><path d="M0 0"/></svg>',
-    '<svg xmlns="http://www.w3.org/2000/svg"><path fill="url(https://evil.example/x)" d="M0 0"/></svg>',
-    '<svg xmlns="http://www.w3.org/2000/svg"><animate attributeName="href" to="x"/><path d="M0 0"/></svg>',
-    '<!DOCTYPE svg [<!ENTITY x "y">]><svg xmlns="http://www.w3.org/2000/svg"><path d="M0 0"/></svg>',
-    '<?xml version="1.0"?><?xml-stylesheet href="x.xsl"?><svg xmlns="http://www.w3.org/2000/svg"><path d="M0 0"/></svg>',
-    '<html><body><svg xmlns="http://www.w3.org/2000/svg"><path d="M0 0"/></svg></body></html>',
-    "<svg xmlns=\"http://www.w3.org/2000/svg\"><path d=\"M0 0\"/>\xff</svg>",
-    '<svg xmlns="http://www.w3.org/2000/svg"><path d="M0 0"/></svg>' . (' ' x 262144),
-) {
-    ok(!FHEMCMS_ServiceIconSvgSafe($unsafe), 'rejects unsafe SVG: ' . substr($unsafe, 0, 70));
-}
-ok(FHEMCMS_ServiceIconSvgSafe("\xef\xbb\xbf<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!-- logo -->\n$svg"),
-    'accepts a plain SVG with XML declaration and comment');
-ok(!FHEMCMS_ServiceIconPngValid('GIF89a' . ("\x00" x 80)) && FHEMCMS_ServiceIconPngValid($png), 'checks the PNG signature');
-
-$FW_chash = {FD => 1};
-$FW_headerlines = '';
-my @response = FHEMCMS_ServiceIconImage('/fhemcms-icons/CMS/omv');
-ok(!defined($response[0]) && $buffers[-1] =~ /Content-Type: image\/svg\+xml\r\n/
-    && $buffers[-1] =~ /Content-Security-Policy: sandbox\r\n/ && $buffers[-1] =~ /X-Content-Type-Options: nosniff\r\n/,
-    'serves a cached SVG with a sandbox policy and a fixed content type');
-close(delete($FW_chash->{'.fhemcmsAsset'}));
-@response = FHEMCMS_ServiceIconImage('/fhemcms-icons/CMS/grafana');
-like($buffers[-1], qr/Content-Type: image\/png\r\n/, 'serves a cached PNG as PNG');
-close(delete($FW_chash->{'.fhemcmsAsset'}));
-my $served = scalar(@buffers);
-for my $path ('/fhemcms-icons/CMS/opnsense', '/fhemcms-icons/CMS/../network', '/fhemcms-icons/CMS/omv.svg',
-    '/fhemcms-icons/Unknown/omv', '/fhemcms-icons/CMS/omv/extra', undef) {
-    undef($FW_httpRetCode);
-    @response = FHEMCMS_ServiceIconImage($path);
-    is($FW_httpRetCode, '404 Not Found', 'does not serve ' . ($path // 'an undefined path'));
-}
-$authorized = 0;
-undef($FW_httpRetCode);
-FHEMCMS_ServiceIconImage('/fhemcms-icons/CMS/omv');
-is($FW_httpRetCode, '404 Not Found', 'does not serve icons without FHEMWEB authorization');
-$authorized = 1;
-is(scalar(@buffers), $served, 'rejected icon requests do not start a stream');
+my $policyState = $assets->();
+my $noSvg = JSON::PP->new->utf8->decode(JSON::PP->new->utf8->encode($policyState->{policy}));
+$noSvg->{types}{svg} = JSON::PP::false;
+FHEMCMS_AssetsDispatch('CMS', {op => 'policy', token => $policyState->{token}, policy => $noSvg});
+$before = scalar(@requests);
+is(FHEMCMS_Set($hash, 'CMS', 'cacheServiceIcons', 'jellyfin'), undef, 'requests a logo while SVG is disabled in the asset policy');
+$requests[-1]{code} = 200;
+FHEMCMS_ServiceIconDone($requests[-1], '', $svg =~ s/0 0 8 8/0 0 9 9/r);
+like($requests[-1]{url}, qr{/png/jellyfin\.png\z}, 'uses the PNG when the asset policy blocks SVG');
+$requests[-1]{code} = 200;
+FHEMCMS_ServiceIconDone($requests[-1], '', "\x89PNG\r\n\x1a\n\x00\x00\x00\x0dIHDR" . ("\x09" x 60));
+like(JSON::PP->new->utf8->decode(FHEMCMS_Get($hash, 'CMS', 'serviceicons'))->{icons}{jellyfin}, qr/\.png\z/,
+    'stores the PNG under the app type');
 
 my ($merged) = FHEMCMS_NetworkProbeMerge({ip => '192.168.1.2', services => [
     {id => 'a', name => 'A', url => 'http://192.168.1.2/', openMode => 'tab', confirmed => JSON::PP::true, appType => 'home-assistant'},
@@ -351,6 +358,6 @@ is($merged->[0]{appType}, 'home-assistant', 'an unspecific detection keeps the a
 is($merged->[1]{appType}, 'grafana', 'a specific detection updates the app type');
 
 is(FHEMCMS_Set($hash, 'CMS', 'purge', 'CMS'), undef, 'purges the CMS data');
-ok(!-e $dataDir, 'purge removes the vendor cache and the icon cache with the data directory');
+ok(!-e $dataDir, 'purge removes the vendor cache and the asset store with the data directory');
 
 done_testing();

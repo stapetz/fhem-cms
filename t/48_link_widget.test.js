@@ -409,7 +409,7 @@ test('LinkWidget frontend and backend agree on content, targets, images and nest
     ['internal URL', widget => { widget.links[0].url = 'https://example.test'; }],
     ['remote image', widget => { widget.links[0].image = 'https://example.test/a.png'; }],
     ['image traversal', widget => { widget.links[0].image = `media/../${'a'.repeat(32)}.png`; }],
-    ['image SVG', widget => { widget.links[0].image = `media/${'a'.repeat(32)}.svg`; }],
+    ['image SVGZ', widget => { widget.links[0].image = `media/${'a'.repeat(32)}.svgz`; }],
     ['image null', widget => { widget.links[0].image = null; }],
     ['grid missing', widget => { delete widget.links[0].grid; }],
     ['grid extra', widget => { widget.links[0].grid.x = 1; }],

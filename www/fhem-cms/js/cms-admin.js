@@ -1,10 +1,10 @@
-import { showCmsModal } from './modal-dialog.js?v=admin-20261202-333';
-import { installCloseStyles, styleCloseButton, requestWindowClose } from './close-button.js?v=admin-20261202-333';
-import { FhemClient, isValidName } from './fhem-client.js?v=admin-20261202-333';
-import { createSchema5Transport } from './fcui-schema5-transport.js?v=admin-20261202-333';
-import { Schema5DraftController } from './fcui-schema5-draft.js?v=admin-20261202-333';
-import { applyCmsAdminAppearance } from './cms-admin-link.js?v=admin-20261202-333';
-import { ASSET_BLOCKED, validateAssetState } from './asset-contract.js?v=admin-20261202-333';
+import { showCmsModal } from './modal-dialog.js?v=admin-20261214-1';
+import { installCloseStyles, styleCloseButton, requestWindowClose } from './close-button.js?v=admin-20261214-1';
+import { FhemClient, isValidName } from './fhem-client.js?v=admin-20261214-1';
+import { createSchema5Transport } from './fcui-schema5-transport.js?v=admin-20261214-1';
+import { Schema5DraftController } from './fcui-schema5-draft.js?v=admin-20261214-1';
+import { applyCmsAdminAppearance } from './cms-admin-link.js?v=admin-20261214-1';
+import { ASSET_BLOCKED, validateAssetState } from './asset-contract.js?v=admin-20261214-1';
 
 const CONFIG_LIMIT = 1048576;
 const MiB = 1048576;
