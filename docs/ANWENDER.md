@@ -200,6 +200,11 @@ ersetzt nur die Rollen „Unbekannt“ und „Client“. Wer im Gerätedialog be
 eine andere Rolle wählt, behält sie dauerhaft. Ein bereits eingetragener
 Hersteller wird nie überschrieben.
 
+„Gateway“ wird nur für Router (FRITZ!Box) vorgeschlagen. Smart-Home-Zentralen
+wie Homematic/eQ-3 oder Philips Hue erhalten den Vorschlag „Smart Home“;
+bereits gespeicherte Vorschläge werden beim nächsten Scan, beim
+Aktualisieren der Hersteller-DB oder beim Speichern eines Geräts angepasst.
+
 Der Hersteller steht auf der Gerätekachel neben dem Status (bei wenig Platz
 gekürzt) und vollständig in den Gerätedetails – dort im Kopf unter dem
 Gerätenamen und im Feld „Hersteller“. Eine nur vorgeschlagene Rolle

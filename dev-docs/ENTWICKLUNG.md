@@ -199,7 +199,12 @@ als manuell markiert ist. Anlass war die Testinstanz (2026-12-14): Vier
 eQ-3-Geräte erhielten den Tabellenvorschlag `gateway` und standen dadurch als
 Wurzeln unter „Bestätigte Verbindungen“. Die Karte behandelt ein Gateway
 deshalb nur noch dann als Wurzel ohne Kinder, wenn die Rolle nicht bloß
-vorgeschlagen ist; Details und Markdownexport kennzeichnen Vorschläge. Die
+vorgeschlagen ist; Details und Markdownexport kennzeichnen Vorschläge.
+Zusätzlich schlägt die Basisliste `gateway` nur noch für Router (AVM) vor:
+Smart-Home-Zentralen wie eQ-3/Homematic und Philips Hue sind `iot`, weil
+`gateway` in der Karte das Netzwerk-Gateway meint. Frühere Vorschläge
+(`roleSource: "oui"`) folgen der geänderten Liste beim nächsten Abgleich;
+manuell gewählte Rollen bleiben. Die
 Gerätekachel zeigt den Hersteller neben dem Status, gekürzt auf die
 Kachelbreite und den Platz neben Dienst-Logos; der volle Name steht im
 `aria-label` und in den Details. Einen von FritzSmart als `""` gemeldeten

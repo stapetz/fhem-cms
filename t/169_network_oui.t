@@ -74,6 +74,15 @@ is($curated->{'B8:27:EB'}{role}, 'server', 'loads the curated role suggestion');
 is(FHEMCMS_NetworkOuiCurated(), $curated, 'keeps the curated table cached in memory');
 ok(!(grep { $_->{role} !~ /\A(?:|gateway|switch|ap|server|nas|iot|media|camera|printer|client)\z/ } values %{$curated}),
     'only accepts known roles from the curated table');
+is_deeply([map { $curated->{$_}{role} } '00:1A:22', '00:1E:C0', '00:17:88', 'EC:B5:FA'], [('iot') x 4],
+    'smart home bridges (eQ-3, Hue) are suggested as smart home devices, not as network gateways');
+is_deeply([sort keys %{{ map { $_->{vendor} => 1 } grep { $_->{role} eq 'gateway' } values %{$curated} }}], ['AVM FRITZ!'],
+    'only routers are suggested as network gateway');
+my %bridge = ('00:1A:22:00:00:01' => {role => 'gateway', roleSource => 'oui'},
+    '00:1A:22:00:00:02' => {role => 'gateway', roleSource => 'manual'});
+is(FHEMCMS_NetworkOuiApply(\%bridge), 3, 'applies the corrected suggestion to stored data');
+is_deeply([$bridge{'00:1A:22:00:00:01'}{role}, $bridge{'00:1A:22:00:00:02'}{role}], ['iot', 'gateway'],
+    'an earlier gateway suggestion becomes smart home; a manually chosen gateway stays');
 
 my ($piMac, $otherMac, $fullMac) = ('B8:27:EB:00:00:01', 'AA:BB:CC:00:00:02', '00:00:0C:00:00:03');
 my %devices = (
