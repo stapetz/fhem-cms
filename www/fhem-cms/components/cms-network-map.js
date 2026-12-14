@@ -594,16 +594,19 @@ export class FHEMCMSNetworkMap extends LitElement {
       color:var(--cms-muted,#a5c9b2); background:var(--cms-surface-raised,#2a3b32); font-size:.85rem; }
     .router-prompt span { flex:1 1 12rem; }
     dialog[data-config-dialog] { width:min(94vw,38rem); height:fit-content; min-height:0;
-      max-height:min(94dvh,52rem); overflow:auto; padding:20px; }
+      max-height:min(94dvh,52rem); overflow:auto; padding:1.25rem; }
     dialog { width:min(96vw,1100px); height:min(92dvh,820px); max-width:none; max-height:92dvh;
-      padding:0; overflow:hidden; border:1px solid var(--cms-frame,#7f8c84); border-radius:20px;
+      padding:0; overflow:hidden; border:1px solid var(--cms-border,#43564a); border-radius:1rem;
         color:var(--cms-text,#edf4ef); background:var(--cms-dialog-surface,var(--cms-surface,#202e27)); font:inherit; }
+    dialog button:not(.cms-close-button) { padding:.35rem .9rem; border:1px solid var(--cms-border,#43564a);
+      border-radius:.5rem; }
+    dialog button:not(.cms-close-button):hover:not(:disabled) { background:var(--cms-surface-hover,#34493e); }
     /* Gerätedetails folgen dem gemeinsamen Detaildialog: Kopf, scrollender Inhalt mit Karten, fester Fuß. */
     dialog[data-device-dialog] { width:min(94vw,1100px); max-width:calc(100vw - 24px); height:fit-content;
-      max-height:calc(100vh - 24px); max-height:calc(100dvh - 24px); padding:0; overflow:hidden;
-      border:1px solid var(--cms-border,#43564a); border-radius:1rem;
+      max-height:calc(100vh - 24px); max-height:calc(100dvh - 24px); padding:0; overflow:hidden; }
+    dialog[data-device-dialog], dialog[data-service-dialog] {
       -webkit-backdrop-filter:blur(12px); backdrop-filter:blur(12px); }
-    dialog[data-device-dialog][open] { display:flex; flex-direction:column; }
+    dialog[data-device-dialog][open], dialog[data-service-dialog][open] { display:flex; flex-direction:column; }
     dialog[data-device-dialog] form { display:flex; flex:1; flex-direction:column; gap:0; min-height:0; }
     .detail-header { display:flex; flex:none; align-items:center; justify-content:space-between; gap:12px;
       padding:12px 16px; border-bottom:1px solid rgba(128,128,128,.25); }
@@ -618,14 +621,6 @@ export class FHEMCMSNetworkMap extends LitElement {
     .detail-fields > h4 { grid-column:1/-1; }
     .detail-body > .status:empty { display:none; }
     .detail-footer { flex:none; padding:12px 16px; border-top:1px solid rgba(128,128,128,.25); }
-    dialog[data-device-dialog] label { gap:.25rem; font-size:.9rem; }
-    dialog[data-device-dialog] input:not([type=checkbox]), dialog[data-device-dialog] select {
-      padding:.4rem .5rem; border:1px solid var(--cms-border,#43564a); border-radius:.5rem; }
-    dialog[data-device-dialog] select { padding-right:1.6em; }
-    dialog[data-device-dialog] button:not(.cms-close-button) { padding:.35rem .9rem;
-      border:1px solid var(--cms-border,#43564a); border-radius:.5rem; }
-    dialog[data-device-dialog] button:not(.cms-close-button):hover:not(:disabled) {
-      background:var(--cms-surface-hover,#34493e); }
     @container (width < 560px) {
       .detail-fields, .detail-body .service-editor, .detail-body .service-probe { grid-template-columns:minmax(0,1fr); }
       .detail-body .service-editor .check { grid-column:auto; }
@@ -657,13 +652,14 @@ export class FHEMCMSNetworkMap extends LitElement {
     .node-meta { fill:var(--cms-muted,#a5c9b2); font-size:13px; }
     .status { min-height:1.2em; margin:0; color:var(--cms-danger,#ff6961); }
     form { display:grid; gap:12px; }
-    form label { display:grid; gap:6px; min-width:0; }
-    form input:not([type=checkbox]) { box-sizing:border-box; width:100%; min-width:0; min-height:48px; padding:8px 10px; border:1px solid var(--cms-frame,#43564a);
-      border-radius:10px; color:inherit; background:var(--cms-bg,#17231e); font:inherit; }
+    form label { display:grid; gap:.25rem; min-width:0; font-size:.9rem; }
+    form input:not([type=checkbox]) { box-sizing:border-box; width:100%; min-width:0; min-height:48px; padding:.4rem .5rem;
+      border:1px solid var(--cms-border,#43564a); border-radius:.5rem; color:inherit; background:var(--cms-bg,#17231e);
+      font:inherit; }
     form small { color:var(--cms-muted,#a5c9b2); line-height:1.4; }
     form input[type=checkbox] { width:24px; height:24px; accent-color:var(--cms-accent,#64d2ff); }
-    form select { width:100%; min-width:0; min-height:48px; padding:8px 10px; border:1px solid var(--cms-frame,#43564a);
-      border-radius:10px; color:inherit; background:var(--cms-bg,#17231e); font:inherit; }
+    form select { width:100%; min-width:0; min-height:48px; padding:.4rem .5rem; border:1px solid var(--cms-border,#43564a);
+      border-radius:.5rem; color:inherit; background:var(--cms-bg,#17231e); font:inherit; }
     /* Einheitliche Auswahllisten: eigener Pfeil statt Systemdarstellung (Safari). */
     form select { appearance:none; -webkit-appearance:none;
       background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%238a9a8f' stroke-width='1.5' stroke-linecap='round'/%3E%3C/svg%3E");
@@ -694,9 +690,8 @@ export class FHEMCMSNetworkMap extends LitElement {
     .app-suggestions small { color:var(--cms-muted,#a5c9b2); }
     .summary-actions { display:flex; flex:none; gap:4px; }
     .node-logo { pointer-events:none; }
-    dialog[data-service-dialog] { width:min(96vw,1100px); height:min(92dvh,820px); padding:16px; }
-    .service-content { display:grid; grid-template-rows:auto minmax(0,1fr) auto; gap:12px; height:100%; min-height:0; }
-    .service-content header { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+    dialog[data-service-dialog] { width:min(96vw,1100px); height:min(92dvh,820px); padding:0; }
+    .service-content { display:grid; flex:1; grid-template-rows:minmax(0,1fr) auto; gap:12px; min-height:0; padding:16px; }
     .service-content iframe { display:block; width:100%; height:100%; min-height:0; border:1px solid var(--cms-frame,#7f8c84);
       border-radius:8px; background:var(--cms-bg,#17231e); }
     .service-fallback { overflow-wrap:anywhere; }
@@ -1718,12 +1713,18 @@ export class FHEMCMSNetworkMap extends LitElement {
         })() : html`${this.#deviceHeader('Gerätedetails','')}
           <div class="detail-body"><p>Gerätedaten nicht verfügbar.</p></div>`}
       </dialog>
-      <dialog data-service-dialog aria-label="Bestätigten Dienst öffnen"
+      <dialog data-service-dialog aria-labelledby="network-service-title"
         @close=${() => {this.activeService = null;}}>
+        <header class="detail-header">
+          <div class="detail-heading">
+            <h3 id="network-service-title" data-service-title>${this.activeService?.name || 'Dienst'}</h3>
+            ${this.activeService ? html`<p class="detail-subtitle">${this.activeService.url}</p>` : ''}
+          </div>
+          <button type="button" class="cms-close-button" data-service-close aria-label="Dienstdialog schließen"
+            title="Dienstdialog schließen" @click=${() => this.renderRoot.querySelector('[data-service-dialog]').close()}>
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 4l16 16M20 4L4 20"/></svg></button>
+        </header>
         ${this.activeService ? html`<div class="service-content">
-          <header><h2>${this.activeService.name}</h2>
-            <button type="button" data-service-close aria-label="Dienstdialog schließen" title="Schließen"
-              @click=${() => this.renderRoot.querySelector('[data-service-dialog]').close()}>Schließen</button></header>
           <iframe title=${this.activeService.name} src=${this.activeService.url}
             sandbox="allow-forms allow-scripts" referrerpolicy="no-referrer"></iframe>
           <a class="service-fallback" href=${this.activeService.url} target="_blank" rel="noopener noreferrer">
@@ -1744,10 +1745,12 @@ export class FHEMCMSNetworkMap extends LitElement {
           <label>FritzSmart-Datenquelle
             <select name="routerDevice" .value=${this.editRouterDevice}
               @change=${event => {this.editRouterDevice = event.currentTarget.value;}}>
-              <option value="">Keine FRITZ!Box verknüpft</option>
+              <option value="" .selected=${!this.editRouterDevice}>Keine FRITZ!Box verknüpft</option>
               ${this.config.routerDevice && !this.routerCandidates.some(device => device.name === this.config.routerDevice)
-                ? html`<option value=${this.config.routerDevice}>${this.config.routerDevice} (nicht verfügbar)</option>` : ''}
-              ${this.routerCandidates.map(device => html`<option value=${device.name}>${device.name}${device.model ? ` · ${device.model}` : ''}</option>`)}
+                ? html`<option value=${this.config.routerDevice} .selected=${this.config.routerDevice === this.editRouterDevice}>${
+                  this.config.routerDevice} (nicht verfügbar)</option>` : ''}
+              ${this.routerCandidates.map(device => html`<option value=${device.name}
+                .selected=${device.name === this.editRouterDevice}>${device.name}${device.model ? ` · ${device.model}` : ''}</option>`)}
             </select>
             <small>${this.routerError || (this.routerCandidates.length
               ? 'FritzSmart gefunden. Für Mesh-Datenquelle verknüpfen; die Geräteliste bleibt CMS-weit gemeinsam.'

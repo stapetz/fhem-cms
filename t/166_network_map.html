@@ -420,6 +420,17 @@ try {
     && !serviceFrame.getAttribute('sandbox').includes('allow-same-origin')
     && launchedService.querySelector('.service-fallback[rel="noopener noreferrer"]'),
     'opens a modal only on click with an isolated iframe and new-tab fallback');
+  const serviceCloses = launchedService.querySelectorAll('.cms-close-button');
+  const serviceCloseBox = serviceCloses[0]?.getBoundingClientRect();
+  check(serviceCloses.length === 1 && serviceCloses[0].matches('.detail-header [data-service-close]')
+    && serviceCloseBox.width >= 47.5 && serviceCloseBox.height >= 47.5
+    && [...launchedService.querySelectorAll('button')].every(button => button === serviceCloses[0])
+    && launchedService.querySelector('h3[data-service-title]').textContent === serviceFrame.title
+    && launchedService.getAttribute('aria-labelledby') === launchedService.querySelector('h3').id
+    && serviceFrame.getBoundingClientRect().top >= launchedService.querySelector('.detail-header').getBoundingClientRect().bottom - 1
+    && launchedService.querySelector('.service-fallback').getBoundingClientRect().bottom
+      <= launchedService.getBoundingClientRect().bottom + 1,
+    'the service dialog uses the shared detail header with exactly one close X');
   launchedService.querySelector('[data-service-close]').click();
   await until(() => !launchedService.querySelector('iframe'));
   await editorMap.updateComplete;
@@ -533,6 +544,8 @@ try {
   await settle();
   await editorMap.updateComplete;
   const smartDialog = editorMap.shadowRoot.querySelector('[data-service-dialog]');
+  check(smartDialog.querySelectorAll('.cms-close-button').length === 1,
+    'reopening the service dialog does not add a second close X');
   check(smartDialog.open && smartDialog.querySelector('iframe')?.getAttribute('sandbox') === 'allow-forms allow-scripts',
     'smart mode opens an embeddable service in the sandboxed dialog');
   smartDialog.querySelector('[data-service-close]').click();
@@ -780,6 +793,31 @@ try {
     'the first opened device dialog preselects the stored role, parent and connection type');
   freshDialog.close();
   freshMap.remove();
+
+  const linkedMap = document.createElement('cms-network-map');
+  linkedMap.style.cssText = 'display:block;width:760px;height:420px';
+  linkedMap.config = {id:'linked',type:'network-map',subnet:'192.168.1.0/24',routerDevice:'FritzBox_Smart',
+    routerRefreshMinutes:30};
+  linkedMap.data = {status:'done',devices};
+  linkedMap.services = {networkMapScanAllowed:false,networkMapEditAllowed:true,listAllDevices:async () => [],
+    getFritzSmartDevices:async () => [{name:'Andere_Box',model:'7590'},{name:'FritzBox_Smart',model:'5590'}],
+    getFritzSmartMesh:async () => ''};
+  document.body.append(linkedMap);
+  await linkedMap.updateComplete;
+  await linkedMap.openConfig();
+  await linkedMap.updateComplete;
+  const linkedDialog = linkedMap.shadowRoot.querySelector('[data-config-dialog]');
+  const linkedStyle = getComputedStyle(linkedDialog);
+  check(linkedDialog.open && linkedDialog.querySelector('[name=routerDevice]').value === 'FritzBox_Smart'
+    && linkedDialog.querySelector('[name=routerRefreshMinutes]').value === '30'
+    && !linkedDialog.querySelector('[name=routerRefreshMinutes]').disabled,
+    'the configuration dialog preselects the linked FritzSmart device and its interval');
+  check(linkedStyle.borderTopLeftRadius === '16px' && linkedStyle.paddingTop === '20px'
+    && getComputedStyle(linkedDialog.querySelector('[name=title]')).borderTopLeftRadius === '8px'
+    && linkedDialog.querySelectorAll('.cms-close-button').length === 1,
+    'the configuration dialog uses the common dialog frame and field shape');
+  linkedDialog.close();
+  linkedMap.remove();
 
   mapStage.querySelector('[data-reset]').click();
   await map.updateComplete;

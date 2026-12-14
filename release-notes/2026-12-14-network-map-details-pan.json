@@ -8,6 +8,8 @@
     "Mausrad scrollt Karte und Seite; Strg/Cmd + Mausrad zoomt.",
     "Leertaste halten und ziehen verschiebt die Karte wie bei den Diagrammen.",
     "Rolle und Zuordnung sind beim ersten Oeffnen eines Geraets korrekt vorbelegt.",
-    "Auswahllisten im Dialog nutzen den einheitlichen Pfeil auch in Safari."
+    "Auswahllisten im Dialog nutzen den einheitlichen Pfeil auch in Safari.",
+    "Dienstdialog: ein Schliessen-X im Kopf statt zwei ueberlagerter Schaltflaechen.",
+    "Konfigurationsdialog zeigt die verknuepfte FRITZ!Box beim Oeffnen korrekt an."
   ]
 }

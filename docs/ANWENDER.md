@@ -132,6 +132,9 @@ Im Kopf stehen Name, Hersteller, IP-Adresse und DNS-Name sowie das
 Schließen-X. Darunter folgen die Karten „Geräteinformationen“, „Name und
 Zuordnung“ und „Bestätigte Dienste“; dieser Bereich scrollt, **Schließen**
 und **Speichern** bleiben unten immer sichtbar.
+Ein im Dialog geöffneter Dienst zeigt im Kopf Name und Adresse und wird
+über dasselbe Schließen-X beendet. Der Konfigurationsdialog der Karte zeigt
+die verknüpfte FRITZ!Box jetzt auch beim Öffnen korrekt an.
 
 Reverse-DNS-Namen erscheinen, wenn der konfigurierte Systemresolver einen
 PTR-Namen liefert. Ein fehlender oder langsamer Eintrag bleibt unbekannt.

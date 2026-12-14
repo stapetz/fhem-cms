@@ -65,7 +65,17 @@ Kopf wird in jedem Zweig gerendert, damit `installCloseButton` kein zweites X
 ergänzt; während Speichern oder Web-UI-Erkennung bleibt der Dialog offen.
 Auswahllisten mit dynamischen Optionen setzen `.selected` an den Optionen,
 weil `.value` am `<select>` beim ersten Rendern vor den Optionen gesetzt wird
-und sonst die erste Option (Rolle „Gateway“) angezeigt würde.
+und sonst die erste Option (Rolle „Gateway“) angezeigt würde. Dasselbe gilt
+für die FritzSmart-Auswahl im Konfigurationsdialog: Dort ersetzt das Laden
+der Kandidaten die Option „(nicht verfügbar)“, wodurch ohne `.selected`
+„Keine FRITZ!Box verknüpft“ erschien, obwohl die Verknüpfung bestand
+(gespeichert wurde stets der Zustand, nicht die Anzeige).
+
+Alle drei Dialoge des Widgets teilen Rahmen und Feldform der übrigen
+CMS-Dialoge (`--cms-border`, Radius 1rem, Felder .5rem, Ziele 48 px). Der
+Dienstdialog `[data-service-dialog]` nutzt denselben `.detail-header`; der
+Kopf steht immer im DOM, auch ohne aktiven Dienst, damit
+`installCloseButton` kein zweites, überlagerndes X anhängt.
 Während des Workers zeigt die Inlinekarte einen zentrierten Spinner.
 
 Geprueft sind Scopevalidierung, ARP-Fixtures, Workerstart/Timeoutstatus,
