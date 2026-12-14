@@ -82,6 +82,23 @@ try {
     'exports only explicitly confirmed service names and URLs');
   check(documentText.includes('Der Export selbst prüft keine Ports oder Dienste.'),
     'states the explicit no-port-scan boundary');
+  check(documentText.includes('FHEM Web: https://fhem.example/fhem \\(tab, manuell eingetragen\\)'),
+    'the export names the origin of a manually entered service');
+  const hostileText = buildNetworkDocumentation({devices:[
+    {id:'a',name:'=HYPERLINK("http://example.invalid";"x")',mac:'AA:00:00:00:00:0A',ip:'192.168.1.20',role:'client',state:'online'},
+    {id:'b',name:'@SUM(A1)',mac:'AA:00:00:00:00:0B',ip:'192.168.1.21',role:'client',state:'online',vendor:'-2+3'},
+    {id:'c',name:' \t=1+1',mac:'AA:00:00:00:00:0C',ip:'192.168.1.22',role:'client',state:'online',services:[
+      {id:'d1',name:'NAS',url:'http://192.168.1.22/',openMode:'smart',confirmed:true,embeddable:false}]},
+    {id:'d',name:'a=b - c@d',mac:'AA:00:00:00:00:0D',ip:'192.168.1.23',role:'client',state:'online'},
+  ],createdAt:'2026-12-14T12:00:00Z'});
+  const hostileCells = hostileText.split('\n').filter(line => line.startsWith('| ')).flatMap(line => line.split(' | '))
+    .map(cell => cell.replace(/^\| /,'').trim());
+  check(!hostileCells.some(cell => /^[=+@-]/.test(cell)) && hostileText.includes('| \\=HYPERLINK\\(')
+    && hostileText.includes('| \\@SUM\\(A1\\) |') && hostileText.includes('| \\-2\\+3 |')
+    && hostileText.includes('\\=1\\+1') && hostileText.includes('| a=b - c@d |'),
+    'no exported cell starts with a formula character; inner characters stay readable');
+  check(hostileText.includes('NAS: http://192.168.1.22/ \\(smart, automatisch erkannt\\)'),
+    'the export names the origin of a detected service');
   const map = document.createElement('cms-network-map');
   map.config = {id:'map',type:'network-map',title:'Netzwerkkarte',subnet:'192.168.1.0/24'};
   map.data = {example:true,status:'idle',devices};

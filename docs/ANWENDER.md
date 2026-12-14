@@ -265,6 +265,9 @@ Markdown-Datei mit Inventar, bestätigten Parents, FritzSmart-Details und
 eindeutigen FHEM-Zuordnungen sowie bestätigten manuellen Dienstnamen und URLs.
 Unbekannte oder mehrdeutige Werte bleiben gekennzeichnet. Der Export lädt nichts
 hoch und löst selbst keine Port- oder Diensterkennung aus.
+Zu jedem Dienst stehen Startmodus und Herkunft (automatisch erkannt oder
+manuell eingetragen). Namen, die mit `=`, `-`, `+` oder `@` beginnen, werden
+so geschrieben, dass eine Tabellenkalkulation sie nicht als Formel ausführt.
 
 Nur Eintraege aus der aktuellen ARP-Tabelle gelten als online; fehlende
 Eintraege werden nicht als offline behauptet. Ein leerer Scan kann bedeuten,

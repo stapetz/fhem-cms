@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-14",
+  "version": "1.57.4-dev",
+  "title": "Netzwerkdokumentation: Herkunft und Formelschutz",
+  "changes": [
+    "Der Markdown-Export nennt je Dienst Startmodus und Herkunft.",
+    "Zellen beginnen nie mit =, -, + oder @ (Schutz vor Formelausfuehrung)."
+  ]
+}

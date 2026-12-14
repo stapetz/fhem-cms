@@ -127,6 +127,12 @@ bestätigte Topologiekanten, FritzSmart-Details und bereits geladene FHEM-Matche
 als Markdowndatei. Tabellenzellen maskieren Markdown-/HTML-Sonderzeichen;
 Unbekanntes und Mehrdeutiges bleiben sichtbar. Der Export ist lokal, read-only
 und führt keine Dienstsuche aus.
+Gerätenamen sind fremde Daten (Reverse-DNS, Router, Nutzereingabe). Damit
+eine in eine Tabellenkalkulation übernommene Tabelle keine Formel ausführt,
+maskiert `markdownCell` zusätzlich ein führendes `=`, `-` oder `@` (ein `+`
+ist bereits maskiert); in Markdown bleibt die Darstellung gleich. Die
+Dienstspalte nennt je Dienst Startmodus und Herkunft („automatisch erkannt“
+oder „manuell eingetragen“). Refs #375.
 
 Dienste eines Inventargeräts haben das Schema `id`, `name`, `url`, `openMode`
 (`tab|modal|smart`) und `confirmed: true`, optional ergänzt um die

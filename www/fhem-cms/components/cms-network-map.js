@@ -491,9 +491,12 @@ function nodePositions(devices, availableWidth = BASE_VIEW.width) {
 
 const formatView = view => `${view.x} ${view.y} ${view.width} ${view.height}`;
 
+// Gerätenamen sind fremde Daten: Markdown-, Tabellen- und HTML-Zeichen werden maskiert. Ein führendes
+// =, - oder @ (ein + ist bereits maskiert) bekäme in einer Tabellenkalkulation Formelbedeutung.
 const markdownCell = value => String(value ?? 'Unbekannt').replace(/\\/g,'\\\\')
   .replace(/([`*_{}\[\]()#+!|])/g,'\\$1')
-  .replace(/[\r\n\x00-\x1f\x7f]+/g,' ').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  .replace(/[\r\n\x00-\x1f\x7f]+/g,' ').replace(/</g,'&lt;').replace(/>/g,'&gt;')
+  .replace(/^(\s*)([=@-])/,'$1\\$2');
 
 export function buildNetworkDocumentation({devices = [], fhemMatches = {}, subnet = '', lastScan = '',
   fhemStatus = 'unavailable', fhemError = '', createdAt = new Date().toISOString()} = {}) {
@@ -514,7 +517,9 @@ export function buildNetworkDocumentation({devices = [], fhemMatches = {}, subne
         : linkType === 'plc' ? 'Powerline' : 'Unbekannt' : 'Unbekannt',
       fhem,meshType,device.meshUid || '',
       (device.services || []).map(service => normalizedManualService(service))
-        .filter(Boolean).map(service => `${service.name}: ${service.url} (${service.openMode})`).join('; ') || 'Keine bestätigten Dienste'];
+        .filter(Boolean).map(service => `${service.name}: ${service.url} (${service.openMode}, ${
+          service.embeddable !== undefined ? 'automatisch erkannt' : 'manuell eingetragen'})`).join('; ')
+        || 'Keine bestätigten Dienste'];
   });
   const header = ['Gerät','IPv4','MAC','Hersteller','Rolle','Status','Verbunden mit','Verbindung','FHEM-Device','Routertyp','Mesh-UID','Bestätigte Dienste'];
   const table = [header,...rows].map(row => `| ${row.map(markdownCell).join(' | ')} |`);
