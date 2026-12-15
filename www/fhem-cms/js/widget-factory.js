@@ -141,9 +141,9 @@ export function devicesOf(widget) {
 
 export function dataFor(widget, snapshots) {
   const group = snapshots.get(widget.device);
-  if (widget.type === 'thermostat' && group) {
+  if (widget.type === 'thermostat' && Array.isArray(group)) {
     const result = [...group, ...(group.batterySources || [])];
-    result.sourceGroups = new Map(thermostatDevices(widget).filter(name => snapshots.has(name))
+    result.sourceGroups = new Map(thermostatDevices(widget).filter(name => Array.isArray(snapshots.get(name)))
       .map(name => {
         const source = snapshots.get(name);
         return [name, [...source, ...(source.batterySources || [])]];

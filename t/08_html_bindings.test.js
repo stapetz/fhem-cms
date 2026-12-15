@@ -115,7 +115,7 @@ test('shared widget factory preserves legacy types, data and view mode', async (
     get(name) { return registry.get(name); },
   };
   try {
-    const { createWidgetElement, devicesOf } = await import('../www/fhem-cms/js/widget-factory.js');
+    const { createWidgetElement, dataFor, devicesOf } = await import('../www/fhem-cms/js/widget-factory.js');
     const services = {};
     const snapshots = new Map([['Temp', { name: 'Temp' }]]);
     const types = {
@@ -141,6 +141,10 @@ test('shared widget factory preserves legacy types, data and view mode', async (
       else assert.equal(element.data, snapshots.get('Temp'), type);
       assert.ok(Array.isArray(devicesOf(widget)), type);
     }
+    const mixed = new Map([['Temp', [{name:'Temp', readings:{temperature:'20'}}]], ['Wall', {name:'Wall'}]]);
+    const thermostat = dataFor({type:'thermostat', device:'Temp', readingDevices:{actual:'Wall'}}, mixed);
+    assert.equal(thermostat[0].name, 'Temp');
+    assert.equal(thermostat.sourceGroups.has('Wall'), false, 'Non-array secondary snapshots are not treated as reading groups');
     const unsupported = createWidgetElement({ type: 'toString' }, services, snapshots, false);
     assert.equal(unsupported.tag, 'p');
     assert.equal(unsupported.className, 'cms-unsupported');

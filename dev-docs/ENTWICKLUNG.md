@@ -2355,6 +2355,13 @@ Blueprints. Externer Temperatur-/Feuchtefühler und Dummy wurden mit echten
 Daten nur lesend geprüft; Speichern und Geräteaktionen auf echtem FHEM bleiben
 die Geräteabnahme.
 
+Nach dem ersten Push meldete die CI zwei Kompatibilitätsfehler: Ein älterer
+Factory-Aufruf übergab einen einzelnen Snapshot statt einer Gruppe; außerdem
+erwartete die Freeform-Skalierung die bisherigen Selektoren der ersten
+Ventilanzeige. Der lokale Folgefix erhält beide Verträge wieder. Der gezielte
+Factorytest und `t/98_freeform_widget_scaling.html` bestehen lokal. Vor der
+Veröffentlichung des Folgefixes war die erneute GitHub-Prüfung noch offen.
+
 Für ein als Thermostat gewähltes Kanal-Device bietet der Dialog zusätzlich
 Batterie-Readings des über `device` zugeordneten Hauptgeräts und eindeutig
 zuordenbarer Geschwisterkanäle an. Das gewählte Device hat Vorrang, danach

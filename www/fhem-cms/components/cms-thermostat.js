@@ -610,6 +610,10 @@ class FHEMCMSThermostat extends HTMLElement {
       percent.className = 'pct';
       const marker = document.createElement('span');
       marker.className = 'marker';
+      if (key === 'valve') {
+        percent.setAttribute('data-valve-text', '');
+        marker.setAttribute('data-valve-marker', '');
+      }
       bar.append(percent, marker);
       item.append(name, bar);
       container.append(item);
