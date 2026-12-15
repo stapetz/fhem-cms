@@ -40,7 +40,7 @@ UPD 2026-12-06_09:04:27 37024 www/fhem-cms/components/cms-switch.js
 UPD 2026-12-01_15:44:45 42410 www/fhem-cms/components/cms-system-monitor.js
 UPD 2026-12-06_08:49:53 31661 www/fhem-cms/components/cms-table.js
 UPD 2026-11-27_22:03:07 10813 www/fhem-cms/components/cms-text.js
-UPD 2026-12-06_08:49:53 44942 www/fhem-cms/components/cms-thermostat.js
+UPD 2026-12-15_19:18:30 45017 www/fhem-cms/components/cms-thermostat.js
 UPD 2026-12-06_08:54:49 47365 www/fhem-cms/components/cms-value.js
 UPD 2026-12-06_08:49:53 70211 www/fhem-cms/components/cms-volvoconnect.js
 UPD 2026-12-06_08:43:51 65859 www/fhem-cms/components/cms-weather.js
@@ -68,7 +68,7 @@ UPD 2026-12-01_09:25:17 3739 www/fhem-cms/js/close-button.js
 UPD 2026-12-02_19:49:12 3569 www/fhem-cms/js/cms-admin-link.js
 UPD 2026-12-14_09:44:53 26913 www/fhem-cms/js/cms-admin.js
 UPD 2026-11-27_22:03:07 2358 www/fhem-cms/js/condition-markup.js
-UPD 2026-11-27_22:03:07 393 www/fhem-cms/js/condition-snapshots.js
+UPD 2026-12-15_19:18:30 1150 www/fhem-cms/js/condition-snapshots.js
 UPD 2026-11-27_22:03:07 16496 www/fhem-cms/js/condition-wizard.js
 UPD 2026-11-27_22:03:07 7865 www/fhem-cms/js/condition.js
 UPD 2026-12-02_18:19:23 2372 www/fhem-cms/js/contact-status.js
@@ -77,7 +77,7 @@ UPD 2026-11-14_19:11:25 1865 www/fhem-cms/js/date-display.js
 UPD 2026-12-04_21:55:38 9307 www/fhem-cms/js/device-picker.js
 UPD 2026-12-01_09:25:18 8117 www/fhem-cms/js/device-preview.js
 UPD 2026-12-01_09:25:18 809 www/fhem-cms/js/device-status.js
-UPD 2026-12-01_09:25:18 3435 www/fhem-cms/js/device-suggestions.js
+UPD 2026-12-15_19:18:30 4424 www/fhem-cms/js/device-suggestions.js
 UPD 2026-12-02_16:39:56 6039 www/fhem-cms/js/device-widget-suggestions.js
 UPD 2026-11-24_10:15:19 1995 www/fhem-cms/js/dialog-groups.js
 UPD 2026-11-27_22:03:07 2396 www/fhem-cms/js/embedded-tool-dialog.js
@@ -100,7 +100,7 @@ UPD 2026-12-04_11:22:41 26167 www/fhem-cms/js/fcui-schema5-draft.js
 UPD 2026-12-06_09:05:27 51698 www/fhem-cms/js/fcui-schema5-editor.js
 UPD 2026-11-09_07:18:21 4934 www/fhem-cms/js/fcui-schema5-grid-edit.js
 UPD 2026-12-04_21:55:38 19860 www/fhem-cms/js/fcui-schema5-layout.js
-UPD 2026-12-06_08:47:49 6079 www/fhem-cms/js/fcui-schema5-live.js
+UPD 2026-12-15_19:18:30 6832 www/fhem-cms/js/fcui-schema5-live.js
 UPD 2026-12-04_09:24:50 7482 www/fhem-cms/js/fcui-schema5-move-panel.js
 UPD 2026-11-20_04:59:18 6103 www/fhem-cms/js/fcui-schema5-navigation-fit.js
 UPD 2026-12-06_08:45:36 28422 www/fhem-cms/js/fcui-schema5-navigation.js
@@ -113,7 +113,7 @@ UPD 2026-12-13_20:37:28 32252 www/fhem-cms/js/fcui-schema5-widget-panel.js
 UPD 2026-12-03_18:23:17 6178 www/fhem-cms/js/fcui-schema5-widget-session.js
 UPD 2026-12-06_08:49:53 33152 www/fhem-cms/js/fcui-schema5-widgets.js
 UPD 2026-12-14_09:44:53 69014 www/fhem-cms/js/fhem-client.js
-UPD 2026-12-14_09:44:53 83923 www/fhem-cms/js/fhem-cms.js
+UPD 2026-12-15_19:18:30 84370 www/fhem-cms/js/fhem-cms.js
 UPD 2026-11-22_10:25:12 10205 www/fhem-cms/js/freehtml-css.js
 UPD 2026-11-22_10:40:34 18238 www/fhem-cms/js/freehtml-diagnostics.js
 UPD 2026-11-27_22:03:07 28632 www/fhem-cms/js/freehtml.js
@@ -143,7 +143,7 @@ UPD 2026-12-02_20:22:15 3837 www/fhem-cms/js/pin-gesture.js
 UPD 2026-12-03_18:23:17 4533 www/fhem-cms/js/pin-layout.js
 UPD 2026-12-06_09:00:23 3704 www/fhem-cms/js/pin-presentation.js
 UPD 2026-12-04_21:55:38 4775 www/fhem-cms/js/pin-reading-options.js
-UPD 2026-12-06_08:49:53 8356 www/fhem-cms/js/pin-readings.js
+UPD 2026-12-15_19:18:30 8539 www/fhem-cms/js/pin-readings.js
 UPD 2026-11-27_22:03:07 2652 www/fhem-cms/js/pin-widget-popup.js
 UPD 2026-12-04_21:55:38 19007 www/fhem-cms/js/placeholder-picker.js
 UPD 2026-12-06_13:55:34 9975 www/fhem-cms/js/reading-groups.js
@@ -168,9 +168,9 @@ UPD 2026-11-14_21:47:32 20384 www/fhem-cms/js/volvoconnect.js
 UPD 2026-12-06_08:49:53 2972 www/fhem-cms/js/widget-command-toast.js
 UPD 2026-12-01_09:25:21 4031 www/fhem-cms/js/widget-content-fit.js
 UPD 2026-12-06_08:54:49 5839 www/fhem-cms/js/widget-design.js
-UPD 2026-12-02_21:19:27 10466 www/fhem-cms/js/widget-dialog-preview.js
+UPD 2026-12-15_19:18:30 10654 www/fhem-cms/js/widget-dialog-preview.js
 UPD 2026-11-14_13:48:46 1914 www/fhem-cms/js/widget-dom.js
-UPD 2026-12-13_14:16:51 9127 www/fhem-cms/js/widget-factory.js
+UPD 2026-12-15_19:18:30 9296 www/fhem-cms/js/widget-factory.js
 UPD 2026-12-03_15:28:59 1012 www/fhem-cms/js/widget-ids.js
 UPD 2026-12-01_09:25:18 1460 www/fhem-cms/js/widget-placement.js
 UPD 2026-12-13_14:16:51 10263 www/fhem-cms/js/widget-preview.js
