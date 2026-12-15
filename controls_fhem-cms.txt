@@ -40,7 +40,7 @@ UPD 2026-12-06_09:04:27 37024 www/fhem-cms/components/cms-switch.js
 UPD 2026-12-01_15:44:45 42410 www/fhem-cms/components/cms-system-monitor.js
 UPD 2026-12-06_08:49:53 31661 www/fhem-cms/components/cms-table.js
 UPD 2026-11-27_22:03:07 10813 www/fhem-cms/components/cms-text.js
-UPD 2026-12-15_22:48:49 71951 www/fhem-cms/components/cms-thermostat.js
+UPD 2026-12-15_23:11:39 72095 www/fhem-cms/components/cms-thermostat.js
 UPD 2026-12-06_08:54:49 47365 www/fhem-cms/components/cms-value.js
 UPD 2026-12-06_08:49:53 70211 www/fhem-cms/components/cms-volvoconnect.js
 UPD 2026-12-06_08:43:51 65859 www/fhem-cms/components/cms-weather.js
@@ -171,7 +171,7 @@ UPD 2026-12-01_09:25:21 4031 www/fhem-cms/js/widget-content-fit.js
 UPD 2026-12-06_08:54:49 5839 www/fhem-cms/js/widget-design.js
 UPD 2026-12-15_22:48:49 13188 www/fhem-cms/js/widget-dialog-preview.js
 UPD 2026-11-14_13:48:46 1914 www/fhem-cms/js/widget-dom.js
-UPD 2026-12-15_22:48:49 9680 www/fhem-cms/js/widget-factory.js
+UPD 2026-12-15_23:11:39 9710 www/fhem-cms/js/widget-factory.js
 UPD 2026-12-03_15:28:59 1012 www/fhem-cms/js/widget-ids.js
 UPD 2026-12-01_09:25:18 1460 www/fhem-cms/js/widget-placement.js
 UPD 2026-12-13_14:16:51 10263 www/fhem-cms/js/widget-preview.js
