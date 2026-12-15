@@ -2297,6 +2297,64 @@ Konfiguration oder FHEM zu verändern.
 
 ## Thermostat-Erkennung und Schnellstart (dev, Refs #211 und #280)
 
+### Generischer Thermostatdialog (lokal, Refs #379)
+
+Der Thermostatdialog bietet Standard und Erweitert. Standard verwendet die
+erkannten Readings und Set-Angebote; beim Wechsel zu Erweitert bleibt ein
+nicht gespeicherter Expertenentwurf erhalten. Bestehende abweichende
+Zuordnungen öffnen Erweitert. Über die gemeinsame kombinierte Device-/Reading-
+Suche lassen sich Ist-, Soll-, Feuchte-, bis zu 20 Ventil-, Betriebsart- und
+Batteriequellen unabhängig zuordnen. Sollwert und Betriebsart können jeweils
+ein eigenes Set-Device und einen angebotenen Befehl erhalten. Standard und
+Abbrechen überschreiben keine gespeicherte Konfiguration ohne Speichern.
+
+Der rückwärtskompatible Vertrag behält `device` und `readings` als bisherige
+Zeichenketten; optional ergänzt `readingDevices` explizite Quellen je Reading,
+`targetDevice`/`targetCommand` die Sollwertsteuerung und
+`modeDevice`/`modeCommand` die Betriebsartsteuerung. `humidity`, `valve` bis
+`valve20` ergänzen optionale Readings; `valveLabels` enthält optionale eigene
+Beschriftungen. Ohne eigene Beschriftung wird der Alias des Reading-Devices,
+ersatzweise dessen Name angezeigt. Die Ventilliste ist auf 20 begrenzt; alte
+`valve`-/`valve2`-/`valve3`-Einträge bleiben kompatibel. Ohne explizite Quelle gelten die bisherigen
+Gruppenregeln. Quellen und Set-Devices werden separat live abonniert, in Pins
+und Vorlagen berücksichtigt und nicht durch ähnlich benannte Fremdgeräte
+ersetzt. Fehlende explizite Quellen bleiben unbekannt. Das Backend validiert
+alle Felder und die Namen in Schema 5–7 und Blueprints.
+
+`targetRange` enthält optional `min`, `max`, `step` als einstellige Dezimalwerte.
+Der Bereich wird nur bei freien oder `textField`-Set-Angeboten verwendet;
+angegebene numerische Gerätelisten und Bereiche haben Vorrang. Ein separates
+Sollwert-Device ohne angebotenen numerischen Bereich benötigt eine gültige
+manuelle Bereichsangabe. Kein `noArg`-Befehl wird für Sollwerte verwendet.
+Bekannte Betriebsarten werden automatisch erkannt; ein ausdrücklich gewählter
+Betriebsartbefehl bietet darüber hinaus nur sichere, tatsächlich angebotene
+Werte unverändert an. Kein Konfigurations- oder Vorschaupfad sendet Befehle.
+
+Der Thermostatpilot zeigt rechts neben dem Formular die größere echte, inaktive
+Vorschau, darunter Hilfe und den Link zum bestehenden GitHub-Wiki. Das
+Schließen-X bleibt frei. Bei schmalen Dialogen folgen Vorschau und Hilfe unter
+dem Formular. Der Dialog kann innerhalb des sichtbaren Viewports per Maus,
+Touch oder Pfeiltasten über eigene Griffe verschoben und in der Größe geändert
+werden. Escape beziehungsweise Pointer-Abbruch verwirft die laufende Geste;
+beim Schließen wird die Dialoggeometrie zurückgesetzt. Widgetpositionen bleiben
+unverändert. Die schrittweise Übernahme der Vorschau/Hilfe (#380), einer weniger
+restriktiven manuellen Geräteauswahl (#381) und der Dialoggeometrie (#382) für
+andere Widgets ist vorgemerkt.
+
+Die manuelle Thermostatauswahl zeigt alle für FHEMWEB sichtbaren Devices. Für
+noch nicht vorhandene, gültig benannte Readings eines vorhandenen Devices ist
+die Übernahme mit Warnung möglich; sie bleiben bis zum Eintreffen unbekannt.
+Befehlsangebote, Wertebereiche und Berechtigungen bleiben geprüft. Das X an
+optionalem Feuchte-, Batterie- oder Modus-Reading entfernt die Widgetzuordnung,
+das X an einem Ventil entfernt dessen Widgetzeile samt Beschriftung. Beide
+ändern niemals das FHEM-Device oder dessen Readings.
+
+Lokal geprüft: Browserregression für Desktop/Mobil,
+Perl-Schema einschließlich fehlerhafter Eingaben, Livequellen, Pins und
+Blueprints. Externer Temperatur-/Feuchtefühler und Dummy wurden mit echten
+Daten nur lesend geprüft; Speichern und Geräteaktionen auf echtem FHEM bleiben
+die Geräteabnahme.
+
 Für ein als Thermostat gewähltes Kanal-Device bietet der Dialog zusätzlich
 Batterie-Readings des über `device` zugeordneten Hauptgeräts und eindeutig
 zuordenbarer Geschwisterkanäle an. Das gewählte Device hat Vorrang, danach
@@ -4375,6 +4433,16 @@ Pflegeort.
   den Onepager im selben Arbeitsgang prüfen und entsprechend aktualisieren.
   Anwenderrelevante Erkenntnisse, Befehle, Grenzen und geänderte Bedienabläufe
   müssen in allen betroffenen Dokumentationen übereinstimmen.
+- Bei jedem `dev`- und `main`-Deployment die im geänderten Widget verlinkten
+  GitHub-Wiki-Seiten gegen den tatsächlich auszuliefernden Funktionsstand
+  prüfen. Betroffene Anleitungen im Rahmen des freigegebenen Deployments
+  aktualisieren und ihre Erreichbarkeit sowie den Inhalt anschließend prüfen;
+  der Thermostatlink zeigt auf `Thermostat-und-Steuerung#thermostat`. Nur in
+  `dev` verfügbare Funktionen ausdrücklich als Entwicklungsstand kennzeichnen
+  und stabile Anleitungen nicht als bereits veröffentlicht überschreiben.
+  Falls der Wiki-Abgleich oder die Aktualisierung nicht möglich ist, den
+  offenen Punkt beim Deployment ausdrücklich nennen; ein Repository-Push
+  aktualisiert das separate Wiki nicht automatisch.
 - Interne Entwicklungsdetails und noch nicht veröffentlichte Funktionen nicht
   ungekennzeichnet als verfügbares Anwenderverhalten darstellen. Vertrauliche
   Daten gehören nicht in die öffentliche Kopiervorlage.

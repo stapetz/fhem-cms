@@ -9,13 +9,17 @@ function addDevice(devices, value) {
 }
 
 function inspectDevices(value, key, devices) {
+  if (key === 'readingDevices' && value && typeof value === 'object' && !Array.isArray(value)) {
+    Object.values(value).forEach(device => addDevice(devices, device));
+    return;
+  }
   if (Array.isArray(value)) {
     if (key === 'devices') value.forEach((entry) => addDevice(devices, entry));
     else value.forEach((entry) => inspectDevices(entry, '', devices));
     return;
   }
   if (!value || typeof value !== 'object') {
-    if (key === 'device' || key === 'systemDevice') addDevice(devices, value);
+    if (key === 'device' || key === 'systemDevice' || key === 'targetDevice' || key === 'modeDevice') addDevice(devices, value);
     if (typeof value === 'string' && ['html', 'markdown', 'title'].includes(key)) {
       for (const name of markupConditionDevices(value)) addDevice(devices, name);
       for (const match of value.matchAll(/\{\{([A-Za-z0-9_.-]{1,128}):/g)) addDevice(devices, match[1]);
@@ -54,13 +58,16 @@ function replaceDeviceInMarkup(text, source, target) {
 }
 
 function remapValue(value, key, source, target) {
+  if (key === 'readingDevices' && value && typeof value === 'object' && !Array.isArray(value)) {
+    return Object.fromEntries(Object.entries(value).map(([field, device]) => [field, device === source ? target : device]));
+  }
   if (Array.isArray(value)) {
     return key === 'devices'
       ? value.map((entry) => entry === source ? target : entry)
       : value.map((entry) => remapValue(entry, '', source, target));
   }
   if (!value || typeof value !== 'object') {
-    if ((key === 'device' || key === 'systemDevice') && value === source) return target;
+    if ((key === 'device' || key === 'systemDevice' || key === 'targetDevice' || key === 'modeDevice') && value === source) return target;
     if (typeof value === 'string' && ['html', 'markdown', 'title'].includes(key)) {
       return replaceDeviceInMarkup(value, source, target);
     }

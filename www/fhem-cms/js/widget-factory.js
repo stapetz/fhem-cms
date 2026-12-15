@@ -32,6 +32,7 @@ import { conditionDevices } from './condition.js';
 import { markupConditionDevices } from './condition-markup.js';
 import { mountWidgetSubtitle } from './widget-subtitle.js';
 import { bindReadingSearch } from './reading-picker.js';
+import { thermostatDevices } from './device-suggestions.js';
 export { groupSnapshots } from './condition-snapshots.js';
 
 const tags = new Map([
@@ -119,6 +120,7 @@ export function supportsWidgetType(type) {
 }
 
 function contentDevicesOf(widget) {
+  if (widget.type === 'thermostat') return thermostatDevices(widget);
   if (widget.type === 'fhem-table') {
     return [...new Set((widget.rows || []).map((row) => row.device).filter(isValidName))];
   }
@@ -139,8 +141,14 @@ export function devicesOf(widget) {
 
 export function dataFor(widget, snapshots) {
   const group = snapshots.get(widget.device);
-  if (widget.type === 'thermostat' && group?.batterySources?.length) {
-    return [...group, ...group.batterySources];
+  if (widget.type === 'thermostat' && group) {
+    const result = [...group, ...(group.batterySources || [])];
+    result.sourceGroups = new Map(thermostatDevices(widget).filter(name => snapshots.has(name))
+      .map(name => {
+        const source = snapshots.get(name);
+        return [name, [...source, ...(source.batterySources || [])]];
+      }));
+    return result;
   }
   return groupedSnapshots.has(widget.type)
     ? new Map(contentDevicesOf(widget).filter((name) => snapshots.has(name)).map((name) => [name, snapshots.get(name)]))

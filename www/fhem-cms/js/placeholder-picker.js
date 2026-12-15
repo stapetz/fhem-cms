@@ -104,7 +104,8 @@ const TEMPLATE = `
 
 // Liefert { device, reading, filter, asElement } oder null, wenn abgebrochen wurde.
 export function openPlaceholderPicker({ services, initial = null, allowElement = false, signal = null,
-  ownerDialog = null, widgetSource = false, sourceUnit = true, accept = () => true, acceptReading = () => true }) {
+  ownerDialog = null, widgetSource = false, sourceUnit = true, accept = () => true, acceptReading = () => true,
+  allowUnknownReading = false }) {
   return new Promise((resolve) => {
     if (signal?.aborted) { resolve(null); return; }
     const dialog = document.createElement('dialog');
@@ -260,14 +261,16 @@ export function openPlaceholderPicker({ services, initial = null, allowElement =
         problem = 'Geräteliste wird geladen …';
       } else if (widgetSource && !selectedDevice()) {
         problem = 'Bitte ein verfügbares, passendes Device wählen.';
-      } else if (widgetSource && selectedDevice()
+      } else if (widgetSource && !allowUnknownReading && selectedDevice()
         && !Object.hasOwn(selectedDevice().readings || {}, reading)
         && !(device === initial?.device && reading === initial?.reading)) {
         problem = 'Bitte ein verfügbares Reading des gewählten Devices wählen.';
       } else if (!isValidFilter(filter)) {
         problem = 'Ungültiger Filter (Beispiel: round(1)|suffix( °C))';
       }
-      $('[data-error]').textContent = problem;
+      const missingReading = widgetSource && allowUnknownReading && selectedDevice()
+        && reading && !Object.hasOwn(selectedDevice().readings || {}, reading);
+      $('[data-error]').textContent = problem || (missingReading ? 'Dieses Reading ist derzeit nicht vorhanden.' : '');
       $('[data-ok]').disabled = problem !== '';
       const found = selectedDevice();
       const value = found ? readingsOf(found).get(reading) : undefined;

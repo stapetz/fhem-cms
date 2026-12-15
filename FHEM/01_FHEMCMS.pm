@@ -1386,7 +1386,8 @@ sub FHEMCMS_ValidateConfig {
                 $err = $widgetExact->($widget, 'Widget', ['id', 'type', 'device', 'command', 'reading', 'mode', 'grid'],
                     ['title', 'showTitle', 'labels']);
             } else {
-                $err = $widgetExact->($widget, 'Widget', ['id', 'type', 'device', 'grid', 'readings'], ['title', 'showTitle', 'targetCommand']);
+                $err = $widgetExact->($widget, 'Widget', ['id', 'type', 'device', 'grid', 'readings'],
+                    ['title', 'showTitle', 'targetCommand', 'targetDevice', 'targetRange', 'modeCommand', 'modeDevice', 'readingDevices', 'valveLabels']);
             }
             return $err if ($err);
 
@@ -2089,12 +2090,52 @@ sub FHEMCMS_ValidateConfig {
                             || length($widget->{title}) > 64 || $widget->{title} =~ /[\x00-\x1f\x7f]/));
                 return 'Ungueltiger Solltemperatur-Befehl'
                     if (exists($widget->{targetCommand}) && !$isName->($widget->{targetCommand}));
+                return 'Ungueltiges Solltemperatur-Device'
+                    if (exists($widget->{targetDevice}) && !$isName->($widget->{targetDevice}));
+                return 'Ungueltiges Betriebsart-Device'
+                    if (exists($widget->{modeDevice}) && !$isName->($widget->{modeDevice}));
+                return 'Ungueltiger Betriebsart-Befehl'
+                    if (exists($widget->{modeCommand}) && !$isName->($widget->{modeCommand}));
+                if (exists($widget->{targetRange})) {
+                    my $range = $widget->{targetRange};
+                    $err = $exact->($range, 'Solltemperaturbereich', [qw(min max step)], []);
+                    return $err if ($err);
+                    for my $field (qw(min max step)) {
+                        return 'Ungueltiger Solltemperaturbereich'
+                            if (!defined($range->{$field}) || ref($range->{$field})
+                                || $scalarJson->encode($range->{$field}) !~ /\A-?(?:0|[1-9][0-9]*)(?:\.[0-9])?\z/
+                                || abs($range->{$field}) > 999);
+                    }
+                    return 'Ungueltiger Solltemperaturbereich'
+                        if ($range->{step} <= 0 || $range->{max} <= $range->{min}
+                            || ($range->{max} - $range->{min}) / $range->{step} > 10000);
+                }
+                my @valve_fields = map { $_ == 1 ? 'valve' : "valve$_" } (1 .. 20);
                 $err = $exact->($widget->{readings}, 'readings', ['actual', 'target'],
-                    ['valve', 'mode', 'battery']);
+                    [@valve_fields, 'mode', 'battery', 'humidity']);
                 return $err if ($err);
                 for my $field (keys %{$widget->{readings}}) {
                     return "Ungueltiger Wert fuer readings.$field"
                         if (!$isName->($widget->{readings}{$field}));
+                }
+                if (exists($widget->{readingDevices})) {
+                    $err = $exact->($widget->{readingDevices}, 'readingDevices', [],
+                        ['actual', 'target', @valve_fields, 'mode', 'battery', 'humidity']);
+                    return $err if ($err);
+                    for my $field (keys %{$widget->{readingDevices}}) {
+                        return "Ungueltiger Wert fuer readingDevices.$field"
+                            if (!exists($widget->{readings}{$field}) || !$isName->($widget->{readingDevices}{$field}));
+                    }
+                }
+                if (exists($widget->{valveLabels})) {
+                    $err = $exact->($widget->{valveLabels}, 'valveLabels', [], \@valve_fields);
+                    return $err if ($err);
+                    for my $field (keys %{$widget->{valveLabels}}) {
+                        my $label = $widget->{valveLabels}{$field};
+                        return "Ungueltige Ventilbeschriftung fuer $field"
+                            if (!exists($widget->{readings}{$field}) || !defined($label) || ref($label)
+                                || length($label) < 1 || length($label) > 64 || $label =~ /[\x00-\x1f\x7f]/);
+                    }
                 }
             }
 

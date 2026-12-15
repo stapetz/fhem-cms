@@ -2,6 +2,7 @@ import { showCmsModal } from './modal-dialog.js';
 import { showStatisticsConsent } from './statistics-consent.js';
 import { createWidgetElement, dataFor, devicesOf, groupSnapshots, isLiveWidget } from './widget-factory.js';
 import { loadThermostatBatterySources } from './condition-snapshots.js';
+import { thermostatReadingDevice } from './device-suggestions.js';
 import { FhemClient, ICON_NAME, isValidName } from './fhem-client.js';
 import { openIconPicker } from './icon-picker.js';
 import { createCmsAdminMenuLinks } from './cms-admin-link.js';
@@ -1984,7 +1985,7 @@ export class CmsPage {
       }
       const snapshots = this.groupSnapshots(devices, results);
       const thermostats = this.page.widgets.filter(widget => widget.type === 'thermostat' && widget.readings?.battery)
-        .map(widget => widget.device).filter(isValidName);
+        .map(widget => thermostatReadingDevice(widget, 'battery')).filter(isValidName);
       await loadThermostatBatterySources(this.client, snapshots, thermostats);
       if (token !== this.loadToken) return;
       this.snapshots = snapshots;

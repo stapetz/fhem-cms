@@ -1,0 +1,10 @@
+{
+  "date": "2026-12-15",
+  "version": "1.57.4-dev",
+  "title": "Thermostat: flexible Quellen und Dialoghilfe",
+  "changes": [
+    "Thermostate unterstuetzen getrennte Sensoren und Set-Devices.",
+    "Feuchte, bis zu 20 benannte Ventile und Sollwertbereiche sind moeglich.",
+    "Dialog mit Vorschau, Wiki-Hilfe und beweglicher, aenderbarer Groesse."
+  ]
+}

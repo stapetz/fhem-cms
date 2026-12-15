@@ -15,6 +15,23 @@ export function mountWidgetDialogPreview(item, widget, services, subtitleInput) 
   const stage = doc.createElement('div');
   stage.className = 'cms-dialog-widget-preview-stage';
   section.append(title, status, stage);
+  if (widget.type === 'thermostat') {
+    const help = doc.createElement('div');
+    help.className = 'cms-thermostat-preview-help';
+    const heading = doc.createElement('strong');
+    heading.textContent = 'Thermostat';
+    const description = doc.createElement('p');
+    description.textContent = 'Zeigt Ist- und Solltemperatur sowie optional Luftfeuchtigkeit, Ventile, Betriebsart und Batterie.';
+    const sources = doc.createElement('p');
+    sources.textContent = 'Standard verwendet erkannte Quellen. Erweitert ordnet Readings und Steuerbefehle getrennten Devices zu.';
+    const documentation = doc.createElement('a');
+    documentation.href = 'https://github.com/stapetz/fhem-cms/wiki/Thermostat-und-Steuerung#thermostat';
+    documentation.target = '_blank';
+    documentation.rel = 'noopener noreferrer';
+    documentation.textContent = 'Dokumentation zum Thermostat';
+    help.append(heading, description, sources, documentation);
+    section.append(help);
+  }
   const style = doc.createElement('style');
   style.textContent = `
     .cms-dialog-widget-preview { position: sticky; bottom: 0; z-index: 3; display: grid; gap: .2rem;
@@ -23,6 +40,20 @@ export function mountWidgetDialogPreview(item, widget, services, subtitleInput) 
     .cms-dialog-widget-preview p { margin: 0; font-size: .75rem; }
     .cms-dialog-widget-preview-stage { width: min(100%, 220px); height: 110px; overflow: hidden; }
     .cms-dialog-widget-preview-stage > * { display: block; transform-origin: top left; }
+    dialog[data-thermostat-layout][open] { display:grid; grid-template-columns:minmax(0, 1fr) minmax(0, .9fr);
+      align-items:start; align-content:start; height:fit-content; gap:1.25rem; }
+    dialog[data-thermostat-layout] .cms-dialog-widget-preview { position:sticky; top:0; bottom:auto;
+      grid-template-columns:minmax(0, 1fr); gap:.5rem; align-items:start; padding:3.75rem 0 0; z-index:1; }
+    dialog[data-thermostat-layout] .cms-dialog-widget-preview-stage { width:min(100%, 440px); }
+    .cms-thermostat-preview-help { min-width:0; display:grid; gap:.5rem; }
+    .cms-thermostat-preview-help p { margin:0; line-height:1.4; }
+    .cms-thermostat-preview-help a { color:var(--cms-accent, #8fd0a8); overflow-wrap:anywhere; }
+    dialog[data-thermostat-layout][data-preview-narrow][open] { grid-template-columns:minmax(0, 1fr); }
+    dialog[data-thermostat-layout][data-preview-narrow] .cms-dialog-widget-preview { position:static; padding:0; }
+    @media (max-width: 800px) {
+      dialog[data-thermostat-layout][open] { grid-template-columns:minmax(0, 1fr); }
+      dialog[data-thermostat-layout] .cms-dialog-widget-preview { position:static; padding:0; }
+    }
   `;
   const previewServices = readOnlyWidgetServices(services);
   const source = [...doc.querySelectorAll('.cms-freeform-widget > *, .grid-stack-item-content > *')]
@@ -67,12 +98,18 @@ export function mountWidgetDialogPreview(item, widget, services, subtitleInput) 
   }
   stage.append(preview);
   const resize = new ResizeObserver(entries => {
-    const scale = Math.min(1, entries[0].contentRect.width / width, 110 / height);
+    const scale = widget.type === 'thermostat'
+      ? Math.min(entries[0].contentRect.width / width, 340 / height)
+      : Math.min(1, entries[0].contentRect.width / width, 110 / height);
     stage.style.height = `${height * scale}px`;
     preview.style.transform = `scale(${scale})`;
   });
   resize.observe(stage);
   dialog.append(style, section);
+  const dialogResize = new ResizeObserver(() => {
+    dialog.toggleAttribute('data-preview-narrow', dialog.clientWidth < 760);
+  });
+  if (widget.type === 'thermostat') dialogResize.observe(dialog);
   const update = () => {
     let config;
     try {
@@ -141,6 +178,8 @@ export function mountWidgetDialogPreview(item, widget, services, subtitleInput) 
     clearTimeout(pending);
     clearInterval(liveTimer);
     resize.disconnect();
+    dialogResize.disconnect();
+    dialog.removeAttribute('data-preview-narrow');
     form.removeEventListener('input', scheduleUpdate);
     form.removeEventListener('change', scheduleUpdate);
     form.removeEventListener('click', scheduleUpdate);

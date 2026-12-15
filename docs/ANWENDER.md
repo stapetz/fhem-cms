@@ -1278,6 +1278,28 @@ zurückhaltend; mit **Alle Widget-Typen anzeigen** lässt sich der Filter für
 die manuelle Konfiguration abschalten und anschließend wieder einschalten.
 Beim Thermostat wird das ausgewählte Gerät übernommen. Ist- und Soll-Reading
 sowie bei Bedarf ein abweichender Set-Befehl lassen sich im Dialog zuordnen.
+**Standard** verwendet die erkannten Quellen. Unter **Erweitert** können Sie
+für Temperatur, Luftfeuchtigkeit, bis zu 20 Ventile, Betriebsart und Batterie
+jeweils ein anderes Device und Reading wählen. Solltemperatur und Betriebsart
+können über getrennte Set-Devices und Befehle gesteuert werden. Ohne passenden
+angebotenen Befehl bleibt die jeweilige Steuerung gesperrt.
+Für ein frei angebotenes Sollwert-Set ohne Zahlenbereich können Sie Minimum,
+Maximum und Schrittweite ausdrücklich eintragen. Nennt das Device bereits
+zulässige Werte oder einen Bereich, verwendet der Regler dessen Angebot.
+Beim Wechsel zu Standard gelten die erkannten Quellen; bis zum Speichern können
+Sie zu Ihren erweiterten Eingaben zurückkehren. Über **Ventil hinzufügen**
+ergänzen Sie weitere Ventile. Ihre Beschriftung ist optional; ohne eigene
+Beschriftung erscheint der Alias des Quell-Devices, sonst dessen Name. Das X
+entfernt die Ventilzeile beziehungsweise die optionale Readingzuordnung aus
+dem Widget, aber nicht das Device oder Reading aus FHEM.
+Ein noch nicht vorhandenes Reading eines sichtbaren Devices kann mit Warnung
+eingetragen werden; sein Wert bleibt bis zum Eintreffen unbekannt.
+Die Vorschau im Dialog ist inaktiv und sendet keine Gerätebefehle. Vorschau,
+Hilfe und [ausführliche Thermostatdokumentation](https://github.com/stapetz/fhem-cms/wiki/Thermostat-und-Steuerung#thermostat)
+stehen im Dialog rechts beziehungsweise auf schmalen Ansichten darunter.
+Die Griffe im Dialogkopf verschieben den Dialog oder ändern seine Größe mit
+Maus, Touch oder Pfeiltasten; diese Dialoggeometrie wird nicht gespeichert und
+verändert nicht die Widgetposition.
 Bei einem Thermostatkanal stehen außerdem Batterie-Readings des zugehörigen
 Hauptgeräts oder eindeutig zugeordneter weiterer Kanäle zur Auswahl. Bereits
 vorhandene Widgets ohne Batterieanzeige im Dialog öffnen und die gewünschte

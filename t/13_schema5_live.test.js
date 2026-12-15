@@ -1,6 +1,16 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { thermostatBatterySources } from '../www/fhem-cms/js/device-suggestions.js';
+import { thermostatBatterySources, thermostatDevices, thermostatReadingDevice } from '../www/fhem-cms/js/device-suggestions.js';
+
+test('thermostat sources preserve the standard device and include explicit devices once', () => {
+  const standard = {device:'Thermostat', readings:{actual:'temperature', target:'desired-temp'}};
+  assert.equal(thermostatReadingDevice(standard, 'actual'), 'Thermostat');
+  assert.deepEqual(thermostatDevices(standard), ['Thermostat']);
+  const advanced = {...standard, readingDevices:{actual:'WallSensor', humidity:'WallSensor'}, targetDevice:'Dummy'};
+  assert.equal(thermostatReadingDevice(advanced, 'actual'), 'WallSensor');
+  assert.equal(thermostatReadingDevice(advanced, 'target'), 'Thermostat');
+  assert.deepEqual(thermostatDevices(advanced), ['Thermostat', 'WallSensor', 'Dummy']);
+});
 
 test('thermostat battery sources use the parent or an unambiguous sibling', () => {
   const channel = {name:'Climate', parent:'Thermostat', readings:{'desired-temp':'20'}};
@@ -333,11 +343,18 @@ test('schema 5 live page refreshes, reconnects and ignores results after stop', 
     await thermostatLive.start();
     assert.deepEqual(thermostatRequests, ['Climate,device=Climate', 'Thermostat,device=Thermostat']);
     assert.deepEqual(thermostatSubscriptions.at(-1), ['Climate', 'Thermostat']);
-    const {dataFor} = await import('../www/fhem-cms/js/widget-factory.js');
+    const {dataFor, devicesOf} = await import('../www/fhem-cms/js/widget-factory.js');
     const thermostatData = dataFor(thermostatWidget, thermostatUpdates.at(-1).data);
     assert.equal(thermostatData[0].name, 'Climate');
     assert.deepEqual(thermostatData[1].readings, {battery:'ok'});
     assert.equal(dataFor({type:'fhem-value', device:'Climate'}, thermostatUpdates.at(-1).data).length, 1);
+    const advancedWidget = {...thermostatWidget, readingDevices:{actual:'WallSensor'}, targetDevice:'Dummy'};
+    const advancedSnapshots = new Map(thermostatUpdates.at(-1).data);
+    advancedSnapshots.set('WallSensor', [{name:'WallSensor', readings:{temperature:'21'}}]);
+    advancedSnapshots.set('Dummy', [{name:'Dummy', readings:{}, sets:'desired-temp:5,20,30'}]);
+    assert.deepEqual(devicesOf(advancedWidget), ['Climate', 'WallSensor', 'Dummy']);
+    assert.equal(dataFor(advancedWidget, advancedSnapshots).sourceGroups.get('WallSensor')[0].readings.temperature, '21');
+    assert.equal(dataFor(advancedWidget, advancedSnapshots).sourceGroups.get('Dummy')[0].name, 'Dummy');
     battery = 'low';
     await thermostatLive.refresh();
     assert.equal(dataFor(thermostatWidget, thermostatUpdates.at(-1).data)[1].readings.battery, 'low');

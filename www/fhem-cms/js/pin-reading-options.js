@@ -3,6 +3,10 @@ import { pinPresentation } from './pin-presentation.js';
 import '../components/cms-pin-badge.js';
 
 function readingControls(dialog, type) {
+  if (type === 'thermostat') return [...dialog.querySelectorAll('select[name^="reading-"]')]
+    .filter(control => !control.closest('[data-valve-field]')?.hidden)
+    .map(control => ({control, key:`readings.${control.name.slice('reading-'.length)}`,
+      selected:control.name === 'reading-actual'}));
   if (type === 'fhem-table') return [...dialog.querySelectorAll('.row')].map((row, index) =>
     ({control: row.querySelector('select'), key: `rows.${index}`}));
   if (type === 'fhem-solar-energy') return [...dialog.querySelectorAll('.source')].map(row => {
@@ -40,10 +44,20 @@ export function mountPinReadingOptions(dialog, widget, services = {}) {
   const sync = () => {
     const iconOnly = widget.type === 'fhem-switch'
       && dialog.querySelector('[name="showLabel"]')?.value !== 'true';
-    for (const {control, key, selected = false} of readingControls(dialog, widget.type)) {
+    const controls = readingControls(dialog, widget.type);
+    const activeKeys = new Set(controls.map(({key}) => key));
+    if (widget.type === 'thermostat') {
+      for (const input of preview.querySelectorAll('[data-show-on-pin]')) {
+        const label = input.closest('label');
+        const hidden = !activeKeys.has(input.dataset.showOnPin);
+        if (label.hidden !== hidden) label.hidden = hidden;
+      }
+    }
+    for (const {control, key, selected = false} of controls) {
       if (!control) continue;
       if (choices.has(control)) {
         const checkbox = choices.get(control);
+        if (checkbox.closest('label').hidden) checkbox.closest('label').hidden = false;
         checkbox.disabled = iconOnly;
         checkbox.title = iconOnly ? 'Nur bei „Symbol + Beschriftung“ sichtbar' : '';
         continue;
@@ -56,11 +70,13 @@ export function mountPinReadingOptions(dialog, widget, services = {}) {
       checkbox.title = iconOnly ? 'Nur bei „Symbol + Beschriftung“ sichtbar' : '';
       checkbox.checked = (!initialized ? widget.showOnPin?.[key] : undefined) ?? selected;
       checkbox.dataset.showOnPin = key;
-      label.append(checkbox, ' Auf Pin anzeigen');
       const name = control.closest('label');
+      const fieldName = control.getAttribute('aria-label') || name?.childNodes[0]?.textContent?.trim() || key;
+      label.append(checkbox, widget.type === 'thermostat' ? ` ${fieldName}: Auf Pin anzeigen` : ' Auf Pin anzeigen');
       checkbox.setAttribute('aria-label',
-        `Auf Pin anzeigen: ${control.getAttribute('aria-label') || name?.childNodes[0]?.textContent?.trim() || key}`);
-      (name || control).after(label);
+        `Auf Pin anzeigen: ${fieldName}`);
+      if (widget.type === 'thermostat') preview.append(label);
+      else (name || control).after(label);
       choices.set(control, checkbox);
     }
     badge.presentation = {...pinPresentation({...widget, showOnPin: {}}, false, new Map(), services),
@@ -70,7 +86,7 @@ export function mountPinReadingOptions(dialog, widget, services = {}) {
   sync();
   initialized = true;
   const observer = new MutationObserver(sync);
-  observer.observe(dialog, {childList: true, subtree: true});
+  observer.observe(dialog, {childList: true, subtree: true, attributes:true, attributeFilter:['hidden']});
   dialog.addEventListener('change', sync);
   return {
     apply(candidate) {

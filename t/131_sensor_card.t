@@ -74,6 +74,45 @@ $thermostat->{pages}[0]{widgets}[0] = {id => 'therm', type => 'thermostat', devi
 is(FHEMCMS_ValidateConfig($thermostat, 5), undef, 'accepts explicit thermostat command');
 is(FHEMCMS_ValidateBlueprints([{name => 'Thermostat', widget => $thermostat->{pages}[0]{widgets}[0]}]), undef,
     'accepts thermostat command in blueprint');
+my $advanced_thermostat = $json->decode($json->encode($thermostat));
+my $advanced_widget = $advanced_thermostat->{pages}[0]{widgets}[0];
+$advanced_widget->{readings}{humidity} = 'humidity';
+$advanced_widget->{readings}{valve2} = 'position';
+$advanced_widget->{readings}{valve20} = 'position';
+$advanced_widget->{readingDevices} = {actual => 'WallSensor', humidity => 'WallSensor', valve2 => 'ValveDevice', valve20 => 'Valve20'};
+$advanced_widget->{valveLabels} = {valve2 => 'Living room', valve20 => 'Guest room'};
+$advanced_widget->{targetDevice} = 'Dummy';
+$advanced_widget->{targetRange} = {min => 5, max => 30, step => 0.5};
+$advanced_widget->{modeDevice} = 'ModeDevice';
+$advanced_widget->{modeCommand} = 'controlMode';
+for my $schema (5, 6, 7) {
+    $advanced_thermostat->{schemaVersion} = $schema;
+    is(FHEMCMS_ValidateConfig($advanced_thermostat, $schema), undef, "schema $schema accepts separate thermostat sources");
+}
+is(FHEMCMS_ValidateBlueprints([{name => 'Advanced thermostat', widget => $advanced_widget}]), undef,
+    'accepts separate thermostat sources in blueprint');
+for my $change (
+    sub { $_[0]{targetDevice} = 'dummy;shutdown' },
+    sub { $_[0]{readings}{valve21} = 'position' },
+    sub { $_[0]{valveLabels}{valve2} = "bad\nlabel" },
+    sub { $_[0]{valveLabels}{valve3} = 'no reading' },
+    sub { $_[0]{valveLabels}{valve2} = 'x' x 65 },
+    sub { $_[0]{targetRange}{step} = 0 },
+    sub { $_[0]{targetRange}{min} = 31 },
+    sub { $_[0]{targetRange}{max} = '30' },
+    sub { $_[0]{targetRange}{step} = 0.25 },
+    sub { $_[0]{targetRange}{extra} = 1 },
+    sub { $_[0]{modeDevice} = 'bad device' },
+    sub { $_[0]{modeCommand} = 'mode;shutdown' },
+    sub { $_[0]{readingDevices}{actual} = 'bad device' },
+    sub { $_[0]{readingDevices}{other} = 'Device' },
+    sub { $_[0]{readingDevices}{battery} = 'Device' },
+    sub { $_[0]{readings}{humidity} = 'bad reading' },
+) {
+    my $copy = $json->decode($json->encode($advanced_thermostat));
+    $change->($copy->{pages}[0]{widgets}[0]);
+    ok(defined(FHEMCMS_ValidateConfig($copy, 7)), 'rejects invalid separate thermostat source');
+}
 my $free_thermostat = $json->decode($json->encode($thermostat));
 $free_thermostat->{schemaVersion} = 6;
 $free_thermostat->{pages}[0]{layoutMode} = 'freeform';

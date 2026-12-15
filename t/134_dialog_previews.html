@@ -90,12 +90,14 @@ try {
     const section = dialog.querySelector('.cms-dialog-widget-preview, .sensor-preview, .light-preview');
     check(Boolean(section), `${name}: configuration has a preview`);
     const stage = section.querySelector('.cms-dialog-widget-preview-stage, .sensor-preview-stage, .light-preview-stage');
+    const maxPreviewWidth = name === 'Thermostat' ? 441 : 221;
+    const maxPreviewHeight = name === 'Thermostat' ? 341 : 111;
     await until(() => {
       const bounds = stage?.getBoundingClientRect();
-      return bounds && bounds.width > 0 && bounds.width <= 221 && bounds.height > 0 && bounds.height <= 111;
+      return bounds && bounds.width > 0 && bounds.width <= maxPreviewWidth && bounds.height > 0 && bounds.height <= maxPreviewHeight;
     });
     const bounds = stage.getBoundingClientRect();
-    check(bounds.width <= 221 && bounds.height <= 111,
+    check(bounds.width <= maxPreviewWidth && bounds.height <= maxPreviewHeight,
       `${name}: preview fits its compact area`);
     check(!dialog.querySelector('[role=alert]')?.textContent.includes('Vorschau konnte nicht'),
       `${name}: preview initialized without an error`);

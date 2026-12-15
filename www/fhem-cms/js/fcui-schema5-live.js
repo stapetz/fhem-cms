@@ -1,6 +1,7 @@
 import { isValidName } from './fhem-client.js';
 import { devicesOf, groupSnapshots } from './widget-factory.js';
 import { loadThermostatBatterySources } from './condition-snapshots.js';
+import { thermostatReadingDevice } from './device-suggestions.js';
 
 const POLL_INTERVAL_MS = 30000;
 const REFRESH_DEBOUNCE_MS = 300;
@@ -18,7 +19,7 @@ export class Schema5LivePage {
     this.client = client;
     this.devices = [...new Set(widgets.flatMap(devicesOf).filter(isValidName))].sort();
     this.thermostats = widgets.filter(widget => widget.type === 'thermostat' && widget.readings?.battery)
-      .map(widget => widget.device).filter(isValidName);
+      .map(widget => thermostatReadingDevice(widget, 'battery')).filter(isValidName);
     this.onUpdate = onUpdate;
     this.onStatus = onStatus;
     this.timers = timers;
@@ -65,7 +66,7 @@ export class Schema5LivePage {
     }
     this.devices = [...new Set(widgets.flatMap(devicesOf).filter(isValidName))].sort();
     this.thermostats = widgets.filter(widget => widget.type === 'thermostat' && widget.readings?.battery)
-      .map(widget => widget.device).filter(isValidName);
+      .map(widget => thermostatReadingDevice(widget, 'battery')).filter(isValidName);
     this.deviceRevision += 1;
     this.snapshots = new Map([...this.snapshots].filter(([device]) => this.devices.includes(device)));
     this.resubscribe();

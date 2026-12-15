@@ -7,6 +7,9 @@ export const READING_PRESETS = [
   { names: ['state'], label: 'Status', unit: '' },
 ];
 
+export const THERMOSTAT_VALVE_KEYS = Object.freeze(Array.from({length:20}, (_, index) =>
+  index === 0 ? 'valve' : `valve${index + 1}`));
+
 const READING_PREFERENCES = {
   'fhem-value': READING_PRESETS.flatMap(({ names }) => names),
   'fhem-chart': READING_PRESETS[0].names,
@@ -19,6 +22,7 @@ const READING_PREFERENCES = {
   'thermostat.valve': ['valveposition', 'ValvePosition', 'VALVE_STATE'],
   'thermostat.mode': ['mode', 'R-controlMode', 'controlMode', 'CONTROL_MODE'],
   'thermostat.battery': ['batteryPercent', 'battery', 'batteryState', 'batteryLevel', 'BATTERY_STATE'],
+  'thermostat.humidity': ['humidity', 'relativeHumidity', 'HUMIDITY'],
 };
 
 export function thermostatTargetCommand(device, target) {
@@ -32,6 +36,15 @@ export function thermostatTargetCommand(device, target) {
       && options.some(value => /^-?\d+(?:\.\d+)?$/.test(value));
   })
     ? 'desired-temp' : '';
+}
+
+export function thermostatReadingDevice(widget, field) {
+  return widget.readingDevices?.[field] || widget.device;
+}
+
+export function thermostatDevices(widget) {
+  return [...new Set([widget.device, ...Object.values(widget.readingDevices || {}), widget.targetDevice, widget.modeDevice]
+    .filter(device => typeof device === 'string' && device))];
 }
 
 export function suggestedReading(readings, role) {
