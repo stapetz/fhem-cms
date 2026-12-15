@@ -1,5 +1,26 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { thermostatBatterySources } from '../www/fhem-cms/js/device-suggestions.js';
+
+test('thermostat battery sources use the parent or an unambiguous sibling', () => {
+  const channel = {name:'Climate', parent:'Thermostat', readings:{'desired-temp':'20'}};
+  const parent = {name:'Thermostat', readings:{battery:'ok', 'desired-temp':'19'}};
+  const siblings = [
+    {name:'Weather', parent:'Thermostat', readings:{battery:'low', batteryLevel:'2.7'}},
+    {name:'Other', parent:'Thermostat', readings:{battery:'low', batteryState:'ok'}},
+    {name:'Unrelated', parent:'OtherParent', readings:{batteryPercent:'50'}},
+  ];
+  const sources = thermostatBatterySources(channel, [channel, parent, ...siblings]);
+  assert.deepEqual(sources.map(({name, readings}) => ({name, readings})), [
+    {name:'Thermostat', readings:{battery:'ok'}},
+    {name:'Weather', readings:{batteryLevel:'2.7'}},
+    {name:'Other', readings:{batteryState:'ok'}},
+  ]);
+  assert.deepEqual(thermostatBatterySources(channel, [channel, ...siblings]), []);
+  assert.deepEqual(thermostatBatterySources(parent, [channel, parent, ...siblings]), []);
+  assert.deepEqual(thermostatBatterySources(channel, [channel, {...parent, readings:{}},
+    ...siblings]).some(item => Object.hasOwn(item.readings, 'battery')), false);
+});
 
 test('schema 5 live page refreshes, reconnects and ignores results after stop', async () => {
   const previous = {
@@ -291,6 +312,40 @@ test('schema 5 live page refreshes, reconnects and ignores results after stop', 
     assert.equal(failedStatuses.at(-1).error, 'Synchroner Fehler');
     assert.equal(failedStatuses.at(-1).lastSuccess, null);
     syncFailure.stop();
+
+    const thermostatRequests = [], thermostatSubscriptions = [], thermostatUpdates = [], thermostatStatuses = [];
+    let battery = 'ok';
+    let failParent = false;
+    const thermostatClient = {
+      jsonlist(spec) {
+        thermostatRequests.push(spec);
+        if (spec === 'Climate,device=Climate') {
+          return Promise.resolve([{name:'Climate', parent:'Thermostat', readings:{'desired-temp':'20'}, sets:'desired-temp'}]);
+        }
+        if (failParent) return Promise.reject(new Error('Hauptgerät nicht verfügbar'));
+        return Promise.resolve([{name:'Thermostat', readings:{battery, 'desired-temp':'19'}, sets:'desired-temp'}]);
+      },
+      subscribe(names) { thermostatSubscriptions.push(names); }, unsubscribe() {},
+    };
+    const thermostatWidget = {type:'thermostat', device:'Climate', readings:{target:'desired-temp', battery:'battery'}};
+    const thermostatLive = new Schema5LivePage(thermostatClient, [thermostatWidget],
+      (data, stale) => thermostatUpdates.push({data, stale}), status => thermostatStatuses.push(status), timers, () => 600);
+    await thermostatLive.start();
+    assert.deepEqual(thermostatRequests, ['Climate,device=Climate', 'Thermostat,device=Thermostat']);
+    assert.deepEqual(thermostatSubscriptions.at(-1), ['Climate', 'Thermostat']);
+    const {dataFor} = await import('../www/fhem-cms/js/widget-factory.js');
+    const thermostatData = dataFor(thermostatWidget, thermostatUpdates.at(-1).data);
+    assert.equal(thermostatData[0].name, 'Climate');
+    assert.deepEqual(thermostatData[1].readings, {battery:'ok'});
+    assert.equal(dataFor({type:'fhem-value', device:'Climate'}, thermostatUpdates.at(-1).data).length, 1);
+    battery = 'low';
+    await thermostatLive.refresh();
+    assert.equal(dataFor(thermostatWidget, thermostatUpdates.at(-1).data)[1].readings.battery, 'low');
+    failParent = true;
+    await thermostatLive.refresh();
+    assert.equal(thermostatUpdates.at(-1).stale, 600);
+    assert.equal(thermostatStatuses.at(-1).error, 'Hauptgerät nicht verfügbar');
+    thermostatLive.stop();
 
     const fatalStatuses = [];
     let updateCalls = 0;

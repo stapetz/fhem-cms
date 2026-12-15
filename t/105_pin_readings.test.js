@@ -31,6 +31,15 @@ test('battery pin uses the same conservative status translation as the card', ()
     [{value:'75 %',unit:''}]);
 });
 
+test('thermostat pin can display battery from its related source only', () => {
+  const groups = snapshots();
+  groups.get('Demo').batterySources = [{name:'Parent', readings:{battery:'low', target:'19'}}];
+  const widget = {...thermostat, readings:{...thermostat.readings, battery:'battery'},
+    showOnPin:{'readings.actual':false, 'readings.battery':true}};
+  assert.deepEqual(pinReadingValues(widget, groups), [{value:'low', unit:''}]);
+  assert.deepEqual(pinReadingValues({...value, reading:'battery'}, groups), [{value:'–', unit:''}]);
+});
+
 test('device status pin uses the same explicit availability translation', () => {
   const status = {...value,type:'smart-card',variant:'device-status',reading:'Activity'};
   assert.deepEqual(pinReadingValues(status, snapshots({Activity:'dead'})), [{value:'Nicht erreichbar',unit:''}]);

@@ -2297,6 +2297,20 @@ Konfiguration oder FHEM zu verändern.
 
 ## Thermostat-Erkennung und Schnellstart (dev, Refs #211 und #280)
 
+Für ein als Thermostat gewähltes Kanal-Device bietet der Dialog zusätzlich
+Batterie-Readings des über `device` zugeordneten Hauptgeräts und eindeutig
+zuordenbarer Geschwisterkanäle an. Das gewählte Device hat Vorrang, danach
+das Hauptgerät; mehrfach vorkommende Readings auf Geschwisterkanälen ohne
+Hauptgerätetreffer bleiben unberücksichtigt. Nur Batterie-Readings werden
+übernommen, keine Temperaturwerte oder Set-Befehle. Bei konfigurierter
+Batterie laden Live-Ansicht und Pin die zugehörigen Quellen zusätzlich und
+abonnieren sie; die Dialogvorschau nutzt dieselbe Zuordnung. Ohne bestätigte
+Elternbeziehung gibt es keine geratene Verknüpfung. Bestehende Widgets ohne
+Batterie können die vorgeschlagene Auswahl im Dialog übernehmen.
+Geprüft mit `node --test t/13_schema5_live.test.js t/105_pin_readings.test.js`
+und `t/34_thermostat_device.html`; echte Gerätewerte wurden lesend verglichen,
+ein produktiver Gerätetest mit gespeicherter Widgetkonfiguration steht aus.
+
 Die Thermostatauswahl lädt alle verfügbaren Devices; bestehende manuelle
 Reading-Zuordnungen bleiben erhalten. Die Erkennung nutzt bekannte Ist- und
 Sollreadings sowie nachgewiesene Set-Möglichkeiten. Für HMCCUCHN/HMCCUDEV

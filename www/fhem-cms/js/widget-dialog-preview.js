@@ -1,4 +1,5 @@
 import { createWidgetElement, dataFor, groupSnapshots, isLiveWidget } from './widget-factory.js';
+import { attachThermostatBatterySources } from './condition-snapshots.js';
 
 export function mountWidgetDialogPreview(item, widget, services, subtitleInput) {
   const dialog = item.shadowRoot.querySelector('[data-dialog]');
@@ -46,6 +47,7 @@ export function mountWidgetDialogPreview(item, widget, services, subtitleInput) 
     if (Array.isArray(sourceGroups) && widget.device) snapshots.set(widget.device, sourceGroups);
     if (item.snapshot instanceof Map) for (const [name, group] of item.snapshot) snapshots.set(name, group);
     if (Array.isArray(item.snapshot) && item.snapshot.length && widget.device) snapshots.set(widget.device, item.snapshot);
+    if (widget.type === 'thermostat') attachThermostatBatterySources(snapshots, [...snapshots.keys()], devices);
     return snapshots;
   };
   const snapshots = snapshotsForItem();

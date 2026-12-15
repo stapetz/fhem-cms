@@ -85,8 +85,10 @@ try {
     'Device change reselects actual and target readings from the new device');
   check(![...field('actual').options].some((option) => option.value === 'measured-temp'),
     'Old device readings are removed');
-  check(field('battery').value === '' && field('valve').value === 'valveposition',
-    'Optional readings follow the new device');
+  check(field('battery').value === 'battery' && field('valve').value === 'valveposition',
+    'Battery follows the parent while valve follows the selected channel');
+  check([...field('battery').options].find(option => option.value === 'battery').textContent.includes('Old'),
+    'Battery source names the parent device');
   check(widget.config.device === 'Old', 'Unsaved selection does not change stored config');
   await widget.onSave();
   check(saved.length === 1 && saved[0].device === 'NewClimate'
@@ -94,9 +96,10 @@ try {
   check(JSON.stringify(saved[0].grid) === JSON.stringify(original.grid), 'Saving preserves layout');
 
   widget.config = saved[0];
-  widget.data = [devices[1]];
+  widget.data = [devices[1], { ...devices[0], readings: { battery:'ok' } }];
   check(widget.control.device === 'NewClimate' && widget.control.min === 10 && widget.control.max === 25,
     'Target setter device and range follow saved device');
+  check(battery.textContent === 'ok', 'Battery from the parent appears on the selected channel');
   check(widget.control.modeDevice === 'NewClimate'
     && widget.control.modes.join(',') === 'manual,boost', 'Mode setter follows saved device');
   await widget.openConfig();

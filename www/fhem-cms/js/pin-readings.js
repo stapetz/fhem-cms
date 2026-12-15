@@ -61,16 +61,18 @@ export function preservePinReadings(candidate, original) {
   return candidate;
 }
 
-export function pinReadingRaw(field, snapshots, mainOnly = false) {
+export function pinReadingRaw(field, snapshots, mainOnly = false, includeBatterySources = false) {
   const group = snapshots.get(field.device);
   const item = mainOnly ? group?.find(item => item.name === field.device)
-    : group?.find(item => Object.hasOwn(item.readings || {}, field.reading));
+    : [...(group || []), ...(includeBatterySources ? group?.batterySources || [] : [])]
+      .find(item => Object.hasOwn(item.readings || {}, field.reading));
   const raw = item?.readings?.[field.reading];
   return typeof raw === 'string' || typeof raw === 'number' && Number.isFinite(raw) ? String(raw) : null;
 }
 
 function pinReadingValue(widget, field, snapshots) {
-  const raw = pinReadingRaw(field, snapshots, widget.type === 'fhem-select');
+  const raw = pinReadingRaw(field, snapshots, widget.type === 'fhem-select',
+    widget.type === 'thermostat' && field.key === 'readings.battery');
   if (widget.type === 'fhem-gauge') {
     const reading = gaugeReading(raw, widget.min, widget.max);
     return reading ? {value:String(reading.value), unit:field.unit || ''} : {value:'–', unit:''};

@@ -1,6 +1,7 @@
 import { showCmsModal } from './modal-dialog.js';
 import { showStatisticsConsent } from './statistics-consent.js';
 import { createWidgetElement, dataFor, devicesOf, groupSnapshots, isLiveWidget } from './widget-factory.js';
+import { loadThermostatBatterySources } from './condition-snapshots.js';
 import { FhemClient, ICON_NAME, isValidName } from './fhem-client.js';
 import { openIconPicker } from './icon-picker.js';
 import { createCmsAdminMenuLinks } from './cms-admin-link.js';
@@ -1981,7 +1982,12 @@ export class CmsPage {
       if (token !== this.loadToken) {
         return;
       }
-      this.snapshots = this.groupSnapshots(devices, results);
+      const snapshots = this.groupSnapshots(devices, results);
+      const thermostats = this.page.widgets.filter(widget => widget.type === 'thermostat' && widget.readings?.battery)
+        .map(widget => widget.device).filter(isValidName);
+      await loadThermostatBatterySources(this.client, snapshots, thermostats);
+      if (token !== this.loadToken) return;
+      this.snapshots = snapshots;
       this.lastSuccess = Date.now();
     } catch (error) {
       if (token !== this.loadToken) {
@@ -2027,7 +2033,7 @@ export class CmsPage {
   watchedNames() {
     const names = new Set(this.devices());
     for (const group of this.snapshots.values()) {
-      for (const item of group) {
+      for (const item of [...group, ...(group.batterySources || [])]) {
         names.add(item.name);
       }
     }

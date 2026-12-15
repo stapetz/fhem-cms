@@ -138,6 +138,10 @@ export function devicesOf(widget) {
 }
 
 export function dataFor(widget, snapshots) {
+  const group = snapshots.get(widget.device);
+  if (widget.type === 'thermostat' && group?.batterySources?.length) {
+    return [...group, ...group.batterySources];
+  }
   return groupedSnapshots.has(widget.type)
     ? new Map(contentDevicesOf(widget).filter((name) => snapshots.has(name)).map((name) => [name, snapshots.get(name)]))
     : snapshots.get(widget.device) || null;

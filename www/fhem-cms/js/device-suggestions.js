@@ -46,6 +46,27 @@ export function suggestedReading(readings, role) {
   return '';
 }
 
+export function thermostatBatterySources(device, devices) {
+  if (!device?.parent || !Array.isArray(devices)) return [];
+  const parent = devices.find(item => item.name === device.parent);
+  if (!parent) return [];
+  const siblings = [...new Map(devices.filter(item => item.parent === parent.name && item.name !== device.name)
+    .map(item => [item.name, item])).values()];
+  const names = READING_PREFERENCES['thermostat.battery'];
+  const sources = [parent, ...siblings].map(item => ({...item, sets: '', readings: {}}));
+  for (const name of names) {
+    if (Object.hasOwn(parent.readings || {}, name)) {
+      sources[0].readings[name] = parent.readings[name];
+      continue;
+    }
+    const matches = siblings.filter(item => Object.hasOwn(item.readings || {}, name));
+    if (matches.length === 1) {
+      sources.find(item => item.name === matches[0].name).readings[name] = matches[0].readings[name];
+    }
+  }
+  return sources.filter(item => Object.keys(item.readings).length);
+}
+
 export function suggestedChoice(choices, preferred = []) {
   const available = [...new Set((Array.isArray(choices) ? choices : [])
     .filter((choice) => typeof choice === 'string' && choice))];

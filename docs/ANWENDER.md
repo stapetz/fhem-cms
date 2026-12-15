@@ -1278,6 +1278,11 @@ zurückhaltend; mit **Alle Widget-Typen anzeigen** lässt sich der Filter für
 die manuelle Konfiguration abschalten und anschließend wieder einschalten.
 Beim Thermostat wird das ausgewählte Gerät übernommen. Ist- und Soll-Reading
 sowie bei Bedarf ein abweichender Set-Befehl lassen sich im Dialog zuordnen.
+Bei einem Thermostatkanal stehen außerdem Batterie-Readings des zugehörigen
+Hauptgeräts oder eindeutig zugeordneter weiterer Kanäle zur Auswahl. Bereits
+vorhandene Widgets ohne Batterieanzeige im Dialog öffnen und die gewünschte
+Batterieauswahl übernehmen. Mehrdeutige Quellen werden nicht automatisch
+zugeordnet; die Temperatursteuerung bleibt beim gewählten Kanal.
 Ein einzelnes eindeutiges DOIF-Temperaturreading kann vorgeschlagen werden;
 bei mehreren muss die passende Quelle manuell gewählt werden. Bietet das Gerät
 eine diskrete Sollwertliste an, lässt der Regler nur diese Werte zu.

@@ -3,7 +3,7 @@ import { isValidName } from '../js/fhem-client.js';
 import { MODE_LABELS, thermostatMode } from '../js/thermostat-mode.js';
 import { widgetDesignCss, detailCardCss } from '../js/widget-design.js';
 import { dialogGroupStyles, titleVisibilityField } from '../js/dialog-groups.js';
-import { createManualFieldTracker, suggestedReading, thermostatTargetCommand } from '../js/device-suggestions.js';
+import { createManualFieldTracker, suggestedReading, thermostatBatterySources, thermostatTargetCommand } from '../js/device-suggestions.js';
 import { automaticWidgetIcon } from '../js/automatic-widget-icon.js';
 import { batteryStatus } from '../js/battery-status.js';
 
@@ -685,7 +685,7 @@ class FHEMCMSThermostat extends HTMLElement {
     const channels = this.devices
       .filter((device) => device.parent === name)
       .sort((a, b) => a.name.localeCompare(b.name));
-    return [main, ...channels];
+    return [main, ...channels, ...thermostatBatterySources(main, this.devices)];
   }
 
   async openPicker() {
