@@ -688,7 +688,7 @@ class FHEMCMSSensorCard extends FHEMCMSValue {
     subtitle.maxLength = 64;
     subtitle.autocomplete = 'off';
     label.append(subtitle);
-    this.shadowRoot.querySelector('[name="title"]').closest('label').after(label);
+    this.shadowRoot.querySelector('[name="showTitle"]').closest('label').after(label);
     const form = this.shadowRoot.querySelector('[data-form]');
     const contact = this.widgetConfig?.variant === 'contact';
     const statusOption = document.createElement('label');

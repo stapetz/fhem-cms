@@ -40,7 +40,8 @@ allein speichert nichts und sendet keine Gerätebefehle. Sonderauswahlen mit
 eingeschränktem Datenbestand müssen dieselbe Darstellung und Bedienung nutzen.
 
 Die Checkbox „Titel anzeigen“ steht in allen Widgetdialogen mit Beschriftung
-in einer Zeile und verwendet den gemeinsamen Stil aus `dialog-groups.js`.
+in einer Zeile unmittelbar beim Titel und vor einem optionalen Untertitel; sie
+verwendet den gemeinsamen Stil aus `dialog-groups.js`.
 Neue Widgets und Änderungen daran prüfen die Ausrichtung und das gespeicherte
 Ergebnis in Desktop- und Mobilansicht.
 

@@ -79,6 +79,12 @@ try {
     const showTitle = dialog.querySelector('[name="showTitle"]');
     if (showTitle) {
       const label = showTitle.closest('label');
+      const subtitle = dialog.querySelector('[name="subtitle"]')?.closest('label');
+      const title = dialog.querySelector('[name="title"]')?.closest('label');
+      if (title && subtitle && label.parentElement === title.parentElement) {
+        check(Boolean(label.compareDocumentPosition(subtitle) & Node.DOCUMENT_POSITION_FOLLOWING),
+          `${name}: title visibility appears before the subtitle`);
+      }
       const checkbox = showTitle.getBoundingClientRect();
       const text = document.createRange();
       text.selectNodeContents(label.lastChild);

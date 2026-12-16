@@ -509,7 +509,12 @@ export class Schema5WidgetPanel {
         subtitleInput.value = widget.subtitle || '';
         label.append(subtitleInput);
         const title = form.querySelector('[name="title"]')?.closest('label');
-        if (title) title.after(label);
+        const showTitle = form.querySelector('[name="showTitle"]')?.closest('label');
+        if (title) {
+          const anchor = showTitle?.parentElement === title.parentElement
+            && (title.compareDocumentPosition(showTitle) & Node.DOCUMENT_POSITION_FOLLOWING) ? showTitle : title;
+          anchor.after(label);
+        }
         else (form.querySelector('.config-group-fields') || form).prepend(label);
       }
       if ((widget.type !== 'smart-card' || widget.variant === 'cover')

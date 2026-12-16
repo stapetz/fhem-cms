@@ -158,8 +158,8 @@ class FHEMCMSSwitch extends HTMLElement {
           <details class="config-group" open><summary>Allgemein</summary>
             <div class="config-group-fields">
               <label>Titel (optional)<input name="title" maxlength="64" autocomplete="off"></label>
-              <label>Untertitel (optional)<input name="subtitle" maxlength="64" autocomplete="off"></label>
               ${titleVisibilityField}
+              <label>Untertitel (optional)<input name="subtitle" maxlength="64" autocomplete="off"></label>
             </div>
           </details>
           <details class="config-group" open><summary>Datenquelle und Schaltverhalten</summary>

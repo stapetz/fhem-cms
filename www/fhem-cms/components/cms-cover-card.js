@@ -330,8 +330,8 @@ export class FHEMCMSCoverCard extends LitElement {
         <h3 id="cover-dialog-title">Beschattungskarte konfigurieren</h3>
         <details class="config-group" open><summary>Allgemein</summary><div class="config-group-fields">
           <label>Titel (optional)<input name="title" type="text" maxlength="64" .value=${this.formDraft.title || ''}></label>
-          <label>Untertitel (optional)<input name="subtitle" type="text" maxlength="64" .value=${this.formDraft.subtitle || ''}></label>
           <label class="cms-title-visibility"><input name="showTitle" type="checkbox" ?checked=${this.formDraft.showTitle !== false}> Titel anzeigen</label>
+          <label>Untertitel (optional)<input name="subtitle" type="text" maxlength="64" .value=${this.formDraft.subtitle || ''}></label>
           <label>Icon <button type="button" @click=${() => this.chooseIcon()}>${this.formDraft.icon || 'Icon wählen …'}</button></label>
         </div></details>
         <details class="config-group" open><summary>Datenquelle und Steuerung</summary><div class="config-group-fields">
