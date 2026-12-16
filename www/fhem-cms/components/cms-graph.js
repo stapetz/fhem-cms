@@ -948,22 +948,38 @@ class FHEMCMSGraph extends HTMLElement {
     const pick = async () => {
       try {
         const source = $('[data-source]').value;
-        const device = await openDevicePicker({services:this.services, signal:this.pickerAbort.signal,
+        const logResults = new Map();
+        const readSource = async device => {
+          let result = logResults.get(device.name);
+          if (!result) {
+            result = await this.services.logReadings(device.name,source);
+            logResults.set(device.name,result);
+          }
+          if (!result.readings.length && result.warnings?.length) throw new Error(result.warnings.join(' '));
+          if (!result.readings.length && result.truncated) {
+            throw new Error('Logprüfung unvollständig; keine Aussage über vorhandene Readings möglich');
+          }
+          return result;
+        };
+        const selection = await openDevicePicker({services:this.services, signal:this.pickerAbort.signal,
           loadCandidates: this.services.logDevices ? signal => this.services.logDevices(source, signal) : undefined,
           classify: async entry => {
-            const result = await this.services.logReadings(entry.name, source);
-            if (!result.readings.length && result.warnings?.length) {
-              throw new Error(result.warnings.join(' '));
-            }
-            if (!result.readings.length && result.truncated) {
-              throw new Error('Logprüfung unvollständig; keine Aussage über vorhandene Readings möglich');
-            }
+            const result = await readSource(entry);
             return result.readings.length > 0;
-          }});
-        if (!device || !row.isConnected) return;
-        $('[data-device]').value = device.name;
-        $('[data-label]').value = device.alias || device.name;
-        await this.loadReadings(row);
+          },
+          title:'Device und geloggtes Reading für die Datenreihe wählen',
+          source:{kind:'reading',device:$('[data-device]').value,value:$('[data-reading]').value,
+            loadValues:async entry => {
+              const result = await readSource(entry);
+              return {values:result.readings,result};
+            }}});
+        if (!selection || !row.isConnected) return;
+        $('[data-device]').value = selection.device;
+        $('[data-label]').value = selection.deviceInfo.alias || selection.device;
+        const revision = row.graphRevision = (row.graphRevision || 0) + 1;
+        row.setAttribute('data-loading','');
+        row.querySelector('[data-reading]').disabled = true;
+        this.applyLoggedReadings(row,selection.valueResult,selection.reading,revision);
       } catch (error) {
         $('[data-row-status]').textContent = `Device-Auswahl fehlgeschlagen: ${error.message || String(error)}`;
       }
@@ -991,23 +1007,32 @@ class FHEMCMSGraph extends HTMLElement {
     status.textContent = 'Geloggte Readings werden geladen …';
     try {
       const result = await this.services.logReadings(device, source);
-      if (!row.isConnected || revision !== row.graphRevision) return;
-      const names = result.readings;
-      const choices = { '': 'Reading wählen …' };
-      for (const reading of names) choices[reading] = reading;
-      select.replaceChildren(...options(choices, names.includes(selected) ? selected : ''));
-      status.textContent = names.length ? `Quelle: ${result.source === 'mixed' ? 'DbLog und FileLog' : SOURCES[result.source]}; ${names.length} Readings.`
-        : result.source === 'filelog'
-          ? 'Keine FileLog-Readings im untersuchten Zeitraum erkannt.'
-          : 'Keine Datenlogs für dieses Device in der gewählten Quelle.';
-      if (result.truncated) status.textContent += ' Die Logprüfung wurde begrenzt; die Liste kann unvollständig sein.';
-      if (result.warnings?.length) status.textContent += ` ${result.warnings.join(' ')}`;
-      if (selected && !names.includes(selected)) status.textContent += ` Das gespeicherte Reading ${selected} ist nicht verfügbar; bitte ein geloggtes Reading auswählen.`;
+      this.applyLoggedReadings(row,result,selected,revision);
     } catch (error) {
       if (!row.isConnected || revision !== row.graphRevision) return;
       select.replaceChildren(...options({'':'Reading wählen …'}, ''));
       status.textContent = `Logprüfung fehlgeschlagen: ${error.message || String(error)}`;
+      row.removeAttribute('data-loading');
+      select.disabled = false;
+      this.queuePreview();
     }
+  }
+
+  applyLoggedReadings(row,result,selected,revision) {
+    if (!row.isConnected || revision !== row.graphRevision) return;
+    const select = row.querySelector('[data-reading]');
+    const status = row.querySelector('[data-row-status]');
+    const names = result.readings;
+    const choices = { '': 'Reading wählen …' };
+    for (const reading of names) choices[reading] = reading;
+    select.replaceChildren(...options(choices,names.includes(selected) ? selected : ''));
+    status.textContent = names.length ? `Quelle: ${result.source === 'mixed' ? 'DbLog und FileLog' : SOURCES[result.source]}; ${names.length} Readings.`
+      : result.source === 'filelog'
+        ? 'Keine FileLog-Readings im untersuchten Zeitraum erkannt.'
+        : 'Keine Datenlogs für dieses Device in der gewählten Quelle.';
+    if (result.truncated) status.textContent += ' Die Logprüfung wurde begrenzt; die Liste kann unvollständig sein.';
+    if (result.warnings?.length) status.textContent += ` ${result.warnings.join(' ')}`;
+    if (selected && !names.includes(selected)) status.textContent += ` Das gespeicherte Reading ${selected} ist nicht verfügbar; bitte ein geloggtes Reading auswählen.`;
     if (revision === row.graphRevision) {
       row.removeAttribute('data-loading');
       select.disabled = false;

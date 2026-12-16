@@ -277,8 +277,17 @@ try {
     && devices.every(device => !/Empty|Broken|Partial/.test(device.textContent)),
     'only positively checked devices are offered with at most two concurrent checks');
   devices.find(device => device.textContent.includes('Solar2')).click();
-  await until(() => root.querySelectorAll('[data-reading]')[2].options.length === 2, 'selected device readings not loaded');
+  await until(() => document.querySelectorAll('.cms-dp-dialog [data-source-values] [role=option]').length === 1,
+    'selected device logged readings not loaded');
+  const loggedReading = document.querySelector('.cms-dp-dialog [data-source-values] [role=option]');
+  check(loggedReading.textContent === 'power', 'combined graph picker limits readings to the selected source');
+  loggedReading.click();
+  document.querySelector('.cms-dp-dialog [data-source-confirm]').click();
+  await until(() => root.querySelectorAll('[data-device]')[2].value === 'Solar2',
+    'combined selection was not applied to the graph row');
   check(root.querySelectorAll('[data-device]')[2].value === 'Solar2', 'device picker sets the chosen row');
+  check(root.querySelectorAll('[data-reading]')[2].value === 'power' && readingCalls === beforePicker + 5,
+    'graph applies the selected Reading without a duplicate log request');
   check(root.querySelectorAll('[data-label]')[2].value === 'Garten', 'legend defaults to the device alias');
   const addedRow = root.querySelectorAll('.row')[2];
   await graph.loadReadings(addedRow, 'missingReading');
@@ -748,6 +757,10 @@ try {
     'panel device picker unavailable');
   [...document.querySelectorAll('.cms-dp-dialog [role=option]')]
     .find(option => option.textContent.startsWith('Solar1')).click();
+  await until(() => document.querySelector('.cms-dp-dialog [data-source-values] [role=option]'),
+    'panel logged Reading was not loaded');
+  document.querySelector('.cms-dp-dialog [data-source-values] [role=option]').click();
+  document.querySelector('.cms-dp-dialog [data-source-confirm]').click();
   const row = graphInPanel.shadowRoot.querySelector('.row');
   await until(() => !row.hasAttribute('data-loading') && row.querySelector('[data-reading]').options.length === 2,
     'panel readings not loaded');
