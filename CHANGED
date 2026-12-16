@@ -34,6 +34,8 @@
 - Status sitzt oben rechts; Karten sind hoeher und lange Namen laufen nicht
   aus.
 - Die nutzerinitiierte Diensterkennung zeigt einen zentrierten Spinner.
+- Nach einem voruebergehenden FritzSmart-Fehler beim Start versucht die Karte
+  begrenzt erneut zu laden.
 
 2026-12-16 - 1.57.4-dev: Netzwerkkarte: Anfangszustand und FRITZ-Info
 - Leere Scan-Tokens vor dem ersten Scan werden korrekt erkannt.
