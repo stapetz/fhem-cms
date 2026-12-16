@@ -1,4 +1,4 @@
-UPD 2026-12-16_11:51:35 270024 FHEM/01_FHEMCMS.pm
+UPD 2026-12-16_20:21:59 267213 FHEM/01_FHEMCMS.pm
 UPD 2026-11-26_22:59:41 12916 FHEM/lib/FHEMCMS/Admin.pm
 UPD 2026-12-14_09:44:53 41703 FHEM/lib/FHEMCMS/Assets.pm
 UPD 2026-11-29_12:57:27 8156 FHEM/lib/FHEMCMS/FTUI.pm
@@ -9,7 +9,6 @@ UPD 2026-12-16_18:44:15 10816 FHEM/lib/FHEMCMS/NetworkHttpProbe.pm
 UPD 2026-12-14_10:35:10 14347 FHEM/lib/FHEMCMS/NetworkOui.pm
 UPD 2026-12-16_18:44:15 41846 FHEM/lib/FHEMCMS/NetworkScan.pm
 UPD 2026-12-14_09:44:53 7212 FHEM/lib/FHEMCMS/ServiceIcons.pm
-UPD 2026-12-13_14:16:51 1326 FHEM/lib/FHEMCMS/Statistics.pm
 UPD 2026-11-20_06:26:48 29073 FHEM/lib/FHEMCMS/Weather.pm
 UPD 2026-12-04_11:22:41 6191 FHEM/lib/FHEMCMS/WidgetTree.pm
 UPD 2026-12-14_11:32:05 3405 FHEM/lib/FHEMCMS/oui_vendors.json
@@ -90,7 +89,7 @@ UPD 2026-12-02_16:39:57 8298 www/fhem-cms/js/fcui-freeform-layout.js
 UPD 2026-12-04_21:55:38 16258 www/fhem-cms/js/fcui-freeform-view.js
 UPD 2026-11-13_17:56:27 150460 www/fhem-cms/js/fcui-map-runtime.js
 UPD 2026-12-13_20:37:11 2553 www/fhem-cms/js/fcui-migration-controller.js
-UPD 2026-12-16_11:51:35 61480 www/fhem-cms/js/fcui-migration-preview.js
+UPD 2026-12-16_20:22:07 63906 www/fhem-cms/js/fcui-migration-preview.js
 UPD 2026-12-13_20:37:11 1431 www/fhem-cms/js/fcui-migration-transport.js
 UPD 2026-12-13_17:29:03 112027 www/fhem-cms/js/fcui-runtime.js
 UPD 2026-12-02_16:39:58 2116 www/fhem-cms/js/fcui-schema5-appearance.js
@@ -112,8 +111,8 @@ UPD 2026-12-16_11:51:35 15090 www/fhem-cms/js/fcui-schema5-view.js
 UPD 2026-12-16_16:29:06 32529 www/fhem-cms/js/fcui-schema5-widget-panel.js
 UPD 2026-12-03_18:23:17 6178 www/fhem-cms/js/fcui-schema5-widget-session.js
 UPD 2026-12-16_11:51:35 33394 www/fhem-cms/js/fcui-schema5-widgets.js
-UPD 2026-12-16_11:51:35 69097 www/fhem-cms/js/fhem-client.js
-UPD 2026-12-15_22:48:49 84466 www/fhem-cms/js/fhem-cms.js
+UPD 2026-12-16_20:22:07 71636 www/fhem-cms/js/fhem-client.js
+UPD 2026-12-16_20:21:59 84280 www/fhem-cms/js/fhem-cms.js
 UPD 2026-11-22_10:25:12 10205 www/fhem-cms/js/freehtml-css.js
 UPD 2026-11-22_10:40:34 18238 www/fhem-cms/js/freehtml-diagnostics.js
 UPD 2026-11-27_22:03:07 28632 www/fhem-cms/js/freehtml.js
@@ -157,7 +156,6 @@ UPD 2026-12-02_18:25:05 3115 www/fhem-cms/js/slideshow-sources.js
 UPD 2026-11-14_14:36:23 4035 www/fhem-cms/js/solar-energy-suggestions.js
 UPD 2026-12-01_19:23:46 4964 www/fhem-cms/js/solar-energy.js
 UPD 2026-12-01_20:55:34 3432 www/fhem-cms/js/solar-power.js
-UPD 2026-12-13_14:16:51 4240 www/fhem-cms/js/statistics-consent.js
 UPD 2026-11-13_07:06:17 909 www/fhem-cms/js/status-colors.js
 UPD 2026-11-28_09:25:35 14126 www/fhem-cms/js/system-monitor.js
 UPD 2026-12-06_08:49:53 959 www/fhem-cms/js/thermostat-mode.js
