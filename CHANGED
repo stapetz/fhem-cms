@@ -8,6 +8,7 @@
 2026-12-16 - 1.57.4-dev: Thermostat: Quellen, Ventile und Vorschau
 - Quellen und Set-Befehle gemeinsam mit Geraetefiltern auswaehlen.
 - Ventile sortieren; Vorschau und Feuchteanzeige passen sich an.
+- Temperaturwerte bleiben bei ausreichendem Platz gut sichtbar.
 - Griffe fuer Dialoggroesse und -position wurden entfernt.
 
 2026-12-16 - 1.57.4-dev: Netzwerkkarte: Anfangszustand und FRITZ-Info
