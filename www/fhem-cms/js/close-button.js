@@ -12,7 +12,7 @@ export const closeButtonCss = `
   .cms-close-button.cms-close-button:focus { outline: 2px solid var(--cms-accent, #8fd0a8); outline-offset: 2px; }
   .cms-close-button.cms-close-button:disabled { opacity: .5; cursor: default; }
   .cms-close-button.cms-close-button svg { display: block; width: 40px; height: 40px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
-  dialog > .cms-close-button { position: absolute; top: .75rem; right: .75rem; z-index: 2; }
+  dialog > .cms-close-button { position: absolute; top: .75rem; right: .75rem; z-index: 20; }
   dialog > h1:first-of-type, dialog > h2:first-of-type, dialog > h3:first-of-type,
   dialog > form > h1:first-of-type, dialog > form > h2:first-of-type, dialog > form > h3:first-of-type {
     padding-inline-end: 56px;

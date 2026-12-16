@@ -53,13 +53,13 @@ export function mountWidgetDialogPreview(item, widget, services, subtitleInput) 
     dialog[data-has-widget-preview] > form { grid-column:1; grid-row:1; min-width:0; min-height:0;
       max-height:100%; overflow-y:auto; overscroll-behavior:contain; }
     .cms-dialog-widget-preview { position:sticky; grid-column:2; grid-row:1; top:0; bottom:auto; z-index:3;
-      display:grid; align-content:start; gap:.5rem; min-width:0; max-height:100%; overflow:auto;
-      padding:.5rem; background:var(--cms-bg,#17211d); }
+      display:grid; align-content:start; gap:.5rem; min-width:0; margin-top:3.75rem;
+      max-height:calc(100% - 3.75rem); overflow:auto; padding:.5rem; background:var(--cms-bg,#17211d); }
     .cms-dialog-widget-preview p { margin: 0; font-size: .82rem; }
     .cms-dialog-widget-preview-stage { width:min(100%,440px); max-width:100%; height:340px; max-height:40dvh; overflow:hidden; }
     .cms-dialog-widget-preview-stage > * { display: block; transform-origin: top left; }
     dialog[data-thermostat-layout][open] { grid-template-columns:minmax(0,1fr) minmax(0,.9fr); }
-    dialog[data-thermostat-layout] .cms-dialog-widget-preview { padding:3.75rem .5rem .5rem; }
+    dialog[data-thermostat-layout] .cms-dialog-widget-preview { margin-top:3.75rem; padding:.5rem; }
     .cms-widget-dialog-help { min-width:0; display:grid; gap:.5rem; }
     .cms-widget-dialog-help p { margin:0; line-height:1.4; }
     .cms-widget-dialog-help a { color:var(--cms-accent, #8fd0a8); overflow-wrap:anywhere; }
@@ -67,10 +67,10 @@ export function mountWidgetDialogPreview(item, widget, services, subtitleInput) 
       dialog[data-has-widget-preview][open] { grid-template-columns:minmax(0,1fr); grid-template-rows:minmax(0,1fr) auto;
         gap:.5rem; padding:.75rem; }
       dialog[data-has-widget-preview] > form { grid-column:1; grid-row:1; }
-      .cms-dialog-widget-preview { position:static; grid-column:1; grid-row:2; max-height:34dvh; overflow:auto; padding:.25rem; }
+      .cms-dialog-widget-preview { position:static; grid-column:1; grid-row:2; margin-top:0; max-height:34dvh; overflow:auto; padding:.25rem; }
       .cms-dialog-widget-preview-stage { height:220px; max-height:24dvh; }
       dialog[data-thermostat-layout][open] { grid-template-columns:minmax(0,1fr); }
-      dialog[data-thermostat-layout] .cms-dialog-widget-preview { padding:.25rem; }
+      dialog[data-thermostat-layout] .cms-dialog-widget-preview { margin-top:0; padding:.25rem; }
     }
   `;
   const previewServices = readOnlyWidgetServices(services);
