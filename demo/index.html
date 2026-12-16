@@ -7,8 +7,8 @@
   <meta name="fhem-cms-assets" content="demo-build">
   <meta name="fhem-cms-version" content="demo">
   <title>fhem-cms Live-Demo</title>
-  <link rel="stylesheet" href="./www/fhem-cms/css/fhem-cms.css?v=demo1">
-  <link rel="stylesheet" href="./www/fhem-cms/css/fcui-gridstack.css?v=demo1">
+  <link rel="stylesheet" href="./www/fhem-cms/css/fhem-cms.css?v=demo2">
+  <link rel="stylesheet" href="./www/fhem-cms/css/fcui-gridstack.css?v=demo2">
   <style>
     .demo-banner{position:fixed;z-index:10000;right:12px;bottom:12px;display:flex;gap:8px;align-items:center;max-width:calc(100vw - 24px);padding:8px;border:1px solid var(--cms-border,#43564a);border-radius:8px;background:color-mix(in srgb,var(--cms-surface,#202e27) 94%,transparent);box-shadow:0 8px 24px rgb(0 0 0 / .24);font:14px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
     .demo-banner span{padding:0 4px}.demo-banner button,.demo-banner a{min-height:40px;display:inline-flex;align-items:center;box-sizing:border-box;padding:8px 10px;border:1px solid var(--cms-border,#43564a);border-radius:6px;background:var(--cms-surface-raised,#2a3b32);color:var(--cms-text,#edf4ef);text-decoration:none;font:inherit;cursor:pointer}
@@ -29,7 +29,7 @@
     params.set('demo','true');
     window.history.replaceState(null, '', location.pathname + '?' + params.toString() + location.hash);
 
-    const storageKey = 'fhem_cms_demo_state_v1';
+    const storageKey = 'fhem_cms_demo_state_v2';
     const [devicesResponse, configResponse, assetResponse] = await Promise.all([
       fetch('./demo-data/demo-devices.json', {cache:'no-store'}),
       fetch('./demo-data/demo-config.json', {cache:'no-store'}),
@@ -176,7 +176,7 @@
       localStorage.removeItem(storageKey);
       location.reload();
     });
-    await import('./www/fhem-cms/js/fhem-cms.js?v=demo2');
+    await import('./www/fhem-cms/js/fhem-cms.js?v=demo3');
   </script>
 </body>
 </html>

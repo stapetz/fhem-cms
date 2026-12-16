@@ -159,7 +159,7 @@ export class FhemClient {
     this.demoDataUrl = new URL('../../../demo-data/demo-devices.json', import.meta.url);
     this.demoConfigUrl = new URL('../../../demo-data/demo-config.json', import.meta.url);
     this.demoLogsUrl = new URL('../../../demo-data/demo-logs.json', import.meta.url);
-    this.demoStorageKey = 'fhem_cms_demo_state_v1';
+    this.demoStorageKey = 'fhem_cms_demo_state_v2';
     this.demoDevices = null;
     this.demoState = null;
     this.demoSubscriptions = new Set();
