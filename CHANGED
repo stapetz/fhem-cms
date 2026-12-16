@@ -12,9 +12,21 @@
 - Temperaturwerte bleiben bei ausreichendem Platz gut sichtbar.
 - Griffe fuer Dialoggroesse und -position wurden entfernt.
 
+2026-12-16 - 1.57.4-dev: Netzwerkkarte: Dienstsymbole und Verbindungsmuster
+- Bestaetigte Dienste zeigen auch ohne Logo einen lokalen Typmarker auf der
+  Geraetekachel.
+- Verbindungstypen haben sichtbare Muster in der Legende; unbestaetigte
+  Beziehungen bleiben unverbunden.
+
 2026-12-16 - 1.57.4-dev: Netzwerkkarte: Anfangszustand und FRITZ-Info
 - Leere Scan-Tokens vor dem ersten Scan werden korrekt erkannt.
 - FRITZ-Information und Verknuepfung liegen hinter einem Info-Symbol.
+
+2026-12-16 - 1.57.4-dev: Device- und Befehlsauswahl in Widgetdialogen
+- Taster und diskrete Wertauswahl waehlen Device und erlaubten Set-Befehl
+  gemeinsam.
+- Wertlisten und parameterlose Tasterbefehle bleiben auf die vorhandenen
+  FHEM-Angebote begrenzt.
 
 2026-12-15 - 1.57.4-dev: Thermostat: flexible Quellen und Dialoghilfe
 - Thermostate unterstuetzen getrennte Sensoren und Set-Devices.

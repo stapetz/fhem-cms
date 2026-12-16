@@ -17,7 +17,7 @@ UPD 2026-12-14_00:36:22 12843 FHEM/lib/FHEMCMS/service_signatures.json
 UPD 2026-12-03_15:16:05 346 FHEM/lib/FHEMCMS/widget-tree-contract.json
 UPD 2026-11-13_17:56:27 8880 www/fhem-cms/FCUI-LICENSES.txt
 UPD 2026-12-14_09:44:53 6539 www/fhem-cms/admin.html
-UPD 2026-12-02_19:54:46 18632 www/fhem-cms/components/cms-button.js
+UPD 2026-12-16_14:26:47 18917 www/fhem-cms/components/cms-button.js
 UPD 2026-12-01_09:25:17 19286 www/fhem-cms/components/cms-calllist.js
 UPD 2026-12-06_08:54:49 27744 www/fhem-cms/components/cms-chart.js
 UPD 2026-12-02_19:54:46 15632 www/fhem-cms/components/cms-clock.js
@@ -28,10 +28,10 @@ UPD 2026-12-14_09:44:53 33801 www/fhem-cms/components/cms-html.js
 UPD 2026-12-06_08:49:53 19644 www/fhem-cms/components/cms-icon.js
 UPD 2026-12-06_08:50:31 39806 www/fhem-cms/components/cms-light-control.js
 UPD 2026-12-04_21:55:38 29905 www/fhem-cms/components/cms-link.js
-UPD 2026-12-16_11:51:35 110276 www/fhem-cms/components/cms-network-map.js
+UPD 2026-12-16_14:26:40 112335 www/fhem-cms/components/cms-network-map.js
 UPD 2026-12-01_09:25:21 7763 www/fhem-cms/components/cms-pin-badge.js
 UPD 2026-12-06_19:48:44 34222 www/fhem-cms/components/cms-reading-groups.js
-UPD 2026-12-06_12:34:01 24248 www/fhem-cms/components/cms-select.js
+UPD 2026-12-16_14:26:47 24452 www/fhem-cms/components/cms-select.js
 UPD 2026-12-06_08:53:43 22902 www/fhem-cms/components/cms-slider.js
 UPD 2026-12-06_08:54:49 22675 www/fhem-cms/components/cms-slideshow.js
 UPD 2026-12-01_20:55:34 35143 www/fhem-cms/components/cms-solar-energy.js
@@ -74,7 +74,7 @@ UPD 2026-11-27_22:03:07 7865 www/fhem-cms/js/condition.js
 UPD 2026-12-02_18:19:23 2372 www/fhem-cms/js/contact-status.js
 UPD 2026-12-06_08:52:09 1605 www/fhem-cms/js/cover-widget.js
 UPD 2026-11-14_19:11:25 1865 www/fhem-cms/js/date-display.js
-UPD 2026-12-16_11:51:35 15456 www/fhem-cms/js/device-picker.js
+UPD 2026-12-16_14:26:47 15570 www/fhem-cms/js/device-picker.js
 UPD 2026-12-01_09:25:18 8117 www/fhem-cms/js/device-preview.js
 UPD 2026-12-01_09:25:18 809 www/fhem-cms/js/device-status.js
 UPD 2026-12-16_11:51:35 5332 www/fhem-cms/js/device-suggestions.js
