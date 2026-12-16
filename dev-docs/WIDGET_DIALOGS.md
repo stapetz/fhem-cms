@@ -68,9 +68,6 @@ Auswahl, statt in einen generischen Ablauf gezwungen zu werden.
 SolarFlow verwendet im Mehrgeräte-Modus den kombinierten Picker pro Feld; im
 Ein-Device-Modus wird das gemeinsame Device separat gewählt, weil mehrere
 Readings aus derselben Quelle gebraucht werden.
-SolarFlow verwendet im Mehrgeräte-Modus den kombinierten Picker pro Feld; im
-Ein-Device-Modus wird das gemeinsame Device separat gewählt, weil mehrere
-Readings aus derselben Quelle gebraucht werden.
 
 Diagramme und Graph-Datenreihen verwenden den gemeinsamen Picker ebenfalls für
 Device und geloggtes Reading. Die Readings werden dabei aus der ausgewählten

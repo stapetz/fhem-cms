@@ -31,6 +31,9 @@ erscheinen dann als Routerinformation. Ein Mesh-Parent ohne MAC kann nicht als
 manuelle MAC-Verbindung gespeichert werden; die Detailansicht erklärt diese
 Grenze und zeigt den vom Router gemeldeten Typ. Die Web-UI-Erkennung zeigt
 während der nutzerinitiierten Probe einen zentrierten Spinner im Gerätedialog.
+Leere oder fehlgeschlagene Mesh-Antworten bei einem FHEM-Neustart lösen bis zu
+drei kurze, begrenzte Wiederholungen aus; ein gespeicherter Widgetentwurf ist
+dafür nicht erforderlich.
 Bestätigte Diensteinträge auf einer Kachel sind direkte Links und verwenden den
 konfigurierten sicheren Startmodus. Ein lokales Logo wird bevorzugt; ohne Asset
 erscheint ein lokales App-Typ-Symbol, für reine Web-URLs ein Absprungsymbol.

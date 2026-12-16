@@ -377,6 +377,7 @@ try {
   const editorMap = document.createElement('cms-network-map');
   editorMap.config = {id:'editor',type:'network-map',subnet:'192.168.2.0/24',routerDevice:'FritzBox_Smart',routerRefreshMinutes:15};
   let editorScans = 0;
+  let editorMeshCalls = 0;
   let fhemListCalls = 0;
   let savedDevice;
   const probeCalls = [];
@@ -397,7 +398,11 @@ try {
         networkIdentity:{mac:['AA:00:00:00:00:02']}}];
     },
     getFritzSmartDevices:async () => [{name:'FritzBox_Smart',host:'192.168.1.1'}],
-    getFritzSmartMesh:async sourceDevice => ({sourceDevice,sourceHost:'192.168.1.1',html:meshHtml}),
+    getFritzSmartMesh:async sourceDevice => {
+      editorMeshCalls++;
+      if (editorMeshCalls === 1) throw new Error('FHEM wird gestartet');
+      return {sourceDevice,sourceHost:'192.168.1.1',html:meshHtml};
+    },
       getFritzSmartLanDeviceInfo:async (sourceDevice,uid) => {
         routerInfoCalls.push(uid);
         return uid === 'landevice4'
@@ -439,8 +444,10 @@ try {
     scanNetwork:async subnet => {editorScans++; return {status:'done',devices,subnet};}};
   document.body.append(editorMap);
   await editorMap.updateComplete;
-  await settle();
+  await until(() => editorMap.devices.length === 6);
   check(editorMap.devices.length === 6, 'editor combines the persisted inventory with router-only mesh nodes');
+  check(editorMeshCalls >= 2 && !savedDevice,
+    'automatically retries a transient startup mesh failure without requiring a configuration save');
   check((editorMap.devices.find(device => device.name === 'FHEM-Server')?.parentId
     || editorMap.devices.find(device => device.name === 'FHEM-Server')?.meshParentId) === 'AA:00:00:00:00:01',
   'keeps the confirmed parent in the one shared CMS device list');

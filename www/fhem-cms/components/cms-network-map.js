@@ -575,6 +575,8 @@ export class FHEMCMSNetworkMap extends LitElement {
 
   #resizeObserver;
   #routerRefreshTimer;
+  #routerRetryTimer;
+  #routerRetryCount = 0;
   #routerRefreshKey = '';
   #fhemLookupPromise;
   #panController;
@@ -903,7 +905,10 @@ export class FHEMCMSNetworkMap extends LitElement {
     if (key === this.#routerRefreshKey) return;
     this.#routerRefreshKey = key;
     clearInterval(this.#routerRefreshTimer);
+    clearTimeout(this.#routerRetryTimer);
     this.#routerRefreshTimer = undefined;
+    this.#routerRetryTimer = undefined;
+    this.#routerRetryCount = 0;
     if (!source || typeof this.services?.getFritzSmartMesh !== 'function') {
       this.routerMesh = [];
       return;
@@ -923,16 +928,36 @@ export class FHEMCMSNetworkMap extends LitElement {
       const result = await this.services.getFritzSmartMesh(source);
       this.routerSourceHost = result.sourceHost || '';
       this.routerMesh = parseFritzSmartMesh(result.html);
+      if (this.routerMesh.length) {
+        this.#routerRetryCount = 0;
+        clearTimeout(this.#routerRetryTimer);
+        this.#routerRetryTimer = undefined;
+      } else {
+        this.#scheduleRouterRetry(source);
+      }
     } catch (error) {
       this.routerError = error?.message || 'FRITZ!Box-Meshdaten konnten nicht geladen werden.';
+      this.#scheduleRouterRetry(source);
     } finally {
       this.routerLoading = false;
     }
   }
 
+  #scheduleRouterRetry(source) {
+    if (!this.isConnected || this.config.routerDevice !== source || this.#routerRetryTimer
+      || this.#routerRetryCount >= 3) return;
+    const delays = [1000,3000,8000];
+    const delay = delays[this.#routerRetryCount++];
+    this.#routerRetryTimer = setTimeout(() => {
+      this.#routerRetryTimer = undefined;
+      if (this.isConnected && this.config.routerDevice === source) void this.#refreshRouterMesh();
+    },delay);
+  }
+
   disconnectedCallback() {
     this.#resizeObserver?.disconnect();
     clearInterval(this.#routerRefreshTimer);
+    clearTimeout(this.#routerRetryTimer);
     this.#panController?.dispose();
     this.#panController = undefined;
     this.#touchGesture?.dispose();
