@@ -19,7 +19,7 @@ UPD 2026-11-13_17:56:27 8880 www/fhem-cms/FCUI-LICENSES.txt
 UPD 2026-12-14_09:44:53 6539 www/fhem-cms/admin.html
 UPD 2026-12-16_14:26:47 18917 www/fhem-cms/components/cms-button.js
 UPD 2026-12-01_09:25:17 19286 www/fhem-cms/components/cms-calllist.js
-UPD 2026-12-06_08:54:49 27744 www/fhem-cms/components/cms-chart.js
+UPD 2026-12-16_14:34:42 28536 www/fhem-cms/components/cms-chart.js
 UPD 2026-12-02_19:54:46 15632 www/fhem-cms/components/cms-clock.js
 UPD 2026-12-16_11:51:35 20384 www/fhem-cms/components/cms-cover-card.js
 UPD 2026-12-06_08:54:49 13556 www/fhem-cms/components/cms-gauge.js
@@ -74,7 +74,7 @@ UPD 2026-11-27_22:03:07 7865 www/fhem-cms/js/condition.js
 UPD 2026-12-02_18:19:23 2372 www/fhem-cms/js/contact-status.js
 UPD 2026-12-06_08:52:09 1605 www/fhem-cms/js/cover-widget.js
 UPD 2026-11-14_19:11:25 1865 www/fhem-cms/js/date-display.js
-UPD 2026-12-16_14:26:47 15570 www/fhem-cms/js/device-picker.js
+UPD 2026-12-16_14:34:42 17901 www/fhem-cms/js/device-picker.js
 UPD 2026-12-01_09:25:18 8117 www/fhem-cms/js/device-preview.js
 UPD 2026-12-01_09:25:18 809 www/fhem-cms/js/device-status.js
 UPD 2026-12-16_11:51:35 5332 www/fhem-cms/js/device-suggestions.js

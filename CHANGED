@@ -23,8 +23,10 @@
 - FRITZ-Information und Verknuepfung liegen hinter einem Info-Symbol.
 
 2026-12-16 - 1.57.4-dev: Device- und Befehlsauswahl in Widgetdialogen
-- Taster, Schieberegler und diskrete Wertauswahl waehlen Device und erlaubten
-  Set-Befehl gemeinsam.
+- Taster, Schieberegler und Wertauswahl waehlen Device und erlaubten Set-Befehl
+  gemeinsam.
+- Diagramme waehlen Device und geloggtes Reading gemeinsam aus der gewaehlten
+  Logquelle.
 - Wertlisten und parameterlose Tasterbefehle bleiben auf die vorhandenen
   FHEM-Angebote begrenzt.
 
