@@ -9,6 +9,7 @@ export function mountWidgetDialogPreview(item, widget, services, subtitleInput) 
   const section = doc.createElement('section');
   section.className = 'cms-dialog-widget-preview';
   section.setAttribute('aria-label', 'Widget-Vorschau');
+  dialog.setAttribute('data-has-widget-preview','');
   const title = doc.createElement('strong');
   title.textContent = 'Vorschau';
   const status = doc.createElement('p');
@@ -45,23 +46,30 @@ export function mountWidgetDialogPreview(item, widget, services, subtitleInput) 
   }
   const style = doc.createElement('style');
   style.textContent = `
-    .cms-dialog-widget-preview { position: sticky; bottom: 0; z-index: 3; display: grid; gap: .2rem;
-      padding: .35rem 0 .5rem; background: var(--cms-bg, #17211d); }
-    dialog[data-dialog] { scroll-padding-bottom: calc(110px + 5rem); }
-    .cms-dialog-widget-preview p { margin: 0; font-size: .75rem; }
-    .cms-dialog-widget-preview-stage { width: min(100%, 220px); height: 110px; overflow: hidden; }
+    dialog[data-has-widget-preview][open] { display:grid; grid-template-columns:minmax(0,1fr) minmax(18rem,.85fr);
+      grid-template-rows:minmax(0,1fr); align-items:stretch; gap:1rem; width:min(96vw,1100px); max-width:none;
+      height:min(90dvh,820px); max-height:90dvh; overflow:hidden; padding:1rem; }
+    dialog[data-has-widget-preview] > form { grid-column:1; grid-row:1; min-width:0; min-height:0;
+      max-height:100%; overflow-y:auto; overscroll-behavior:contain; }
+    .cms-dialog-widget-preview { position:sticky; grid-column:2; grid-row:1; top:0; bottom:auto; z-index:3;
+      display:grid; align-content:start; gap:.5rem; min-width:0; max-height:100%; overflow:auto;
+      padding:.5rem; background:var(--cms-bg,#17211d); }
+    .cms-dialog-widget-preview p { margin: 0; font-size: .82rem; }
+    .cms-dialog-widget-preview-stage { width:min(100%,440px); max-width:100%; height:340px; max-height:40dvh; overflow:hidden; }
     .cms-dialog-widget-preview-stage > * { display: block; transform-origin: top left; }
-    dialog[data-thermostat-layout][open] { display:grid; grid-template-columns:minmax(0, 1fr) minmax(0, .9fr);
-      align-items:start; align-content:start; height:fit-content; gap:1.25rem; }
-    dialog[data-thermostat-layout] .cms-dialog-widget-preview { position:sticky; top:0; bottom:auto;
-      grid-template-columns:minmax(0, 1fr); gap:.5rem; align-items:start; padding:3.75rem 0 0; z-index:1; }
-    dialog[data-thermostat-layout] .cms-dialog-widget-preview-stage { width:min(100%, 440px); }
+    dialog[data-thermostat-layout][open] { grid-template-columns:minmax(0,1fr) minmax(0,.9fr); }
+    dialog[data-thermostat-layout] .cms-dialog-widget-preview { padding:3.75rem .5rem .5rem; }
     .cms-widget-dialog-help { min-width:0; display:grid; gap:.5rem; }
     .cms-widget-dialog-help p { margin:0; line-height:1.4; }
     .cms-widget-dialog-help a { color:var(--cms-accent, #8fd0a8); overflow-wrap:anywhere; }
     @media (max-width: 800px) {
-      dialog[data-thermostat-layout][open] { grid-template-columns:minmax(0, 1fr); }
-      dialog[data-thermostat-layout] .cms-dialog-widget-preview { position:static; padding:0; }
+      dialog[data-has-widget-preview][open] { grid-template-columns:minmax(0,1fr); grid-template-rows:minmax(0,1fr) auto;
+        gap:.5rem; padding:.75rem; }
+      dialog[data-has-widget-preview] > form { grid-column:1; grid-row:1; }
+      .cms-dialog-widget-preview { position:static; grid-column:1; grid-row:2; max-height:34dvh; overflow:auto; padding:.25rem; }
+      .cms-dialog-widget-preview-stage { height:220px; max-height:24dvh; }
+      dialog[data-thermostat-layout][open] { grid-template-columns:minmax(0,1fr); }
+      dialog[data-thermostat-layout] .cms-dialog-widget-preview { padding:.25rem; }
     }
   `;
   const previewServices = readOnlyWidgetServices(services);
@@ -117,7 +125,7 @@ export function mountWidgetDialogPreview(item, widget, services, subtitleInput) 
   const resizePreview = stageWidth => {
     const scale = widget.type === 'thermostat'
       ? Math.min(stageWidth / width, Math.min(700, 340 + extraContentRows * 35) / previewHeight)
-      : Math.min(1, stageWidth / width, 110 / previewHeight);
+      : Math.min(1, stageWidth / width, 320 / previewHeight);
     stage.style.height = `${previewHeight * scale}px`;
     preview.style.transform = `scale(${scale})`;
   };
@@ -209,6 +217,7 @@ export function mountWidgetDialogPreview(item, widget, services, subtitleInput) 
     doc.removeEventListener('keydown', pickerChange, true);
     section.remove();
     style.remove();
+    dialog.removeAttribute('data-has-widget-preview');
   };
 }
 

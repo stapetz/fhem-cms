@@ -105,8 +105,11 @@ try {
         'LinkWidget title fields share the open General group');
     }
     const stage = section.querySelector('.cms-dialog-widget-preview-stage');
-    const maxPreviewWidth = name === 'Thermostat' ? 441 : 221;
-    const maxPreviewHeight = name === 'Thermostat' ? 341 : 111;
+    const formBounds = dialog.querySelector('form').getBoundingClientRect();
+    const previewBounds = section.getBoundingClientRect();
+    const helpBounds = help.getBoundingClientRect();
+    const maxPreviewWidth = 441;
+    const maxPreviewHeight = 341;
     await until(() => {
       const bounds = stage?.getBoundingClientRect();
       return bounds && bounds.width > 0 && bounds.width <= maxPreviewWidth && bounds.height > 0 && bounds.height <= maxPreviewHeight;
@@ -114,6 +117,19 @@ try {
     const bounds = stage.getBoundingClientRect();
     check(bounds.width <= maxPreviewWidth && bounds.height <= maxPreviewHeight,
       `${name}: preview fits its compact area`);
+    check(helpBounds.top >= bounds.bottom - 1,
+      `${name}: help appears immediately below its preview`);
+    if (innerWidth > 800) {
+      check(previewBounds.left >= formBounds.right - 1 && previewBounds.top <= formBounds.top + 4,
+        `${name}: active preview occupies the right column beside the form: ${JSON.stringify({
+          dialog:dialog.getBoundingClientRect().toJSON(),form:formBounds.toJSON(),preview:previewBounds.toJSON(),stage:bounds.toJSON(),
+          display:getComputedStyle(dialog).display,grid:getComputedStyle(dialog).gridTemplateColumns,
+          marked:dialog.hasAttribute('data-has-widget-preview'),
+        })}`);
+    } else {
+      check(bounds.top >= formBounds.top && bounds.left >= formBounds.left - 1,
+        `${name}: preview stacks below the form at phone width`);
+    }
     check(!dialog.querySelector('[role=alert]')?.textContent.includes('Vorschau konnte nicht'),
       `${name}: preview initialized without an error`);
     panel.close();

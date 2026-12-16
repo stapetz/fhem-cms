@@ -4,6 +4,7 @@
   "title": "Widgetdialoge: Vorschauhilfe und SolarFlow-Quellen",
   "changes": [
     "Alle Widgetdialoge zeigen die echte inaktive Vorschau mit ihrer registrierten Hilfe.",
+    "Die Vorschau steht rechts neben dem Formular; auf Phones folgt sie darunter.",
     "LinkWidget-Titel steht in der offenen Allgemeingruppe statt in einer eigenen Disclosure-Gruppe.",
     "SolarFlow waehlt Device und Reading im Mehrgeraete-Modus gemeinsam."
   ]

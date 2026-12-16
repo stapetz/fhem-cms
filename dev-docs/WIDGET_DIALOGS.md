@@ -91,12 +91,12 @@ Ergebnisdatensatz wird direkt angewendet, ohne eine zweite Log-Abfrage.
 
 ## Vorschau und Hilfe
 
-Jeder Widgetdialog zeigt die echte, inaktive Komponentenvorschau mit dem
-aktuellen Entwurf. Die zugehörige Beschreibung stammt aus dem registrierten
-Widget-Vorschau-Eintrag und bleibt über alle Dialoge direkt an der Vorschau
-sichtbar. Varianten nutzen ihre eigene Beschreibung, wenn vorhanden; andernfalls
-gilt die Beschreibung ihres Basistyps. Vorschau und Hilfe dürfen keine
-Gerätebefehle senden oder Konfigurationen speichern.
+Jeder Widgetdialog zeigt die echte, inaktive Komponentenvorschau rechts neben
+dem Formular; darunter steht die registrierte Beschreibung. Auf Phone-Breiten
+folgen Vorschau und Hilfe unter dem Formular. Varianten nutzen ihre eigene
+Beschreibung, wenn vorhanden; andernfalls gilt die Beschreibung ihres
+Basistyps. Vorschau und Hilfe dürfen keine Gerätebefehle senden oder
+Konfigurationen speichern.
 
 ## Device-bezogene Vorschläge (Refs #130)
 
