@@ -76,7 +76,7 @@ try {
     const dialog = root.querySelector('.cms-widget-preview-dialog');
     await settle();
     check(dialog?.open && dialog.querySelector('h2').textContent === name, `${name}: detail modal opens`);
-    check(dialog.querySelector('p').textContent.length > 10, `${name}: detail has a description`);
+    check(dialog.querySelector('p').textContent.length > 60, `${name}: detail has an informative description`);
     check(dialog.querySelector('.cms-widget-preview-stage > *')?.shadowRoot,
       `${name}: detail uses actual widget`);
     check(dialog.getBoundingClientRect().right <= innerWidth + 1, `${name}: dialog fits viewport`);

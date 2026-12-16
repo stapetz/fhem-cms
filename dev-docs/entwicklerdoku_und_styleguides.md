@@ -57,7 +57,7 @@ prüfen lange Titel und Größenänderungen für alle registrierten Varianten.
 ### Widget-Auswahl und Vorschauen
 
 Jeder vorhandene und jeder kuenftige Widgettyp benoetigt in
-`js/widget-preview.js` eine eigene kurze Funktionsbeschreibung und eine
+`js/widget-preview.js` eine eigene aussagekraeftige Funktionsbeschreibung und eine
 demonstrationsfaehige Konfiguration mit Dummywerten. Die Widget-Auswahl
 sortiert nach deutschem Namen und zeigt neben dem Auswahlknopf eine Vorschau;
 ein eigener, beschrifteter Vorschauknopf oeffnet die groessere Vorschau mit
@@ -66,6 +66,9 @@ realen Device-Daten, Netzwerkdienste oder schreibenden Aktionen. Vorschauen
 muessen inaktiv sein und beim Entfernen ihre Ressourcen freigeben. Neue
 Widgettypen sind zusammen mit ihren Vorschauen und Browserregressionen zu
 registrieren; eine fehlende Vorschau darf nicht stillschweigend ersetzt werden.
+Beschreibungen nennen die wesentliche Anzeige, Quellen und gegebenenfalls
+Steuerung oder Grenzen; sie umfassen mehr als 60 Zeichen und werden fuer alle
+registrierten Typen getestet.
 
 Für alle bestehenden und künftigen Widgets muss die Vorschau bei gleicher
 Konfiguration, gleichen Daten, gleichem Theme und gleichen logischen
