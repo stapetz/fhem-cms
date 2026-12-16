@@ -650,7 +650,8 @@ export class FhemClient {
       || !result.devices || typeof result.devices !== 'object' || Array.isArray(result.devices)
       || Object.keys(result.devices).length > 1024
       || (result.scanToken !== undefined && (typeof result.scanToken !== 'string'
-        || !/^[0-9a-f]{64}$/.test(result.scanToken)))
+        || !(result.scanToken === '' && ['idle','done'].includes(result.status))
+          && !/^[0-9a-f]{64}$/.test(result.scanToken)))
       || (result.probe !== undefined && (!result.probe || typeof result.probe !== 'object'
         || Array.isArray(result.probe) || !['running','done','error'].includes(result.probe.status)
         || typeof result.probe.token !== 'string' || !/^[0-9a-f]{64}$/.test(result.probe.token)))

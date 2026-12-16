@@ -98,9 +98,10 @@ export class Schema5WidgetPanel {
   #showAllWidgets = false;
   #showAllChoice;
   #pickerAbort = new AbortController();
+  #widgetOptions;
 
   constructor({ root, controller, services, pageId, token, onClose, widgetId,
-    deviceFirst = false, addContainer = false, targetContainer, targetPosition, createElement = createWidgetElement }) {
+    deviceFirst = false, addContainer = false, targetContainer, targetPosition, widgetOptions = {}, createElement = createWidgetElement }) {
     if (!root || root.children.length || !controller || typeof controller.snapshot !== 'function'
       || !services || typeof onClose !== 'function' || typeof createElement !== 'function') {
       throw new Error('Dienste und leerer Container für Widget-Verwaltung erforderlich');
@@ -116,6 +117,7 @@ export class Schema5WidgetPanel {
     this.#page = pageId;
     this.#onClose = onClose;
     this.#createElement = createElement;
+    this.#widgetOptions = widgetOptions;
     this.#deviceFirst = deviceFirst && !widgetId;
     this.#addContainer = addContainer && !widgetId;
     if (targetContainer !== undefined) {
@@ -487,7 +489,8 @@ export class Schema5WidgetPanel {
         pinReadings?.destroy();
         this.#finish(session, outcome);
       });
-      const opening = item.openConfig({ isNew: action === 'create' });
+      const opening = item.openConfig({ isNew: action === 'create',
+        ...(widget.type === 'network-map' ? this.#widgetOptions : {}) });
       const opened = dialog.open;
       await opening;
       if (this.#closed || this.#session !== session) return;

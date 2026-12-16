@@ -124,6 +124,32 @@ try {
   map.style.cssText = 'display:block;width:min(700px,calc(100vw - 32px));height:340px';
   document.body.append(map);
   await map.updateComplete;
+  const linked = document.createElement('cms-network-map');
+  linked.config = {id:'linked',type:'network-map',routerDevice:'FritzBox_Smart'};
+  linked.data = {status:'idle',devices:{}};
+  linked.services = {getFritzSmartDevices:async () => [{name:'FritzBox_Smart',model:'FRITZ!Box'},
+    {name:'FritzBox_2',model:'FRITZ!Box 2'}]};
+  document.body.append(linked);
+  await linked.updateComplete;
+  linked.shadowRoot.querySelector('[data-router-info]').click();
+  await settle();
+  await linked.updateComplete;
+  check(linked.shadowRoot.querySelector('[data-router-info-dialog]').open
+    && !linked.shadowRoot.querySelector('[data-link-router]').disabled,
+  'an existing FRITZ!Box link loads candidates when its info is opened');
+  const linkedChoice = linked.shadowRoot.querySelector('[data-router-info-choice]');
+  linkedChoice.value = 'FritzBox_2';
+  linkedChoice.dispatchEvent(new Event('change', {bubbles:true}));
+  await linked.updateComplete;
+  linked.shadowRoot.querySelector('[data-link-router]').click();
+  await settle();
+  await linked.updateComplete;
+  check(linked.shadowRoot.querySelector('[data-config-dialog]').open
+    && linked.shadowRoot.querySelector('[name="routerDevice"]').value === 'FritzBox_2'
+    && linked.config.routerDevice === 'FritzBox_Smart',
+  'an explicitly selected replacement is preselected without changing the saved link');
+  linked.shadowRoot.querySelector('[data-config-dialog]').close();
+  linked.remove();
   check(map.shadowRoot.querySelector('.map-preview').querySelectorAll('.node-card').length === 4,
     'renders explicit network devices in the widget preview');
   check(map.shadowRoot.querySelectorAll('.map-preview .role-icon').length === 4,
@@ -207,9 +233,37 @@ try {
   check(!mapPreviewSvg.querySelector('.node-meta').textContent.includes(firstDeviceName),
     'does not repeat an IP when it is already used as the device name');
   await settle();
+  const routerInfo = map.shadowRoot.querySelector('[data-router-info]');
+  check(Boolean(routerInfo) && !map.shadowRoot.querySelector('.router-prompt'),
+    'offers discovered FritzSmart data via an info button without inline prompt');
+  map.setAttribute('view-only', '');
+  await map.updateComplete;
+  routerInfo.click();
+  await map.updateComplete;
+  check(!map.shadowRoot.querySelector('[data-link-router]')
+    && map.shadowRoot.querySelector('[data-router-info-dialog]').textContent.includes('Bearbeitungsmodus'),
+  'view-only router information cannot change configuration');
+  map.shadowRoot.querySelector('[data-router-info-cancel]').click();
+  map.removeAttribute('view-only');
+  const normalServices = map.services;
+  let routerSettingsRequest = '';
+  map.services = {...normalServices, openNetworkSettings:device => { routerSettingsRequest = device; }};
+  await map.updateComplete;
+  map.shadowRoot.querySelector('[data-router-info]').click();
+  await map.updateComplete;
+  map.shadowRoot.querySelector('[data-link-router]').click();
+  await map.updateComplete;
+  check(routerSettingsRequest === 'FritzBox_Smart' && !map.config.routerDevice,
+    'explicit confirmation requests editing without changing saved configuration');
+  map.services = normalServices;
+  await map.updateComplete;
+  map.shadowRoot.querySelector('[data-router-info]').click();
+  await map.updateComplete;
+  check(map.shadowRoot.querySelector('[data-router-info-dialog]').open,
+    'router information opens an explicit confirmation dialog');
   const linkRouterButton = map.shadowRoot.querySelector('[data-link-router]');
   check(linkRouterButton?.textContent.trim() === 'Verknüpfen …',
-    'offers discovered FritzSmart data for explicit linking without enabling it automatically');
+    'offers explicit linking without enabling it automatically');
   linkRouterButton.click();
   await settle();
   await map.updateComplete;
@@ -233,7 +287,8 @@ try {
   const titleInput = configDialog.querySelector('[name=title]');
   const subnetInput = configDialog.querySelector('[name=subnet]');
   const routerSelect = configDialog.querySelector('[name=routerDevice]');
-  check(routerSelect.options.length === 2 && routerSelect.options[1].value === 'FritzBox_Smart',
+  check(routerSelect.options.length === 2 && routerSelect.options[1].value === 'FritzBox_Smart'
+    && routerSelect.value === 'FritzBox_Smart',
     'offers discovered FritzSmart devices for explicit linking');
   routerSelect.value = 'FritzBox_Smart';
   routerSelect.dispatchEvent(new Event('change',{bubbles:true}));

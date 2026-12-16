@@ -164,7 +164,7 @@ export class Schema5View {
           onGroupChange: typeof this.editing.onGroupChange === 'function'
             ? (ids, grouped) => this.editing.onGroupChange(pageId, ids, grouped) : undefined,
           onFreeformChange: (id, rect, hide, position) => this.editing.onFreeformChange(pageId, id, rect, hide, position),
-          onEdit: (id) => this.editing.onEdit(pageId, id),
+          onEdit: (id, options) => this.editing.onEdit(pageId, id, options),
           onTreeMove: typeof this.editing.onTreeMove === 'function'
             ? (id, target, selected) => this.editing.onTreeMove(pageId, id, target, selected) : undefined,
           onTreeResize: typeof this.editing.onTreeResize === 'function'

@@ -8,6 +8,22 @@ Die Bestandsaufnahme und Gruppierung der Widget-Konfigurationsdialoge steht in
 
 ## Network-Map: erster Testscan (Refs #365, #367, #371)
 
+### Leerer Inventarzustand und FRITZ!Box-Hinweis (lokal, Refs #383)
+
+Vor dem ersten Scan liefert FHEM `status: idle` mit leerem `scanToken`; auch
+ältere abgeschlossene Inventare können keinen Token besitzen. Der Browser
+akzeptiert diesen Zustand, weist aber ungültige Token und leere Token während
+laufender oder fehlgeschlagener Jobs weiterhin zurück. Das konfigurierte CIDR
+ist davon unabhängig. Die reale Antwort wurde lesend mit dem lokalen Frontend
+geprüft, ohne einen Scan oder eine Geräteaktion auszulösen.
+
+Ein gefundenes FritzSmart-Device erscheint über ein Info-Symbol oben rechts in
+der Kartenfläche statt als breiter Hinweis. Das Modal fragt nach der
+Verknüpfung; im Bearbeitungsmodus öffnet die Bestätigung den regulären
+Widgeteditor mit geprüfter Vorauswahl. Erst dessen Speichern ändert den
+Entwurf. Im Lesemodus bleibt der Hinweis informativ und bietet keine
+schreibende Aktion; mehrere Kandidaten erfordern eine Auswahl.
+
 Die Netzwerkkarte ist ein FCUI-Widget ohne FHEM-Geraetebefehle. Sie nimmt das versionierte
 `network.json`-Geräteobjekt an; die Vorschau markiert ihre Beispieldaten, echte
 Livekarten zeigen ohne Inventardaten einen Leerzustand. Karte, Zoom und Status

@@ -34,6 +34,19 @@ test('network map client validates data and waits for a newly completed manual s
 
 test('network map client rejects malformed map responses and disables scans in demo mode', async () => {
   const client = new FhemClient('CMS','https://fhem.example/fhem/');
+  for (const status of ['idle', 'done']) {
+    client.command = async () => JSON.stringify({...empty(status),scanToken:''});
+    assert.equal((await client.getNetworkMap()).scanToken, '', `${status}: no previous token is valid`);
+  }
+  client.command = async () => JSON.stringify({status:'idle', scanConfigured:false, scanToken:'',
+    meta:{version:1}, devices:{}, oui:{status:'ok', entries:40465, curated:49, updated:'2026-12-16 00:12:58'}});
+  assert.equal((await client.getNetworkMap()).status, 'idle', 'Real first-start response remains a valid empty inventory');
+  for (const status of ['running', 'error']) {
+    client.command = async () => JSON.stringify({...empty(status),scanToken:''});
+    await assert.rejects(client.getNetworkMap(),/ungültigen Netzwerkinventar-Zustand/);
+  }
+  client.command = async () => JSON.stringify({...empty('idle'),scanToken:'invalid'});
+  await assert.rejects(client.getNetworkMap(),/ungültigen Netzwerkinventar-Zustand/);
   client.command = async () => JSON.stringify({...empty('idle'),devices:[]});
   await assert.rejects(client.getNetworkMap(),/ungültigen Netzwerkinventar-Zustand/);
   const demo = new FhemClient('CMS','https://fhem.example/fhem/');

@@ -560,6 +560,7 @@ export class FHEMCMSNetworkMap extends LitElement {
     fhemLookupStatus:{state:true}, fhemLookupError:{state:true}, fhemMatches:{state:true},
     exportingDocumentation:{state:true}, exportStatus:{state:true}, exportError:{state:true},
     editRouterDevice:{state:true}, editRouterRefreshMinutes:{state:true},
+    infoRouterDevice:{state:true},
     viewOnly:{type:Boolean,attribute:'view-only'}, view:{state:true}, mapWidth:{state:true},
     selectedDeviceId:{state:true}, editCustomName:{state:true}, editRole:{state:true},
     editServices:{state:true}, newServiceName:{state:true}, newServiceUrl:{state:true}, newServiceConfirmed:{state:true},
@@ -632,10 +633,10 @@ export class FHEMCMSNetworkMap extends LitElement {
     :host([view-only]) [data-open-config] { display:none; }
     .example { padding:4px 8px; border:1px solid var(--cms-border,#43564a); border-radius:999px;
       color:var(--cms-muted,#a5c9b2); font-size:.75rem; white-space:nowrap; }
-    .router-prompt { display:flex; flex-wrap:wrap; align-items:center; gap:8px; min-width:0;
-      padding:8px 10px; border:1px solid var(--cms-frame,#7f8c84); border-radius:12px;
-      color:var(--cms-muted,#a5c9b2); background:var(--cms-surface-raised,#2a3b32); font-size:.85rem; }
-    .router-prompt span { flex:1 1 12rem; }
+    .router-info { width:48px; height:48px; }
+    dialog[data-router-info-dialog] { width:min(94vw,32rem); height:fit-content; max-height:90vh;
+      overflow:auto; padding:1.25rem; }
+    dialog[data-router-info-dialog] form { display:grid; gap:12px; }
     dialog[data-config-dialog] { width:min(94vw,38rem); height:fit-content; min-height:0;
       max-height:min(94dvh,52rem); overflow:auto; padding:1.25rem; }
     dialog { width:min(96vw,1100px); height:min(92dvh,820px); max-width:none; max-height:92dvh;
@@ -934,17 +935,36 @@ export class FHEMCMSNetworkMap extends LitElement {
     }
   }
 
-  async openConfig() {
+  async openConfig(options = {}) {
     this.editTitle = this.config.title || '';
     this.editShowTitle = this.config.showTitle !== false;
     this.editSubnet = this.config.subnet || '';
     this.error = '';
     this.routerCandidates = await this.#loadRouterCandidates();
-    this.editRouterDevice = this.config.routerDevice || '';
+    this.editRouterDevice = this.routerCandidates.some(device => device.name === options.routerDevice)
+      ? options.routerDevice : this.config.routerDevice || '';
     this.editRouterRefreshMinutes = [5,15,30,60].includes(Number(this.config.routerRefreshMinutes))
       ? Number(this.config.routerRefreshMinutes) : 15;
     await this.updateComplete;
     showCmsModal(this.renderRoot.querySelector('[data-config-dialog]'));
+  }
+
+  async #openRouterInfo() {
+    if (!this.routerCandidates.length && typeof this.services?.getFritzSmartDevices === 'function') {
+      this.routerCandidates = await this.#loadRouterCandidates();
+      if (!this.isConnected) return;
+    }
+    this.infoRouterDevice = this.config.routerDevice || (this.routerCandidates.length === 1 ? this.routerCandidates[0].name : '');
+    await this.updateComplete;
+    showCmsModal(this.renderRoot.querySelector('[data-router-info-dialog]'));
+  }
+
+  async #configureRouterFromInfo() {
+    const device = this.infoRouterDevice;
+    if (!device || !this.routerCandidates.some(item => item.name === device)) return;
+    this.renderRoot.querySelector('[data-router-info-dialog]').close();
+    if (typeof this.services?.openNetworkSettings === 'function') this.services.openNetworkSettings(device);
+    else if (!this.viewOnly) await this.openConfig({routerDevice:device});
   }
 
   async #loadRouterCandidates() {
@@ -1613,8 +1633,9 @@ export class FHEMCMSNetworkMap extends LitElement {
         <div class="subtitle" data-common-subtitle ?hidden=${!this.config.subtitle}>${this.config.subtitle || ''}</div>
         <div class="main">
           <div class="map-preview" data-map-stage ?data-panning=${Boolean(this.panGesture)}>
-            ${devices.length ? html`
+            ${devices.length || this.routerCandidates.length || this.config.routerDevice ? html`
               <div class="map-tools" role="group" aria-label="Netzwerkkarte steuern">
+                ${devices.length ? html`
                 ${this.services?.networkMapEditAllowed === true ? html`<button type="button" data-export
                   aria-label="Netzwerkdokumentation herunterladen" title="Netzwerkdokumentation herunterladen"
                   ?disabled=${this.exportingDocumentation} @click=${() => this.#exportDocumentation()}>
@@ -1628,7 +1649,13 @@ export class FHEMCMSNetworkMap extends LitElement {
                   @click=${() => this.#zoom(null,.85)}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
                 <button type="button" data-reset aria-label="Gesamtansicht" title="Gesamtansicht"
                   @click=${() => {this.view = this.#fitView();}}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10a8 8 0 1 1 2 7M4 4v6h6"/></svg></button>
-              </div>
+                ` : ''}
+                ${this.routerCandidates.length || this.config.routerDevice ? html`<button type="button" class="router-info" data-router-info
+                  aria-label="FRITZ!Box-Informationen" title="FRITZ!Box-Informationen"
+                  @click=${event => {event.stopPropagation(); void this.#openRouterInfo();}}>
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.1"/></svg></button>` : ''}
+              </div>` : ''}
+            ${devices.length ? html`
               ${this.#renderSvg(devices,this.view || this.#fitView(devices))}
               ${this.data?.example ? html`<span class="example">Beispiel</span>` : ''}`
               : html`<div class="empty"><strong>Noch keine Netzwerkgeräte</strong><span>Die Karte bleibt leer, bis Inventardaten verfügbar sind.</span></div>`}
@@ -1636,10 +1663,6 @@ export class FHEMCMSNetworkMap extends LitElement {
               <span class="spinner" aria-hidden="true"></span><span>${this.scanning ? 'Geräte werden gesucht …'
                 : this.ouiUpdating ? 'Hersteller-Datenbank wird aktualisiert …' : 'FRITZ!Box-Meshdaten werden aktualisiert …'}</span></div>` : ''}
           </div>
-          ${!this.config.routerDevice && this.routerCandidates.length ? html`<div class="router-prompt" role="status">
-            <span>FritzSmart-Gerät gefunden. Mesh-Daten verknüpfen?</span>
-            <button type="button" data-link-router @click=${() => this.openConfig()}>Verknüpfen …</button>
-          </div>` : ''}
           <div class="summary"><div class="summary-text"><span>${devices.length} Geräte · ${online} online</span>
             ${devices.length && this.data && !this.data.example ? html`<span data-scan-age
               ?data-stale=${scanAge.includes(' · vor ')} title=${scanAge}>${scanAge}</span>` : ''}</div>
@@ -1666,6 +1689,25 @@ export class FHEMCMSNetworkMap extends LitElement {
           ${statusText ? html`<p class="status" role="status" ?data-error=${Boolean(scanError)}>${statusText}</p>` : ''}
         </div>
       </article>
+      <dialog data-router-info-dialog aria-labelledby="network-router-info-title">
+        <form @submit=${event => {event.preventDefault(); void this.#configureRouterFromInfo();}}>
+          <h3 id="network-router-info-title">FRITZ!Box-Informationen</h3>
+          <p>${this.config.routerDevice ? `Verknüpft: ${this.config.routerDevice}` : 'FritzSmart-Gerät gefunden. Mesh-Daten verknüpfen?'}</p>
+          ${this.routerCandidates.length > 1 ? html`<label>FRITZ!Box
+            <select data-router-info-choice .value=${this.infoRouterDevice || ''}
+              @change=${event => {this.infoRouterDevice = event.currentTarget.value;}}>
+              <option value="" .selected=${!this.infoRouterDevice}>Gerät auswählen</option>
+              ${this.routerCandidates.map(device => html`<option value=${device.name}
+                .selected=${device.name === this.infoRouterDevice}>${device.name}${device.model ? ` · ${device.model}` : ''}</option>`)}
+            </select></label>` : ''}
+          ${this.viewOnly && typeof this.services?.openNetworkSettings !== 'function'
+            ? html`<p>Zum Verknüpfen den Bearbeitungsmodus öffnen.</p>` : ''}
+          <div class="actions"><button type="button" data-router-info-cancel
+            @click=${() => this.renderRoot.querySelector('[data-router-info-dialog]').close()}>Abbrechen</button>
+            ${!this.viewOnly || typeof this.services?.openNetworkSettings === 'function' ? html`<button type="submit" data-link-router
+              ?disabled=${!this.routerCandidates.some(device => device.name === this.infoRouterDevice)}>${this.config.routerDevice ? 'Ändern …' : 'Verknüpfen …'}</button>` : ''}</div>
+        </form>
+      </dialog>
       <dialog data-device-dialog aria-labelledby="network-device-title"
         @cancel=${event => { if (this.deviceSaving || this.probing) event.preventDefault(); }}>
         ${this.devices.find(device => device.id === this.selectedDeviceId) ? (() => {
