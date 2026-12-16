@@ -265,7 +265,7 @@ class FHEMCMSThermostat extends HTMLElement {
         .status[data-error] { color: var(--cms-danger, #ffb4a8); }
         .tile[data-stale] { opacity: 0.65; border-style: dashed; }
         /* Hohe, schmale Kacheln: Boxen untereinander mit gleichmäßig verteiltem Restplatz (untere Zeile am Kachelende), Schrift richtet sich nach dem einspaltigen Inhalt (ca. 15 em hoch, 16 em breit; zweispaltig 10,6 em hoch, 26 em breit). */
-        @container (aspect-ratio < 1.7) { .body { font-size: max(4px, min(6.5cqh, 5.8cqw)); } .boxes { grid-template-columns: 1fr; grid-template-rows: auto auto; flex: 1; align-content: space-evenly; margin-top: 0; } }
+        @container (aspect-ratio < 1.7) { .body { font-size: max(4px, min(6.5cqh, 5.8cqw)); } .boxes { grid-template-columns: 1fr; grid-template-rows: auto auto; flex: 0 1 auto; align-content: start; margin-top: 0; } }
         /* Je kleiner die Kachel, desto weniger Inhalt: erst Status, dann Batterie, Ventil und Modus, zuletzt der Schieber. */
         @container (max-width: 13rem) { .batt { display: none; } }
         @container (max-height: 6.5rem) { .foot, .status { display: none; } }
@@ -323,7 +323,7 @@ class FHEMCMSThermostat extends HTMLElement {
           gap:clamp(4px, 1.4cqh, 10px); font-size:1em; }
         .tile .boxes { margin: 0; padding: 0; gap: 14px;
           grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
-          flex:1 1 auto; min-height:0; align-content:stretch; }
+          flex:0 1 auto; min-height:0; align-content:start; }
         .tile .box { ${detailCardCss} gap:clamp(2px, 1cqh, 8px); min-height:0; overflow:hidden; }
         .tile .label { font-size:clamp(.65rem, 6cqh, 1.125em); color: inherit; opacity: .85;
           letter-spacing: normal; text-transform: none; white-space: normal; }
@@ -335,7 +335,12 @@ class FHEMCMSThermostat extends HTMLElement {
         .tile .valve span.pct { font-size: 1em; }
         .tile .foot select { min-height:48px; min-width:0; max-width:100%; font:inherit;
           font-size:clamp(.75rem, 4cqh, 1rem); }
-        .tile .humidity { color:var(--cms-muted, #a5c9b2); font-size:clamp(.65rem, 4cqh, 1rem); line-height:1.2; }
+        .tile .humidity { display:inline-flex; align-items:baseline; gap:.4em; width:max-content; max-width:100%;
+          padding:.2em .55em; border:1px solid var(--cms-border-subtle, #3a4d42); border-radius:999px;
+          background:var(--cms-surface-raised, #2a3b32); color:var(--cms-muted, #a5c9b2);
+          font-size:clamp(.9rem, 6cqh, 1.25rem); line-height:1.3; font-variant-numeric:tabular-nums; }
+        .tile .humidity-label { font-size:.78em; font-weight:500; }
+        .tile .humidity-value { color:var(--cms-text, #edf4ef); font-weight:650; }
         .tile .status { padding: 0; font-size: 1em; }
         .tile input[type="range"] { min-height: 48px; }
       </style>
@@ -349,7 +354,9 @@ class FHEMCMSThermostat extends HTMLElement {
             <div class="box ist">
               <div class="label">Isttemperatur</div>
               <div class="num"><span data-actual>–</span><span class="unit" data-actual-unit></span></div>
-              <span class="humidity" data-humidity hidden></span>
+              <span class="humidity" data-humidity hidden aria-label="Luftfeuchtigkeit">
+                <span class="humidity-label">Luftfeuchte</span><span class="humidity-value" data-humidity-value>–</span>
+              </span>
             </div>
             <div class="box soll">
               <div class="label is-soll">Solltemperatur</div>
@@ -357,12 +364,12 @@ class FHEMCMSThermostat extends HTMLElement {
               <input id="slider" type="range" data-slider aria-label="Solltemperatur" min="${TARGET_MIN}" max="${TARGET_MAX}" step="${TARGET_STEP}" disabled>
             </div>
           </div>
+          <div class="valves" data-valves hidden></div>
           <div class="foot">
             <select data-mode-select aria-label="Betriebsart" hidden></select>
             <span data-mode></span>
             <span class="batt" data-battery></span>
           </div>
-          <div class="valves" data-valves hidden></div>
           <p class="status" role="status" data-status></p>
         </div>
       </article>
@@ -788,8 +795,8 @@ class FHEMCMSThermostat extends HTMLElement {
     const humidityBox = root.querySelector('[data-humidity]');
     const humidity = climateValue(read('humidity'), 'humidity');
     humidityBox.hidden = !config.readings.humidity;
-    humidityBox.textContent = humidity === '–' ? '–' : `${humidity} %`;
-    humidityBox.setAttribute('aria-label', `Luftfeuchtigkeit: ${humidityBox.textContent}`);
+    root.querySelector('[data-humidity-value]').textContent = humidity === '–' ? '–' : `${humidity} %`;
+    humidityBox.setAttribute('aria-label', `Luftfeuchtigkeit: ${humidity === '–' ? 'unbekannt' : `${humidity} Prozent`}`);
 
     let hasValve = false;
     root.querySelector('.tile').style.setProperty('--valve-count', String(Math.max(1, thermostatValveOrder(config).length)));

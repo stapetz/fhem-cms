@@ -2352,9 +2352,11 @@ Das Schließen-X bleibt frei. Bei schmalen Dialogen folgen Vorschau und Hilfe
 unter dem Formular. Zusätzliche Ventilreihen sowie neu aktivierte Feuchte- oder
 Statusanzeigen vergrößern die Dialogvorschau;
 Widget und Vorschau verwenden keine internen Scrollleisten. Feuchtigkeit steht
-unter der Isttemperatur, die Betriebsartschrift bleibt kompakt. Temperaturwerte
-bleiben bei ausreichendem Platz hervorgehoben und passen sich der Kachelhöhe an;
-Browserprüfungen kontrollieren auch den Zuschnitt bei mehreren Kachelformaten.
+unter der Isttemperatur als beschrifteter, gut lesbarer Zusatzwert. Die
+Temperaturfelder strecken sich nicht mehr über freien Kachelplatz; Ventile
+stehen direkt darunter und vor Modus und Batterie. Temperaturwerte bleiben bei
+ausreichendem Platz hervorgehoben und passen sich der Kachelhöhe an.
+Browserprüfungen kontrollieren den Zuschnitt in mehreren Kachelformaten.
 Ventile können
 mit Pfeiltasten-Schaltflächen sortiert werden; `valveOrder` erhält diese
 Reihenfolge ohne Umnummerierung der Reading- oder Pin-Schlüssel. Der Button

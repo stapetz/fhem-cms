@@ -4,7 +4,7 @@
   "title": "Thermostat: Quellen, Ventile und Vorschau",
   "changes": [
     "Quellen und Set-Befehle gemeinsam mit Geraetefiltern auswaehlen.",
-    "Ventile sortieren; Vorschau und Feuchteanzeige passen sich an.",
+    "Ventile erscheinen hoeher; die Feuchteanzeige ist beschriftet und besser lesbar.",
     "Temperaturwerte bleiben bei ausreichendem Platz gut sichtbar.",
     "Griffe fuer Dialoggroesse und -position wurden entfernt."
   ]

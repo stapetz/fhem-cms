@@ -85,6 +85,21 @@ try {
   check(humidityElement.getBoundingClientRect().top >= actualBox.querySelector('.num').getBoundingClientRect().bottom
     && humidityElement.getBoundingClientRect().bottom <= actualBox.getBoundingClientRect().bottom,
   'Humidity appears below the temperature and fits inside its box');
+  check(humidityElement.querySelector('.humidity-label').textContent === 'Luftfeuchte'
+    && parseFloat(getComputedStyle(humidityElement).fontSize) >= 18,
+  'Humidity has a readable label and value');
+  const temperatureBoxes = layoutWidget.shadowRoot.querySelector('.boxes');
+  const modeAndBattery = layoutWidget.shadowRoot.querySelector('.foot');
+  check(getComputedStyle(temperatureBoxes).flexGrow === '0'
+    && valveViewport.compareDocumentPosition(modeAndBattery) & Node.DOCUMENT_POSITION_FOLLOWING
+    && valveViewport.getBoundingClientRect().top < modeAndBattery.getBoundingClientRect().top,
+  'Temperature boxes do not stretch and valves appear above mode and battery');
+  layoutWidget.style.width = '351px';
+  layoutWidget.style.height = '552px';
+  check(temperatureBoxes.getBoundingClientRect().height < layoutWidget.shadowRoot.querySelector('.body').clientHeight * 0.65
+    && valveViewport.getBoundingClientRect().top < modeAndBattery.getBoundingClientRect().top,
+  'Portrait tiles keep compact temperature boxes and raised valves');
+  layoutWidget.style.cssText = 'width:557px;height:398px;font-size:24px';
   check(valveViewport.scrollHeight <= valveViewport.clientHeight + 1
     && layoutWidget.shadowRoot.querySelector('.body').scrollHeight <= layoutWidget.shadowRoot.querySelector('.body').clientHeight + 1,
   'Multiple valves fit without internal scrolling at the standard widget size');
@@ -321,7 +336,7 @@ try {
   widget.config = advanced;
   widget.data = advancedData;
   check(root.querySelector('[data-actual]').textContent === '23.0'
-    && root.querySelector('[data-humidity]').textContent === '45 %'
+    && root.querySelector('[data-humidity-value]').textContent === '45 %'
     && root.querySelector('[data-target-out]').textContent === '21.0', 'External sensors and target reading use their configured devices');
   check(root.querySelector('[data-valve] .pct').textContent === '30%'
     && root.querySelector('[data-valve2] .pct').textContent === '55%'
@@ -368,7 +383,7 @@ try {
   const wallGroup = advancedData.sourceGroups.get('WallSensor');
   advancedData.sourceGroups.delete('WallSensor');
   widget.data = advancedData;
-  check(root.querySelector('[data-actual]').textContent === '–' && root.querySelector('[data-humidity]').textContent === '–',
+  check(root.querySelector('[data-actual]').textContent === '–' && root.querySelector('[data-humidity-value]').textContent === '–',
     'Unavailable explicit sensors never fall back to another device');
   advancedData.sourceGroups.set('WallSensor', wallGroup);
   widget.data = advancedData;
@@ -538,7 +553,7 @@ try {
     === 'https://github.com/stapetz/fhem-cms/wiki/Thermostat-und-Steuerung#thermostat', 'Thermostat help links to its wiki');
   const livePreview = root.querySelector('.cms-dialog-widget-preview-stage > cms-thermostat').shadowRoot;
   check(livePreview.querySelector('[data-actual]').textContent === '24.0'
-    && livePreview.querySelector('[data-humidity]').textContent === '45 %'
+    && livePreview.querySelector('[data-humidity-value]').textContent === '45 %'
     && livePreview.querySelector('[data-target-out]').textContent === '21.0',
   'Configuration preview uses the independently selected live sources');
   check(livePreview.querySelector('[data-valve4] .pct').textContent === '35%'
