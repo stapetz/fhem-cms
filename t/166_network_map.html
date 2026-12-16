@@ -267,6 +267,13 @@ try {
   check(openwbMarker?.querySelector('[data-service-fallback]')
     && openwbTarget?.getAttribute('width') === '48' && openwbTarget?.getAttribute('height') === '48',
   'shows openWB locally and gives its card link a 48-pixel touch target');
+  const largeServiceLinks = [...serviceIconMap.shadowRoot.querySelectorAll('[data-service-target]')];
+  check(largeServiceLinks.every(target => target.getAttribute('width') === '48'
+    && target.getAttribute('height') === '48'),
+  'every network card service link retains the 48-pixel target');
+  check(openwbMarker?.querySelector('[data-service-fallback] rect')?.getAttribute('width') === '39'
+    && openwbMarker?.querySelector('[data-service-fallback] rect')?.getAttribute('height') === '39',
+  'network card service fallback symbols use a visibly larger 40-pixel glyph area');
   const manufacturerGlyphs = [...serviceIconMap.shadowRoot.querySelectorAll('.node-manufacturer-glyph')];
   check(manufacturerGlyphs.length === 2
     && manufacturerGlyphs.every(glyph => glyph.querySelector('rect')?.getAttribute('width') === '32'),

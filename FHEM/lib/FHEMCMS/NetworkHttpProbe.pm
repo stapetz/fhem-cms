@@ -299,15 +299,9 @@ sub _match_signatures {
             my $re = $sig->{serverRegex};
             $matched = 1 if eval { $s =~ /$re/i };
         }
-        if (!$matched && $sig->{ports} && ref($sig->{ports}) eq 'ARRAY') {
-            for my $p (@{$sig->{ports}}) {
-                if (int($p) == $port) {
-                    $matched = 1;
-                    last;
-                }
-            }
-        }
-
+        # Ein Port ist kein eindeutiger App-Beleg. Viele Oberflächen teilen sich
+        # denselben Port (z. B. Reverse-Proxies auf 3000). Nur Titel, Body oder
+        # Server-Header bleiben positive Erkennungsbelege.
         if ($matched) {
             my $name = ($sig->{usePageTitle} && $title) ? $title : ($sig->{name} || $title);
             return ($sig->{appType} || 'web', $name, $sig->{role} || '');

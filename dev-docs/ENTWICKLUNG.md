@@ -93,13 +93,15 @@ die einzige Inventarliste pro CMS-Device: Live und Edit lesen und bearbeiten
 dieselbe Datei; Live-/Entwurfskonfigurationen liefern nur den jeweiligen CIDR.
 Manuelle Anzeigenamen, Rollen, Parent-MACs und Verbindungstypen ueberstehen
 Folgescans. Bestaetigte Parent-Beziehungen bilden eingerueckte Baumgruppen mit
-orthogonalen Zweigen; Geraete ohne bestaetigten Parent bleiben in einem
-separaten Raster und erhalten keine erfundenen Kanten. Die Legende zeigt die
+orthogonalen Zweigen. FRITZ!Mesh-Eltern werden nur bei eindeutigen UID-, MAC- oder
+IP-Belegen verbunden; direkte Mesh-UID-Beziehungen haben Vorrang und Zyklen werden
+nicht gerendert. Geraete ohne bestaetigten Parent bleiben in einem separaten
+Raster und erhalten keine erfundenen Kanten. Die Legende zeigt die
 Muster fuer LAN, WLAN, Powerline und unbekannte Verbindungstypen sichtbar.
 Dienstlogos erscheinen auf den Kacheln, wenn ein lokales Asset vorhanden ist;
 ohne Asset bleibt ein lokaler Typmarker aus bestätigtem App-Typ oder Dienstname
 sichtbar, ohne externe Abrufe. Kartenlinks reservieren eine 48-px-Touchflaeche
-mit einem 32-px-Symbol. OpenWB, Apple-Geräte und Raspberry-Pi erhalten lokale
+mit einem 40-px-Sichtsymbol. OpenWB, Apple-Geräte und Raspberry-Pi erhalten lokale
 Hersteller-/Geraeteglyphen; externe App-Logos werden weiterhin nur bei freigegebenen
 Abrufen geladen.
 DNS oder eine IP-Endung werden nicht als Mesh-Beweis behandelt. Der Browser

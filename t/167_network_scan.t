@@ -308,9 +308,10 @@ is_deeply([@{$probedServices->[0]}{qw(id name url openMode)}], ['manual-web','Me
     'never overwrites the name, URL or start mode of an existing entry');
 ok(JSON::PP::is_bool($probedServices->[0]{embeddable}) && !$probedServices->[0]{embeddable}
     && $probedServices->[0]{appType} eq 'shelly', 'adds detected metadata to the existing entry');
-is_deeply([@{$probedServices->[1]}{qw(id name url openMode appType)}],
-    ['tcp_8443','HTTPS (8443)','https://192.168.178.2:8443','smart','web'],
-    'stores a new detection with the smart start mode');
+is_deeply([@{$probedServices->[1]}{qw(id name url openMode)}],
+    ['tcp_8443','HTTPS (8443)','https://192.168.178.2:8443','smart'],
+    'stores a new evidence-free detection with the smart start mode');
+ok(!exists($probedServices->[1]{appType}), 'does not label an unknown web UI as web');
 ok($probedServices->[1]{confirmed} && $probedServices->[1]{embeddable}, 'stores a new detection as confirmed and embeddable');
 is($probed->{devices}{'AA:BB:CC:DD:EE:01'}{services}[0]{url}, 'https://fhem.example/fhem',
     'leaves the services of other devices untouched');
@@ -420,5 +421,19 @@ my $explicitRequest = JSON::PP->new->decode(decode_base64($blockingCalls[-1][1])
 is($explicitRequest->{subnet}, '10.20.30.0/24', 'resolves the CIDR from the selected draft widget');
 is($explicitRequest->{source}, 'draft', 'uses the draft config for the editor page');
 FHEMCMS_NetworkScanCancel($hash);
+
+my $signatures = FHEMCMS::NetworkHttpProbe::_load_signatures();
+my ($portOnlyApp) = FHEMCMS::NetworkHttpProbe::_match_signatures('', 'nginx/1.24', 'ok', 3000, $signatures);
+is($portOnlyApp, 'web', 'port 3000 alone does not prove a Grafana service');
+my ($npmApp) = FHEMCMS::NetworkHttpProbe::_match_signatures('Nginx Proxy Manager', 'nginx', 'login', 81, $signatures);
+is($npmApp, 'npm', 'an explicit Nginx Proxy Manager title remains detectable');
+
+my $mergeDevice = {ip=>'192.168.1.50', hostname=>'nginxproxymaster', services=>[
+    {id=>'tcp_3000',name=>'nginxproxymaster',url=>'http://192.168.1.50:3000',openMode=>'smart',confirmed=>JSON::PP::true,appType=>'grafana'}
+]};
+my ($merged) = FHEMCMS_NetworkProbeMerge($mergeDevice, [
+    {name=>'nginxproxymaster',url=>'http://192.168.1.50:3000',openMode=>'smart',appType=>'web',confirmed=>JSON::PP::true}
+]);
+ok(!exists($merged->[0]{appType}), 'an existing false Grafana port match is cleared on re-probe');
 
 done_testing();

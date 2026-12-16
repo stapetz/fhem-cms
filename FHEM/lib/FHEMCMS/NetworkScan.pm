@@ -760,7 +760,18 @@ sub FHEMCMS_NetworkProbeMerge {
             $added++;
         }
         for my $field (qw(appType serverSoftware embeddable faviconUrl)) {
-            next if ($field eq 'appType' && ($target->{appType} // 'web') ne 'web' && ($probe->{appType} // 'web') eq 'web');
+            if ($field eq 'appType') {
+                my $oldApp = $target->{appType} // 'web';
+                my $newApp = $probe->{appType} // 'web';
+                if ($newApp eq 'web') {
+                    my $oldName = lc($target->{name} // '');
+                    my %portOnlyFallback = map { $_ => 1 } qw(grafana prometheus uptimekuma minio traefik);
+                    delete($target->{appType}) if ($portOnlyFallback{$oldApp} && $oldName !~ /\b$oldApp\b/);
+                } elsif ($oldApp eq 'web' || $oldApp ne $newApp) {
+                    $target->{appType} = $newApp;
+                }
+                next;
+            }
             if (defined($probe->{$field})) { $target->{$field} = $probe->{$field}; }
             else { delete($target->{$field}); }
         }

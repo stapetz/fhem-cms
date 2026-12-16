@@ -254,8 +254,11 @@ function addFritzSmartMesh(devices, mesh, sourceHost, detailsByUid = {}) {
     const childId = meshToDevice.get(entry.uid) || `fritz:${entry.uid}`;
     const child = devices.find(device => device.id === childId);
     if (child?.parentId) continue;
-    const candidates = (meshUidOwners.get(entry.remoteUid) || [])
-      .filter(parent => parent.uid !== entry.uid && parent.section === 'server');
+    const directCandidates = entry.remoteUid
+      ? mesh.filter(parent => parent.uid === entry.remoteUid && parent.uid !== entry.uid && parent.section === 'server') : [];
+    const candidates = [...new Map([...directCandidates,...(meshUidOwners.get(entry.remoteUid) || [])
+      .filter(parent => parent.uid !== entry.uid && parent.section === 'server')]
+      .map(parent => [parent.uid,parent])).values()];
     if (candidates.length !== 1) continue;
     const parentId = meshToDevice.get(candidates[0].uid) || `fritz:${candidates[0].uid}`;
     const visited = new Set([childId]);
@@ -1636,7 +1639,7 @@ export class FHEMCMSNetworkMap extends LitElement {
         const serviceIcons = [...new Map((device.services || []).map(service => [service.appType || service.id || service.name,service])).values()]
           .slice(0,point.width >= 220 ? 3 : 2).map(service => ({service,url:this.#iconUrl(service.appType)}));
         const stateLabel = STATE_LABELS[device.state];
-        const vendorRoom = Math.floor((point.width - 58 - (serviceIcons.length ? serviceIcons.length * 28 + 8 : 0)) / 7.2)
+        const vendorRoom = Math.floor((point.width - 58 - (serviceIcons.length ? serviceIcons.length * 48 + 8 : 0)) / 7.2)
           ;
         const vendor = device.vendor && vendorRoom >= 4 ? device.vendor.length > vendorRoom
           ? `${device.vendor.slice(0,vendorRoom - 1).trimEnd()}…` : device.vendor : '';
@@ -1686,10 +1689,10 @@ export class FHEMCMSNetworkMap extends LitElement {
               <title>${service.name} öffnen</title>
               <rect x=${x} y=${y} width="48" height="48" rx="10" fill="transparent" stroke="transparent" data-service-target=""></rect>
               ${url ? svg`<image class="node-logo" data-node-logo href=${url} aria-hidden="true"
-                x=${x + 8} y=${y + 8} width="32" height="32"
+                x=${x + 4} y=${y + 4} width="40" height="40"
                 @error=${() => {this.brokenIcons = new Set([...this.brokenIcons,url]);}}></image>`
-                : svg`<g data-service-fallback transform=${`translate(${x + 8} ${y + 8})`}>
-                  <rect x="0.5" y="0.5" width="31" height="31" rx="8" fill="var(--cms-surface-raised,#2a3b32)"
+                : svg`<g data-service-fallback transform=${`translate(${x + 4} ${y + 4})`}>
+                  <rect x="0.5" y="0.5" width="39" height="39" rx="9" fill="var(--cms-surface-raised,#2a3b32)"
                     stroke="var(--cms-frame,#43564a)"/>
                   ${service.appType === 'omv' || service.appType === 'openmediavault' ? svg`<g class="node-service-fallback-glyph"
                     fill="none" stroke="var(--cms-text,#edf4ef)" stroke-width="1.5" stroke-linecap="round">
