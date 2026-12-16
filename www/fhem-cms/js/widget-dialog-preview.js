@@ -26,7 +26,8 @@ export function mountWidgetDialogPreview(item, widget, services, subtitleInput) 
   const description = WIDGET_PREVIEWS[previewType]?.[0] || variantPreview?.[0] || WIDGET_PREVIEWS[widget.type]?.[0];
   if (description) {
     const help = doc.createElement('div');
-    help.className = 'cms-widget-dialog-help';
+    help.className = widget.type === 'thermostat'
+      ? 'cms-widget-dialog-help cms-thermostat-preview-help' : 'cms-widget-dialog-help';
     const heading = doc.createElement('strong');
     heading.textContent = widget.type === 'thermostat' ? 'Thermostat' : 'Hinweise';
     const descriptionText = doc.createElement('p');
@@ -129,8 +130,8 @@ export function mountWidgetDialogPreview(item, widget, services, subtitleInput) 
     stage.style.height = `${previewHeight * scale}px`;
     preview.style.transform = `scale(${scale})`;
   };
-  const resize = new ResizeObserver(entries => resizePreview(entries[0].contentRect.width));
-  resize.observe(stage);
+  const resize = new ResizeObserver(() => resizePreview(stage.clientWidth));
+  resize.observe(dialog);
   dialog.append(style, section);
   const update = () => {
     let config;
