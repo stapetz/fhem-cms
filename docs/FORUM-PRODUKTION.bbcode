@@ -1,0 +1,24 @@
+[b]fhem-cms – Produktionstand[/b]
+
+fhem-cms verwandelt FHEM in eine persönliche Hauszentrale: Rasterseiten, freie Layouts, Grundrisse, Thermostate, Licht, Beschattung, Diagramme, Energie, Wetter und Systemwerte.
+
+[b]Neu im produktiven Stand[/b]
+
+[list]
+[*][b]Netzwerkkarte[/b]: FRITZ!Box, Repeater, Switches, Raspberry Pi, openWB und weitere Geräte erscheinen in einer übersichtlichen Hierarchie mit bestätigten LAN-/WLAN-/Powerline-Verbindungen. Dienste öffnen direkt die jeweilige Oberfläche.
+[*][b]Systemstatus[/b]: Laufzeit, CPU, Speicher, Dateisystem und Netzwerkwerte aus einem vorhandenen SYSMON-Device, inklusive vorhandener Verlaufsdaten.
+[*][b]Widgetdialoge[/b]: Vorschau rechts neben dem Formular, Hilfe direkt darunter und ein getrenntes Close-X. Auf Smartphones folgt die Vorschau unter dem Formular.
+[*][b]Demo[/b]: Die öffentliche Demo zeigt Netzwerkkarte und Systemstatus mit repräsentativen, nicht produktiven Daten.
+[/list]
+
+[img]https://raw.githubusercontent.com/wiki/stapetz/fhem-cms/images/handbuch/netzwerk-system.png[/img]
+
+Die Netzwerkkarte führt keinen automatischen Netzwerkscan aus und keine Geräteaktion. Mesh-, ARP-, Hersteller- und Dienstdaten werden nur aus vorhandenen oder ausdrücklich angeforderten Informationen verwendet.
+
+[b]Installation[/b]
+[code]
+update all https://raw.githubusercontent.com/stapetz/fhem-cms/main/controls_fhem-cms.txt
+shutdown restart
+[/code]
+
+Weitere Informationen: [url=https://github.com/stapetz/fhem-cms]Repository[/url] · [url=https://github.com/stapetz/fhem-cms/wiki]Wiki[/url] · [url=https://forum.fhem.de/index.php?topic=145824.0]FHEM-Forum[/url]

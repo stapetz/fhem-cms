@@ -206,6 +206,8 @@ Unter '''Einfügen → Widget hinzufügen''' stehen unter anderem folgende Baust
 |-
 | DWD-Wetter || Wettervorhersage und Warnungen für einen Ort oder Werte eines <code>DWD_OpenData</code>-Devices anzeigen.
 |-
+| Netzwerkkarte || Geräte, bestätigte Verbindungen und Dienstlinks in einer responsiven Hierarchie darstellen.
+|-
 | FHEM- und Systemstatus || FHEM- und ausgewählte Systemwerte mit Details und vorhandenen Verläufen zeigen.
 |-
 | Text || Formatierte Texte, Bilder, Tabellen, Links und Live-Platzhalter kombinieren.
@@ -216,6 +218,10 @@ Unter '''Einfügen → Widget hinzufügen''' stehen unter anderem folgende Baust
 |}
 
 Einheiten beschriften Werte, rechnen sie aber nicht automatisch um. Befehle müssen zum jeweiligen Device passen. Das LinkWidget kann interne Seiten auch als Popup öffnen; Dokumente können aus dem Assetmanager ausgewählt werden.
+
+Viele Widgetdialoge zeigen eine Vorschau der aktuellen Einstellungen. Das Close-X bleibt vom Vorschau-/Hilfebereich getrennt:
+
+<nowiki><img src="https://raw.githubusercontent.com/wiki/stapetz/fhem-cms/images/handbuch/widgetdialog-thermostat.png" alt="Widgetdialog mit Vorschau" /></nowiki>
 
 Viele Widgetdialoge zeigen eine Vorschau der aktuellen Einstellungen. Diese Vorschau speichert nichts und sendet keine Gerätebefehle; fehlende oder möglicherweise veraltete Daten werden kenntlich gemacht. Ein optionaler Untertitel ergänzt die Kachel, und geeignete Widgets können Zustandssymbole automatisch wählen. In den Energiefluss-Widgets lassen sich die Vorzeichenkonventionen für Netz und Speicher getrennt einstellen.
 
@@ -237,6 +243,14 @@ Für einen '''Graphen''' unter '''Einfügen → Widget hinzufügen → Graph''' 
 Linien und Stapel lassen sich mit zwei Fingern oder mit gedrückter Leertaste und linker Maustaste zeitlich verschieben. Ein Klick aktiviert die Wertanzeige; auf Touchgeräten zeigt Berühren die Werte. Die Torte vergleicht je Reihe den letzten Wert, Durchschnitt, das Minimum oder Maximum im gewählten Zeitraum. Vergleiche nur fachlich passende Größen mit gleichen Einheiten. Unterschiedliche Messzeitpunkte sind möglich; eine Einheit ist keine Umrechnung und ein Leistungswert keine automatisch berechnete Energiemenge. Fehlende Daten und Quellenfehler werden angezeigt, nicht als Null erfunden.
 
 Mehr zu Auswahl, Darstellung und Bedienung: [https://github.com/stapetz/fhem-cms/wiki/Graphen Graphen].
+
+== Netzwerkkarte und Systemstatus ==
+
+Die öffentliche Demo zeigt auf einer gemeinsamen Seite Netzwerkkarte und Systemmonitor:
+
+<nowiki><img src="https://raw.githubusercontent.com/wiki/stapetz/fhem-cms/images/handbuch/netzwerk-system.png" alt="Netzwerkkarte und Systemstatus" /></nowiki>
+
+Die Netzwerkkarte verwendet bestätigte Mesh-/ARP-Eltern für orthogonale Verbindungen. Knoten und Dienstlinks sind für Touchbedienung ausreichend groß; Apple-Geräte, Raspberry Pi und openWB erhalten lokale Gerätesymbole. Ports allein gelten nicht als Beweis für eine konkrete Webanwendung.
 
 == FHEM- und Systemstatus ==
 

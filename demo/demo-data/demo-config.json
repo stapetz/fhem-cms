@@ -98,6 +98,13 @@
       ]
     },
     {
+      "id":"netzwerk-system","title":"Netzwerk & System","layoutMode":"freeform","canvas":{"width":1600,"height":1050},"background":"media/88888888888888888888888888888888.jpg",
+      "widgets":[
+        {"id":"demo-network-map","type":"network-map","title":"Heimnetzwerk","subnet":"192.168.178.0/24","routerDevice":"","routerRefreshMinutes":15,"rect":{"x":60,"y":50,"w":980,"h":950}},
+        {"id":"demo-system-monitor","type":"system-monitor","title":"FHEM-System","systemDevice":"SYSMON","rect":{"x":1080,"y":50,"w":460,"h":950}}
+      ]
+    },
+    {
       "id":"ueber","title":"Über fhem-cms","layoutMode":"freeform","canvas":{"width":1600,"height":1050},"background":"media/88888888888888888888888888888888.jpg",
       "widgets":[
         {"id":"about-card","type":"text","html":"<article style='max-width:1120px;margin:auto;padding:28px;border:1px solid rgba(255,255,255,.16);border-radius:20px;background:rgba(32,46,39,.82);backdrop-filter:blur(18px);box-shadow:0 24px 60px rgba(0,0,0,.28)'><h1>Über fhem-cms</h1><p><strong>fhem-cms</strong> verwandelt eine normale FHEM-Installation in eine persönliche, interaktive Hauszentrale. Geräte, Readings und FHEM-Daten werden direkt in frei gestalteten Dashboards, Grundrissen und detailreichen Kachelansichten sichtbar.</p><h2>Ohne zusätzlichen Server</h2><p>Für fhem-cms ist kein eigener Datenbank-, Backend- oder Node-Server erforderlich. Das System läuft direkt über die vorhandene FHEM-Umgebung und FHEMWEB. Nach der Installation werden Daten und Oberfläche über dieselbe Umgebung bereitgestellt.</p><h2>Einfach installieren</h2><p>Für eine Erstinstallation innerhalb einer normalen FHEM-Installation:</p><pre><code>update add https://raw.githubusercontent.com/stapetz/fhem-cms/main/controls_fhem-cms.txt</code></pre><p>Mit dem vollständigen Update aller verfügbaren CMS-Komponenten:</p><pre><code>update all https://raw.githubusercontent.com/stapetz/fhem-cms/main/controls_fhem-cms.txt</code></pre><p><a href=\"https://forum.fhem.de/index.php?topic=145824.msg1371035#msg1371035\" target=\"_blank\" rel=\"noreferrer\">Forumbeitrag zu fhem-cms</a></p><h2>Gestalten, bedienen, erleben</h2><p>Raster, Freeform, Container, Widgetgruppen, interaktive Grundrisse, Sensor- und Smart-Cards, Thermostate, Licht, Beschattung, Diagramme, Slideshow, Wetter, Solarenergie und eigene Texte lassen sich zu einer Oberfläche kombinieren, die zu jedem Raum und zu jedem Device passt.</p><p>Die Änderungen bleiben bis zur Veröffentlichung im Entwurf. Vorschauen sind aktionsfrei; echte Gerätebefehle werden erst in der Live-Seite gesendet.</p></article>","rect":{"x":240,"y":90,"w":1120,"h":870}}

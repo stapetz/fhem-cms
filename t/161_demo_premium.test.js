@@ -11,7 +11,7 @@ const devices = JSON.parse(fs.readFileSync(new URL('demo/demo-data/demo-devices.
 test('premium demo exposes every showcase section', () => {
   assert.equal(config.theme, 'liquid-glass');
   assert.deepEqual(config.pages.map(page => page.title),
-    ['Erlebnisse', 'Energie & Wetter', 'Räume & Details', 'Grundriss', 'Diagramme', 'Widget-Schau', 'Über fhem-cms']);
+    ['Erlebnisse', 'Energie & Wetter', 'Räume & Details', 'Grundriss', 'Diagramme', 'Widget-Schau', 'Netzwerk & System', 'Über fhem-cms']);
   assert.equal(config.settings.layoutMode, 'grid');
   assert.equal(config.settings.liquidIntensity, 82);
 });
@@ -48,6 +48,10 @@ test('floorplan, graphs, thermostat and installation guidance are complete', () 
   assert.match(text, /update all https:\/\/raw\.githubusercontent\.com\/stapetz\/fhem-cms\/main\/controls_fhem-cms\.txt/);
 
   assert.equal(config.pages.some(page => page.id === 'villa'), false);
+
+  const networkSystem = config.pages.find(page => page.id === 'netzwerk-system');
+  assert.ok(networkSystem.widgets.some(widget => widget.type === 'network-map' && widget.subnet === '192.168.178.0/24'));
+  assert.ok(networkSystem.widgets.some(widget => widget.type === 'system-monitor' && widget.systemDevice === 'SYSMON'));
 
   const showcase = config.pages.find(page => page.id === 'schau');
   assert.equal(showcase.widgets.some(widget => widget.type === 'system-monitor'), false);

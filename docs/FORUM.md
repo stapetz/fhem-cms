@@ -48,6 +48,15 @@ Das Besondere ist die Verbindung von **Smart-Home-Bedienung und Content-Manageme
 
 ![Gruppen im Editor](https://raw.githubusercontent.com/wiki/stapetz/fhem-cms/images/handbuch/gruppen.png)
 
+## Neuer produktiver Funktionsstand
+
+- **Netzwerkkarte:** Gerätehierarchie mit bestätigten Verbindungen, Router- und Repeaterknoten, APP-/Herstellerlogos und direkten Diensteinbindungen.
+- **FHEM- und Systemstatus:** vorhandene SYSMON-Systemwerte, RAM/Swap/CPU/Netzwerk und optionale Verlaufsdaten in einer gemeinsamen Übersicht.
+- **Neue Widgetdialoge:** gemeinsame Vorschau rechts neben dem Formular, Hilfe direkt darunter und ein von Vorschau/Hilfe getrenntes Close-X.
+- **Demo:** Netzwerk & System zeigt eine lokale Demonstration mit FRITZ!Box, Switch, Raspberry Pi, openWB, Apple-Geräten und NPM.
+
+![Netzwerkkarte und Systemstatus](https://raw.githubusercontent.com/wiki/stapetz/fhem-cms/images/handbuch/netzwerk-system.png)
+
 ## Anzeigen und Gerätebedienung – 20 Widgettypen
 
 | Bereich | Widgets und Möglichkeiten |

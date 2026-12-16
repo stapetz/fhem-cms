@@ -640,7 +640,20 @@ export class FhemClient {
   }
 
   async getNetworkMap() {
-    if (this.demoMode) return {status:'idle',scanConfigured:false,meta:{version:1},devices:{}};
+    if (this.demoMode) return {
+      status:'done',scanConfigured:false,meta:{version:1,lastScan:'2026-12-16 18:20:00',subnet:'192.168.178.0/24',gatewayIp:'192.168.178.1',gatewayMac:'A0:6E:50:12:34:56'},
+      devices:{
+        'A0:6E:50:12:34:56':{mac:'A0:6E:50:12:34:56',ip:'192.168.178.1',hostname:'fritzbox',customName:'FRITZ!Box 5590',vendor:'AVM',role:'gateway',state:'online',services:[{id:'fritzbox-web',name:'FRITZ!Box',url:'http://192.168.178.1',openMode:'tab',confirmed:true,appType:'fritzbox'}]},
+        '5C:49:79:11:22:33':{mac:'5C:49:79:11:22:33',ip:'192.168.178.2',hostname:'switch',customName:'LAN-Switch',vendor:'TP-Link',role:'switch',state:'online',parentMac:'A0:6E:50:12:34:56',connectionType:'lan'},
+        'B8:27:EB:22:33:44':{mac:'B8:27:EB:22:33:44',ip:'192.168.178.10',hostname:'pi-tech',customName:'PI-Tech',vendor:'Raspberry Pi',role:'server',state:'online',parentMac:'A0:6E:50:12:34:56',connectionType:'lan',services:[{id:'pi-fhem',name:'FHEM',url:'http://192.168.178.10:8083/fhem',openMode:'tab',confirmed:true,appType:'fhem'}]},
+        'DC:A6:32:33:44:55':{mac:'DC:A6:32:33:44:55',ip:'192.168.178.11',hostname:'openwb',customName:'openWB',vendor:'openWB',role:'iot',state:'online',parentMac:'A0:6E:50:12:34:56',connectionType:'lan',services:[{id:'openwb-web',name:'openWB',url:'http://192.168.178.11',openMode:'tab',confirmed:true,appType:'openwb'}]},
+        '00:1A:4B:44:55:66':{mac:'00:1A:4B:44:55:66',ip:'192.168.178.20',hostname:'iphone-stefan',customName:'iPhone Stefan',vendor:'Apple',role:'phone',state:'online',parentMac:'A0:6E:50:12:34:56',connectionType:'wlan'},
+        'AC:DE:48:55:66:77':{mac:'AC:DE:48:55:66:77',ip:'192.168.178.21',hostname:'ipad-pro',customName:'iPad Stefan',vendor:'Apple',role:'tablet',state:'online',parentMac:'A0:6E:50:12:34:56',connectionType:'wlan'},
+        'D8:BB:C1:66:77:88':{mac:'D8:BB:C1:66:77:88',ip:'192.168.178.30',hostname:'repeater-keller',customName:'FRITZ!Repeater Keller',vendor:'AVM',role:'ap',state:'online',parentMac:'A0:6E:50:12:34:56',connectionType:'wlan'},
+        '00:18:4D:77:88:99':{mac:'00:18:4D:77:88:99',ip:'192.168.178.31',hostname:'buro',customName:'PC Büro',vendor:'Intel',role:'computer',state:'online',parentMac:'D8:BB:C1:66:77:88',connectionType:'wlan'},
+        'F0:2A:61:88:99:AA':{mac:'F0:2A:61:88:99:AA',ip:'192.168.178.40',hostname:'nginxproxymaster',customName:'Nginx Proxy Manager',vendor:'Docker',role:'server',state:'online',parentMac:'B8:27:EB:22:33:44',connectionType:'lan',services:[{id:'npm-web',name:'Nginx Proxy Manager',url:'http://192.168.178.40:81',openMode:'tab',confirmed:true,appType:'npm'}]}
+      }
+    };
     const result = await this.parseJsonResult(
       await this.command(`get ${this.cmsDevice} networkmap`), 'Die Netzwerkkarte konnte nicht geladen werden');
     if (!result || typeof result !== 'object' || Array.isArray(result)
