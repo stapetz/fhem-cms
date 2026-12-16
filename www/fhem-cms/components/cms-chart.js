@@ -471,15 +471,7 @@ class FHEMCMSChart extends HTMLElement {
     try {
       const result = await this.services.logReadings(device, form.elements.source.value);
       if (request !== this.readingRequest) return;
-      this.fillReadings(result.readings, selected);
-      hint.textContent = result.readings.length
-        ? `Quelle: ${result.source === 'mixed' ? 'DbLog und FileLog' : SOURCES[result.source] || result.source}; ${result.readings.length} geloggte Readings gefunden.`
-        : 'Keine Daten zum Device vorhanden: keine geloggten Readings in der gewählten Quelle.';
-      if (result.warnings?.length) hint.textContent += ` ${result.warnings.join(' ')}`;
-      if (!result.readings.length) {
-        this.fillReadings([], '');
-        error.textContent = 'Keine Daten zum Device vorhanden.';
-      }
+      this.applyLoggedReadings(result, selected);
     } catch (failure) {
       if (request !== this.readingRequest) return;
       this.fillReadings([], '');
@@ -488,14 +480,36 @@ class FHEMCMSChart extends HTMLElement {
     }
   }
 
+  applyLoggedReadings(result, selected) {
+    const hint = this.shadowRoot.querySelector('[data-source-hint]');
+    const error = this.shadowRoot.querySelector('[data-error]');
+    this.fillReadings(result.readings, selected);
+    hint.textContent = result.readings.length
+      ? `Quelle: ${result.source === 'mixed' ? 'DbLog und FileLog' : SOURCES[result.source] || result.source}; ${result.readings.length} geloggte Readings gefunden.`
+      : 'Keine Daten zum Device vorhanden: keine geloggten Readings in der gewählten Quelle.';
+    if (result.warnings?.length) hint.textContent += ` ${result.warnings.join(' ')}`;
+    if (!result.readings.length) {
+      this.fillReadings([], '');
+      error.textContent = 'Keine Daten zum Device vorhanden.';
+    } else {
+      error.textContent = '';
+    }
+  }
+
   async pickDevice() {
     try {
-      const device = await openDevicePicker({ services: this.services, accept: () => true });
-      if (device) {
-        const form = this.shadowRoot.querySelector('[data-form]');
-        form.elements.device.value = device.name;
-        await this.loadReadings();
-      }
+      const form = this.shadowRoot.querySelector('[data-form]');
+      const selection = await openDevicePicker({services:this.services,
+        title:'Device und geloggtes Reading für das Diagramm wählen',
+        source:{kind:'reading',device:form.elements.device.value,value:form.elements.reading.value,
+          loadValues:async device => {
+            const result = await this.services.logReadings(device.name,form.elements.source.value);
+            return {values:result.readings,result};
+          }}});
+      if (!selection || !this.isConnected || !this.shadowRoot.querySelector('[data-dialog]').open) return;
+      this.readingRequest = (this.readingRequest || 0) + 1;
+      form.elements.device.value = selection.device;
+      this.applyLoggedReadings(selection.valueResult,selection.reading);
     } catch (error) {
       this.shadowRoot.querySelector('[data-error]').textContent = `Device-Auswahl fehlgeschlagen: ${error.message}`;
     }

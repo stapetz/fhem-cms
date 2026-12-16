@@ -66,6 +66,11 @@ Icons und Beschriftung bleiben eigene Widgeteinstellungen. Widgets mit mehreren
 oder fachlich eingeschränkten Quellen verwenden weiterhin ihre passende
 Auswahl, statt in einen generischen Ablauf gezwungen zu werden.
 
+Das Diagramm verwendet den gemeinsamen Picker ebenfalls für Device und
+Reading. Die Readings werden dabei aus der ausgewählten Logquelle geladen;
+Ladefehler oder fehlende Logdaten erlauben keine Übernahme. Der geladene
+Ergebnisdatensatz wird direkt angewendet, ohne eine zweite Log-Abfrage.
+
 ## Umsetzungshinweise
 
 - Die gemeinsamen Gruppenstile liegen in `www/fhem-cms/js/dialog-groups.js`.

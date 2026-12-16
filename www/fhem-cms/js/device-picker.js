@@ -91,8 +91,13 @@ export function openDevicePicker({ services, title = 'Device auswählen', accept
     let devices = [];
     let selectedDevice = null;
     let selectedValue = source?.value || '';
+    let sourceResult = null;
+    let sourceLoading = false;
+    let sourceLoadError = '';
+    let sourceRequest = 0;
     let done = false;
     const classifications = new Map();
+    const sourceCache = new Map();
     const errors = new Map();
     let remaining = 0;
     let warning = '';
@@ -108,6 +113,7 @@ export function openDevicePicker({ services, title = 'Device auswählen', accept
 
     const sourceValues = () => {
       if (!selectedDevice) return [];
+      if (source.loadValues) return sourceCache.get(selectedDevice.name)?.values || [];
       if (source.kind === 'reading') return Object.entries(selectedDevice.readings || {})
         .filter(([name]) => isValidName(name)).map(([name,value]) => ({name,
           detail:String(value ?? '').replace(/[\x00-\x1f\x7f]/g, ' ').slice(0, 160)}));
@@ -122,11 +128,55 @@ export function openDevicePicker({ services, title = 'Device auswählen', accept
       return entries;
     };
 
+    const loadSourceValues = async (device) => {
+      const request = ++sourceRequest;
+      const cached = sourceCache.get(device.name);
+      if (cached) {
+        sourceResult = cached.result;
+        sourceLoadError = '';
+        sourceLoading = false;
+        renderSource();
+        return;
+      }
+      sourceResult = null;
+      sourceLoadError = '';
+      sourceLoading = true;
+      renderSource();
+      try {
+        const result = await source.loadValues(device, candidateAbort.signal);
+        if (done || request !== sourceRequest) return;
+        const rawValues = Array.isArray(result) ? result : result?.values;
+        if (!Array.isArray(rawValues)) throw new Error('Quellenwerte sind ungültig');
+        const values = rawValues.flatMap(item => {
+          const entry = typeof item === 'string' ? {name:item,detail:''} : item;
+          return entry && isValidName(entry.name) ? [{name:entry.name,
+            detail:String(entry.detail ?? '').replace(/[\x00-\x1f\x7f]/g,' ').slice(0,160)}] : [];
+        });
+        sourceResult = Array.isArray(result) ? result : result.result ?? result;
+        sourceCache.set(device.name,{values,result:sourceResult});
+        sourceLoading = false;
+        renderSource();
+      } catch (error) {
+        if (done || request !== sourceRequest) return;
+        sourceLoadError = error?.message || 'Quellenwerte konnten nicht geladen werden';
+        sourceLoading = false;
+        renderSource();
+      }
+    };
+
     const renderSource = () => {
       if (!source) return;
       $('[data-selected-device]').textContent = selectedDevice
         ? `Device: ${selectedDevice.name}${selectedDevice.alias && selectedDevice.alias !== selectedDevice.name
           ? ` · ${selectedDevice.alias}` : ''}` : 'Kein Device gewählt';
+      if (sourceLoading || sourceLoadError) {
+        $('[data-source-values]').replaceChildren();
+        $('[data-source-info]').textContent = sourceLoading ? 'Werte werden geladen …'
+          : `Werte konnten nicht geladen werden: ${sourceLoadError}`;
+        $('[data-source-warning]').textContent = '';
+        $('[data-source-confirm]').disabled = true;
+        return;
+      }
       const values = sourceValues();
       const query = $('[data-source-value]').value.trim().toLowerCase();
       const matches = values.filter(item => `${item.name} ${item.detail}`.toLowerCase().includes(query))
@@ -209,9 +259,11 @@ export function openDevicePicker({ services, title = 'Device auswählen', accept
             selectedDevice = device;
             selectedValue = '';
             $('[data-source-value]').value = '';
+            sourceResult = null;
           }
           render();
-          renderSource();
+          if (source?.loadValues) void loadSourceValues(selectedDevice);
+          else renderSource();
           $('[data-source-value]').focus();
         });
         return row;
@@ -239,7 +291,7 @@ export function openDevicePicker({ services, title = 'Device auswählen', accept
     $('form').addEventListener('submit', (event) => {
       event.preventDefault();
       if (!source || $('[data-source-confirm]').disabled) return;
-      finish({device:selectedDevice.name, deviceInfo:selectedDevice,
+      finish({device:selectedDevice.name, deviceInfo:selectedDevice, valueResult:sourceResult,
         [source.kind === 'command' ? 'command' : 'reading']:selectedValue});
     });
     dialog.addEventListener('keydown', (event) => {
@@ -296,7 +348,8 @@ export function openDevicePicker({ services, title = 'Device auswählen', accept
         void worker();
       }
       render();
-      renderSource();
+      if (source?.loadValues && selectedDevice) void loadSourceValues(selectedDevice);
+      else renderSource();
     }, (error) => {
       if (done) return;
       $('[data-info]').textContent = `Geräteliste nicht verfügbar: ${error.message || 'Fehler'}`;
