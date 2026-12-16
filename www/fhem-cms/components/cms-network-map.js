@@ -406,8 +406,8 @@ export function matchFhemNetworkDevices(devices, fhemDevices) {
 function nodePositions(devices, availableWidth = BASE_VIEW.width) {
   const width = Math.max(320, Math.round(availableWidth));
   const cardWidth = 220;
-  const cardHeight = 92;
-  const horizontalGap = 24, rowPitch = 112, indent = 28;
+  const cardHeight = 108;
+  const horizontalGap = 24, rowPitch = 128, indent = 28;
   const byId = new Map(devices.map(device => [device.id,device]));
   const children = new Map();
   for (const device of devices) {
@@ -478,7 +478,7 @@ function nodePositions(devices, availableWidth = BASE_VIEW.width) {
       for (const item of items) {
         const child = positions.get(item.device.id);
         const device = item.device;
-        const connectionType = device.parentId ? device.connectionType : device.meshConnectionType;
+          const connectionType = device.parentId ? device.connectionType : device.meshConnectionType;
         branches.push({x1:railX,x2:child.x,y:child.y,connectionType});
       }
     }
@@ -612,6 +612,11 @@ export class FHEMCMSNetworkMap extends LitElement {
       gap:10px; background:var(--cms-backdrop,rgb(0 0 0 / .48)); color:var(--cms-text,#edf4ef); text-align:center; }
     .spinner { width:36px; height:36px; border:3px solid currentColor; border-right-color:transparent;
       border-radius:50%; animation:network-spin .8s linear infinite; }
+    .probe-overlay { position:absolute; inset:0; z-index:20; display:grid; place-content:center; justify-items:center;
+      gap:12px; padding:24px; background:var(--cms-backdrop,rgb(0 0 0 / .58)); color:var(--cms-text,#edf4ef);
+      text-align:center; }
+    .probe-overlay[hidden] { display:none; }
+    .probe-overlay p { max-width:32rem; margin:0; color:var(--cms-muted,#a5c9b2); }
     @keyframes network-spin { to { transform:rotate(360deg); } }
     @media (prefers-reduced-motion:reduce) { .spinner { animation-duration:2.4s; } }
     .empty { display:grid; flex:1; min-height:80px; place-content:center; gap:8px; padding:16px;
@@ -692,6 +697,8 @@ export class FHEMCMSNetworkMap extends LitElement {
     .node-dot { fill:var(--cms-muted,#a5c9b2); }
     .node-dot.state-online { fill:var(--cms-success,#30d158); }
     .node-dot.state-offline { fill:var(--cms-danger,#ff453a); }
+    .node-state { fill:var(--cms-muted,#a5c9b2); font-size:12px; text-anchor:end; }
+    .device-node rect[role=button]:focus-visible { stroke:var(--cms-accent,#64d2ff); stroke-width:4; }
     .edge { fill:none; stroke:var(--cms-frame,#7f8c84); stroke-width:2.5; stroke-linecap:round; stroke-linejoin:round; }
     .edge[data-trunk] { opacity:.55; }
     .edge[data-wlan] { stroke-dasharray:8 7; }
@@ -701,6 +708,9 @@ export class FHEMCMSNetworkMap extends LitElement {
     .node-name { fill:var(--cms-text,#edf4ef); font-size:18px; font-weight:600; }
     .node-meta { fill:var(--cms-muted,#a5c9b2); font-size:13px; }
     .node-service-icon { pointer-events:none; }
+    .node-service-link { pointer-events:auto; cursor:pointer; }
+    .node-service-link:focus-visible > g > rect { stroke:var(--cms-accent,#64d2ff); stroke-width:2; }
+    .node-service-link:hover [data-service-fallback] rect { stroke:var(--cms-accent,#64d2ff); }
     .node-service-fallback-text { fill:var(--cms-text,#edf4ef); font-size:8px; font-weight:700; text-anchor:middle; }
     .status { min-height:1.2em; margin:0; color:var(--cms-danger,#ff6961); }
     form { display:grid; gap:12px; }
@@ -1064,7 +1074,7 @@ export class FHEMCMSNetworkMap extends LitElement {
     this.appSearchTarget = '';
     this.deviceError = '';
     void this.#loadServiceIcons();
-    if (device.meshUid && device.meshOnly) void this.#loadRouterDeviceInfo(device.meshUid);
+    if (device.meshUid) void this.#loadRouterDeviceInfo(device.meshUid);
     void this.#loadFhemDevices();
     await this.updateComplete;
     const dialog = this.renderRoot.querySelector('[data-device-dialog]');
@@ -1585,15 +1595,16 @@ export class FHEMCMSNetworkMap extends LitElement {
         const detail = device.name === device.ip ? role : device.ip
           || (device.mac ? `${typeLabel ? `${typeLabel} · ` : ''}MAC …${device.mac.slice(-8)}`
             : typeLabel || 'IP unbekannt');
-        const nameLength = Math.max(12,Math.floor((point.width - 58) / 9));
+        const nameLength = Math.max(8,Math.floor((point.width - 100) / 10));
+        const nodeName = device.name.length > nameLength ? `${device.name.slice(0,nameLength - 1)}…` : device.name;
         const serviceIcons = [...new Map((device.services || []).map(service => [service.appType || service.id || service.name,service])).values()]
           .slice(0,point.width >= 220 ? 3 : 2).map(service => ({service,url:this.#iconUrl(service.appType)}));
         const stateLabel = STATE_LABELS[device.state];
-        const vendorRoom = Math.floor((point.width - 58 - (serviceIcons.length ? serviceIcons.length * 24 + 8 : 0)) / 7.2)
-          - stateLabel.length - 3;
+        const vendorRoom = Math.floor((point.width - 58 - (serviceIcons.length ? serviceIcons.length * 28 + 8 : 0)) / 7.2)
+          ;
         const vendor = device.vendor && vendorRoom >= 4 ? device.vendor.length > vendorRoom
           ? `${device.vendor.slice(0,vendorRoom - 1).trimEnd()}…` : device.vendor : '';
-        return svg`<g class="device-node" role="button" tabindex="0"
+        return svg`<g class="device-node" data-device-id=${device.id} role="button" tabindex="0"
           aria-label="Details für ${device.name}, ${STATE_LABELS[device.state]}${device.vendor ? `, Hersteller ${device.vendor}` : ''} öffnen"
           @click=${() => { if (!this.#panClickGuard && !this.#panController?.active) this.openDevice(device.id); }}
           @keydown=${event => {
@@ -1608,29 +1619,47 @@ export class FHEMCMSNetworkMap extends LitElement {
             if (pending) this.openDevice(device.id);
           }}
           @blur=${() => {this.#spaceNode = '';}}>
-          <rect class="node-card state-${device.state}" x=${point.x} y=${point.y - 46} width=${point.width} height="92" rx="16"></rect>
+          <rect class="node-card state-${device.state}" x=${point.x} y=${point.y - point.height / 2}
+            width=${point.width} height=${point.height} rx="16"></rect>
           <g class="role-icon" transform=${`translate(${point.x + 24} ${point.y - 13})`} aria-hidden="true">${roleGlyph(device.role)}</g>
-          <text class="node-name" x=${point.x + 42} y=${point.y - 10}>${device.name.slice(0,nameLength)}</text>
+          <text class="node-name" x=${point.x + 42} y=${point.y - 10}
+            textLength=${device.name.length > nameLength ? point.width - 100 : null}
+            lengthAdjust=${device.name.length > nameLength ? 'spacingAndGlyphs' : null}>${nodeName}</text>
           <text class="node-meta" x=${point.x + 42} y=${point.y + 16}>${detail}</text>
-          <circle class="node-dot state-${device.state}" cx=${point.x + 24} cy=${point.y + 35} r="5"></circle>
-          <text class="node-meta" data-node-state x=${point.x + 42} y=${point.y + 40}>${stateLabel}${vendor ? ` · ${vendor}` : ''}</text>
+          <text class="node-meta" data-node-vendor x=${point.x + 42} y=${point.y + 42}>${vendor}</text>
+          <text class="node-state" data-node-state x=${point.x + point.width - 24} y=${point.y - 27}>${stateLabel}</text>
+          <circle class="node-dot state-${device.state}" cx=${point.x + point.width - 12} cy=${point.y - 31} r="5"></circle>
+        </g>
           ${serviceIcons.map(({service,url},index) => {
-            const x = point.x + point.width - 14 - 24 * (index + 1);
-            const y = point.y + 20;
+            const x = point.x + point.width - 16 - 28 * (index + 1);
+            const y = point.y + 18;
             const abbreviation = (service.appType || service.name).replace(/[^A-Za-z0-9]/g,'').slice(0,2).toUpperCase() || '·';
-            return svg`<g class="node-service-icon" data-node-service-icon aria-label=${service.name}>
-              <title>${service.name}</title>
+            const externalOnly = !service.appType || service.appType === 'web';
+            return svg`<g class="node-service-icon node-service-link" data-node-service-icon data-device-id=${device.id}
+              role="link" tabindex="0"
+              aria-label="${service.name} öffnen" @pointerdown=${event => event.stopPropagation()}
+              @click=${event => {event.stopPropagation(); void this.#launchManualService(service);}}
+              @keydown=${event => {if (event.key === 'Enter' || event.key === ' ') {
+                event.preventDefault(); event.stopPropagation(); void this.#launchManualService(service);
+              }}}>
+              <title>${service.name} öffnen</title>
               ${url ? svg`<image class="node-logo" data-node-logo href=${url} aria-hidden="true"
-                x=${x} y=${y} width="20" height="20"
+                x=${x} y=${y} width="24" height="24"
                 @error=${() => {this.brokenIcons = new Set([...this.brokenIcons,url]);}}></image>`
                 : svg`<g data-service-fallback transform=${`translate(${x} ${y})`}>
-                  <rect x="0.5" y="0.5" width="19" height="19" rx="5" fill="var(--cms-surface-raised,#2a3b32)"
+                  <rect x="0.5" y="0.5" width="23" height="23" rx="6" fill="var(--cms-surface-raised,#2a3b32)"
                     stroke="var(--cms-frame,#43564a)"/>
-                  <text class="node-service-fallback-text" x="10" y="13">${abbreviation}</text>
+                  ${service.appType === 'omv' || service.appType === 'openmediavault' ? svg`<g class="node-service-fallback-glyph"
+                    fill="none" stroke="var(--cms-text,#edf4ef)" stroke-width="1.5" stroke-linecap="round">
+                    <rect x="5" y="5" width="14" height="5" rx="1"/><rect x="5" y="14" width="14" height="5" rx="1"/>
+                    <path d="M8 7.5h.1M8 16.5h.1M11 7.5h5M11 16.5h5"/></g>`
+                    : externalOnly ? svg`<path class="node-service-fallback-text" d="M6 18 18 6M9 6h9v9" fill="none"
+                    stroke="var(--cms-text,#edf4ef)" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>`
+                    : svg`<text class="node-service-fallback-text" x="12" y="15">${abbreviation}</text>`}
                 </g>`}
             </g>`;
           })}
-        </g>`;
+        `;
       })}
     </svg>`;
   }
@@ -1739,10 +1768,11 @@ export class FHEMCMSNetworkMap extends LitElement {
           const fhemMatch = this.fhemMatches[device.id];
           const canEdit = !device.meshOnly && this.services?.networkMapEditAllowed === true
             && typeof this.services?.updateNetworkDevice === 'function';
-          const connectionType = device.parentId ? device.connectionType : device.meshConnectionType;
+          const routerDetails = device.meshUid ? this.routerDeviceInfo[device.meshUid] : undefined;
+          const connectionType = device.parentId ? device.connectionType
+            : routerDetails?.deviceType || device.meshConnectionType;
           const connectionLabel = connectionType === 'lan' ? 'LAN' : connectionType === 'wlan' ? 'WLAN'
             : connectionType === 'plc' ? 'Powerline' : 'Verbindungstyp unbekannt';
-          const routerDetails = device.meshUid ? this.routerDeviceInfo[device.meshUid] : undefined;
           const canProbe = canEdit && Boolean(device.ip) && typeof this.services?.probeNetworkServices === 'function';
           const servicesDirty = JSON.stringify(this.editServices) !== JSON.stringify(device.services || []);
           const subtitle = [device.vendor,device.ip && device.ip !== device.name ? device.ip : '',
@@ -1799,6 +1829,16 @@ export class FHEMCMSNetworkMap extends LitElement {
                 ?disabled=${!this.editParentMac}
                 @change=${event => {this.editConnectionType = event.currentTarget.value;}}>
                 <option value="unknown">Unbekannt</option><option value="lan">LAN</option><option value="wlan">WLAN</option></select></label>
+              ${!this.editParentMac ? html`<p class="hint" data-connection-hint>${device.meshParentId
+                ? routerDetails?.pending ? 'FritzSmart-Mesh-Verbindung wird geladen …'
+                  : routerDetails?.deviceType ? `FritzSmart meldet ${routerDetails.deviceType.toUpperCase()} für diese Verbindung; die Routerzuordnung ist nicht manuell änderbar.`
+                    : routerDetails?.error || 'FritzSmart bestätigt den Parent, aber liefert keinen manuell auswählbaren Parent mit MAC.'
+                : 'Zuerst ein Gerät unter „Verbunden mit“ auswählen.'}</p>` : ''}
+              ${!this.editParentMac ? html`<p class="hint" data-connection-hint>${device.meshParentId
+                ? routerDetails?.pending ? 'FritzSmart-Mesh-Verbindung wird geladen …'
+                  : routerDetails?.deviceType ? `FritzSmart meldet ${routerDetails.deviceType.toUpperCase()} für diese Verbindung; die Routerzuordnung ist nicht manuell änderbar.`
+                    : routerDetails?.error || 'FritzSmart bestätigt den Parent, aber liefert keinen manuell auswählbaren Parent mit MAC.'
+                : 'Zuerst ein Gerät unter „Verbunden mit“ auswählen.'}</p>` : ''}
               </section>
               <section class="detail-card service-list" aria-labelledby="network-device-services">
                 <h4 id="network-device-services">Bestätigte Dienste</h4>
@@ -1873,7 +1913,12 @@ export class FHEMCMSNetworkMap extends LitElement {
               <button type="button" data-close-device-footer @click=${() => this.#closeDevice()}>Schließen</button>
               ${canEdit ? html`<button type="submit" ?disabled=${this.deviceSaving}>${this.deviceSaving ? 'Speichert …' : 'Speichern'}</button>` : ''}
             </footer>
-          </form>`;
+          </form>
+          <div class="probe-overlay" data-probe-overlay ?hidden=${!this.probing} role="status" aria-live="polite">
+            <span class="spinner" aria-hidden="true"></span>
+            <strong>Erkennung läuft …</strong>
+            <p>Die ausgewählten Web-UI-Adressen werden geprüft. Der Dialog bleibt offen.</p>
+          </div>`;
         })() : html`${this.#deviceHeader('Gerätedetails','')}
           <div class="detail-body"><p>Gerätedaten nicht verfügbar.</p></div>`}
       </dialog>

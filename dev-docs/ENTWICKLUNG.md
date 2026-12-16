@@ -24,6 +24,20 @@ Widgeteditor mit geprüfter Vorauswahl. Erst dessen Speichern ändert den
 Entwurf. Im Lesemodus bleibt der Hinweis informativ und bietet keine
 schreibende Aktion; mehrere Kandidaten erfordern eine Auswahl.
 
+Die FritzSmart-Mesh-Antwort wird auch für inventarisierte Geräte mit bestätigter
+Mesh-UID genutzt. Das gezielte `lanDeviceInfo` wird erst beim Öffnen der
+Gerätedetails für diese UID gelesen; bestätigte LAN-/WLAN-/Powerline-Typen
+erscheinen dann als Routerinformation. Ein Mesh-Parent ohne MAC kann nicht als
+manuelle MAC-Verbindung gespeichert werden; die Detailansicht erklärt diese
+Grenze und zeigt den vom Router gemeldeten Typ. Die Web-UI-Erkennung zeigt
+während der nutzerinitiierten Probe einen zentrierten Spinner im Gerätedialog.
+Bestätigte Diensteinträge auf einer Kachel sind direkte Links und verwenden den
+konfigurierten sicheren Startmodus. Ein lokales Logo wird bevorzugt; ohne Asset
+erscheint ein lokales App-Typ-Symbol, für reine Web-URLs ein Absprungsymbol.
+Externe Logos werden nur über die bestehende ausdrückliche Freigabe geladen.
+Statuswort und Statuspunkt stehen oben rechts, lange Namen werden gekürzt und
+die Karten sind höher, damit Inhalte in ihrer Fläche bleiben.
+
 Die Netzwerkkarte ist ein FCUI-Widget ohne FHEM-Geraetebefehle. Sie nimmt das versionierte
 `network.json`-Geräteobjekt an; die Vorschau markiert ihre Beispieldaten, echte
 Livekarten zeigen ohne Inventardaten einen Leerzustand. Karte, Zoom und Status

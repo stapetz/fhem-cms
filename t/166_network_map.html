@@ -241,6 +241,29 @@ try {
   const firstDeviceName = mapPreviewSvg.querySelector('.node-name').textContent;
   check(!mapPreviewSvg.querySelector('.node-meta').textContent.includes(firstDeviceName),
     'does not repeat an IP when it is already used as the device name');
+  const serviceIconMap = document.createElement('cms-network-map');
+  serviceIconMap.config = {id:'service-icons',type:'network-map'};
+  serviceIconMap.data = {status:'done',devices:{'AA:02:00:00:00:01':{mac:'AA:02:00:00:00:01',
+    ip:'192.168.1.50',hostname:'omv.fritz.box',role:'server',state:'online',services:[
+      {id:'omv-web',name:'OpenMediaVault',url:'http://192.168.1.50/',appType:'omv',confirmed:true,openMode:'tab'}]}}};
+  let serviceIconOpen;
+  serviceIconMap.services = {getServiceIcons:async()=>({external:false,folder:'device-icons',icons:{},missing:[],pending:[],catalog:[]}),
+    serviceIconUrl:()=>{throw new Error('No external icon');}};
+  document.body.append(serviceIconMap);
+  await serviceIconMap.updateComplete;
+  await settle();
+  const omvMarker = serviceIconMap.shadowRoot.querySelector('[data-node-service-icon]');
+  check(omvMarker?.querySelector('[data-service-fallback] .node-service-fallback-glyph')
+    && omvMarker.getAttribute('aria-label') === 'OpenMediaVault öffnen',
+  'shows a local NAS symbol and accessible name for OpenMediaVault without a downloaded logo');
+  const previousServiceOpen = window.open;
+  window.open = (url,target,features) => {serviceIconOpen = {url,target,features}; return null;};
+  omvMarker.dispatchEvent(new MouseEvent('click',{bubbles:true,composed:true}));
+  window.open = previousServiceOpen;
+  check(serviceIconOpen?.url === 'http://192.168.1.50/' && serviceIconOpen.target === '_blank'
+    && serviceIconOpen.features.includes('noopener'),
+  'the OpenMediaVault symbol opens its confirmed URL in the configured tab mode');
+  serviceIconMap.remove();
   await settle();
   const routerInfo = map.shadowRoot.querySelector('[data-router-info]');
   check(Boolean(routerInfo) && !map.shadowRoot.querySelector('.router-prompt'),
@@ -357,6 +380,8 @@ try {
   let fhemListCalls = 0;
   let savedDevice;
   const probeCalls = [];
+  const routerInfoCalls = [];
+  let finishProbe;
   let ouiCalls = 0;
   const iconCacheCalls = [];
   const iconHref = slug => `media/${[...slug].map(char => char.charCodeAt(0).toString(16)).join('').padEnd(32,'0').slice(0,32)}.${slug === 'shelly' ? 'png' : 'svg'}`;
@@ -373,9 +398,12 @@ try {
     },
     getFritzSmartDevices:async () => [{name:'FritzBox_Smart',host:'192.168.1.1'}],
     getFritzSmartMesh:async sourceDevice => ({sourceDevice,sourceHost:'192.168.1.1',html:meshHtml}),
-      getFritzSmartLanDeviceInfo:async (sourceDevice,uid) => uid === 'landevice4'
-        ? {uid,mac:'30:D3:2D:49:09:4B',ip:'',name:'Powerlan-Keller',deviceType:'plc',state:['ACTIVE']}
-        : {uid,mac:'FA:CE:00:49:09:4B',ip:'',name:'Switch',deviceType:'lan',state:['ACTIVE']},
+      getFritzSmartLanDeviceInfo:async (sourceDevice,uid) => {
+        routerInfoCalls.push(uid);
+        return uid === 'landevice4'
+          ? {uid,mac:'30:D3:2D:49:09:4B',ip:'',name:'Powerlan-Keller',deviceType:'plc',state:['ACTIVE']}
+          : {uid,mac:'FA:CE:00:49:09:4B',ip:'',name:'Switch',deviceType:'lan',state:['ACTIVE']};
+      },
     updateNetworkDevice:async update => {
       savedDevice = structuredClone(update);
       return {...editorMap.data,devices:{...editorMap.data.devices,[update.mac]:{...editorMap.data.devices[update.mac],...update}}};
@@ -383,12 +411,13 @@ try {
     probeNetworkServices:async (mac,options) => {
       probeCalls.push({mac,options:structuredClone(options)});
       const current = editorMap.data.devices[mac];
-      return {...editorMap.data,probe:{status:'done',token:'c'.repeat(64),found:2,added:2},
+      const result = {...editorMap.data,probe:{status:'done',token:'c'.repeat(64),found:2,added:2},
         devices:{...editorMap.data.devices,[mac]:{...current,services:[...(current.services || []),
           {id:'tcp_80',name:'Shelly Küche',url:'http://192.168.1.10:80',openMode:'smart',confirmed:true,
             appType:'shelly',serverSoftware:'nginx',embeddable:false,faviconUrl:'http://192.168.1.10:80/favicon.ico'},
           {id:'tcp_8083',name:'FHEM',url:'http://192.168.1.10:8083',openMode:'smart',confirmed:true,
             appType:'fhem',embeddable:true}]}}};
+      return new Promise(resolve => {finishProbe = () => resolve(result);});
     },
     updateOuiDb:async () => {
       ouiCalls++;
@@ -427,6 +456,12 @@ try {
     && deviceDialog.textContent.includes('Geräterolle') && deviceDialog.textContent.includes('Server')
     && deviceDialog.textContent.includes('FHEM_Server') && fhemListCalls === 1 && !savedDevice,
   'details show the exact read-only FHEM match without persisting an association');
+  await until(() => routerInfoCalls.includes('landevice2') && deviceDialog.textContent.includes('LAN-Gerät'));
+  check(deviceDialog.textContent.includes('FRITZ!Box Mesh') && deviceDialog.textContent.includes('LAN-Gerät'),
+    'loads and displays FritzSmart link type for an inventory-matched Mesh UID');
+  check(routerInfoCalls.includes('landevice2')
+    && deviceDialog.querySelector('.device-details').textContent.includes('LAN-Gerät'),
+  'loads and displays FritzSmart link type for an inventory-matched Mesh UID');
   deviceDialog.querySelector('[name=customName]').value = 'Home server';
   deviceDialog.querySelector('[name=customName]').dispatchEvent(new Event('input',{bubbles:true}));
   deviceDialog.querySelector('[name=connectionType]').value = 'wlan';
@@ -634,6 +669,26 @@ try {
   await setProbeField('probeUrl','');
   await setProbeField('probePorts','80, 8083');
   probeButton.click();
+  await editorMap.updateComplete;
+  const probeOverlay = probeDialog.querySelector('[data-probe-overlay]');
+  const probeSpinner = probeOverlay.querySelector('.spinner').getBoundingClientRect();
+  const activeDialogBounds = probeDialog.getBoundingClientRect();
+  const overlayBounds = probeOverlay.getBoundingClientRect();
+  const contentBounds = [...probeOverlay.children].map(element => element.getBoundingClientRect());
+  const contentBox = {left:Math.min(...contentBounds.map(rect => rect.left)),
+    right:Math.max(...contentBounds.map(rect => rect.right)),top:Math.min(...contentBounds.map(rect => rect.top)),
+    bottom:Math.max(...contentBounds.map(rect => rect.bottom))};
+  const centeredContent = Math.abs((contentBox.left + contentBox.right) / 2
+      - activeDialogBounds.x - activeDialogBounds.width / 2) < 3
+    && Math.abs((contentBox.top + contentBox.bottom) / 2
+      - activeDialogBounds.y - activeDialogBounds.height / 2) < 3;
+  check(!probeOverlay.hidden && probeButton.getAttribute('aria-busy') === 'true'
+    && probeSpinner.width >= 30 && centeredContent,
+  `shows a centered spinner overlay while service detection is running: ${JSON.stringify({
+    hidden:probeOverlay.hidden,buttonBusy:probeButton.getAttribute('aria-busy'),dialog:activeDialogBounds.toJSON(),
+    overlay:overlayBounds.toJSON(),spinner:probeSpinner.toJSON(),contentBox,centeredContent,
+  })}`);
+  finishProbe();
   await settle();
   await editorMap.updateComplete;
   check(probeCalls.length === 1 && probeCalls[0].mac === 'AA:00:00:00:00:02'
@@ -695,16 +750,36 @@ try {
     'shows cached service logos on the map node and drops a logo that fails to load');
   const homeServerNode = [...editorMap.shadowRoot.querySelectorAll('.device-node')]
     .find(node => node.querySelector('.node-name')?.textContent === 'Home server');
+  const homeServerServices = [...editorMap.shadowRoot.querySelectorAll('[data-node-service-icon]')]
+    .filter(icon => icon.dataset.deviceId === homeServerNode?.dataset.deviceId);
   const loadedIcons = editorMap.serviceIcons;
   editorMap.serviceIcons = {...loadedIcons,external:false,icons:{},missing:[],pending:[],catalog:[]};
   await editorMap.updateComplete;
-  check(homeServerNode?.querySelectorAll('[data-node-service-icon]').length === 2
-    && homeServerNode.querySelectorAll('[data-service-fallback]').length === 2
-    && [...homeServerNode.querySelectorAll('.node-service-fallback-text')].map(text => text.textContent).sort().join(',') === 'FH,SH'
-    && [...homeServerNode.querySelectorAll('[data-node-service-icon]')].some(icon => icon.getAttribute('aria-label') === 'Shelly Küche'),
+  check(homeServerServices.length === 2
+    && homeServerServices.every(icon => icon.querySelector('[data-service-fallback]'))
+    && homeServerServices.map(icon => icon.querySelector('.node-service-fallback-text')?.textContent).sort().join(',') === 'FH,SH'
+    && homeServerServices.some(icon => icon.getAttribute('aria-label') === 'Shelly Küche öffnen'),
   'shows a service-specific local marker and accessible name when no logo asset is available');
   editorMap.serviceIcons = loadedIcons;
   await editorMap.updateComplete;
+  const homeServerMac = 'AA:00:00:00:00:02';
+  const configuredUrl = `${location.origin}${location.pathname}`;
+  const servicesWithTabMode = editorMap.data.devices[homeServerMac].services.map(service => service.id === 'tcp_8083'
+    ? {...service,url:configuredUrl,openMode:'tab'} : service);
+  editorMap.data = {...editorMap.data,devices:{...editorMap.data.devices,[homeServerMac]:{
+    ...editorMap.data.devices[homeServerMac],services:servicesWithTabMode}}};
+  await editorMap.updateComplete;
+  const fhemServiceLink = [...editorMap.shadowRoot.querySelectorAll('[data-node-service-icon]')]
+    .find(icon => icon.dataset.deviceId === homeServerNode?.dataset.deviceId
+      && icon.getAttribute('aria-label') === 'FHEM öffnen');
+  const previousWindowOpen = window.open;
+  let markerOpen;
+  window.open = (url,target,features) => {markerOpen = {url,target,features}; return null;};
+  fhemServiceLink.dispatchEvent(new MouseEvent('click',{bubbles:true,composed:true}));
+  window.open = previousWindowOpen;
+  check(markerOpen?.url === configuredUrl && markerOpen.target === '_blank'
+    && markerOpen.features.includes('noopener') && !editorMap.shadowRoot.querySelector('[data-device-dialog]').open,
+  'service marker opens its configured mode without opening device details');
   const ouiButton = editorMap.shadowRoot.querySelector('[data-update-oui]');
   check(ouiButton && !ouiButton.disabled && ouiButton.getAttribute('aria-label') === 'Hersteller-DB aktualisieren'
     && ouiButton.title.includes('Wireshark') && ouiButton.getBoundingClientRect().height >= 47.5
@@ -1136,6 +1211,7 @@ try {
   vendorMap.style.cssText = 'display:block;width:760px;height:560px';
   vendorMap.config = {id:'vendors',type:'network-map',subnet:'192.168.3.0/24'};
   const longVendor = 'AVM Audiovisuelles Marketing und Computersysteme GmbH';
+  const longDeviceName = '2802061d-cf88-4f93-ba17-7664b2194829';
   vendorMap.data = {status:'done',devices:{
     'AA:00:00:00:01:01':{mac:'AA:00:00:00:01:01',hostname:'router',ip:'192.168.3.1',role:'gateway',online:true},
     'AA:00:00:00:01:02':{mac:'AA:00:00:00:01:02',hostname:'pi',ip:'192.168.3.2',role:'server',roleSource:'oui',
@@ -1145,6 +1221,7 @@ try {
     'AA:00:00:00:01:04':{mac:'AA:00:00:00:01:04',hostname:'repeater',ip:'192.168.3.4',role:'ap',roleSource:'manual',
       vendor:longVendor,online:true},
     'AA:00:00:00:01:05':{mac:'AA:00:00:00:01:05',hostname:'phone',ip:'192.168.3.5',role:'unknown'},
+    'AA:00:00:00:01:06':{mac:'AA:00:00:00:01:06',hostname:longDeviceName,ip:'192.168.3.6',role:'unknown'},
   }};
   vendorMap.services = {networkMapScanAllowed:false,networkMapEditAllowed:true,listAllDevices:async () => []};
   document.body.append(vendorMap);
@@ -1152,18 +1229,31 @@ try {
   await settle();
   const vendorNode = name => vendorMap.shadowRoot.querySelector(`.device-node[aria-label*="Details für ${name}"]`);
   const stateText = name => vendorNode(name).querySelector('[data-node-state]');
-  check(stateText('pi').textContent === 'Online · Raspberry Pi' && stateText('phone').textContent === 'Unbekannt'
+  const vendorText = name => vendorNode(name).querySelector('[data-node-vendor]');
+  check(stateText('pi').textContent === 'Online' && vendorText('pi').textContent === 'Raspberry Pi'
+    && stateText('phone').textContent === 'Unbekannt'
     && vendorNode('pi').getAttribute('aria-label').includes('Hersteller Raspberry Pi'),
-    'device tiles show the vendor next to the state when it is known');
-  const longText = stateText('repeater');
+    'device tiles show status at the upper right and vendor separately');
+  const stateBounds = stateText('pi').getBBox();
+  const statusDot = vendorNode('pi').querySelector('.node-dot').getBBox();
+  check(stateBounds.y < Number(vendorNode('pi').querySelector('.node-name').getAttribute('y'))
+    && statusDot.x > stateBounds.x + stateBounds.width,
+  'status text is placed left of its upper-right status dot');
+  const longText = vendorText('repeater');
   const repeaterCard = vendorNode('repeater').querySelector('.node-card');
-  check(longText.textContent.startsWith('Online · AVM Audio') && longText.textContent.endsWith('…')
+  check(longText.textContent.startsWith('AVM Audio') && longText.textContent.endsWith('…')
     && longText.getComputedTextLength() <= Number(repeaterCard.getAttribute('width')) - 50
     && vendorNode('repeater').getAttribute('aria-label').includes(longVendor),
     'a long vendor name is shortened to the tile while the full name stays accessible');
+  const longNameNode = vendorNode(longDeviceName);
+  check(longNameNode.querySelector('.node-name').textContent.endsWith('…')
+    && longNameNode.querySelector('.node-name').getComputedTextLength()
+      <= Number(longNameNode.querySelector('.node-card').getAttribute('width')) - 100,
+  'a long device name is truncated before it can escape its card');
   const sectionLabels = [...vendorMap.shadowRoot.querySelectorAll('.section-label')].map(label => label.textContent);
   const cardY = name => Number(vendorNode(name).querySelector('.node-card').getAttribute('y'));
-  check(sectionLabels.some(label => label === 'Weitere Geräte ohne bestätigten Parent (3)')
+  check(Number(repeaterCard.getAttribute('height')) === 108
+    && sectionLabels.some(label => label === 'Weitere Geräte ohne bestätigten Parent (4)')
     && cardY('hmlan') > cardY('pi') && cardY('hmlan') === cardY('repeater'),
     'a gateway role that is only suggested by the vendor list is not shown as a confirmed network root');
   await vendorMap.openDevice('AA:00:00:00:01:03');
