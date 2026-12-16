@@ -17,7 +17,7 @@ Aktuelle Anforderungen, Akzeptanz und Status stehen im verknüpften GitHub-Issue
 **Aufgaben**
 
 - [x] MVP-Funktionen und explizite Nicht-Ziele bestätigen.
-- [x] FHEM 6.5 als Mindest-Baseline für Integrationstests bestätigen und Testprozedur gegen die stabile Releaseversion dokumentieren.
+- [x] Die Integration gegen die tatsächlich verwendete stabile FHEM-/FHEMWEB-Version testen und dokumentieren.
 - [x] Browsermatrix für Windows, macOS, Linux, Android und iOS festlegen: Edge, Chrome, Firefox und Safari auf den jeweils verfügbaren Kombinationen.
 - [x] Mindestversionen auf aktuelle und vorherige stabile Hauptversion festlegen. Konkrete Phone-/Tablet-Referenzgeräte werden vor der MVP-Abnahme in S10 protokolliert.
 - [x] Mobile-First-Abnahmekriterien für Phone, Tablet und Desktop festlegen.
@@ -27,7 +27,7 @@ Aktuelle Anforderungen, Akzeptanz und Status stehen im verknüpften GitHub-Issue
 **Akzeptanzkriterien**
 
 - MVP-Umfang, Nicht-Ziele und Zielumgebung stehen in `ENTWICKLUNG.md`.
-- FHEM 6.5 oder eine neuere stabile Version ist als unterstützte Baseline festgehalten; der unterstützte Browser-/Betriebssystemumfang und die Browser-Mindestversionen sind dokumentiert.
+- Eine laufende stabile FHEM-/FHEMWEB-Umgebung ist die unterstützte Integrationsebene; der unterstützte Browser-/Betriebssystemumfang und die Browser-Mindestversionen sind dokumentiert.
 - Phone-, Tablet- und Desktop-Ansichten sind Teil der Abnahmematrix und werden Mobile-First geprüft; konkrete Modelle werden mit den S10-Abnahmetests festgehalten.
 - Leistungsziele und Messmethode stehen in `ENTWICKLUNG.md`; Browser-/Gerätekombinationen und Ergebnisse werden bei der S10-Abnahme protokolliert.
 
@@ -45,7 +45,7 @@ Aktuelle Anforderungen, Akzeptanz und Status stehen im verknüpften GitHub-Issue
 - [x] FHEMWEB-Inform via WebSocket und HTTP-Langpoll anhand des aktuellen FHEM-Quellcodes vergleichen; Grenzen und offene Laufzeit-/Berechtigungsprüfung dokumentieren.
 - [x] Einen temporären Read-only-Machbarkeitsprototyp erstellen, ausführen und nach dem Test wieder entfernen.
 - [x] Die WebSocket-Verbindung aus FHEMWEB sowie `on`-/`off`-Statusänderungen in der FHEM-Instanz des Entwicklers prüfen.
-- [ ] Die genaue FHEM-Version festhalten und den Initialstatus, FHEM-6.5-Kompatibilität sowie Geräte-/Reading-Berechtigungen und unberechtigte Verbindungen prüfen.
+- [ ] Die genaue FHEM-/FHEMWEB-Version festhalten und den Initialstatus, Geräte-/Reading-Berechtigungen und unberechtigte Verbindungen prüfen.
 - [ ] Gewählte Architektur und verworfene Alternativen nach dem Machbarkeitsnachweis mit Begründung in `ENTWICKLUNG.md` festhalten.
 
 **Akzeptanzkriterien**

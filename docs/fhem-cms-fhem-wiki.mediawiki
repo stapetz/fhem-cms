@@ -59,7 +59,8 @@ __TOC__
 
 == Voraussetzungen und Sicherheit ==
 
-* FHEM 6.5 oder neuer, ein laufendes FHEMWEB und ein aktueller Browser.
+* Eine laufende FHEM-Installation mit FHEMWEB und ein aktueller Browser.
+* fhem-cms arbeitet direkt in dieser FHEM-/FHEMWEB-Umgebung. Keine zusätzliche Datenbank, kein eigener Webserver und kein weiterer Node-/Backend-Server sind erforderlich.
 * Schreibrechte des FHEM-Benutzers für die CMS-Daten und Medien.
 * Für historische Diagramme bereits aufgezeichnete numerische Readings in DbLog oder FileLog.
 

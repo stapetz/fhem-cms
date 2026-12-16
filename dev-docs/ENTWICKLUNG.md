@@ -6084,11 +6084,11 @@ Um das Projekt zukunftssicher und für die Community hochgradig attraktiv zu ges
 * **CSS / Layout:** CSS Grid und Flexbox für ein vollständig responsives Design (Mobile-First-Ansatz). Verwendung von CSS Custom Properties (Variables) für einfaches Theme-Management.
 * **Konfigurationsformat:** Speicherung von Seitenstrukturen und Layouts als **JSON**. Das macht die Verwaltung im Hintergrund flexibler als pures HTML.
 
-### Unterstützte FHEM-Version
+### Unterstützte FHEM-Umgebung
 
-Zum Stand **31.10.2026** ist **FHEM 6.5** die aktuelle stabile Veröffentlichung (veröffentlicht am 24.10.2026). fhem-cms setzt mindestens FHEM 6.5 voraus. Die Kompatibilität ist gegen die aktuelle stabile FHEM-Version zu prüfen; konkrete Tests gegen Entwicklungs-/Nightly-Stände sind optional und separat zu dokumentieren.
+fhem-cms integriert sich direkt in eine laufende FHEM-/FHEMWEB-Umgebung. Keine feste Mindestversion wird aus der Oberfläche oder Dokumentation abgeleitet; die Kompatibilität wird gegen die tatsächlich verwendete stabile FHEM-/FHEMWEB-Version geprüft. Entwicklungs-/Nightly-Stände sind optional und separat zu dokumentieren.
 
-Quelle: [Offizielle FHEM-Seite und Downloadbereich](https://fhem.de/) (abgerufen am 31.10.2026).
+Quelle: [Offizielle FHEM-Seite und Downloadbereich](https://fhem.de/).
 
 ---
 
@@ -6161,7 +6161,7 @@ Issues bearbeitet und nach Beschluss hier festgehalten.
 
   Die gemeinsamen Ressourcen werden nicht pro Device dupliziert. Das Device-Verzeichnis verwendet exakt den FHEM-Devicenamen und enthält einen Bootstrap-Einstiegspunkt `index.html`. Unterschiedliche CMS-Inhalte werden innerhalb des Devices als Seiten modelliert und über die Navigation verknüpft; ein weiteres CMS-Device erhält einen eigenen Ordner und Einstiegspunkt. `get <device> url` gibt die URL zu dieser `index.html` zurück. Das Löschen der Device-Definition entfernt keine Dateien; Datenbereinigung darf nur über eine separate, ausdrücklich ausgelöste Funktion erfolgen.
 - **Datenzugriff:** der Browser erhält nur Daten, für die die jeweilige FHEM-Sitzung berechtigt ist. Abonnements sollen auf benötigte Geräte/Readings begrenzt und bei Seitenwechsel oder Verbindungsende aufgeräumt werden.
-- **Noch offen:** die abschliessende Wahl des Ereignistransports, die JSON-API, Berechtigungsprüfung, sichere Slug-/Kollisionsstrategie und der Lebenszyklus der gerätebezogenen HTML-Einstiegsdatei sowie der CMS-Inhaltsseiten. Die Mindestversion ist FHEM 6.5; Tests gegen diese Baseline bleiben Teil der Integrationsprüfung.
+- **Noch offen:** die abschliessende Wahl des Ereignistransports, die JSON-API, Berechtigungsprüfung, sichere Slug-/Kollisionsstrategie und der Lebenszyklus der gerätebezogenen HTML-Einstiegsdatei sowie der CMS-Inhaltsseiten. Die Integrationsprüfung erfolgt gegen die tatsächlich verwendete laufende FHEM-/FHEMWEB-Umgebung.
 - Ein eigener WebSocket-Server und ein zusätzlicher REST-Endpunkt sind nicht als verbindliche Architektur beschlossen. Vor einer Entscheidung ist ein Machbarkeitsnachweis zu erstellen und hinsichtlich Abhängigkeiten, Berechtigungen und Serverlast zu bewerten.
 - Backend und Frontend kommunizieren mit JSON. Die bereits gesetzten Leitplanken sind Perl/FHEM, Standard Web Components, CSS Grid/Flexbox, CSS Custom Properties und JSON-Konfigurationen.
 
@@ -6171,13 +6171,13 @@ Die aktuelle FHEMWEB-Implementierung kennt für `longpoll` die Werte `0`, `1` un
 
 Ohne numerischen `since`-Wert verwendet FHEMWEB standardmässig `time()-5` und liefert initial nur Statuswerte mit einem neueren Änderungszeitpunkt. Ein Client kann mit `since=0` ältere Statuswerte anfordern; ob das für alle benötigten Readings und den Reconnect des CMS genügt, muss der Machbarkeitstest zeigen.
 
-**Arbeitskandidat, noch keine Architekturentscheidung:** FHEMWEB-`inform` als Ereigniskanal, WebSocket bevorzugt und HTTP-Langpoll als Fallback; ein eigener Ereignisserver wäre dafür zunächst nicht erforderlich. Snapshot und CMS-Konfiguration benötigen einen separat zu prüfenden JSON-Zugriff. Authentifizierung, CSRF, Geräte-/Reading-Berechtigungen und das Verhalten auf FHEM 6.5 sind vor Freigabe mit einem Machbarkeitsnachweis zu validieren (S02/S03). Bis dahin werden keine produktive API und kein eigener Ereignisserver implementiert.
+**Arbeitskandidat, noch keine Architekturentscheidung:** FHEMWEB-`inform` als Ereigniskanal, WebSocket bevorzugt und HTTP-Langpoll als Fallback; ein eigener Ereignisserver wäre dafür zunächst nicht erforderlich. Snapshot und CMS-Konfiguration benötigen einen separat zu prüfenden JSON-Zugriff. Authentifizierung, CSRF und Geräte-/Reading-Berechtigungen in der tatsächlich verwendeten FHEM-/FHEMWEB-Umgebung sind vor Freigabe mit einem Machbarkeitsnachweis zu validieren (S02/S03). Bis dahin werden keine produktive API und kein eigener Ereignisserver implementiert.
 
 Ein temporärer Read-only-Prototyp hat in der FHEM-Instanz des Entwicklers eine WebSocket-Verbindung aus FHEMWEB sowie die Statusänderungen `on` und `off` eines Dummy-Devices bestätigt. Die Testseite wurde nach dem Versuch aus dem Repository entfernt und wird nicht als Produktdatei ausgeliefert. Temporäre Dummy-Devices sind nach einem Test wieder zu löschen. Die genaue FHEM-Version, ein vollständiger Initial-Snapshot und die Abgrenzung von Geräte-/Reading-Berechtigungen sind noch zu prüfen. Das erfolgreiche Öffnen aus einer angemeldeten Oberfläche allein belegt noch keine Autorisierungstests.
 
 Für weitere UI- und Funktionstests darf der integrierte Browser auf eine vom Entwickler ausdrücklich benannte Testinstanz zugreifen, sofern diese aus der Browserumgebung erreichbar ist. Tests sind standardmässig lesend; Änderungen an FHEM-Geräten oder CMS-Inhalten brauchen eine ausdrückliche Freigabe. Die konkreten Zugriffsregeln stehen in [copilot-instructions.md](../.github/copilot-instructions.md).
 
-Quellen zur Vorprüfung: [FHEMWEB-Modul](https://github.com/fhem/fhem-mirror/blob/main/fhem/FHEM/01_FHEMWEB.pm) und [FHEM-Webfrontend](https://github.com/fhem/fhem-mirror/blob/main/fhem/www/pgm2/fhemweb.js). Die Prüfung des aktuellen Quellstands ersetzt keinen Laufzeittest gegen die unterstützte FHEM-6.5-Baseline.
+Quellen zur Vorprüfung: [FHEMWEB-Modul](https://github.com/fhem/fhem-mirror/blob/main/fhem/FHEM/01_FHEMWEB.pm) und [FHEM-Webfrontend](https://github.com/fhem/fhem-mirror/blob/main/fhem/www/pgm2/fhemweb.js). Die Prüfung des aktuellen Quellstands ersetzt keinen Laufzeittest gegen die tatsächlich verwendete laufende FHEM-/FHEMWEB-Umgebung.
 
 ### Binding, Widgets und Konfigurationsdaten
 
@@ -6223,7 +6223,7 @@ Gespeicherte Seiten und Layouts sind JSON-Daten und kein ausführbares HTML. Die
 
 ### Nicht-funktionale Anforderungen und Messbarkeit
 
-- **Referenzumgebung:** FHEM 6.5 auf dem vorhandenen FHEM-System. Phone- und Tablet-Referenzmodelle werden vor der MVP-Abnahme in S10 festgehalten; sie blockieren nicht die Architekturprüfung.
+- **Referenzumgebung:** eine laufende, ausdrücklich benannte FHEM-/FHEMWEB-Installation. Phone- und Tablet-Referenzmodelle werden vor der MVP-Abnahme in S10 festgehalten; sie blockieren nicht die Architekturprüfung.
 - **Browsermatrix:** jeweils aktuelle und vorherige stabile Hauptversion, bestimmt zum Zeitpunkt des Tests. Zu prüfen sind Edge, Chrome und Firefox auf Windows, macOS, Linux, Android und iOS sowie Safari auf macOS und iOS, soweit die jeweilige Browser-App auf der Plattform verfügbar ist.
 - **Mobile First:** Layout und Interaktionen werden zuerst für kleine Smartphone-Bildschirme entworfen und anschliessend für Tablets und Desktop erweitert. Phone-, Tablet- und Desktop-Ansichten sind Teil der Abnahme. Auf Phone-Breite darf kein horizontales Seiten-Scrolling erforderlich sein; Kernaktionen müssen mit Touch und Tastatur erreichbar sein und sichtbaren Tastaturfokus bieten. Touch-Ziele sind mindestens 48 × 48 CSS-Pixel gross (siehe Styleguide).
 - **Bedienung:** responsive Darstellung für Wandtablet, Phone, Tablet und Desktop. Kernabläufe müssen auf den festgelegten Browser-/Betriebssystemkombinationen geprüft werden.
@@ -6281,7 +6281,7 @@ Die konkreten, abhängigen Stories und ihre Akzeptanzkriterien stehen in der [St
 
 ### Lokaler Test mit einem FHEM-Device
 
-Für den ersten manuellen Test FHEM 6.5 oder neuer verwenden:
+Für den ersten manuellen Test eine laufende FHEM-/FHEMWEB-Umgebung verwenden:
 
 1. Entwicklungsquelle einmalig registrieren: `update add https://raw.githubusercontent.com/stapetz/fhem-cms/dev/controls_fhem-cms.txt`.
 2. Repository-Dateien gemeinsam aktualisieren: `update all https://raw.githubusercontent.com/stapetz/fhem-cms/dev/controls_fhem-cms.txt`.
@@ -6311,7 +6311,7 @@ Das Testfrontend bestätigt die Anlage und zeigt den Device-Namen. Eine JSON-API
 - Konfiguration: `get <CMS> config|backups` und `set <CMS> config <Base64-JSON>|restore <Backup>` des Moduls. Der Dialog der Kachel wählt das Device über ein Popup mit Name, Alias, Typ, Raum und „Kanal von“ aus der Geräteliste (`TYPE=MAX` und `TYPE=CUL_HM`). Die Suche läuft über alle Spalten, zusätzlich hat jede Spalte ein eigenes Filterfeld. Wird ein Kanal gewählt, übernimmt der Dialog sein Hauptdevice (Internal `device`). Gespeichert wird immer das Hauptdevice.
 
   Readings werden über das Hauptdevice und seine Kanäle gesucht (z. B. `th_kueche`, `th_kueche_Weather`, `th_kueche_Climate`). Die Kachel lädt dafür `jsonlist2 <device>,device=<device>`, abonniert auch die Kanäle per WebSocket und nimmt je Reading-Name den ersten Treffer (zuerst Hauptdevice, dann Kanäle alphabetisch). Der Dialog zeigt bei Readings aus einem Kanal dessen Namen an. Den Set-Befehl für den Sollwert erhält das Device, aus dem das Soll-Reading stammt. Die Konfiguration bleibt unverändert (`readings` enthält nur Reading-Namen).
-- Noch offen: Verhalten bei fehlenden Rechten, FHEM-6.5-Kompatibilität, mehrere Seiten, eigene Widget-Pakete mit Konfigurationsschema.
+- Noch offen: Verhalten bei fehlenden Rechten, mehrere Seiten, eigene Widget-Pakete mit Konfigurationsschema.
 
 ### Cache-Busting der Startseite
 

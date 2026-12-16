@@ -2,7 +2,8 @@
 
 ## Voraussetzungen
 
-- FHEM 6.5 oder neuer (getestet mit Featurelevel 6.5, Perl 5.40).
+- Eine laufende FHEM-Installation mit FHEMWEB. fhem-cms integriert sich direkt in diese Umgebung.
+- Keine zusätzliche Datenbank, kein eigener Webserver und kein weiterer Node-/Backend-Server sind erforderlich.
 - FHEMWEB muss laufen. Das CMS nutzt dessen Sitzung, Rechte und CSRF-Schutz; es gibt keine eigene Anmeldung.
 - Ein aktueller Browser mit ES-Modulen, Web Components und `<dialog>`.
 
