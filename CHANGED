@@ -49,6 +49,13 @@
 - Leere Scan-Tokens vor dem ersten Scan werden korrekt erkannt.
 - FRITZ-Information und Verknuepfung liegen hinter einem Info-Symbol.
 
+2026-12-16 - 1.57.4-dev: Dokumentation: direkte FHEM-Integration
+- Die obsolet FHEM-6.5-Mindestangabe wurde aus Produkt- und Entwicklungstexten
+  entfernt.
+- Die direkte Integration in FHEM/FHEMWEB wird als Vorteil hervorgehoben.
+- Keine zusaetzliche Datenbank, kein eigener Webserver und kein weiterer
+  Node-Backend werden benoetigt.
+
 2026-12-16 - 1.57.4-dev: Device- und Befehlsauswahl in Widgetdialogen
 - Taster, Schieberegler und Wertauswahl waehlen Device und erlaubten Set-Befehl
   gemeinsam.
