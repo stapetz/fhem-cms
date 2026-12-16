@@ -81,6 +81,7 @@ $advanced_widget->{readings}{valve2} = 'position';
 $advanced_widget->{readings}{valve20} = 'position';
 $advanced_widget->{readingDevices} = {actual => 'WallSensor', humidity => 'WallSensor', valve2 => 'ValveDevice', valve20 => 'Valve20'};
 $advanced_widget->{valveLabels} = {valve2 => 'Living room', valve20 => 'Guest room'};
+$advanced_widget->{valveOrder} = ['valve20', 'valve2'];
 $advanced_widget->{targetDevice} = 'Dummy';
 $advanced_widget->{targetRange} = {min => 5, max => 30, step => 0.5};
 $advanced_widget->{modeDevice} = 'ModeDevice';
@@ -97,6 +98,9 @@ for my $change (
     sub { $_[0]{valveLabels}{valve2} = "bad\nlabel" },
     sub { $_[0]{valveLabels}{valve3} = 'no reading' },
     sub { $_[0]{valveLabels}{valve2} = 'x' x 65 },
+    sub { $_[0]{valveOrder} = ['valve2', 'valve2'] },
+    sub { $_[0]{valveOrder} = ['valve2'] },
+    sub { $_[0]{valveOrder} = ['valve2', 'valve21'] },
     sub { $_[0]{targetRange}{step} = 0 },
     sub { $_[0]{targetRange}{min} = 31 },
     sub { $_[0]{targetRange}{max} = '30' },

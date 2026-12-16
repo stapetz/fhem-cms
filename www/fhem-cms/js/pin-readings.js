@@ -6,7 +6,7 @@ import { deviceStatus } from './device-status.js';
 import { formatSolarPower, normalizeSolarPower, parseSolarFlowNumber, solarPowerUnit } from './solar-power.js';
 import { gaugeReading } from './gauge.js';
 import { pendingModeReading, thermostatMode } from './thermostat-mode.js';
-import { THERMOSTAT_VALVE_KEYS, thermostatReadingDevice } from './device-suggestions.js';
+import { THERMOSTAT_VALVE_KEYS, thermostatReadingDevice, thermostatValveOrder } from './device-suggestions.js';
 
 export const PIN_READING_FIELDS = Object.freeze({
   thermostat: ['actual', 'target', ...THERMOSTAT_VALVE_KEYS, 'mode', 'battery', 'humidity'],
@@ -28,7 +28,8 @@ export function pinReadingFields(widget) {
   }
   if (type === 'fhem-table') return (widget.rows || []).map((row, index) =>
     ({...row, key: `rows.${index}`, selected: false}));
-  const fields = PIN_READING_FIELDS[type];
+  const fields = type === 'thermostat'
+    ? ['actual', 'target', ...thermostatValveOrder(widget), 'mode', 'battery', 'humidity'] : PIN_READING_FIELDS[type];
   if (!fields) return [];
   const source = (key, entry, prefix = 'readings') => typeof entry === 'string'
     ? {key: `${prefix}.${key}`, device: type === 'thermostat' ? thermostatReadingDevice(widget, key) : widget.device, reading: entry}

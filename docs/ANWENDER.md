@@ -1288,7 +1288,8 @@ Maximum und Schrittweite ausdrücklich eintragen. Nennt das Device bereits
 zulässige Werte oder einen Bereich, verwendet der Regler dessen Angebot.
 Beim Wechsel zu Standard gelten die erkannten Quellen; bis zum Speichern können
 Sie zu Ihren erweiterten Eingaben zurückkehren. Über **Ventil hinzufügen**
-ergänzen Sie weitere Ventile. Ihre Beschriftung ist optional; ohne eigene
+ergänzen Sie weitere Ventile und ändern deren Reihenfolge mit den Pfeilen.
+Ihre Beschriftung ist optional; ohne eigene
 Beschriftung erscheint der Alias des Quell-Devices, sonst dessen Name. Das X
 entfernt die Ventilzeile beziehungsweise die optionale Readingzuordnung aus
 dem Widget, aber nicht das Device oder Reading aus FHEM.
@@ -1297,9 +1298,10 @@ eingetragen werden; sein Wert bleibt bis zum Eintreffen unbekannt.
 Die Vorschau im Dialog ist inaktiv und sendet keine Gerätebefehle. Vorschau,
 Hilfe und [ausführliche Thermostatdokumentation](https://github.com/stapetz/fhem-cms/wiki/Thermostat-und-Steuerung#thermostat)
 stehen im Dialog rechts beziehungsweise auf schmalen Ansichten darunter.
-Die Griffe im Dialogkopf verschieben den Dialog oder ändern seine Größe mit
-Maus, Touch oder Pfeiltasten; diese Dialoggeometrie wird nicht gespeichert und
-verändert nicht die Widgetposition.
+Die Suchdialoge bieten kombinierbare Gerätefilter; für Sollwert- und
+Betriebsartsteuerung werden Device und Set-Befehl gemeinsam ausgewählt.
+Die Vorschau wächst bei zusätzlichen Ventilreihen mit. Die Luftfeuchtigkeit
+steht unter der Isttemperatur.
 Bei einem Thermostatkanal stehen außerdem Batterie-Readings des zugehörigen
 Hauptgeräts oder eindeutig zugeordneter weiterer Kanäle zur Auswahl. Bereits
 vorhandene Widgets ohne Batterieanzeige im Dialog öffnen und die gewünschte

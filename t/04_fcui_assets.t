@@ -33,7 +33,6 @@ my @assets = (
     'www/fhem-cms/js/fcui-migration-transport.js',
     'www/fhem-cms/js/fcui-migration-controller.js',
     'www/fhem-cms/js/widget-services.js',
-    'www/fhem-cms/js/dialog-geometry.js',
     'www/fhem-cms/js/asset-manager.js',
     'www/fhem-cms/js/asset-contract.js',
     'www/fhem-cms/js/asset-exif.js',

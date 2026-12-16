@@ -1,0 +1,10 @@
+{
+  "date": "2026-12-16",
+  "version": "1.57.4-dev",
+  "title": "Thermostat: Quellen, Ventile und Vorschau",
+  "changes": [
+    "Quellen und Set-Befehle gemeinsam mit Geraetefiltern auswaehlen.",
+    "Ventile sortieren; Vorschau und Feuchteanzeige passen sich an.",
+    "Griffe fuer Dialoggroesse und -position wurden entfernt."
+  ]
+}

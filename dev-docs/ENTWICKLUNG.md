@@ -2329,7 +2329,7 @@ Zeichenketten; optional ergänzt `readingDevices` explizite Quellen je Reading,
 `targetDevice`/`targetCommand` die Sollwertsteuerung und
 `modeDevice`/`modeCommand` die Betriebsartsteuerung. `humidity`, `valve` bis
 `valve20` ergänzen optionale Readings; `valveLabels` enthält optionale eigene
-Beschriftungen. Ohne eigene Beschriftung wird der Alias des Reading-Devices,
+Beschriftungen und `valveOrder` die optionale Reihenfolge. Ohne eigene Beschriftung wird der Alias des Reading-Devices,
 ersatzweise dessen Name angezeigt. Die Ventilliste ist auf 20 begrenzt; alte
 `valve`-/`valve2`-/`valve3`-Einträge bleiben kompatibel. Ohne explizite Quelle gelten die bisherigen
 Gruppenregeln. Quellen und Set-Devices werden separat live abonniert, in Pins
@@ -2347,15 +2347,25 @@ Betriebsartbefehl bietet darüber hinaus nur sichere, tatsächlich angebotene
 Werte unverändert an. Kein Konfigurations- oder Vorschaupfad sendet Befehle.
 
 Der Thermostatpilot zeigt rechts neben dem Formular die größere echte, inaktive
-Vorschau, darunter Hilfe und den Link zum bestehenden GitHub-Wiki. Das
-Schließen-X bleibt frei. Bei schmalen Dialogen folgen Vorschau und Hilfe unter
-dem Formular. Der Dialog kann innerhalb des sichtbaren Viewports per Maus,
-Touch oder Pfeiltasten über eigene Griffe verschoben und in der Größe geändert
-werden. Escape beziehungsweise Pointer-Abbruch verwirft die laufende Geste;
-beim Schließen wird die Dialoggeometrie zurückgesetzt. Widgetpositionen bleiben
-unverändert. Die schrittweise Übernahme der Vorschau/Hilfe (#380), einer weniger
-restriktiven manuellen Geräteauswahl (#381) und der Dialoggeometrie (#382) für
-andere Widgets ist vorgemerkt.
+Vorschau, darunter ausführliche Hilfe und den Link zum bestehenden GitHub-Wiki.
+Das Schließen-X bleibt frei. Bei schmalen Dialogen folgen Vorschau und Hilfe
+unter dem Formular. Zusätzliche Ventilreihen sowie neu aktivierte Feuchte- oder
+Statusanzeigen vergrößern die Dialogvorschau;
+Widget und Vorschau verwenden keine internen Scrollleisten. Feuchtigkeit steht
+unter der Isttemperatur, die Betriebsartschrift bleibt kompakt. Ventile können
+mit Pfeiltasten-Schaltflächen sortiert werden; `valveOrder` erhält diese
+Reihenfolge ohne Umnummerierung der Reading- oder Pin-Schlüssel. Der Button
+zum Hinzufügen steht unter den Ventilzeilen. Die früheren Griffe für Dialoggröße
+und -position wurden auf Wunsch entfernt und werden nicht weiterverfolgt (#382).
+Die schrittweise Übernahme der Vorschau/Hilfe (#380) und einer weniger
+restriktiven manuellen Geräteauswahl (#381) für andere Widgets ist vorgemerkt.
+
+Alle Thermostatquellen verwenden den gemeinsamen tabellarischen Gerätesucher
+mit Spaltenfiltern; die Dialogüberschrift nennt das Zielfeld. Sollwert- und
+Betriebsartsteuerung wählen Device und angebotenen Set-Befehl gemeinsam und
+zeigen beide in einem Feld. Auswahl und Abbruch speichern nicht und senden
+keine Befehle. Die Titelcheckbox steht widgetübergreifend vor dem Untertitel
+(#384); die Beschreibungen aller Widgetvorschauen wurden konkretisiert (#385).
 
 Die manuelle Thermostatauswahl zeigt alle für FHEMWEB sichtbaren Devices. Für
 noch nicht vorhandene, gültig benannte Readings eines vorhandenen Devices ist

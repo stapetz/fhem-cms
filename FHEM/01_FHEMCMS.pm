@@ -1387,7 +1387,7 @@ sub FHEMCMS_ValidateConfig {
                     ['title', 'showTitle', 'labels']);
             } else {
                 $err = $widgetExact->($widget, 'Widget', ['id', 'type', 'device', 'grid', 'readings'],
-                    ['title', 'showTitle', 'targetCommand', 'targetDevice', 'targetRange', 'modeCommand', 'modeDevice', 'readingDevices', 'valveLabels']);
+                    ['title', 'showTitle', 'targetCommand', 'targetDevice', 'targetRange', 'modeCommand', 'modeDevice', 'readingDevices', 'valveLabels', 'valveOrder']);
             }
             return $err if ($err);
 
@@ -2136,6 +2136,18 @@ sub FHEMCMS_ValidateConfig {
                             if (!exists($widget->{readings}{$field}) || !defined($label) || ref($label)
                                 || length($label) < 1 || length($label) > 64 || $label =~ /[\x00-\x1f\x7f]/);
                     }
+                }
+                if (exists($widget->{valveOrder})) {
+                    my $order = $widget->{valveOrder};
+                    return 'Ungueltige Ventilreihenfolge' if (ref($order) ne 'ARRAY' || @{$order} > @valve_fields);
+                    my %allowed = map { $_ => 1 } @valve_fields;
+                    my %seen;
+                    for my $field (@{$order}) {
+                        return 'Ungueltige Ventilreihenfolge' if (!defined($field) || ref($field)
+                            || !$allowed{$field} || !exists($widget->{readings}{$field}) || $seen{$field}++);
+                    }
+                    return 'Unvollstaendige Ventilreihenfolge'
+                        if (scalar(@{$order}) != scalar(grep { exists($widget->{readings}{$_}) } @valve_fields));
                 }
             }
 

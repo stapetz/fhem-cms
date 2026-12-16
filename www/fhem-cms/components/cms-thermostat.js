@@ -3,14 +3,12 @@ import { isValidName } from '../js/fhem-client.js';
 import { MODE_LABELS, thermostatMode } from '../js/thermostat-mode.js';
 import { widgetDesignCss, detailCardCss } from '../js/widget-design.js';
 import { dialogGroupStyles, titleVisibilityField } from '../js/dialog-groups.js';
-import { createManualFieldTracker, suggestedReading, THERMOSTAT_VALVE_KEYS, thermostatBatterySources, thermostatReadingDevice, thermostatTargetCommand } from '../js/device-suggestions.js';
+import { createManualFieldTracker, suggestedReading, THERMOSTAT_VALVE_KEYS, thermostatBatterySources, thermostatReadingDevice, thermostatTargetCommand, thermostatValveOrder } from '../js/device-suggestions.js';
 import { automaticWidgetIcon } from '../js/automatic-widget-icon.js';
 import { batteryStatus } from '../js/battery-status.js';
 import { climateValue } from '../js/climate-values.js';
-import { openPlaceholderPicker } from '../js/placeholder-picker.js';
 import { openDevicePicker } from '../js/device-picker.js';
 import { sliderManualCommands, validSliderRange } from '../js/slider-commands.js';
-import { installDialogGeometry } from '../js/dialog-geometry.js';
 
 const TARGET_MIN = 5;
 const TARGET_MAX = 30;
@@ -191,6 +189,7 @@ class FHEMCMSThermostat extends HTMLElement {
     this.devices = [];
     this.readingDevices = {};
     this.visibleValveKeys = new Set(['valve']);
+    this.valveOrder = ['valve'];
     this.targetDevice = '';
     this.modeDevice = '';
     this.isNew = false;
@@ -204,10 +203,6 @@ class FHEMCMSThermostat extends HTMLElement {
 
   connectedCallback() {
     if (this.shadowRoot.childElementCount > 0) {
-      if (!this.dialogGeometry) {
-        this.dialogGeometry = installDialogGeometry(this.shadowRoot.querySelector('[data-dialog]'),
-          this.shadowRoot.querySelector('[data-dialog-move]'), this.shadowRoot.querySelector('[data-dialog-resize]'));
-      }
       return;
     }
     this.shadowRoot.innerHTML = `
@@ -255,10 +250,13 @@ class FHEMCMSThermostat extends HTMLElement {
         .valve span.pct { font-weight: 700; font-size: 0.7em; z-index: 1; }
         .marker { position: absolute; top: 0; bottom: 0; width: 0.2em; background: #fff; }
         .valves { display:grid; grid-template-columns:repeat(auto-fit, minmax(min(100%, 14em), 1fr));
-          gap:.5em; max-height:min(30cqh, 10rem); min-height:0; overflow:auto; }
+          grid-auto-rows:minmax(0, 1fr); gap:.25em; max-height:30cqh; min-height:0; overflow:hidden;
+          font-size:clamp(4px, calc(30cqh / var(--valve-count, 1)), 1rem); line-height:1.1; }
         .valve-item { display:grid; grid-template-columns:minmax(0, 1fr) minmax(3em, 1fr);
-          align-items:center; gap:.3em; min-width:0; }
-        .valve-name { font-size:.8em; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+          align-items:center; gap:.3em; min-width:0; min-height:0; overflow:hidden; }
+        .valve-name { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2;
+          font-size:.8em; line-height:1.1; max-height:2.2em; overflow:hidden; overflow-wrap:anywhere; }
+        .valves .valve { height:1.6em; min-width:0; max-height:100%; }
         .batt { display: inline-flex; align-items: center; gap: 0.3em; white-space: nowrap; }
         .batt .battery-icon { width: 1.6em; height: 1.2em; background: currentColor;
           -webkit-mask: var(--icon-url) center / contain no-repeat; mask: var(--icon-url) center / contain no-repeat; }
@@ -305,12 +303,9 @@ class FHEMCMSThermostat extends HTMLElement {
         .actions { display: flex; flex-wrap: wrap; gap: 0.5rem; justify-content: flex-end; }
         .source-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0.5rem; }
         .source-row button { min-width: 48px; min-height: 48px; }
+        .source-row[data-valve-controls] { grid-template-columns:minmax(0, 1fr) repeat(3, 48px); }
+        .valve-fields { display:grid; gap:.75rem; min-width:0; }
         .range-fields { display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:0.5rem; }
-        .dialog-heading { display:flex; align-items:center; gap:.4rem; min-width:0; padding-right:56px; }
-        .dialog-heading h3 { flex:1; min-width:0; margin:0; overflow-wrap:anywhere; }
-        .dialog-heading button { width:48px; height:48px; flex:none; padding:0; font-size:1.2rem; touch-action:none; }
-        .dialog-heading [data-dialog-move] { cursor:move; }
-        .dialog-heading [data-dialog-resize] { cursor:nwse-resize; }
         .advanced-fields { display: grid; gap: 0.75rem; min-width: 0; }
         .config-mode { display: flex; flex-wrap: wrap; gap: 0.5rem; border: 0; padding: 0; }
         .config-mode label { display: flex; align-items: center; gap: 0.35rem; min-height: 48px; }
@@ -324,20 +319,23 @@ class FHEMCMSThermostat extends HTMLElement {
           background-repeat: no-repeat; background-position: right 0.5em center; background-size: 0.65em;
           padding-right: 1.6em; }
         ${widgetDesignCss}
-        .tile .body { height: auto; min-height: var(--cms-widget-body-min-height, 100%); max-height:100%; overflow-y:auto; flex: 1; gap: 14px; font-size: 1em; }
+        .tile .body { height:100%; min-height:0; max-height:100%; overflow:hidden; flex:1;
+          gap:clamp(4px, 1.4cqh, 10px); font-size:1em; }
         .tile .boxes { margin: 0; padding: 0; gap: 14px;
           grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
-          flex: none; align-content: start; }
-        .tile .box { ${detailCardCss} gap: 8px; overflow: visible; }
-        .tile .label { font-size: 1.125em; color: inherit; opacity: .85;
+          flex:1 1 auto; min-height:0; align-content:stretch; }
+        .tile .box { ${detailCardCss} gap:clamp(2px, 1cqh, 8px); min-height:0; overflow:hidden; }
+        .tile .label { font-size:clamp(.65rem, 6cqh, 1.125rem); color: inherit; opacity: .85;
           letter-spacing: normal; text-transform: none; white-space: normal; }
-        .tile .num { font-size: clamp(2em, 9cqi, 3em); font-weight: 800; white-space: normal; overflow-wrap: anywhere; }
+        .tile .num { font-size:clamp(1rem, min(9cqh, 9cqw), 3rem); font-weight:800; white-space:nowrap; }
         .tile .ist .num { color: #3b82f6; }
         .tile .soll .num { color: #f59e0b; }
         .tile .unit { color: inherit; }
         .tile .foot { padding: 0; margin: 0; flex-wrap: wrap; font-size: 1em; }
         .tile .valve span.pct { font-size: 1em; }
-        .tile .foot select { min-height: 48px; min-width: 0; max-width: 100%; font: inherit; }
+        .tile .foot select { min-height:48px; min-width:0; max-width:100%; font:inherit;
+          font-size:clamp(.75rem, 4cqh, 1rem); }
+        .tile .humidity { color:var(--cms-muted, #a5c9b2); font-size:clamp(.65rem, 4cqh, 1rem); line-height:1.2; }
         .tile .status { padding: 0; font-size: 1em; }
         .tile input[type="range"] { min-height: 48px; }
       </style>
@@ -351,6 +349,7 @@ class FHEMCMSThermostat extends HTMLElement {
             <div class="box ist">
               <div class="label">Isttemperatur</div>
               <div class="num"><span data-actual>–</span><span class="unit" data-actual-unit></span></div>
+              <span class="humidity" data-humidity hidden></span>
             </div>
             <div class="box soll">
               <div class="label is-soll">Solltemperatur</div>
@@ -361,7 +360,6 @@ class FHEMCMSThermostat extends HTMLElement {
           <div class="foot">
             <select data-mode-select aria-label="Betriebsart" hidden></select>
             <span data-mode></span>
-            <span data-humidity hidden></span>
             <span class="batt" data-battery></span>
           </div>
           <div class="valves" data-valves hidden></div>
@@ -370,10 +368,7 @@ class FHEMCMSThermostat extends HTMLElement {
       </article>
       <dialog data-dialog data-thermostat-layout aria-labelledby="dialog-title">
         <form method="dialog" data-form novalidate>
-          <div class="dialog-heading"><h3 id="dialog-title">Thermostat-Kachel konfigurieren</h3>
-            <button type="button" data-dialog-move aria-label="Dialog verschieben" title="Dialog verschieben (Pfeiltasten)">⠿</button>
-            <button type="button" data-dialog-resize aria-label="Dialoggröße ändern" title="Dialoggröße ändern (Pfeiltasten)">↘</button>
-          </div>
+          <h3 id="dialog-title">Thermostat-Kachel konfigurieren</h3>
           <details class="config-group" open><summary>Allgemein</summary>
             <div class="config-group-fields">
               <label>Titel (optional)<input name="title" maxlength="64" autocomplete="off"></label>
@@ -397,12 +392,11 @@ class FHEMCMSThermostat extends HTMLElement {
               <div class="advanced-fields" data-advanced hidden>
                 <fieldset data-readings><legend>Quellen</legend></fieldset>
                 <button type="button" data-add-valve>Ventil hinzufügen</button>
-                <label>Device für Solltemperatur-Steuerung
-                  <span class="source-row"><input name="targetDevice" readonly placeholder="Wie Solltemperatur-Reading">
-                    <button type="button" data-clear-target-device aria-label="Set-Device zurücksetzen" title="Set-Device zurücksetzen">×</button></span>
-                </label>
                 <label>FHEM-Set-Befehl für Solltemperatur (Steuerung)
-                  <select name="targetCommand"><option value="">Automatisch passend zum Soll-Reading</option></select>
+                  <span class="source-row"><input name="targetControl" readonly placeholder="Automatisch anhand des Soll-Readings">
+                    <button type="button" data-clear-target-device aria-label="Set-Device zurücksetzen" title="Set-Device zurücksetzen">×</button></span>
+                  <input name="targetDevice" type="hidden">
+                  <select name="targetCommand" hidden><option value="">Automatisch passend zum Soll-Reading</option></select>
                 </label>
                 <fieldset><legend>Manueller Sollwertbereich (optional)</legend>
                   <div class="range-fields">
@@ -411,12 +405,11 @@ class FHEMCMSThermostat extends HTMLElement {
                     <label>Schritt<input name="targetStep" type="number" min="0.1" max="999" step="0.1" placeholder="°C"></label>
                   </div>
                 </fieldset>
-                <label>Device für Betriebsart-Steuerung
-                  <span class="source-row"><input name="modeDevice" readonly placeholder="Automatisch">
+                <label>FHEM-Set-Befehl für Betriebsart (Steuerung)
+                  <span class="source-row"><input name="modeControl" readonly placeholder="Automatisch">
                     <button type="button" data-clear-mode-device aria-label="Betriebsart-Device zurücksetzen" title="Betriebsart-Device zurücksetzen">×</button></span>
-                </label>
-                <label>FHEM-Set-Befehl für Betriebsart
-                  <select name="modeCommand"><option value="">Automatisch</option></select>
+                  <input name="modeDevice" type="hidden">
+                  <select name="modeCommand" hidden><option value="">Automatisch</option></select>
                 </label>
               </div>
             </div>
@@ -450,8 +443,6 @@ class FHEMCMSThermostat extends HTMLElement {
 
     this.buildDialogFields();
     this.buildValveDisplay();
-    this.dialogGeometry = installDialogGeometry(this.shadowRoot.querySelector('[data-dialog]'),
-      this.shadowRoot.querySelector('[data-dialog-move]'), this.shadowRoot.querySelector('[data-dialog-resize]'));
     this.shadowRoot.querySelector('[data-add-valve]').addEventListener('click', () => this.addValve());
     this.shadowRoot.querySelector('[name="reading-target"]').addEventListener('change', () => {
       const selected = this.targetDevice ? this.shadowRoot.querySelector('[name="targetCommand"]').value : '';
@@ -461,23 +452,23 @@ class FHEMCMSThermostat extends HTMLElement {
     for (const radio of this.shadowRoot.querySelectorAll('[name="configMode"]')) {
       radio.addEventListener('change', () => this.switchConfigMode());
     }
-    this.shadowRoot.querySelector('[name="targetDevice"]').addEventListener('click', () => this.pickControlDevice('target'));
-    this.shadowRoot.querySelector('[name="modeDevice"]').addEventListener('click', () => this.pickControlDevice('mode'));
-    for (const input of this.shadowRoot.querySelectorAll('[name="targetDevice"], [name="modeDevice"]')) {
+    this.shadowRoot.querySelector('[name="targetControl"]').addEventListener('click', () => this.pickControlDevice('target'));
+    this.shadowRoot.querySelector('[name="modeControl"]').addEventListener('click', () => this.pickControlDevice('mode'));
+    for (const input of this.shadowRoot.querySelectorAll('[name="targetControl"], [name="modeControl"]')) {
       this.bindPickerKeyboard(input);
     }
     this.shadowRoot.querySelector('[data-clear-target-device]').addEventListener('click', () => {
       const modeCommand = this.shadowRoot.querySelector('[name="modeCommand"]').value;
       this.targetDevice = '';
-      this.updateSourceFields();
       this.fillTargetCommands();
       this.fillModeCommands(this.modeDevice ? modeCommand : '');
+      this.updateSourceFields();
       this.shadowRoot.querySelector('[data-form]').dispatchEvent(new Event('input', {bubbles:true}));
     });
     this.shadowRoot.querySelector('[data-clear-mode-device]').addEventListener('click', () => {
       this.modeDevice = '';
-      this.updateSourceFields();
       this.fillModeCommands();
+      this.updateSourceFields();
       this.shadowRoot.querySelector('[data-form]').dispatchEvent(new Event('input', {bubbles:true}));
     });
     this.shadowRoot.querySelector('[data-open-config]').addEventListener('click', () => this.openConfig());
@@ -493,7 +484,6 @@ class FHEMCMSThermostat extends HTMLElement {
     this.shadowRoot.querySelector('[data-dialog]').addEventListener('close', () => {
       if (!this.shadowRoot.querySelector('[data-dialog]').open) {
         this.targetPickerAbort?.abort();
-        this.dialogGeometry.reset();
       }
     });
     this.shadowRoot.querySelector('[data-pick-device]').addEventListener('click', () => this.openPicker());
@@ -510,8 +500,6 @@ class FHEMCMSThermostat extends HTMLElement {
     window.clearTimeout(this.sendTimer);
     this.targetPickerAbort?.abort();
     this.readingPickerAbort?.abort();
-    this.dialogGeometry?.destroy();
-    this.dialogGeometry = null;
   }
 
   set config(value) {
@@ -541,6 +529,9 @@ class FHEMCMSThermostat extends HTMLElement {
 
   buildDialogFields() {
     const readings = this.shadowRoot.querySelector('[data-readings]');
+    const valveFields = document.createElement('div');
+    valveFields.className = 'valve-fields';
+    valveFields.dataset.valveFields = '';
     for (const field of FIELDS) {
       const label = document.createElement('label');
       label.append(field.label);
@@ -552,6 +543,7 @@ class FHEMCMSThermostat extends HTMLElement {
       select.hidden = true;
       const row = document.createElement('span');
       row.className = 'source-row';
+      if (isValve) row.dataset.valveControls = '';
       const input = document.createElement('input');
       input.name = `source-${field.key}`;
       input.readOnly = true;
@@ -571,6 +563,7 @@ class FHEMCMSThermostat extends HTMLElement {
           delete this.readingDevices[field.key];
           if (isValve) {
             this.visibleValveKeys.delete(field.key);
+            this.valveOrder = this.valveOrder.filter(key => key !== field.key);
             this.shadowRoot.querySelector(`[name="valve-label-${field.key}"]`).value = '';
             this.syncValveFields();
           }
@@ -578,6 +571,18 @@ class FHEMCMSThermostat extends HTMLElement {
           this.updateSourceFields();
         });
         row.append(clear);
+      }
+      if (isValve) {
+        for (const [direction, symbol, labelText] of [[-1,'↑','nach oben'], [1,'↓','nach unten']]) {
+          const button = document.createElement('button');
+          button.type = 'button';
+          button.textContent = symbol;
+          button.dataset[direction < 0 ? 'valveUp' : 'valveDown'] = field.key;
+          button.title = `${field.label} ${labelText} verschieben`;
+          button.setAttribute('aria-label', button.title);
+          button.addEventListener('click', () => this.moveValve(field.key, direction));
+          row.append(button);
+        }
       }
       select.addEventListener('change', () => this.updateSourceFields());
       label.append(row, select);
@@ -589,9 +594,12 @@ class FHEMCMSThermostat extends HTMLElement {
         valveLabel.setAttribute('aria-label', `${field.label} beschriften`);
         label.append(valveLabel);
       }
-      readings.append(label);
+      if (isValve) {
+        if (!valveFields.isConnected) readings.append(valveFields);
+        valveFields.append(label);
+      } else readings.append(label);
     }
-
+    valveFields.append(this.shadowRoot.querySelector('[data-add-valve]'));
   }
 
   buildValveDisplay() {
@@ -621,20 +629,39 @@ class FHEMCMSThermostat extends HTMLElement {
   }
 
   syncValveFields() {
-    for (const key of THERMOSTAT_VALVE_KEYS) {
-      this.shadowRoot.querySelector(`[data-valve-field="${key}"]`).hidden = !this.visibleValveKeys.has(key);
+    const fields = this.shadowRoot.querySelector('[data-valve-fields]');
+    const add = this.shadowRoot.querySelector('[data-add-valve]');
+    const order = [...this.valveOrder, ...THERMOSTAT_VALVE_KEYS.filter(key => !this.valveOrder.includes(key))];
+    for (const key of order) {
+      const field = this.shadowRoot.querySelector(`[data-valve-field="${key}"]`);
+      field.hidden = !this.visibleValveKeys.has(key);
+      fields.insertBefore(field, add);
+      const index = this.valveOrder.indexOf(key);
+      field.querySelector('[data-valve-up]').disabled = index <= 0;
+      field.querySelector('[data-valve-down]').disabled = index < 0 || index === this.valveOrder.length - 1;
     }
-    this.shadowRoot.querySelector('[data-add-valve]').disabled = this.visibleValveKeys.size >= THERMOSTAT_VALVE_KEYS.length;
+    add.disabled = this.visibleValveKeys.size >= THERMOSTAT_VALVE_KEYS.length;
   }
 
   addValve() {
     const key = THERMOSTAT_VALVE_KEYS.find(item => !this.visibleValveKeys.has(item));
     if (!key) return;
     this.visibleValveKeys.add(key);
+    this.valveOrder.push(key);
     this.syncValveFields();
     const form = this.shadowRoot.querySelector('[data-form]');
     form.elements[`source-${key}`].focus();
     form.dispatchEvent(new Event('input', {bubbles:true}));
+  }
+
+  moveValve(key, direction) {
+    const index = this.valveOrder.indexOf(key);
+    const next = index + direction;
+    if (index < 0 || next < 0 || next >= this.valveOrder.length) return;
+    [this.valveOrder[index], this.valveOrder[next]] = [this.valveOrder[next], this.valveOrder[index]];
+    this.syncValveFields();
+    this.shadowRoot.querySelector(`[data-valve-${direction < 0 ? 'up' : 'down'}="${key}"]`)?.focus();
+    this.shadowRoot.querySelector('[data-form]').dispatchEvent(new Event('input', {bubbles:true}));
   }
 
   render() {
@@ -765,6 +792,13 @@ class FHEMCMSThermostat extends HTMLElement {
     humidityBox.setAttribute('aria-label', `Luftfeuchtigkeit: ${humidityBox.textContent}`);
 
     let hasValve = false;
+    root.querySelector('.tile').style.setProperty('--valve-count', String(Math.max(1, thermostatValveOrder(config).length)));
+    const valveContainer = root.querySelector('[data-valves]');
+    const orderedValves = thermostatValveOrder(config);
+    const allValves = [...orderedValves, ...THERMOSTAT_VALVE_KEYS.filter(key => !orderedValves.includes(key))];
+    if ([...valveContainer.children].some((item, index) => item.dataset.valveItem !== allValves[index])) {
+      valveContainer.replaceChildren(...allValves.map(key => root.querySelector(`[data-valve-item="${key}"]`)));
+    }
     for (const field of THERMOSTAT_VALVE_KEYS) {
       const item = root.querySelector(`[data-valve-item="${field}"]`);
       if (!config.readings[field]) {
@@ -905,6 +939,8 @@ class FHEMCMSThermostat extends HTMLElement {
     this.readingDevices = {...config.readingDevices};
     this.visibleValveKeys = new Set(THERMOSTAT_VALVE_KEYS.filter(key => config.readings[key]));
     if (!this.visibleValveKeys.size) this.visibleValveKeys.add('valve');
+    this.valveOrder = thermostatValveOrder(config);
+    if (!this.valveOrder.length) this.valveOrder.push('valve');
     this.syncValveFields();
     for (const key of THERMOSTAT_VALVE_KEYS) {
       form.elements[`valve-label-${key}`].value = config.valveLabels?.[key] || '';
@@ -990,13 +1026,14 @@ class FHEMCMSThermostat extends HTMLElement {
     if (next === 'standard' && this.configMode === 'advanced') {
       this.advancedDraft = {readingDevices:{...this.readingDevices}, targetDevice:this.targetDevice,
         modeDevice:this.modeDevice, modeCommand:form.elements.modeCommand.value,
-        visibleValveKeys:[...this.visibleValveKeys],
+        visibleValveKeys:[...this.visibleValveKeys], valveOrder:[...this.valveOrder],
         valveLabels:Object.fromEntries(THERMOSTAT_VALVE_KEYS.map(key => [key, form.elements[`valve-label-${key}`].value])),
         targetRange:['targetMin', 'targetMax', 'targetStep'].map(name => form.elements[name].value),
         readings:Object.fromEntries(FIELDS.map(field => [field.key, form.elements[`reading-${field.key}`].value])),
         targetCommand:form.elements.targetCommand.value};
       this.readingDevices = {};
       this.visibleValveKeys = new Set(['valve']);
+      this.valveOrder = ['valve'];
       this.syncValveFields();
       for (const key of THERMOSTAT_VALVE_KEYS) form.elements[`valve-label-${key}`].value = '';
       this.targetDevice = '';
@@ -1012,6 +1049,7 @@ class FHEMCMSThermostat extends HTMLElement {
       const draft = this.advancedDraft;
       this.readingDevices = {...draft.readingDevices};
       this.visibleValveKeys = new Set(draft.visibleValveKeys);
+      this.valveOrder = [...draft.valveOrder];
       this.syncValveFields();
       for (const key of THERMOSTAT_VALVE_KEYS) form.elements[`valve-label-${key}`].value = draft.valveLabels[key] || '';
       this.targetDevice = draft.targetDevice;
@@ -1046,6 +1084,20 @@ class FHEMCMSThermostat extends HTMLElement {
     }
     form.elements.targetDevice.value = this.targetDevice;
     form.elements.modeDevice.value = this.modeDevice;
+    const targetSource = this.targetDevice || this.readingDevices.target || device;
+    const targetGroup = this.groupFor(targetSource);
+    const targetReading = form.elements['reading-target'].value;
+    const targetDevice = this.targetDevice ? this.findDevice(this.targetDevice)
+      : targetGroup?.find(item => Object.hasOwn(item.readings, targetReading));
+    const targetCommand = form.elements.targetCommand.value || thermostatTargetCommand(targetDevice, targetReading);
+    form.elements.targetControl.value = targetCommand ? `${targetDevice?.name || targetSource}: ${targetCommand}` : '';
+    const modeSource = this.modeDevice || this.targetDevice || device;
+    const modeDevice = this.modeDevice || this.targetDevice ? this.findDevice(modeSource)
+      : this.groupFor(modeSource)?.find(item => hasCommand(item.sets, 'controlMode')
+        || item.type === 'MAX' && hasCommand(item.sets, 'desiredTemperature'));
+    const modeCommand = form.elements.modeCommand.value || (hasCommand(modeDevice?.sets, 'controlMode') ? 'controlMode'
+      : modeDevice?.type === 'MAX' && hasCommand(modeDevice.sets, 'desiredTemperature') ? 'desiredTemperature' : '');
+    form.elements.modeControl.value = modeCommand ? `${modeDevice?.name || modeSource}: ${modeCommand}` : '';
     const names = ['actual', 'target'].map(field => form.elements[`source-${field}`].value || '–');
     this.shadowRoot.querySelector('[data-standard-summary]').textContent = `Ist: ${names[0]} · Soll: ${names[1]}`;
   }
@@ -1059,9 +1111,10 @@ class FHEMCMSThermostat extends HTMLElement {
     this.readingPickerAbort?.abort();
     const abort = new AbortController();
     this.readingPickerAbort = abort;
-    const result = await openPlaceholderPicker({services:this.services, widgetSource:true, sourceUnit:false, allowUnknownReading:true,
-      ownerDialog:this.shadowRoot.querySelector('[data-dialog]'), signal:abort.signal,
-      initial:device && select.value ? {device:found?.device || device, reading:select.value} : null});
+    const label = FIELDS.find(item => item.key === field.key)?.label || field.key;
+    const result = await openDevicePicker({services:this.services, signal:abort.signal,
+      title:`Device und Reading auswählen für ${label}`,
+      source:{kind:'reading', device:found?.device || device, value:select.value, allowUnknownReading:true}});
     if (this.readingPickerAbort === abort) this.readingPickerAbort = null;
     if (!result) return;
     if (result.device === main) delete this.readingDevices[field.key];
@@ -1076,16 +1129,30 @@ class FHEMCMSThermostat extends HTMLElement {
     this.targetPickerAbort?.abort();
     const abort = new AbortController();
     this.targetPickerAbort = abort;
-    const result = await openDevicePicker({services:this.services,
-      title:kind === 'mode' ? 'Betriebsart-Device auswählen' : 'Set-Device auswählen', signal:abort.signal});
+    const form = this.shadowRoot.querySelector('[data-form]');
+    const main = form.elements.device.value.trim();
+    const targetSource = this.readingDevices.target || main;
+    const targetReading = form.elements['reading-target'].value;
+    const targetGroup = this.groupFor(targetSource);
+    const targetReadingDevice = targetGroup?.find(item => Object.hasOwn(item.readings, targetReading));
+    const sourceDevice = kind === 'mode' ? this.modeDevice || this.targetDevice || main
+      : this.targetDevice || targetReadingDevice?.name || targetSource;
+    const offered = this.findDevice(sourceDevice);
+    const explicit = form.elements[kind === 'mode' ? 'modeCommand' : 'targetCommand'].value;
+    const command = explicit || (kind === 'target' ? thermostatTargetCommand(offered, targetReading)
+      : hasCommand(offered?.sets, 'controlMode') ? 'controlMode'
+        : offered?.type === 'MAX' && hasCommand(offered.sets, 'desiredTemperature') ? 'desiredTemperature' : '');
+    const result = await openDevicePicker({services:this.services, signal:abort.signal,
+      title:`Device und Set-Befehl auswählen für ${kind === 'mode' ? 'Betriebsart' : 'Solltemperatur'}`,
+      source:{kind:'command', device:sourceDevice, value:command}});
     if (this.targetPickerAbort === abort) this.targetPickerAbort = null;
     if (!result || !this.shadowRoot.querySelector('[data-dialog]').open) return;
     const modeCommand = this.shadowRoot.querySelector('[name="modeCommand"]').value;
-    if (kind === 'mode') this.modeDevice = result.name;
-    else this.targetDevice = result.name;
+    if (kind === 'mode') this.modeDevice = result.device;
+    else this.targetDevice = result.device;
+    if (kind === 'target') this.fillTargetCommands(result.command);
+    this.fillModeCommands(kind === 'mode' ? result.command : this.modeDevice ? modeCommand : '');
     this.updateSourceFields();
-    if (kind === 'target') this.fillTargetCommands();
-    this.fillModeCommands(kind === 'target' && this.modeDevice ? modeCommand : '');
     this.shadowRoot.querySelector('[data-form]').dispatchEvent(new Event('input', {bubbles:true}));
   }
 
@@ -1227,6 +1294,7 @@ class FHEMCMSThermostat extends HTMLElement {
     }
     select.replaceChildren(...options);
     select.value = selected;
+    this.updateSourceFields();
   }
 
   fillModeCommands(selected = '') {
@@ -1241,6 +1309,7 @@ class FHEMCMSThermostat extends HTMLElement {
     }
     form.elements.modeCommand.replaceChildren(...options);
     form.elements.modeCommand.value = selected;
+    this.updateSourceFields();
   }
 
   fillReadingOptions(group, selected) {
@@ -1322,6 +1391,9 @@ class FHEMCMSThermostat extends HTMLElement {
     }
 
     const widget = { id: this.widgetConfig.id, type: 'thermostat', device, readings, grid };
+    const orderedValves = this.valveOrder.filter(key => readings[key]);
+    const naturalValves = THERMOSTAT_VALVE_KEYS.filter(key => readings[key]);
+    if (orderedValves.join('|') !== naturalValves.join('|')) widget.valveOrder = orderedValves;
     const valveLabels = {};
     for (const key of THERMOSTAT_VALVE_KEYS) {
       const label = form.elements[`valve-label-${key}`].value.trim();
@@ -1401,7 +1473,6 @@ class FHEMCMSThermostat extends HTMLElement {
   closeDialog(cancelled) {
     this.targetPickerAbort?.abort();
     this.readingPickerAbort?.abort();
-    this.dialogGeometry?.reset();
     this.closePicker();
     const dialog = this.shadowRoot.querySelector('[data-dialog]');
     if (dialog.open) {

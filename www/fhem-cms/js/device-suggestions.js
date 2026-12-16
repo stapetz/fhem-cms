@@ -10,6 +10,13 @@ export const READING_PRESETS = [
 export const THERMOSTAT_VALVE_KEYS = Object.freeze(Array.from({length:20}, (_, index) =>
   index === 0 ? 'valve' : `valve${index + 1}`));
 
+export function thermostatValveOrder(widget) {
+  const configured = THERMOSTAT_VALVE_KEYS.filter(key => widget.readings?.[key]);
+  const selected = Array.isArray(widget.valveOrder)
+    ? [...new Set(widget.valveOrder.filter(key => configured.includes(key)))] : [];
+  return [...selected, ...configured.filter(key => !selected.includes(key))];
+}
+
 const READING_PREFERENCES = {
   'fhem-value': READING_PRESETS.flatMap(({ names }) => names),
   'fhem-chart': READING_PRESETS[0].names,

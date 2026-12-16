@@ -21,9 +21,9 @@ export function mountWidgetDialogPreview(item, widget, services, subtitleInput) 
     const heading = doc.createElement('strong');
     heading.textContent = 'Thermostat';
     const description = doc.createElement('p');
-    description.textContent = 'Zeigt Ist- und Solltemperatur sowie optional Luftfeuchtigkeit, Ventile, Betriebsart und Batterie.';
+    description.textContent = 'Das Thermostat zeigt Ist- und Solltemperatur sowie optional Luftfeuchtigkeit, Batterie, Betriebsart und mehrere beschriftete Ventile. Die Anzeige aktualisiert sich mit den gewählten Readings.';
     const sources = doc.createElement('p');
-    sources.textContent = 'Standard verwendet erkannte Quellen. Erweitert ordnet Readings und Steuerbefehle getrennten Devices zu.';
+    sources.textContent = 'Standard verwendet erkannte Quellen. Unter Erweitert können Sensoren, Ventile und Set-Befehle getrennten Devices zugeordnet und Ventile sortiert werden. Nur angebotene, passende Befehle werden zur Steuerung verwendet.';
     const documentation = doc.createElement('a');
     documentation.href = 'https://github.com/stapetz/fhem-cms/wiki/Thermostat-und-Steuerung#thermostat';
     documentation.target = '_blank';
@@ -48,8 +48,6 @@ export function mountWidgetDialogPreview(item, widget, services, subtitleInput) 
     .cms-thermostat-preview-help { min-width:0; display:grid; gap:.5rem; }
     .cms-thermostat-preview-help p { margin:0; line-height:1.4; }
     .cms-thermostat-preview-help a { color:var(--cms-accent, #8fd0a8); overflow-wrap:anywhere; }
-    dialog[data-thermostat-layout][data-preview-narrow][open] { grid-template-columns:minmax(0, 1fr); }
-    dialog[data-thermostat-layout][data-preview-narrow] .cms-dialog-widget-preview { position:static; padding:0; }
     @media (max-width: 800px) {
       dialog[data-thermostat-layout][open] { grid-template-columns:minmax(0, 1fr); }
       dialog[data-thermostat-layout] .cms-dialog-widget-preview { position:static; padding:0; }
@@ -87,6 +85,14 @@ export function mountWidgetDialogPreview(item, widget, services, subtitleInput) 
   preview.setAttribute('aria-hidden', 'true');
   const width = source?.offsetWidth || 400;
   const height = source?.offsetHeight || 200;
+  const valveCount = config => Object.keys(config?.readings || {}).filter(key => /^valve(?:[2-9]|1\d|20)?$/.test(key)).length;
+  const valveColumns = Math.max(1, Math.floor(width / 224));
+  const initialValveRows = Math.ceil(valveCount(widget) / valveColumns);
+  const initialHumidity = Boolean(widget.readings?.humidity);
+  const initialMode = Boolean(widget.readings?.mode);
+  const initialBattery = Boolean(widget.readings?.battery);
+  let previewHeight = height;
+  let extraContentRows = 0;
   preview.style.width = `${width}px`;
   preview.style.height = `${height}px`;
   if (source) {
@@ -97,19 +103,16 @@ export function mountWidgetDialogPreview(item, widget, services, subtitleInput) 
     }
   }
   stage.append(preview);
-  const resize = new ResizeObserver(entries => {
+  const resizePreview = stageWidth => {
     const scale = widget.type === 'thermostat'
-      ? Math.min(entries[0].contentRect.width / width, 340 / height)
-      : Math.min(1, entries[0].contentRect.width / width, 110 / height);
-    stage.style.height = `${height * scale}px`;
+      ? Math.min(stageWidth / width, Math.min(700, 340 + extraContentRows * 35) / previewHeight)
+      : Math.min(1, stageWidth / width, 110 / previewHeight);
+    stage.style.height = `${previewHeight * scale}px`;
     preview.style.transform = `scale(${scale})`;
-  });
+  };
+  const resize = new ResizeObserver(entries => resizePreview(entries[0].contentRect.width));
   resize.observe(stage);
   dialog.append(style, section);
-  const dialogResize = new ResizeObserver(() => {
-    dialog.toggleAttribute('data-preview-narrow', dialog.clientWidth < 760);
-  });
-  if (widget.type === 'thermostat') dialogResize.observe(dialog);
   const update = () => {
     let config;
     try {
@@ -125,6 +128,15 @@ export function mountWidgetDialogPreview(item, widget, services, subtitleInput) 
         const subtitle = subtitleInput.value.trim();
         if (subtitle) config.subtitle = subtitle;
         else delete config.subtitle;
+      }
+      if (widget.type === 'thermostat') {
+        extraContentRows = Math.max(0, Math.ceil(valveCount(config) / valveColumns) - initialValveRows)
+          + Number(!initialHumidity && Boolean(config.readings?.humidity))
+          + Number(!initialMode && Boolean(config.readings?.mode))
+          + Number(!initialBattery && Boolean(config.readings?.battery));
+        previewHeight = height + extraContentRows * 50;
+        preview.style.height = `${previewHeight}px`;
+        resizePreview(stage.clientWidth);
       }
       preview.config = config;
       if ('data' in preview) preview.data = dataFor(config, snapshotsForItem());
@@ -178,8 +190,6 @@ export function mountWidgetDialogPreview(item, widget, services, subtitleInput) 
     clearTimeout(pending);
     clearInterval(liveTimer);
     resize.disconnect();
-    dialogResize.disconnect();
-    dialog.removeAttribute('data-preview-narrow');
     form.removeEventListener('input', scheduleUpdate);
     form.removeEventListener('change', scheduleUpdate);
     form.removeEventListener('click', scheduleUpdate);
