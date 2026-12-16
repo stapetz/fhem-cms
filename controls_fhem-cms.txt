@@ -23,7 +23,7 @@ UPD 2026-12-16_14:34:42 28536 www/fhem-cms/components/cms-chart.js
 UPD 2026-12-02_19:54:46 15632 www/fhem-cms/components/cms-clock.js
 UPD 2026-12-16_11:51:35 20384 www/fhem-cms/components/cms-cover-card.js
 UPD 2026-12-06_08:54:49 13556 www/fhem-cms/components/cms-gauge.js
-UPD 2026-12-06_17:53:06 61557 www/fhem-cms/components/cms-graph.js
+UPD 2026-12-16_14:38:23 62732 www/fhem-cms/components/cms-graph.js
 UPD 2026-12-14_09:44:53 33801 www/fhem-cms/components/cms-html.js
 UPD 2026-12-06_08:49:53 19644 www/fhem-cms/components/cms-icon.js
 UPD 2026-12-06_08:50:31 39806 www/fhem-cms/components/cms-light-control.js
