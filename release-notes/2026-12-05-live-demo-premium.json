@@ -7,8 +7,8 @@
     "Slideshow mit den bereitgestellten Bildern, fiktiver Messwert-Erzaehlung, Licht-, Jalousie- und Raumklima-Kacheln.",
     "Floorplan mit angehaengter Grundrissgrafik und Thermostat-, Ventil-, Schalter-, Temperatur-, Jalousie- und Fenster-Pins.",
     "Linien-, Stapel- und Tortengraphen mit simulierten Messwertverlaeufen sowie Gauge- und Chart-Ausstellungen.",
+    "Fiktive Anrufliste mit Namen, Nummern, Status, Uhrzeiten und Dauer.",
     "Vollstaendiges SolarFlow mit Dach-, Garage- und Garten-Ertrag sowie Wettervorhersage fuer Oldenburg.",
-    "Freitextseite ueber fhem-cms mit Installation, fehlendem Zusatzserver und den Befehlen update add sowie update all.",
-    "Seite Villa Kunterbunt mit vollstaendigem eingebettetem Free-HTML-Inhalt aus dem angehaengten RTF."
+    "Freitextseite ueber fhem-cms mit Installation, fehlendem Zusatzserver, Forum-Link und den Befehlen update add sowie update all."
   ]
 }

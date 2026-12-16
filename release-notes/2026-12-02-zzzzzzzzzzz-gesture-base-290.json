@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-02",
+  "version": "1.53.6-dev",
+  "title": "Gemeinsame Pin- und Card-Gestenbasis absichern",
+  "changes": [
+    "Laufende Gesten bei Scrollen, Seiten-/Fensterwechsel, Suspend oder zweitem Pointer abbrechen.",
+    "Vorhandene 400ms-/6px-Grenzen erhalten und eingebettete Controls ausnehmen; noch keine neue Smart-Card-Detailaktion."
+  ]
+}

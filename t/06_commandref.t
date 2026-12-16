@@ -19,9 +19,11 @@ like($module, qr/^=item summary_DE /m, 'German commandref summary available');
 for my $anchor (qw(FHEMCMS FHEMCMSdefine FHEMCMSset FHEMCMSget FHEMCMSattr)) {
     like($module, qr/<a id="\Q$anchor\E"><\/a>/, "$anchor anchor");
 }
-for my $command (qw(rebuild layoutupgrade purge url status backups media icons layoutformat logreadings history)) {
+for my $command (qw(rebuild purge url status backups media icons layoutformat logreadings history)) {
     like($module, qr/\Q$command\E/, "$command documented");
 }
+my ($setHelp) = $module =~ /<a id="FHEMCMSset"><\/a>(.*?)<a id="FHEMCMSget">/s;
+unlike($setHelp, qr/layoutupgrade/, 'legacy schema upgrade is not documented in Set help');
 like($module, qr/\?mode=edit/, 'editor entry documented');
 like($module, qr/keine Zugriffssperre/, 'editing URL is not described as access control');
 like($module, qr/=cut\s*\z/, 'POD block is closed');

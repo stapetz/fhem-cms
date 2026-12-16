@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { Schema5DraftController } from '../www/fhem-cms/js/fcui-schema5-draft.js';
 import { Schema5NavigationPanel } from '../www/fhem-cms/js/fcui-schema5-navigation.js';
+import { pageLiveUrl } from '../www/fhem-cms/js/page-live-url.js';
 
 class Element {
   constructor(tag) {
@@ -41,6 +42,14 @@ if ($operation eq 'read') {
 } else { die 'unknown operation'; }
 print JSON::PP->new->utf8->canonical->encode({result => $result, error => $error});
 `;
+
+test('live page URLs preserve deployment paths and remove editor-only parameters', () => {
+  assert.equal(pageLiveUrl('https://fhem.example/custom/CMS/index.html?mode=edit&cms-device=tablet&lang=de#/old', 'heizung'),
+    'https://fhem.example/custom/CMS/index.html?lang=de#/heizung');
+  for (const [href, id] of [['', 'page'], ['invalid', 'page'], ['https://example.test/', 'bad;page']]) {
+    assert.equal(pageLiveUrl(href, id), '');
+  }
+});
 
 test('kiosk selection is page-specific, cancellable and saved only to the draft', async () => {
   const previous = globalThis.document;
@@ -134,12 +143,12 @@ test('navigation panel manages pages, order, shared sizes and files against real
     assert.equal(row0.children[1].children[0].value, 'one');
     assert.equal(row0.children[2].children[0].value, 'Eins');
     assert.equal(row0.children[3].children[0].value, 'Start');
-    assert.equal(row0.children[4].children[0].value, '40');
-    assert.equal(row0.children[7].disabled, false, 'page with widgets can be deleted after confirmation');
-    row0.children[7].fire('click');
+    assert.equal(row0.children[6].children[0].value, '40');
+    assert.equal(row0.children[11].disabled, false, 'page with widgets can be deleted after confirmation');
+    row0.children[11].fire('click');
     assert.equal(rows().length, 2, 'declining deletion preserves the populated page');
     assert.equal(writes, 0, 'declining deletion does not write');
-    assert.equal(rows()[1].children[7].disabled, false);
+    assert.equal(rows()[1].children[11].disabled, false);
 
     // Abbrechen mit Änderungen erfordert Bestätigung
     orientation.value = 'vertical';
@@ -166,7 +175,7 @@ test('navigation panel manages pages, order, shared sizes and files against real
     assert.equal(writes, 0, 'all edits stay local until saving');
 
     // Anzeigen-Flag: Punkt verstecken (Parkplatz)
-    const showBox = rows()[1].children[6].children[0];
+    const showBox = rows()[1].children[8].children[0];
     assert.equal(showBox.checked, true, 'Anzeigen ist standardmäßig aktiv');
     showBox.checked = false;
     showBox.fire('change');
@@ -204,7 +213,7 @@ test('navigation panel manages pages, order, shared sizes and files against real
       browser: { confirm: () => true }, onClose: (outcome) => { closed2 = outcome; } });
     const form2 = root2.children[3];
     form2.children[1].children[1].children[0].checked = false;
-    form2.children[2].children[3].children[7].fire('click');
+    form2.children[2].children[3].children[11].fire('click');
     await root2.children[4].children[1].fire('click');
     assert.deepEqual(closed2, { requiresReload: false });
     const draft2 = controller.snapshot().draft;
@@ -256,7 +265,7 @@ test('navigation panel manages pages, order, shared sizes and files against real
     let deletionPrompt = '';
     new Schema5NavigationPanel({ root: deleteRoot, controller, token: deleteState.token,
       browser: { confirm: (message) => { deletionPrompt = message; return true; } }, onClose: () => {} });
-    deleteRoot.children[3].children[2].children[2].children[7].fire('click');
+    deleteRoot.children[3].children[2].children[2].children[11].fire('click');
     assert.match(deletionPrompt, /allen 2 Widgets löschen/);
     await deleteRoot.children[4].children[1].fire('click');
     const deleted = (await controller.reload()).draft;
@@ -306,7 +315,7 @@ test('page duplication preserves widgets and layout in the draft without changin
     const file = rows.children[1].children[1].children[0];
     file.value = 'wohnzimmer';
     file.fire('input');
-    rows.children[1].children[8].fire('click');
+    rows.children[1].children[10].fire('click');
     assert.equal(rows.children.length, 3);
     assert.equal(rows.children[2].children[1].children[0].value, 'page2',
       'copy does not reuse an original page ID renamed in the same edit');

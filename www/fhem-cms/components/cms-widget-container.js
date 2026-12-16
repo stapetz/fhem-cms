@@ -15,7 +15,8 @@ export class FHEMCMSWidgetContainer extends LitElement {
     .tile { display:flex; flex-direction:column; gap:12px; min-width:0; min-height:100%; padding:16px;
       border:1px solid var(--cms-frame,#7f8c84); border-radius:20px;
       color:var(--cms-text,inherit); background:var(--cms-surface,#202e27); }
-    h3 { margin:0; overflow-wrap:anywhere; font:inherit; font-weight:600; }
+    .tile > h3 { margin:0; min-width:0; overflow-wrap:anywhere; font-size:clamp(.75rem,5cqi,2rem);
+      line-height:1.2; font-weight:600; text-align:var(--cms-widget-title-align,left); }
     .area { display:flex; flex-direction:column; gap:12px; min-width:0; }
     .area:not([hidden]):not(:has(~ .area:not([hidden]))) { flex:1 0 auto; }
     .area slot { display:flex; position:relative; flex:1 0 auto; flex-wrap:wrap; align-content:flex-start; gap:12px; min-width:0; }

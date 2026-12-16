@@ -1,0 +1,105 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>FTUI import parser regression</title>
+<pre id="result">RUNNING</pre>
+<script type="module">
+import { parseFtui2Html, detectFtuiVersion } from '../www/fhem-cms/js/ftui-import-parser.js';
+let checks = 0;
+const check = (value, message) => { if (!value) throw new Error(message); checks++; };
+const wrap = content => `<title>Wohnzimmer</title><div class="gridster"><ul>
+  <li data-col="2" data-row="3" data-sizex="4" data-sizey="2" data-device="Lamp">
+  <header>Licht</header>${content}</li></ul></div>`;
+const rejects = (html, message, filename) => {
+  let error;
+  try { parseFtui2Html(html, filename); } catch (caught) { error = caught; }
+  check(error instanceof Error && error.message.includes(message), message);
+};
+try {
+  const original = wrap('<div data-type="switch" data-get="state" data-set="power" data-set-on="on"></div>'
+    + '<span data-type="label" data-get="Sensor:temperature" data-unit="°C"></span>');
+  const parsed = parseFtui2Html(original, 'wohnzimmer.html');
+  check(parsed.version === 'FTUI2' && parsed.pageName === 'Wohnzimmer', 'version and title');
+  check(parsed.sourceFile === 'wohnzimmer.html' && parsed.widgetCount === 2, 'source and count');
+  const tile = parsed.tiles[0];
+  check(tile.col === 2 && tile.row === 3 && tile.width === 4 && tile.height === 2, 'exact declared geometry');
+  check(tile.title === 'Licht' && tile.widgets.length === 2, 'compound tile preserved');
+  check(tile.widgets[0].read.device === 'Lamp' && tile.widgets[0].read.reading === 'state', 'inherited device');
+  check(tile.widgets[0].write.command === 'power' && tile.widgets[0].write.on === 'on', 'independent command');
+  check(tile.widgets[1].read.device === 'Sensor' && tile.widgets[1].read.reading === 'temperature', 'qualified reading');
+  check(parsed.warnings.some(w => w.code === 'WRITE_ACTION_REQUIRES_REVIEW'), 'write review required');
+  const implicit = parseFtui2Html(wrap('<span data-type="label">Hallo</span>'));
+  check(implicit.tiles[0].widgets[0].read.reading === null, 'no invented STATE default');
+  check(implicit.tiles[0].widgets[0].write.command === null, 'no inferred write command');
+  check(implicit.tiles[0].widgets[0].text === 'Hallo', 'static label');
+  const state = parseFtui2Html(wrap('<span data-type="label" data-get="STATE"></span>'));
+  check(state.tiles[0].widgets[0].read.reading === 'STATE', 'reading case preserved for later mapping review');
+  const complex = parseFtui2Html(wrap('<span data-type="label" data-get="Sensor:power | multiply(1000)"'
+    + ' data-password="not-for-report"></span>'));
+  check(complex.tiles[0].widgets[0].read.reading === null, 'transformation not silently stripped');
+  check(complex.warnings.some(w => w.code === 'COMPLEX_READING_BINDING'), 'complex binding reported');
+  check(!JSON.stringify(complex).includes('not-for-report'), 'unknown sensitive attribute excluded');
+  const unknown = parseFtui2Html(wrap('<div data-type="community-widget"></div>'));
+  check(unknown.widgetCount === 1 && unknown.warnings.some(w => w.code === 'UNSUPPORTED_WIDGET'), 'unknown widget retained');
+  const invalid = parseFtui2Html(original.replace('data-col="2"', 'data-col="-1"'));
+  check(invalid.tiles[0].col === null && invalid.warnings.some(w => w.code === 'INVALID_GEOMETRY'), 'invalid geometry not defaulted');
+  const external = parseFtui2Html(wrap('<img src="/ftui-parser-must-not-request">'
+    + '<iframe src="/ftui-parser-must-not-request"></iframe>'
+    + '<script>window.ftuiSourceExecuted=true;<\/script><span data-type="label"></span>'));
+  await new Promise(resolve => setTimeout(resolve, 100));
+  check(window.ftuiSourceExecuted !== true, 'source script inert');
+  check(!performance.getEntriesByType('resource').some(entry => entry.name.includes('ftui-parser-must-not-request')),
+    'external source resources not requested');
+  check(external.warnings.some(w => w.code === 'ACTIVE_OR_EXTERNAL_CONTENT_NOT_IMPORTED'), 'external content reported');
+  customElements.define('source-probe', class extends HTMLElement {
+    constructor() { super(); window.ftuiSourceConstructed = true; }
+  });
+  parseFtui2Html(wrap('<source-probe></source-probe><div data-type="label"></div>'));
+  check(window.ftuiSourceConstructed !== true, 'source custom elements not upgraded');
+  const outside = parseFtui2Html(original + '<div data-type="label"></div>');
+  check(outside.warnings.some(w => w.code === 'WIDGETS_OUTSIDE_TILES'), 'outside widgets not silently lost');
+  const template = document.createElement('template');
+  template.innerHTML = '<ftui-label></ftui-label>';
+  check(detectFtuiVersion(template.content) === 'FTUI3', 'FTUI3 without grid detected');
+  rejects('<ftui-grid></ftui-grid>', 'FTUI 3');
+  rejects(original + '<ftui-label></ftui-label>', 'Gemischte');
+  rejects('<div>hello</div>', 'Keine FTUI');
+  rejects('<div data-type="label"></div>', 'Gridster');
+  rejects('', 'fehlt');
+  rejects('ä'.repeat(524289), '1 MiB');
+  rejects(original, 'Dateiname', '../private.html');
+  rejects(wrap('<span data-type="label"></span>'.repeat(201)), 'Widgets');
+  rejects(wrap('<span></span>'.repeat(5001)), 'HTML-Elemente');
+  const nested = parseFtui2Html(wrap('<div data-type="symbol"><span data-type="label" data-get="state"></span></div>'));
+  check(nested.widgetCount === 2, 'nested widget types preserved');
+  check(nested.tiles[0].widgets[0].parentWidget === -1
+    && nested.tiles[0].widgets[1].parentWidget === 0, 'nested widget relationships retained');
+  check(parsed.grid.columns === 5 && parsed.grid.rows === 4, 'declared grid extent');
+  check(parsed.types.label === 1 && parsed.types.switch === 1, 'source type summary');
+  check(invalid.grid.columns === null, 'invalid extent not invented');
+  const references = parseFtui2Html(wrap('<div data-type="link" data-url="rooms/light.html"></div>'
+    + '<div data-type="pagetab" data-url="rooms/light.html"></div>'
+    + '<div data-type="link" data-url="https://user:example@remote/private.html"></div>'
+    + '<div data-type="link" data-url="../private.html"></div>'));
+  check(JSON.stringify(references.linkedPages) === '["rooms/light.html"]', 'local references deduplicated');
+  check(references.warnings.filter(w => w.code === 'UNRESOLVED_PAGE_REFERENCE').length === 2,
+    'external and parent paths reported without copying URLs');
+  check(!JSON.stringify(references).includes('remote/private'), 'private URL excluded');
+  const arrays = parseFtui2Html(wrap('<span data-type="label" data-device=\'["A","B"]\' data-get="state"></span>'));
+  check(arrays.tiles[0].widgets[0].device === null
+    && arrays.warnings.some(w => w.code === 'COMPLEX_DEVICE_BINDING'), 'array devices require mapping review');
+  const fuip = parseFtui2Html(wrap('<div data-type="fuip_popup"></div>'
+    + '<template><div data-type="label"></div></template>'));
+  check(fuip.widgetCount === 1 && fuip.warnings.some(w => w.code === 'RUNTIME_CONTENT_NOT_ANALYZED'),
+    'FUIP and dormant templates do not masquerade as fully imported runtime content');
+  const unsafeType = parseFtui2Html(wrap('<div data-type="__proto__"></div>'));
+  check(Object.hasOwn(unsafeType.types, '__proto__') && unsafeType.types.__proto__ === 1,
+    'untrusted widget types do not change summary prototype');
+  check(document.querySelectorAll('.gridster').length === 0, 'source never inserted into live DOM');
+  const result = document.querySelector('#result');
+  result.dataset.result = 'pass'; result.dataset.checks = String(checks);
+  result.textContent = JSON.stringify({ checks });
+} catch (error) {
+  const result = document.querySelector('#result');
+  result.dataset.result = 'fail'; result.textContent = error.stack || String(error);
+}
+</script>

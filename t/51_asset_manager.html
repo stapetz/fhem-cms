@@ -388,6 +388,47 @@ try {
   owner.remove();
   equal(await pending, null, 'removing owner closes nested manager');
   editor.destroy(); host.remove();
+  const testPath = location.pathname + location.search;
+  history.replaceState(null, '', '/www/fhem-cms/CMS/index.html');
+  const svgAsset = { id: 'c'.repeat(32), name: 'Logo.svg', file: `${'c'.repeat(32)}.svg`,
+    href: `media/${'c'.repeat(32)}.svg`, bytes: 120, image: true, folder: 'root' };
+  state.assets.push(svgAsset); state.policy.types.svg = true; tick();
+  pending = openAssetManager(services, { mode: 'image' });
+  await pause(); root = manager(document);
+  const svgTile = root.querySelector(`[data-asset-id="${svgAsset.id}"] img`);
+  check(svgTile && new URL(svgTile.src).pathname === `/www/fhemcms-images/CMS/${svgAsset.id}`,
+    'SVG assets are shown through the sandboxed image route');
+  check(root.querySelector('[data-upload]').accept.split(',').includes('.svg'),
+    'image pickers accept SVG uploads when the policy allows them');
+  await click(root, `[data-asset-id="${svgAsset.id}"]`);
+  check(!root.querySelector('[data-detail]').hidden && !root.querySelector('[data-edit-image]')
+    && root.querySelector('[data-asset-suffix]').textContent === '.svg', 'SVG details offer no raster editor');
+  await click(root, '[data-select]');
+  equal((await pending)?.href, svgAsset.href, 'an SVG can be chosen as an image');
+  const realAction = services.assetAction;
+  let conflicts = 0;
+  services.assetAction = async request => {
+    if (request.op === 'mkdir' && !conflicts++) {
+      state.assets.push({ ...structuredClone(image), id: 'f'.repeat(32), name: 'grafana.png', folder: 'root' });
+      tick();
+      throw new Error('Assetkatalog wurde geaendert; bitte neu laden');
+    }
+    return realAction(request);
+  };
+  pending = openAssetManager(services);
+  await pause(); root = manager(document);
+  const foldersBeforeConflict = state.folders.length;
+  await createFolder(root, 'Nach Hintergrundimport');
+  await pause();
+  check(root.querySelector('[data-status]').textContent.includes('zwischenzeitlich ergänzt')
+    && !root.querySelector('[data-status]').classList.contains('error')
+    && root.querySelector(`[data-asset-id="${'f'.repeat(32)}"]`) && state.folders.length === foldersBeforeConflict,
+    'a catalog extended by the server is reloaded with a notice instead of a conflict error');
+  await createFolder(root, 'Nach Hintergrundimport');
+  check(state.folders.length === foldersBeforeConflict + 1, 'the repeated action works on the refreshed catalog');
+  services.assetAction = realAction;
+  await click(root, '[data-close]'); await pending;
+  history.replaceState(null, '', testPath);
   state.folders.push({ id: 'd'.repeat(32), name: 'Unterordner', parent: folder });
   tick();
   pending = openAssetManager(services);

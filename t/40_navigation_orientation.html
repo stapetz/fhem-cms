@@ -52,13 +52,25 @@ try {
       discard: async () => { throw new Error('No discard'); },
     });
     editor = new Schema5Editor({ GridStack, root, controller, browser: window,
-      services: { iconUrl: () => '', setCommand: async () => { throw new Error('No device commands'); } },
+      services: { iconUrl: () => '', listIcons: async () => ['home'], setCommand: async () => { throw new Error('No device commands'); } },
       client: { jsonlist: async () => [], subscribe() {}, unsubscribe() {} } });
     await editor.start();
     await settle();
     for (const orientation of ['vertical', 'horizontal']) {
       root.querySelector('.cms-widget-config').click();
       await settle();
+      check(!root.querySelector('.cms-navedit-icon button').disabled, 'Real editor passes icon services to navigation');
+      const iconField = root.querySelector('.cms-navedit-icon button');
+      iconField.click();
+      await settle();
+      const picker = iconField.nextElementSibling;
+      check(picker?.classList.contains('cms-ip-inline') && picker.querySelector('.grid button')
+        && picker.getBoundingClientRect().top >= iconField.getBoundingClientRect().bottom,
+      'Real editor opens searchable icons below the selected field');
+      picker.querySelector('[data-cancel]').click();
+      await settle();
+      check(document.activeElement === iconField && iconField.getAttribute('aria-expanded') === 'false',
+        'Cancelling icon search keeps the editor open and restores focus');
       const form = root.querySelector('.cms-navedit-shared').parentElement;
       form.querySelector('select').value = orientation;
       root.querySelector('.cms-panel-save').click();
@@ -103,6 +115,49 @@ try {
     editor.stop();
     root.replaceChildren();
   }
+
+  const iconLive = {schemaVersion:5, settings:{layoutMode:'grid',gridColumns:12},
+    navigation:{orientation:'horizontal',grid:{col:1,row:1,w:12,h:1}},
+    pages:[{id:'home',title:'Start',widgets:[]}]};
+  let iconState = {live:iconLive,draft:null,token:'a'.repeat(64)};
+  const iconController = new Schema5DraftController({
+    read:async () => structuredClone(iconState),
+    save:async (draft, token) => {
+      check(token === iconState.token, 'Icon edit uses current draft token');
+      iconState = {live:iconLive,draft:structuredClone(draft),token:'b'.repeat(64)};
+    },
+    publish:async () => { throw new Error('No publishing'); },
+    discard:async () => { throw new Error('No discard'); },
+  });
+  editor = new Schema5Editor({GridStack,root,controller:iconController,browser:window,
+    services:{iconUrl:() => '/fhem/icons/home',listIcons:async () => ['home','light']},
+    client:{jsonlist:async () => [],subscribe() {},unsubscribe() {}}});
+  await editor.start();
+  await settle();
+  root.querySelector('.cms-widget-config').click();
+  await settle();
+  const field = root.querySelector('.cms-navedit-icon-field');
+  field.click();
+  await settle();
+  const search = field.nextElementSibling.querySelector('[data-filter]');
+  search.value = 'home';
+  search.dispatchEvent(new Event('input',{bubbles:true}));
+  field.nextElementSibling.querySelector('.grid button').click();
+  await settle();
+  check(root.querySelector('.cms-navedit-icon-preview[title="home"] .cms-nav-icon'),
+    'Real editor applies the selected icon to its field');
+  const display = root.querySelector('.cms-navedit-display select');
+  display.value = 'both';
+  display.dispatchEvent(new Event('change',{bubbles:true}));
+  root.querySelector('.cms-panel-save').click();
+  for (let attempt = 0; attempt < 50 && !root.querySelector('.cms-nav'); attempt++) await settle();
+  check(iconState.draft.navigation.items[0].icon === 'home' && iconState.draft.navigation.items[0].display === 'both',
+    'Real editor saves the icon and display mode in the draft');
+  check(root.querySelector('.cms-nav-link .cms-nav-icon') && root.querySelector('.cms-nav-link').textContent === 'Start',
+    'Real editor renders the selected icon beside its text');
+  check(!iconLive.navigation.items, 'Icon changes do not modify the live navigation');
+  editor.stop();
+  root.replaceChildren();
 
   const host = document.createElement('div');
   host.className = 'cms-schema5-grid cms-grid-editable';

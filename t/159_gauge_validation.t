@@ -18,6 +18,66 @@ for my $schema (5, 6, 7) {
         navigation => {orientation => 'horizontal', grid => {col => 1, row => 1, w => 12, h => 1}},
         pages => [{id => 'start', title => 'Start', widgets => [$json->decode($json->encode($widget))]}]};
     is(FHEMCMS_ValidateConfig($config, $schema), undef, "schema $schema accepts gauge");
+    for my $newWidget (
+        {id => 'batteries', type => 'battery-overview', layout => 'tiles', decimals => 1,
+            hiddenItems => [{device => 'Window', reading => ''}], grid => {col => 1, row => 2, w => 4, h => 4}},
+        {id => 'groups', type => 'reading-group', topic => 'temperature', layout => 'tiles',
+            showGraphs => JSON::PP::true, showSwitches => JSON::PP::false, showReadingNames => JSON::PP::false,
+            hiddenItems => [{device => 'Room', reading => ''},
+                {device => 'Room', reading => 'humidity'}], grid => {col => 1, row => 2, w => 4, h => 4}},
+        {id => 'switches', type => 'reading-group', topic => 'switches', layout => 'table',
+            showGraphs => JSON::PP::false, grid => {col => 1, row => 2, w => 4, h => 4}},
+        {id => 'lights', type => 'reading-group', topic => 'lights', layout => 'tiles',
+            showGraphs => JSON::PP::false, grid => {col => 1, row => 2, w => 4, h => 4}},
+        {id => 'fhem-group', type => 'reading-group', topic => 'fhem-group', groupName => 'Schalter', layout => 'table',
+            showGraphs => JSON::PP::false, grid => {col => 1, row => 2, w => 4, h => 4}},
+    ) {
+        my $groupConfig = $json->decode($json->encode($config));
+        $groupConfig->{pages}[0]{widgets} = [$newWidget];
+        is(FHEMCMS_ValidateConfig($groupConfig, $schema), undef, "schema $schema accepts $newWidget->{type}");
+        if ($newWidget->{type} eq 'battery-overview') {
+            for my $field ([layout => 'cards'], [decimals => 4],
+                [hiddenItems => [{device => 'Window', reading => 'battery'}]]) {
+                my $bad = $json->decode($json->encode($groupConfig));
+                $bad->{pages}[0]{widgets}[0]{$field->[0]} = $field->[1];
+                ok(defined(FHEMCMS_ValidateConfig($bad, $schema)), "schema $schema rejects invalid battery $field->[0]");
+            }
+        }
+        if ($newWidget->{type} eq 'reading-group') {
+            for my $field ([topic => 'other'], [layout => 'other'], [showGraphs => 'yes'],
+                [showSwitches => 'yes'], [showRoom => 'yes'], [showReadingNames => 'yes'], [decimals => 4]) {
+                my $bad = $json->decode($json->encode($groupConfig));
+                $bad->{pages}[0]{widgets}[0]{$field->[0]} = $field->[1];
+                ok(defined(FHEMCMS_ValidateConfig($bad, $schema)), "schema $schema rejects invalid $field->[0]");
+            }
+            my $generic = $json->decode($json->encode($groupConfig));
+            $generic->{pages}[0]{widgets}[0]{topic} = 'fhem-group';
+            $generic->{pages}[0]{widgets}[0]{groupName} = 'Schalter';
+            for my $groupName ('', "bad\nname", 'x' x 65) {
+                my $bad = $json->decode($json->encode($generic));
+                $bad->{pages}[0]{widgets}[0]{groupName} = $groupName;
+                ok(defined(FHEMCMS_ValidateConfig($bad, $schema)), "schema $schema rejects invalid FHEM group name");
+            }
+            for my $hiddenItems (
+                [{device => 'bad;device', reading => ''}],
+                [{device => 'Room', reading => 'bad;reading'}],
+                [{device => 'Room', reading => ''}, {device => 'Room', reading => ''}],
+                [{device => 'Room', reading => 'temperature', extra => 1}],
+            ) {
+                my $bad = $json->decode($json->encode($groupConfig));
+                $bad->{pages}[0]{widgets}[0]{hiddenItems} = $hiddenItems;
+                ok(defined(FHEMCMS_ValidateConfig($bad, $schema)), "schema $schema rejects invalid hidden group values");
+            }
+        }
+    }
+    my $slider = {id => 'slider', type => 'fhem-slider', device => 'SolaxWR', command => 'gridExportLimitWrite',
+        reading => 'gridExportLimit', range => {min => 0, max => 5000, step => 1},
+        grid => {col => 1, row => 2, w => 4, h => 4}};
+    my $sliderConfig = $json->decode($json->encode($config));
+    $sliderConfig->{pages}[0]{widgets} = [$slider];
+    is(FHEMCMS_ValidateConfig($sliderConfig, $schema), undef, "schema $schema accepts manual slider range");
+    $slider->{range}{step} = 0;
+    ok(defined(FHEMCMS_ValidateConfig($sliderConfig, $schema)), "schema $schema rejects invalid slider range");
     for my $change (
         sub { $_[0]{min} = $_[0]{max} },
         sub { $_[0]{min} = 1000000001 },
@@ -48,6 +108,10 @@ is(FHEMCMS_ValidateConfig($freeform, 6), undef, 'gauge reading is valid on floor
 $pin->{showOnPin}{command} = JSON::PP::true;
 like(FHEMCMS_ValidateConfig($freeform, 6), qr/showOnPin/, 'floorplan rejects unsupported pin fields');
 is(FHEMCMS_ValidateBlueprints([{name => 'Gauge', widget => $widget}]), undef, 'gauge blueprint validates');
+my $groupBlueprint = {id => 'group', type => 'reading-group', topic => 'solar', layout => 'tiles',
+    showGraphs => JSON::PP::true, grid => {col => 1, row => 2, w => 4, h => 4}};
+is(FHEMCMS_ValidateBlueprints([{name => 'Reading Group', widget => $groupBlueprint}]), undef,
+    'reading group blueprint validates');
 
 my $root = tempdir(CLEANUP => 1);
 make_path("$root/www/fhem-cms/CMS/media");
@@ -62,4 +126,14 @@ is(FHEMCMS_WriteVersion5Draft($dataDir, $draft, $initial->{token}, 1), undef, 's
 my ($stored) = FHEMCMS_ReadVersion5State($dataDir);
 is_deeply($stored->{draft}{pages}[0]{widgets}[0], $widget, 'gauge survives reload');
 is_deeply($stored->{live}, $initial->{live}, 'saving draft leaves live untouched');
+my $groupDraft = $json->decode($json->encode($stored->{draft}));
+$groupDraft->{pages}[0]{widgets} = [
+    {id => 'batteries', type => 'battery-overview', grid => {col => 1, row => 2, w => 4, h => 4}},
+    {id => 'groups', type => 'reading-group', topic => 'solar', layout => 'table', showGraphs => JSON::PP::false,
+        hiddenItems => [{device => 'PV', reading => 'energy_pv'}],
+        grid => {col => 5, row => 2, w => 4, h => 4}},
+];
+is(FHEMCMS_WriteVersion5Draft($dataDir, $groupDraft, $stored->{token}, 1), undef, 'saves reading group draft');
+my ($groupStored) = FHEMCMS_ReadVersion5State($dataDir);
+is_deeply($groupStored->{draft}{pages}[0]{widgets}, $groupDraft->{pages}[0]{widgets}, 'overview widgets survive reload');
 done_testing();

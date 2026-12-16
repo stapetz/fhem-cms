@@ -55,8 +55,8 @@ try {
   await settle();
   const cards = [...root.querySelectorAll('.cms-widget-choice-card')];
   const names = cards.map(card => card.querySelector('.cms-widget-choice').textContent);
-  check(cards.length === Object.keys(WIDGET_PREVIEWS).length - 1 && cards.length === 29
-    && !names.includes('Widget-Container'), 'every offered type has a preview; containers use their own action');
+  check(cards.length === 32 && names.includes('Netzwerkkarte') && !names.includes('Widget-Container'),
+    'every offered type has a preview; the network map is available and containers use their own action');
   check(JSON.stringify(names) === JSON.stringify([...names].sort((a,b) => a.localeCompare(b,'de'))),
     'widget names are sorted alphabetically');
   for (const card of cards) {
@@ -76,7 +76,7 @@ try {
     const dialog = root.querySelector('.cms-widget-preview-dialog');
     await settle();
     check(dialog?.open && dialog.querySelector('h2').textContent === name, `${name}: detail modal opens`);
-    check(dialog.querySelector('p').textContent.length > 10, `${name}: detail has a description`);
+    check(dialog.querySelector('p').textContent.length > 60, `${name}: detail has an informative description`);
     check(dialog.querySelector('.cms-widget-preview-stage > *')?.shadowRoot,
       `${name}: detail uses actual widget`);
     check(dialog.getBoundingClientRect().right <= innerWidth + 1, `${name}: dialog fits viewport`);
@@ -85,7 +85,7 @@ try {
     check(!root.querySelector('.cms-widget-preview-dialog'), `${name}: close removes preview`);
   }
   for (const type of Object.keys(WIDGET_PREVIEWS)) {
-    if (['smart-card', 'contact-card', 'battery-card', 'device-status-card', 'climate-card',
+    if (['smart-card', 'contact-card', 'battery-card', 'device-status-card', 'climate-card', 'cover-card',
       'fhem-switch', 'light-card', 'fhem-container'].includes(type)) continue;
     const widget = createWidgetPreview(type, 'Titel').element;
     const large = ['fhem-chart', 'fhem-graph', 'fhem-table', 'fhem-calllist',
@@ -131,6 +131,13 @@ try {
       `${type}: clearing subtitle hides it`);
     widget.remove();
   }
+  const cover = createWidgetPreview('cover-card', 'Titel').element;
+  document.body.append(cover);
+  cover.config = {...cover.config, showTitle:false, subtitle:'Untertitel'};
+  await settle();
+  check(cover.shadowRoot.querySelector('.subtitle')?.textContent === 'Untertitel',
+    'cover-card: native subtitle is rendered without the title');
+  cover.remove();
   for (const type of ['smart-card', 'contact-card', 'battery-card', 'device-status-card', 'climate-card',
     'fhem-switch', 'light-card']) {
     const widget = createWidgetPreview(type, 'Titel').element;
@@ -193,6 +200,19 @@ try {
     'contact selection opens a new smart-card contact configuration');
   newContact.closeDialog(true);
   await settle();
+  cards.find(card => card.querySelector('.cms-widget-choice').textContent === 'Netzwerkkarte')
+    .querySelector('.cms-widget-choice').click();
+  await settle();
+  const networkMap = root.querySelector('.cms-widget-dialog-host > cms-network-map');
+  check(networkMap?.config.type === 'network-map', 'network map can be added to the page');
+  const networkDialog = networkMap.shadowRoot.querySelector('[data-dialog]');
+  check(networkDialog?.open && networkDialog.querySelector('.cms-dialog-widget-preview'),
+    'network map opens the regular configuration dialog with a preview');
+  const networkSubnet = networkDialog.querySelector('[name=subnet]');
+  check(networkSubnet && networkSubnet.value === '', 'new map exposes an initially empty widget-scoped CIDR field');
+  networkDialog.querySelector('.actions button[type="button"]').click();
+  await settle();
+  check(!root.hasAttribute('data-widget-open'), 'canceling a new network map does not save it');
   check(calls === 0 && writes === 0, 'preview does not use real services or save a draft');
   const search = root.querySelector('.cms-widget-search input');
   search.value = 'Solar'; search.dispatchEvent(new Event('input'));

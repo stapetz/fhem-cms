@@ -1,0 +1,12 @@
+{
+  "date": "2026-12-16",
+  "version": "1.57.4-dev",
+  "title": "Netzwerkkarte: Status, Routerdetails und Dienstlinks",
+  "changes": [
+    "Meshdetails werden beim Oeffnen jedes Geraets mit bestaetigter Mesh-UID gezielt nachgeladen.",
+    "Bestaetigte Dienstsymbole oeffnen die URL im konfigurierten Startmodus; ohne Logo bleibt ein lokales Symbol sichtbar.",
+    "Status sitzt oben rechts; Karten sind hoeher und lange Namen laufen nicht aus.",
+    "Die nutzerinitiierte Diensterkennung zeigt einen zentrierten Spinner.",
+    "Nach einem voruebergehenden FritzSmart-Fehler beim Start versucht die Karte begrenzt erneut zu laden."
+  ]
+}

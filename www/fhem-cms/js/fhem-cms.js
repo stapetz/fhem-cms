@@ -1,6 +1,8 @@
 import { showCmsModal } from './modal-dialog.js';
 import { createWidgetElement, dataFor, devicesOf, groupSnapshots, isLiveWidget } from './widget-factory.js';
-import { FhemClient, ICON_NAME, isValidName } from './fhem-client.js?v=demo1';
+import { loadThermostatBatterySources } from './condition-snapshots.js';
+import { thermostatReadingDevice } from './device-suggestions.js';
+import { FhemClient, ICON_NAME, isValidName } from './fhem-client.js';
 import { openIconPicker } from './icon-picker.js';
 import { createCmsAdminMenuLinks } from './cms-admin-link.js';
 import { createEventMonitorLink } from './eventmonitor-link.js';
@@ -147,14 +149,6 @@ export class CmsPage {
     this.publishButton = this.button('Veröffentlichen', () => this.publish());
     this.discardButton = this.button('Entwurf verwerfen', () => this.discard());
     this.backupsButton = this.button('Backups …', () => this.showBackups());
-    this.migrationButton = this.button('Jetzt umstellen', () => this.upgradeLayout());
-    this.upgradeNotice = document.createElement('section');
-    this.upgradeNotice.hidden = VIEW_MODE;
-    this.upgradeMessage = document.createElement('p');
-    this.upgradeMessage.setAttribute('role', 'status');
-    this.upgradeMessage.textContent = 'Neues 12-Spalten-Layout: Widgets und Einstellungen bleiben erhalten. '
-      + 'Live und Entwurf werden getrennt gesichert und umgestellt; Positionen danach manuell anpassen.';
-    this.upgradeNotice.append(this.upgradeMessage, this.migrationButton);
     this.purgeButton = this.button('Daten löschen …', () => this.showPurgeDialog());
     this.showGrid = !VIEW_MODE && readGridPreference(window, this.client,
       (message) => { this.statusLine.textContent = message; });
@@ -184,7 +178,7 @@ export class CmsPage {
       this.button('Status-Symbol', () => this.addWidget('fhem-icon')),
       this.button('Tabelle', () => this.addWidget('fhem-table')),
       this.button('Schieberegler', () => this.addWidget('fhem-slider')),
-      this.button('Wert auswählen', () => this.addWidget('fhem-select')),
+      this.button('Wert-Optionsliste (set)', () => this.addWidget('fhem-select')),
       this.button('Diagramm', () => this.addWidget('fhem-chart')),
       this.button('SolarFlow', () => this.addWidget('fhem-solarflow')),
       this.button('Textbaustein', () => this.addWidget('text'))
@@ -251,7 +245,7 @@ export class CmsPage {
     this.grid.setAttribute('aria-label', 'Widgets');
     this.grid.setAttribute('aria-live', 'polite');
 
-    shell.append(this.upgradeNotice, this.toolbar, this.grid);
+    shell.append(this.toolbar, this.grid);
   }
 
   button(label, onClick) {
@@ -1383,14 +1377,14 @@ export class CmsPage {
   }
 
   services() {
-    return createWidgetServices({
+    return {...createWidgetServices({
       client: this.client,
       listDevices: () => this.listDevices(),
       listAllDevices: (options) => this.listAllDevices(options),
       listIcons: () => this.listIcons(),
       saveWidget: (widget) => this.saveWidget(widget),
       deleteWidget: (id) => this.deleteWidget(id)
-    });
+    }), actionsAllowed:VIEW_MODE && !PREVIEW_MODE};
   }
 
   async listDevices() {
@@ -1885,27 +1879,6 @@ export class CmsPage {
     }
   }
 
-  async upgradeLayout() {
-    if (this.upgrading || this.stopped) return;
-    this.upgrading = true;
-    this.migrationButton.disabled = true;
-    this.toolbar.inert = true;
-    this.grid.inert = true;
-    this.upgradeMessage.textContent = 'Live und Entwurf werden gesichert und umgestellt …';
-    try {
-      await this.flushLayout();
-      await this.flushDraftWrites();
-      if (this.stopped) return;
-      this.stop();
-      await this.client.upgradeLayout();
-      window.location.reload();
-    } catch (error) {
-      this.stop();
-      this.upgradeMessage.textContent = `Umstellung nicht bestätigt: ${error.message}. `
-        + 'Zustand und Sicherungen prüfen, dann Seite neu laden. Die Bearbeitung bleibt gesperrt.';
-    }
-  }
-
   setDraft(value) {
     this.hasDraft = value;
     this.publishButton.disabled = !value;
@@ -2009,7 +1982,12 @@ export class CmsPage {
       if (token !== this.loadToken) {
         return;
       }
-      this.snapshots = this.groupSnapshots(devices, results);
+      const snapshots = this.groupSnapshots(devices, results);
+      const thermostats = this.page.widgets.filter(widget => widget.type === 'thermostat' && widget.readings?.battery)
+        .map(widget => thermostatReadingDevice(widget, 'battery')).filter(isValidName);
+      await loadThermostatBatterySources(this.client, snapshots, thermostats);
+      if (token !== this.loadToken) return;
+      this.snapshots = snapshots;
       this.lastSuccess = Date.now();
     } catch (error) {
       if (token !== this.loadToken) {
@@ -2055,7 +2033,7 @@ export class CmsPage {
   watchedNames() {
     const names = new Set(this.devices());
     for (const group of this.snapshots.values()) {
-      for (const item of group) {
+      for (const item of [...group, ...(group.batterySources || [])]) {
         names.add(item.name);
       }
     }
@@ -2096,9 +2074,8 @@ export class CmsPage {
   }
 }
 
-export async function startCmsDevice(client, startLegacy, startSchema5) {
+export async function startCmsDevice(client, startSchema5) {
   const format = await client.getLayoutFormat();
-  if (format === 4) return startLegacy();
   if ([5, 6, 7].includes(format) && typeof startSchema5 === 'function') return startSchema5();
   throw new Error(`Layoutformat ${format} kann hier nicht bearbeitet oder angezeigt werden`);
 }
@@ -2109,11 +2086,27 @@ async function startSchema5Device(client, shell, card, isSuspended) {
   ]);
   if (isSuspended()) return;
   const liveClient = new FhemClient(client.cmsDevice, client.endpoint);
+  const services = {...createSchema5WidgetServices(client), actionsAllowed:VIEW_MODE && !PREVIEW_MODE,
+    networkMapScanAllowed:!PREVIEW_MODE && !SETTINGS_PREVIEW && !client.demoMode,
+    networkMapEditAllowed:!PREVIEW_MODE && !SETTINGS_PREVIEW && !client.demoMode};
+  if (!PREVIEW_MODE && !SETTINGS_PREVIEW) {
+    services.getNetworkMap = () => client.getNetworkMap();
+    services.scanNetwork = widgetId => client.scanNetwork(widgetId, VIEW_MODE ? 'live' : 'draft');
+    services.updateNetworkDevice = device => client.updateNetworkDevice(device);
+    services.probeNetworkServices = (mac, options) => client.probeNetworkServices(mac, options);
+    services.updateOuiDb = () => client.updateOuiDb();
+    services.getServiceIcons = () => client.getServiceIcons();
+    services.cacheServiceIcons = slugs => client.cacheServiceIcons(slugs);
+    services.serviceIconUrl = href => client.serviceIconUrl(href);
+    services.getFritzSmartDevices = () => client.getFritzSmartDevices();
+    services.getFritzSmartMesh = deviceName => client.getFritzSmartMesh(deviceName);
+    services.getFritzSmartLanDeviceInfo = (deviceName, uid) => client.getFritzSmartLanDeviceInfo(deviceName, uid);
+  }
   if (!VIEW_MODE) {
     const root = document.createElement('section');
     shell.append(root);
     const editor = editorModule.createSchema5Editor({
-      GridStack: runtime.GridStack, root, draftClient: client, liveClient,
+      GridStack: runtime.GridStack, root, draftClient: client, liveClient, services,
     });
     await editor.start();
     if (!isSuspended()) card.hidden = true;
@@ -2131,7 +2124,6 @@ async function startSchema5Device(client, shell, card, isSuspended) {
   workspace.className = 'cms-schema5-workspace';
   workspace.append(grid);
   shell.append(workspace);
-  const services = createSchema5WidgetServices(client);
   if (SETTINGS_PREVIEW) {
     services.setCommand = services.setTarget = async () => { throw new Error('Geräteaktionen sind in der Vorschau deaktiviert'); };
   }
@@ -2176,13 +2168,7 @@ async function initializeCms() {
   window.addEventListener('pageshow', onPageShow);
   try {
     const client = new FhemClient(cmsDevice);
-    await startCmsDevice(client, () => {
-      if (suspended) return;
-      const page = new CmsPage(cmsDevice, shell, card, client.adminMenuEnabled);
-      const started = page.start();
-      removeStartupListeners();
-      return started;
-    }, async () => {
+    await startCmsDevice(client, async () => {
       if (suspended) return;
       await startSchema5Device(client, shell, card, () => suspended);
       if (!suspended) removeStartupListeners();

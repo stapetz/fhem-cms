@@ -1,35 +1,33 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { MigrationController } from '../www/fhem-cms/js/fcui-migration-controller.js';
+import { BackupRestoreController } from '../www/fhem-cms/js/fcui-migration-controller.js';
 
-test('migration controller requires the displayed state, confirmation and a fresh preview after writes', async () => {
+test('restore controller requires a checked backup, confirmation and a fresh preview after writes', async () => {
   const token = 'a'.repeat(64);
-  const source = { schemaVersion: 4, pages: [{ id: 'one' }], theme: 'dark' };
-  const positions = { pages: [{ id: 'one', col: 1 }] };
+  const backup = { schemaVersion: 5, pages: [{ id: 'one' }], theme: 'dark' };
   let release;
   let sent;
   let fail = false;
-  let liveAfterWrite = source;
+  let delayWrite = true;
+  let liveAfterWrite = { schemaVersion: 5, pages: [] };
   const transport = {
-    async previewMigration(plan) {
-      plan.pages[0].col = 99;
-      return { source: { theme: 'dark', pages: [{ id: 'one' }], schemaVersion: 4 },
-        config: { schemaVersion: 5 }, token };
+    async previewRestore(name) {
+      assert.match(name, /^config\.json\./);
+      return { live: liveAfterWrite, backup, token };
     },
-    async previewRestore() { return { live: liveAfterWrite, backup: source, token }; },
-    async migrate(plan, actualToken) {
-      sent = { plan, token: actualToken };
+    async restore(name, actualToken) {
+      sent = { name, token: actualToken };
       if (fail) throw new Error('Antwort verloren');
-      return new Promise((resolve) => { release = resolve; });
+      if (delayWrite) {
+        delayWrite = false;
+        return new Promise((resolve) => { release = resolve; });
+      }
+      return `${name}:${actualToken}`;
     },
-    async restore(name, actualToken) { return `${name}:${actualToken}`; },
   };
-  const controller = new MigrationController(transport);
+  const controller = new BackupRestoreController(transport);
   await assert.rejects(controller.commit(() => true), /Vorschau/);
-  await assert.rejects(controller.previewMigration({ ...source, theme: 'light' }, positions), /geändert/);
-  await assert.rejects(controller.commit(() => true), /Vorschau/);
-  const preview = await controller.previewMigration(source, positions);
-  positions.pages[0].col = 7;
+  const preview = await controller.previewRestore('config.json.20000101-000000.bak');
   preview.token = 'b'.repeat(64);
   assert.equal(await controller.commit(() => false), null);
   assert.equal(sent, undefined);
@@ -37,55 +35,52 @@ test('migration controller requires the displayed state, confirmation and a fres
     shown.result.token = 'c'.repeat(64);
     return true;
   });
-  assert.deepEqual(sent, { plan: { pages: [{ id: 'one', col: 1 }] }, token });
+  assert.deepEqual(sent, { name: 'config.json.20000101-000000.bak', token });
   await assert.rejects(controller.commit(() => true), /läuft bereits/);
   await assert.rejects(controller.previewRestore('backup'), /läuft bereits/);
-  liveAfterWrite = { schemaVersion: 5 };
-  release('backup');
-  assert.equal(await write, 'backup');
+  liveAfterWrite = backup;
+  release('config.json.20000101-000000.bak');
+  assert.equal(await write, 'config.json.20000101-000000.bak');
   await assert.rejects(controller.commit(() => true), /Vorschau/);
-  await controller.previewMigration(source, positions);
+  await controller.previewRestore('config.json.20000101-000001.bak');
   fail = true;
   await assert.rejects(controller.commit(() => true), /Antwort verloren/);
   await assert.rejects(controller.commit(() => true), /Vorschau/);
-  await controller.previewRestore('selected-backup');
-  liveAfterWrite = source;
-  assert.equal(await controller.commit(() => true), `selected-backup:${token}`);
-  await controller.previewRestore('selected-backup');
+  await controller.previewRestore('config.json.20000101-000002.bak');
+  fail = false;
+  liveAfterWrite = backup;
+  assert.equal(await controller.commit(() => true), `config.json.20000101-000002.bak:${token}`);
+  await controller.previewRestore('config.json.20000101-000002.bak');
   await assert.rejects(controller.commit(() => { controller.invalidate(); return true; }), /verworfen/);
   await assert.rejects(controller.commit(() => true), /Vorschau/);
   controller.stop();
-  await assert.rejects(controller.previewRestore('backup'), /beendet/);
+  await assert.rejects(controller.previewRestore('config.json.20000101-000000.bak'), /beendet/);
 });
 
-test('invalidating or stopping an in-flight preview discards the eventual result', async () => {
+test('invalidating or stopping an in-flight restore preview discards the eventual result', async () => {
   let resolvePreview;
-  const controller = new MigrationController({
-    previewMigration: () => new Promise((resolve) => { resolvePreview = resolve; }),
-    previewRestore() {}, migrate() {}, restore() {},
+  const controller = new BackupRestoreController({
+    previewRestore: () => new Promise((resolve) => { resolvePreview = resolve; }),
+    restore() {},
   });
 
-  const pending = controller.previewMigration({}, {});
+  const pending = controller.previewRestore('config.json.20000101-000000.bak');
   controller.invalidate();
-  resolvePreview({ source: {}, token: 'a'.repeat(64) });
+  resolvePreview({ live: {}, backup: {}, token: 'a'.repeat(64) });
   await assert.rejects(pending, /verworfen/);
   await assert.rejects(controller.commit(() => true), /Vorschau/);
-  const stopping = controller.previewMigration({}, {});
+  const stopping = controller.previewRestore('config.json.20000101-000000.bak');
   controller.stop();
-  resolvePreview({ source: {}, token: 'a'.repeat(64) });
+  resolvePreview({ live: {}, backup: {}, token: 'a'.repeat(64) });
   await assert.rejects(stopping, /verworfen/);
 });
 
-test('a successful write with an unverified result requires a new preview', async () => {
-  const controller = new MigrationController({
-    async previewMigration() {
-      return { source: {}, config: { schemaVersion: 5 }, token: 'a'.repeat(64) };
-    },
-    async previewRestore() { return { live: { schemaVersion: 4 } }; },
-    async migrate() { return 'backup'; },
-    async restore() { throw new Error('unexpected'); },
+test('a restore with an unverified result requires a new preview', async () => {
+  const controller = new BackupRestoreController({
+    async previewRestore() { return { live: { schemaVersion: 6 }, backup: { schemaVersion: 5 }, token: 'a'.repeat(64) }; },
+    async restore() { return 'backup'; },
   });
-  await controller.previewMigration({}, {});
+  await controller.previewRestore('config.json.20000101-000000.bak');
   await assert.rejects(controller.commit(() => true), /nicht eindeutig verifiziert/);
   await assert.rejects(controller.commit(() => true), /Vorschau/);
 });

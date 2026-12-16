@@ -133,6 +133,11 @@ test('icon URLs remain same-origin when FHEMWEB is at the web root', () => {
   assert.equal(root.iconUrl('light_on'), '/icons/light_on');
   assert.equal(nested.iconUrl('light_on'), '/fhem/icons/light_on');
   assert.equal(root.iconUrl('../invalid'), '');
+  globalThis.window = {location:{href:'https://stapetz.github.io/fhem-cms/?demo=true',
+    search:'?demo=true',hostname:'stapetz.github.io'}};
+  const demo = new FhemClient('cms', 'https://stapetz.github.io/');
+  assert.equal(demo.iconUrl('battery-full'), '/fhem-cms/icons/battery-full.svg');
+  assert.equal(demo.iconUrl('battery-full.svg'), '/fhem-cms/icons/battery-full.svg');
 });
 
 test('history waits for asynchronous DbLog results and surfaces worker errors', async () => {
@@ -241,44 +246,6 @@ test('preview services expose only reads and explicitly reject actions', async (
   assert.throws(() => createPreviewServices({}), /nicht verfügbar/);
 });
 
-test('migration preview sends a read-only encoded plan and validates the reply', async () => {
-  const plan = { navigation: { col: 1, row: 1, w: 12, h: 1 }, pages: [] };
-  const calls = [];
-  let answer = { config: { schemaVersion: 5 }, source: { schemaVersion: 4 }, token: 'a'.repeat(64) };
-  globalThis.fetch = async (url, options) => {
-    calls.push(options);
-    if (!options.method) return new Response('', { headers: { 'X-FHEM-csrfToken': 'token' } });
-    return new Response(JSON.stringify(answer));
-  };
-  const client = new FhemClient('cms', 'https://fhem.example/fhem/');
-  assert.deepEqual(await client.previewMigration(plan), answer);
-  const command = calls[1].body.get('cmd');
-  assert.match(command, /^get cms migrationpreview [A-Za-z0-9+/]+=*$/);
-  assert.deepEqual(JSON.parse(atob(command.split(' ')[3])), plan);
-  assert.equal(calls[1].body.get('fwcsrf'), 'token');
-  answer = { config: { schemaVersion: 4 }, source: { schemaVersion: 4 }, token: 'a'.repeat(64) };
-  await assert.rejects(client.previewMigration(plan), /Unerwartete Antwort/);
-  answer = { config: { schemaVersion: 5 }, source: { schemaVersion: 4 }, token: 'invalid' };
-  await assert.rejects(client.previewMigration(plan), /Unerwartete Antwort/);
-});
-
-test('migration source uses the read-only migration state contract', async () => {
-  let answer = { schemaVersion: 4, pages: [] };
-  const commands = [];
-  globalThis.fetch = async (url, options) => {
-    if (!options.method) return new Response('', { headers: { 'X-FHEM-csrfToken': 'token' } });
-    commands.push(options.body.get('cmd'));
-    return new Response(JSON.stringify(answer));
-  };
-  const client = new FhemClient('cms', 'https://fhem.example/fhem/');
-  assert.deepEqual(await client.getMigrationSource(), answer);
-  for (const invalid of [null, [], {}, { schemaVersion: 5, pages: [] }, { schemaVersion: 4, pages: {} }]) {
-    answer = invalid;
-    await assert.rejects(client.getMigrationSource(), /Unerwartete Antwort/);
-  }
-  assert.ok(commands.every((command) => command === 'get cms migrationstate'));
-});
-
 test('draft status accepts only an explicit boolean and rejects malformed responses', async () => {
   let answer = '{"draft":false}';
   const calls = [];
@@ -344,10 +311,12 @@ test('jsonlist exposes safe discovery hints and reports invalid metadata', async
   globalThis.fetch = async (url, options) => {
     if (!options.method) return new Response('', { headers: { 'X-FHEM-csrfToken': 'token' } });
     return new Response(JSON.stringify({Results:[
-      {Name:'Lamp', Attributes:{group:'Lampen, Büro, Lampen', genericDeviceType:'light',
+      {Name:'Lamp', Attributes:{group:'Lampen, Büro, Lampen', genericDeviceType:'light', genericDisplayType:'light', fm_type:'lamp,smarttogglebutton',
         webCmd:'on:off'}, PossibleSets:'toggle', Readings:{state:{Value:'off'}}},
-      {Name:'Invalid', Attributes:{group:'Valid,\nInjected', genericDeviceType:'light\non'}, Readings:{}},
-      {Name:'TooLong', Attributes:{group:'a'.repeat(129), genericDeviceType:'b'.repeat(65)}, Readings:{}},
+      {Name:'Invalid', Attributes:{group:'Valid,\nInjected', genericDeviceType:'light\non',
+        genericDisplayType:'light\non', fm_type:'lamp\non'}, Readings:{}},
+      {Name:'TooLong', Attributes:{group:'a'.repeat(129), genericDeviceType:'b'.repeat(65),
+        genericDisplayType:'a'.repeat(65)}, Readings:{}},
       {Name:'TooMany', Attributes:{group:Array.from({length:51}, (_, i) => `g${i}`).join(',')}, Readings:{}},
     ]}));
   };
@@ -355,12 +324,37 @@ test('jsonlist exposes safe discovery hints and reports invalid metadata', async
   const [lamp, invalid, tooLong, tooMany] = await client.jsonlist('.*');
   assert.deepEqual(lamp.groups, ['Lampen', 'Büro']);
   assert.equal(lamp.genericDeviceType, 'light');
+  assert.equal(lamp.genericDisplayType, 'light');
+  assert.deepEqual(lamp.fmTypes, ['lamp', 'smarttogglebutton']);
   assert.equal(lamp.sets, 'toggle', 'webCmd never adds available commands');
-  assert.deepEqual(invalid.metadataWarnings, ['group', 'genericDeviceType']);
+  assert.deepEqual(invalid.metadataWarnings, ['group', 'genericDeviceType', 'genericDisplayType', 'fm_type']);
   assert.equal(Object.hasOwn(invalid, 'groups'), false);
   assert.equal(Object.hasOwn(invalid, 'genericDeviceType'), false);
-  assert.deepEqual(tooLong.metadataWarnings, ['group', 'genericDeviceType']);
+  assert.equal(Object.hasOwn(invalid, 'genericDisplayType'), false);
+  assert.equal(Object.hasOwn(invalid, 'fmTypes'), false);
+  assert.deepEqual(tooLong.metadataWarnings, ['group', 'genericDeviceType', 'genericDisplayType']);
   assert.deepEqual(tooMany.metadataWarnings, ['group']);
+});
+
+test('jsonlist exposes only validated network identity fields', async () => {
+  globalThis.fetch = async (url, options) => {
+    if (!options.method) return new Response('', { headers: { 'X-FHEM-csrfToken': 'token' } });
+    return new Response(JSON.stringify({Results:[
+      {Name:'Router', Internals:{TYPE:'FritzSmart', HOST:'Router.local', MAC:'aa-bb-cc-dd-ee-ff', STATE:'ready'},
+        Attributes:{ip:'192.168.1.1',host:'192.168.1.1'},
+        Readings:{INFO2_Info2_IPAddress:{Value:'192.168.1.1'},INFO2_Info2_Hostname:{Value:'router.local'}}},
+      {Name:'BadHints', Internals:{HOST:'https://example.test/x', MAC:'not-a-mac'},
+        Attributes:{ip:'999.1.1.1',hostname:'name with spaces'},
+        Readings:{'mac_00_11_22_33_44_55':{Value:'not-a-mac'},ip:{Value:'1.2.3.999'}}},
+    ]}));
+  };
+  const [router, badHints] = await new FhemClient('cms', 'https://fhem.example/fhem/').jsonlist('.*');
+  assert.deepEqual(router.networkIdentity, {
+    mac:['AA:BB:CC:DD:EE:FF'], ip:['192.168.1.1'], hostname:['router.local'],
+  });
+  assert.equal(router.networkState, 'ready');
+  assert.equal(Object.hasOwn(badHints, 'networkIdentity'), false,
+    'URLs, malformed addresses and identity-like reading keys are ignored');
 });
 
 test('versioned state uses a read-only command and checks the response shape', async () => {
@@ -412,7 +406,7 @@ test('blueprint commands validate revisions and preserve the device-scoped list'
 });
 
 test('layout format uses a read-only command and rejects ambiguous responses', async () => {
-  let answer = '{"schemaVersion":4}';
+  let answer = '{"schemaVersion":5}';
   const calls = [];
   globalThis.fetch = async (url, options) => {
     if (!options.method) return new Response('', { headers: { 'X-FHEM-csrfToken': 'token' } });
@@ -420,10 +414,11 @@ test('layout format uses a read-only command and rejects ambiguous responses', a
     return new Response(answer);
   };
   const client = new FhemClient('cms', 'https://fhem.example/fhem/');
-  assert.equal(await client.getLayoutFormat(), 4);
-  answer = '{"schemaVersion":5}';
   assert.equal(await client.getLayoutFormat(), 5);
-  for (const invalid of ['null', '[]', '{}', '{"schemaVersion":"5"}', '{"schemaVersion":6}', '{"schemaVersion":true}']) {
+  answer = '{"schemaVersion":4}';
+  await assert.rejects(client.getLayoutFormat(), /Layoutformat 4 wird nicht mehr unterstützt/);
+  for (const invalid of ['null', '[]', '{}', '{"schemaVersion":"5"}',
+    '{"schemaVersion":6}', '{"schemaVersion":true}']) {
     answer = invalid;
     await assert.rejects(client.getLayoutFormat(), /Unerwartete Antwort/);
   }
@@ -432,34 +427,36 @@ test('layout format uses a read-only command and rejects ambiguous responses', a
   assert.ok(calls.every((command) => command === 'get cms layoutformat'));
 });
 
-test('migration restore preview validates backup name and response without writes', async () => {
+test('backup restore preview validates backup name and response without writes', async () => {
   const calls = [];
-  let answer = { live: { schemaVersion: 5 }, backup: { schemaVersion: 1 }, token: 'c'.repeat(64) };
+  let answer = { live: { schemaVersion: 5 }, backup: { schemaVersion: 5 }, token: 'c'.repeat(64) };
   globalThis.fetch = async (url, options) => {
     calls.push(options);
     if (!options.method) return new Response('', { headers: { 'X-FHEM-csrfToken': 'token' } });
     return new Response(JSON.stringify(answer));
   };
   const client = new FhemClient('cms', 'https://fhem.example/fhem/');
-  await assert.rejects(client.previewMigrationRestore('../config.json'), /Ungültiger Backup/);
-  await assert.rejects(client.previewMigrationRestore('config.json.20000101-000000.bak\n'), /Ungültiger Backup/);
+  await assert.rejects(client.previewBackupRestore('../config.json'), /Ungültiger Backup/);
+  await assert.rejects(client.previewBackupRestore('config.json.20000101-000000.bak\n'), /Ungültiger Backup/);
   assert.equal(calls.length, 0);
-  assert.deepEqual(await client.previewMigrationRestore('config.json.20000101-000000.bak'), answer);
-  assert.equal(calls[1].body.get('cmd'), 'get cms migrationrestorepreview config.json.20000101-000000.bak');
+  assert.deepEqual(await client.previewBackupRestore('config.json.20000101-000000.bak'), answer);
+  assert.equal(calls[1].body.get('cmd'), 'get cms restorereview config.json.20000101-000000.bak');
+  answer = { live: { schemaVersion: 6 }, backup: { schemaVersion: 4 }, token: 'c'.repeat(64) };
+  await assert.rejects(client.previewBackupRestore('config.json.20000101-000000.bak'),
+    /nicht mehr unterstützt/);
   for (const invalid of [
-    { live: { schemaVersion: 6 }, backup: { schemaVersion: 1 }, token: 'c'.repeat(64) },
     { live: { schemaVersion: 5 }, backup: null, token: 'c'.repeat(64) },
-    { live: { schemaVersion: 5 }, backup: { schemaVersion: 1 }, token: 'bad' },
-    { live: { schemaVersion: 5 }, backup: { schemaVersion: 1 }, token: `${'c'.repeat(64)}\n` },
+    { live: { schemaVersion: 5 }, backup: { schemaVersion: 8 }, token: 'bad' },
+    { live: { schemaVersion: 5 }, backup: { schemaVersion: 5 }, token: `${'c'.repeat(64)}\n` },
   ]) {
     answer = invalid;
-    await assert.rejects(client.previewMigrationRestore('config.json.20000101-000000.bak'), /Unerwartete Antwort/);
+    await assert.rejects(client.previewBackupRestore('config.json.20000101-000000.bak'), /Unerwartete Antwort/);
   }
   answer = ['config.json.20000101-000000.bak'];
-  assert.deepEqual(await client.getMigrationBackups(), answer);
-  assert.equal(calls.at(-1).body.get('cmd'), 'get cms migrationbackups');
+  assert.deepEqual(await client.getRestoreBackups(), answer);
+  assert.equal(calls.at(-1).body.get('cmd'), 'get cms restorebackups');
   answer = ['../config.json'];
-  await assert.rejects(client.getMigrationBackups(), /Unerwartete Antwort/);
+  await assert.rejects(client.getRestoreBackups(), /Unerwartete Antwort/);
 });
 
 test('subscriptions filter names, reconnect after close, and stop after unsubscribe', () => {

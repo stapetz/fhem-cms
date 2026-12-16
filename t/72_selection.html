@@ -69,8 +69,9 @@ try {
   options.find((button) => button.value === 'comfort').click();
   check(calls.length === 1 && calls[0].join(' ') === 'Lamp mode comfort',
     'Live button sends only a validated option value');
-  check(live.shadowRoot.querySelector('[data-status]').textContent.includes('gesendet'),
-    'Pending confirmation is visible after command acceptance');
+  check(!live.shadowRoot.querySelector('[data-status]').textContent.includes('gesendet')
+    && live.shadowRoot.querySelector('[data-choices]').getAttribute('aria-busy') === 'true',
+    'Pending write does not add a widget message and remains accessible');
   resolveCommand();
   await Promise.resolve();
   lamp.readings.mode = 'comfort';

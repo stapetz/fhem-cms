@@ -23,6 +23,8 @@ my $widget = {
         colorTemp => {reading => 'color_temp', command => 'color_temp'},
         preset => {reading => 'preset', command => 'preset'},
     },
+    presets => [{id => 'reading', label => 'Lesen', on => JSON::PP::true,
+        brightness => 128, rgb => 'FCFFE3', colorTemp => 300}],
     grid => $grid,
 };
 
@@ -46,6 +48,10 @@ for my $schema (5, 6) {
         sub { $_[0]{controls}{rgb}{extra} = 'unexpected' },
         sub { $_[0]{onValue} = $_[0]{offValue} },
         sub { $_[0]{onValue} = "bad\nvalue" },
+        sub { $_[0]{presets}[0]{unknown} = 'x' },
+        sub { $_[0]{presets}[0]{rgb} = 'not-a-color' },
+        sub { $_[0]{presets}[0]{label} = '' },
+        sub { $_[0]{presets}[0]{id} = $_[0]{presets}[0]{id} . ';bad' },
     ) {
         my $bad = $json->decode($json->encode($valid));
         $change->($bad->{pages}[0]{widgets}[0]);

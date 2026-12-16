@@ -50,6 +50,56 @@ export function createSpacebarPan(surface) {
   };
 }
 
+// Two-finger gesture for surfaces with their own view (maps): reports the finger
+// midpoint and the finger distance relative to the start. A single finger is
+// left to the browser so the page keeps scrolling natively.
+export function createTwoFingerGesture(surface, {start, move, end}) {
+  let origin = null;
+  const inside = touch => touch.target instanceof Node && surface.contains(touch.target);
+  const measure = touches => ({
+    x:(touches[0].clientX + touches[1].clientX) / 2,
+    y:(touches[0].clientY + touches[1].clientY) / 2,
+    distance:Math.max(1, Math.hypot(touches[0].clientX - touches[1].clientX, touches[0].clientY - touches[1].clientY)),
+  });
+  const finish = () => {
+    if (!origin) return;
+    origin = null;
+    end?.();
+  };
+  const down = event => {
+    // A third finger or a gesture the browser already owns (running scroll) ends ours.
+    if (event.touches.length !== 2 || !event.cancelable || ![...event.touches].every(inside)) { finish(); return; }
+    const next = measure(event.touches);
+    if (start(next) === false) return;
+    event.preventDefault();
+    origin = next;
+  };
+  const drag = event => {
+    if (!origin) return;
+    if (event.touches.length !== 2 || !event.cancelable) { finish(); return; }
+    event.preventDefault();
+    const now = measure(event.touches);
+    move({x:now.x, y:now.y, scale:now.distance / origin.distance});
+  };
+  const up = event => { if (event.touches.length < 2) finish(); };
+  surface.addEventListener('touchstart', down, {passive:false});
+  surface.addEventListener('touchmove', drag, {passive:false});
+  surface.addEventListener('touchend', up);
+  surface.addEventListener('touchcancel', up);
+  window.addEventListener('blur', finish);
+  return {
+    get active() { return Boolean(origin); },
+    dispose() {
+      finish();
+      surface.removeEventListener('touchstart', down);
+      surface.removeEventListener('touchmove', drag);
+      surface.removeEventListener('touchend', up);
+      surface.removeEventListener('touchcancel', up);
+      window.removeEventListener('blur', finish);
+    },
+  };
+}
+
 export function createTimePan(target, {controller, bounds, plotWidth, start, commit}) {
   const touches = new Map();
   let gesture = null, suppressTouch = false, pending = false;

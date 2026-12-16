@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-15",
+  "version": "1.57.4-dev",
+  "title": "Thermostat: Batterie aus zugehoerigem Geraet",
+  "changes": [
+    "Thermostatkanaele zeigen Batteriewerte zugehoeriger Geraete.",
+    "Die Anzeige aktualisiert sich auch in Vorschau und Grundriss-Pin."
+  ]
+}

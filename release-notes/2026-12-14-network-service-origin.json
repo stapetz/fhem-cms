@@ -1,0 +1,8 @@
+{
+  "date": "2026-12-14",
+  "version": "1.57.4-dev",
+  "title": "Netzwerkkarte: Herkunft der Dienste",
+  "changes": [
+    "Dienste zeigen ihre Herkunft: automatisch erkannt oder manuell eingetragen."
+  ]
+}

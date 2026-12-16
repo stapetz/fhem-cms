@@ -367,7 +367,13 @@ export async function openAssetManager(services, { mode = null, owner = document
     status('');
     try { await action(); }
     catch (error) {
-      status(error.message || 'Asset-Aktion fehlgeschlagen', true);
+      let refreshed = false;
+      // Der Server kann den Katalog ergänzen (z. B. ein geladenes Dienst-Logo): Stand übernehmen statt Konflikt melden.
+      if (!closed && /Assetkatalog wurde geaendert/.test(error.message || '')) {
+        try { await reload(); refreshed = true; } catch { /* der ursprüngliche Fehler bleibt sichtbar */ }
+      }
+      if (refreshed) status('Der Assetkatalog wurde zwischenzeitlich ergänzt und ist jetzt aktuell. Bitte die Aktion wiederholen.');
+      else status(error.message || 'Asset-Aktion fehlgeschlagen', true);
       if (Array.isArray(error.usage)) usage(error.usage);
     } finally {
       busy = false;
@@ -454,7 +460,10 @@ export async function openAssetManager(services, { mode = null, owner = document
           if (closed || revision !== detailRevision) return;
           const w = preview.naturalWidth, h = preview.naturalHeight;
           if (!Number.isSafeInteger(w) || !Number.isSafeInteger(h) || w < 1 || h < 1) {
-            status('Bildmaße konnten nicht gelesen werden.', true);
+            if (item.href.endsWith('.svg')) {
+              dimensions.textContent = `${sizeText(item.bytes)} · Vektorgrafik`;
+              if (item.id === asset.id) details.textContent = `Bild · ${dimensions.textContent}`;
+            } else status('Bildmaße konnten nicht gelesen werden.', true);
             return;
           }
           const text = `${sizeText(item.bytes)} · ${w} × ${h} px`;
@@ -470,7 +479,8 @@ export async function openAssetManager(services, { mode = null, owner = document
       }
       box.append(group);
       imagePreview(asset, box, revision);
-      box.append(button('Bild bearbeiten …', async () => {
+      // Der Rastereditor erzeugt PNG-/JPEG-Varianten; SVG bleibt unverändert.
+      if (!original.href.endsWith('.svg')) box.append(button('Bild bearbeiten …', async () => {
         uploadController = new AbortController();
         $('[data-abort]').hidden = false;
         try {
@@ -623,7 +633,7 @@ export async function openAssetManager(services, { mode = null, owner = document
     }
     const types = Object.entries(state.policy.types).filter(([, enabled]) => enabled).map(([ext]) => `.${ext}`);
     $('[data-upload]').accept = ['image', 'images', 'folder'].includes(mode)
-      ? types.filter(ext => /\.(png|jpe?g|gif|webp)$/.test(ext)).join(',') : types.join(',');
+      ? types.filter(ext => /\.(png|jpe?g|gif|webp|svg)$/.test(ext)).join(',') : types.join(',');
     detail();
     const missing = mode === 'images' && [...selectedImages].some(id =>
       !state.assets.some(asset => asset.id === id && asset.image));

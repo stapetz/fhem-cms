@@ -1,6 +1,6 @@
 import { showCmsModal } from '../js/modal-dialog.js';
 import { isValidName } from '../js/fhem-client.js';
-import { openPlaceholderPicker } from '../js/placeholder-picker.js';
+import { openDevicePicker } from '../js/device-picker.js';
 import { dialogGroupStyles, titleVisibilityField } from '../js/dialog-groups.js';
 import { widgetHierarchyCss } from '../js/widget-content-fit.js';
 import { createManualFieldTracker, suggestedChoice, suggestedReading } from '../js/device-suggestions.js';
@@ -214,14 +214,17 @@ class FHEMCMSlider extends HTMLElement {
       this.sourcePicker?.abort();
       this.sourcePicker = new AbortController();
       const form = this.shadowRoot.querySelector('[data-form]');
-      const source = await openPlaceholderPicker({services:this.services, signal:this.sourcePicker.signal, ownerDialog:form.closest('dialog'),
-        widgetSource:true, sourceUnit:false,
-        initial:{device:form.elements.device.value, reading:form.elements.reading.value}});
+      const source = await openDevicePicker({services:this.services, signal:this.sourcePicker.signal,
+        title:'Device und Set-Befehl für den Schieberegler wählen',
+        accept:item => sliderCommands(item.sets).length > 0 || sliderManualCommands(item.sets).length > 0,
+        acceptValue:(name,item) => sliderCommands(item.sets).some(range => range.command === name)
+          || sliderManualCommands(item.sets).includes(name),
+        source:{kind:'command',device:form.elements.device.value,value:form.elements.command.value}});
       if (source && this.isConnected && this.shadowRoot.querySelector('[data-dialog]').open) {
         this.setDevice(
-          source.selectedDevice,
-          this.suggestionTracker.isEdited(form.elements.command) ? form.elements.command.value : undefined,
-          source.reading
+          source.deviceInfo,
+          source.command,
+          this.suggestionTracker.isEdited(form.elements.reading) ? form.elements.reading.value : undefined
         );
         form.dispatchEvent(new Event('change', {bubbles:true}));
       }
@@ -459,6 +462,7 @@ class FHEMCMSlider extends HTMLElement {
   }
 
   closeConfig(saved) {
+    this.sourcePicker?.abort();
     const dialog = this.shadowRoot.querySelector('[data-dialog]');
     if (dialog.open) {
       dialog.close();

@@ -23,6 +23,8 @@ const media = [
   ['ffffffffffffffffffffffffffffffff.jpg','IMG_8410.jpeg'],
   ['12121212121212121212121212121212.jpg','IMG_8756.jpeg'],
   ['13131313131313131313131313131313.jpg','floorplan.jpg'],
+  ['14141414141414141414141414141414.png','demo-house.png'],
+  ['15151515151515151515151515151515.png','floorplan-top.png'],
 ];
 for (const [id, source] of media) {
   const sourcePath = source.startsWith('../../')
@@ -31,7 +33,11 @@ for (const [id, source] of media) {
   await cp(sourcePath, `${out}/media/${id}`);
 }
 await mkdir(`${out}/icons`, {recursive:true});
-for (const [name, color] of [['demo','#ffb300'],['power','#64d2ff'],['fts_window_1w','#30d158']]) {
-  await writeFile(`${out}/icons/${name}`, `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><circle cx="16" cy="16" r="12" fill="${color}"/><circle cx="16" cy="16" r="5" fill="#fff" fill-opacity=".9"/></svg>`, 'utf8');
+for (const [name, color] of [['demo','#ffb300']]) {
+  await writeFile(`${out}/icons/${name}.svg`, `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><circle cx="16" cy="16" r="12" fill="${color}"/><circle cx="16" cy="16" r="5" fill="#fff" fill-opacity=".9"/></svg>`, 'utf8');
 }
+await writeFile(`${out}/icons/fts_window_1w.svg`, '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" fill="none" stroke="black" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="4" width="22" height="24" rx="1"/><rect x="9" y="7" width="14" height="18"/><path d="M16 7v18 M18 16h1"/></svg>', 'utf8');
+await writeFile(`${out}/icons/fts_window_1w_open.svg`, '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" fill="none" stroke="black" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="4" width="22" height="24" rx="1"/><path d="M9 8l12-3v20L9 23z M12 16h1"/></svg>', 'utf8');
+await writeFile(`${out}/icons/power.svg`, '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" fill="none" stroke="black" stroke-width="3" stroke-linecap="round"><path d="M16 3v13 M9 7a11 11 0 1 0 14 0"/></svg>', 'utf8');
+await writeFile(`${out}/icons/battery-full.svg`, '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><path fill="black" fill-rule="evenodd" d="M3 8h24v16H3z M6 11v10h18V11z M27 13h3v6h-3z"/><path fill="black" d="M8 13h3v6H8z M12 13h3v6h-3z M16 13h3v6h-3z M20 13h2v6h-2z"/></svg>', 'utf8');
 console.log('Demo-Build erstellt: dist');

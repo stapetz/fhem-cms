@@ -1,0 +1,10 @@
+{
+  "date": "2026-12-05",
+  "version": "1.57.4-dev",
+  "title": "Schieberegler fuer numerische Set-Befehle",
+  "changes": [
+    "Die Device-Auswahl blendet keine Geraete ohne Slider-Metadaten mehr aus.",
+    "Freie numerische Set-Befehle und grosse Sliderbereiche unterstuetzen explizite Grenzen und Schrittweiten.",
+    "Readings mit Einheit und Dialogfehler bei fehlenden Daten werden korrekt behandelt."
+  ]
+}

@@ -1,8 +1,8 @@
 import { FhemClient, isValidName } from '../www/fhem-cms/js/fhem-client.js';
-import { createMigrationTransport } from '../www/fhem-cms/js/fcui-migration-transport.js';
-import { MigrationController } from '../www/fhem-cms/js/fcui-migration-controller.js';
+import { createBackupRestoreTransport } from '../www/fhem-cms/js/fcui-migration-transport.js';
+import { BackupRestoreController } from '../www/fhem-cms/js/fcui-migration-controller.js';
 
-const ids = ['device-form', 'device', 'upgrade', 'status', 'open-cms', 'load-backups',
+const ids = ['device', 'load-backups',
   'backup', 'preview-backup', 'backup-status', 'backup-result', 'backup-live', 'backup-data',
   'external-backup', 'commit-restore'];
 const elements = Object.fromEntries(ids.map((id) => [id, document.getElementById(id)]));
@@ -25,52 +25,17 @@ function clearRestore() {
 
 function setWriting(value) {
   writing = value;
-  for (const id of ['device', 'upgrade', 'load-backups', 'backup', 'preview-backup', 'external-backup']) {
+  for (const id of ['device', 'load-backups', 'backup', 'preview-backup', 'external-backup']) {
     elements[id].disabled = value || uncertain;
   }
   elements['commit-restore'].disabled = true;
 }
-
-elements['device-form'].addEventListener('submit', async (event) => {
-  event.preventDefault();
-  if (writing || uncertain) return;
-  let client;
-  try {
-    client = new FhemClient(elements.device.value.trim());
-  } catch (error) {
-    elements.status.textContent = error.message;
-    return;
-  }
-  generation += 1;
-  clearRestore();
-  setWriting(true);
-  elements.status.textContent = 'Live und Entwurf werden gesichert und umgestellt …';
-  try {
-    const result = await client.upgradeLayout();
-    elements.status.textContent = result.backup
-      ? `Umstellung abgeschlossen. Live-Sicherung: ${result.backup}.`
-        + (result.draftBackup ? ` Entwurfssicherung: ${result.draftBackup}.` : '')
-      : 'Das CMS verwendet bereits Schema 5.';
-    const url = new URL(`../${encodeURIComponent(client.cmsDevice)}/index.html`, window.location.href);
-    url.searchParams.set('mode', 'edit');
-    elements['open-cms'].href = url.href;
-    elements['open-cms'].textContent = 'CMS-Editor öffnen';
-    elements['open-cms'].hidden = false;
-  } catch (error) {
-    uncertain = true;
-    elements.status.textContent = `Umstellung nicht bestätigt: ${error.message}. `
-      + 'Zustand und Sicherungen prüfen; Seite vor weiteren Aktionen neu laden.';
-  } finally {
-    setWriting(false);
-  }
-});
 
 elements.device.addEventListener('input', () => {
   if (writing || uncertain) return;
   generation += 1;
   clearRestore();
   elements.backup.replaceChildren();
-  elements['open-cms'].hidden = true;
 });
 
 elements['load-backups'].addEventListener('click', async () => {
@@ -80,7 +45,7 @@ elements['load-backups'].addEventListener('click', async () => {
   elements.backup.replaceChildren();
   try {
     const client = new FhemClient(elements.device.value.trim());
-    const names = await client.getMigrationBackups();
+    const names = await client.getRestoreBackups();
     if (current !== generation) return;
     for (const name of names) {
       const option = document.createElement('option');
@@ -107,7 +72,7 @@ elements['preview-backup'].addEventListener('click', async () => {
   const current = ++generation;
   clearRestore();
   try {
-    const controller = new MigrationController(createMigrationTransport(
+    const controller = new BackupRestoreController(createBackupRestoreTransport(
       new FhemClient(elements.device.value.trim())));
     restoreController = controller;
     const result = await controller.previewRestore(elements.backup.value);

@@ -14,8 +14,44 @@ use MIME::Base64 qw(decode_base64);
 our (%FHEMCMS_ASSET_UPLOADS, %data, %defs, $FW_chash, $FW_headerlines, $FW_httpRetCode);
 my $ASSET_ID = qr/\A[0-9a-f]{32}\z/;
 my $ASSET_FOLDER = qr/\A(?:root|[0-9a-f]{32})\z/;
-my $ASSET_BLOCKED = qr/\A(?:html?|xhtml|svgz?|xml|js|mjs|cjs|jsx|ts|tsx|css|php\d*|phtml|pl|pm|py|rb|sh|bash|zsh|bat|cmd|ps1|exe|dll|com|msi|jar|wasm|vbs|vbe|wsf|hta|lnk|url|swf|shtml|cgi|asp|aspx|jsp|docm|xlsm|pptm)\z/;
+my $ASSET_BLOCKED = qr/\A(?:html?|xhtml|svgz|xml|js|mjs|cjs|jsx|ts|tsx|css|php\d*|phtml|pl|pm|py|rb|sh|bash|zsh|bat|cmd|ps1|exe|dll|com|msi|jar|wasm|vbs|vbe|wsf|hta|lnk|url|swf|shtml|cgi|asp|aspx|jsp|docm|xlsm|pptm)\z/;
 my $ASSET_JSON = JSON::PP->new->utf8->canonical;
+my $ASSET_IMAGE_FILE = qr/\A[0-9a-f]{32}\.(?:png|jpg|gif|webp|svg)\z/;
+our $FHEMCMS_ASSET_SVG_BYTES = 1048576;
+my $ASSET_SVG_ELEMENTS = qr/\A(?:svg|g|path|circle|ellipse|rect|line|polyline|polygon|defs|linearGradient|radialGradient
+    |stop|clipPath|mask|title|desc|use|symbol|style|pattern|filter|fe[A-Za-z]{4,24}|text|tspan|textPath|marker|image|metadata
+    |(?:sodipodi|inkscape|rdf|cc|dc):[A-Za-z][A-Za-z0-9_.-]{0,40})\z/x;
+
+# SVG ist aktiver Inhalt. Angenommen wird nur eine passive Teilmenge: bekannte Elemente, keine Skripte,
+# Ereignisattribute, Animationen, Zeichenreferenzen oder Verweise ausser lokalen IDs und eingebetteten Rasterbildern.
+sub FHEMCMS_AssetSvgSafe {
+    my ($data, $maxBytes) = @_;
+    return 0 if (!defined($data) || ref($data) || length($data) < 20
+        || length($data) > ($maxBytes // $FHEMCMS_ASSET_SVG_BYTES) || $data =~ /\x00/);
+    my $text = eval { Encode::decode('UTF-8', $data, Encode::FB_CROAK | Encode::LEAVE_SRC) };
+    return 0 if (!defined($text));
+    $text =~ s/\A\x{FEFF}//;
+    $text =~ s/\A\s*<\?xml\s+version\s*=\s*(["'])1\.[01]\1(?:\s+encoding\s*=\s*(["'])utf-8\2)?(?:\s+standalone\s*=\s*(["'])(?:yes|no)\3)?\s*\?>//i;
+    $text =~ s/<!--.*?-->//gs;
+    $text =~ s/\A\s*<!DOCTYPE\s+svg(?:\s+PUBLIC\s+"[^"<>\[\]]*"\s+"[^"<>\[\]]*")?\s*>//;
+    $text =~ s/<!\[CDATA\[|\]\]>//g;
+    return 0 if ($text !~ /\A\s*<svg[\s>]/ || $text =~ /<[!?]/);
+    while ($text =~ /<\/?([^\s\/>]*)/g) {
+        return 0 if ($1 !~ $ASSET_SVG_ELEMENTS);
+    }
+    return 0 if ($text =~ /[\s"'\/]on[A-Za-z]+\s*=/
+        || $text =~ /&\#|\\|\@import|javascript:|expression\s*\(|xml:base/i
+        || $text =~ /xmlns:(?:sodipodi|inkscape|rdf|cc|dc)\s*=\s*["']\s*http:\/\/www\.w3\.org\/(?:1999\/xhtml|2000\/svg|1998\/Math)/i
+        || $text =~ /href\s*=\s*(?!(["'])(?:\#[A-Za-z0-9_.:-]*|data:image\/(?:png|jpeg|gif|webp);base64,[A-Za-z0-9+\/=\s]*)\1)/i
+        || $text =~ /url\s*\(\s*["']?\s*(?!\#)/i);
+    return 1;
+}
+
+# SVG-Bilder liegen ausserhalb des Web-Verzeichnisses und werden nur ueber die Sandbox-Route ausgeliefert.
+sub FHEMCMS_AssetFileDir {
+    my ($asset, $media, $store) = @_;
+    return ($asset->{image} && $asset->{file} !~ /\.svg\z/) ? $media : $store;
+}
 
 sub FHEMCMS_AssetExact {
     my ($value, @keys) = @_;
@@ -81,9 +117,13 @@ sub FHEMCMS_AssetLoad {
     } else {
         $catalog = { folders => [], assets => [], policy => { imageBytes => 3145728,
             documentBytes => 20971520, totalBytes => 524288000,
-            types => { map { $_ => JSON::PP::true } qw(png jpg jpeg gif webp pdf doc docx xls xlsx ppt pptx odt ods odp txt csv) } } };
+            types => { map { $_ => JSON::PP::true } qw(png jpg jpeg gif webp svg pdf doc docx xls xlsx ppt pptx odt ods odp txt csv) } } };
     }
     FHEMCMS_AssetExact($catalog, qw(folders assets policy));
+    # Bestandskataloge konnten SVG nie waehlen; ein fehlender Eintrag gilt deshalb als erlaubt.
+    $catalog->{policy}{types}{svg} = JSON::PP::true
+        if (ref($catalog->{policy}) eq 'HASH' && ref($catalog->{policy}{types}) eq 'HASH'
+            && !exists($catalog->{policy}{types}{svg}) && keys(%{$catalog->{policy}{types}}) < 80);
     FHEMCMS_AssetPolicy($catalog->{policy});
     die "Assetkatalog ist ungueltig oder zu gross\n"
         if (ref($catalog->{folders}) ne 'ARRAY' || ref($catalog->{assets}) ne 'ARRAY'
@@ -120,9 +160,9 @@ sub FHEMCMS_AssetLoad {
             if (exists($asset->{uploadedAt}) && (!defined($asset->{uploadedAt}) || ref($asset->{uploadedAt})
                 || $ASSET_JSON->encode($asset->{uploadedAt}) !~ /\A[0-9]+\z/
                 || $asset->{uploadedAt} > 253402300799));
-        my $valid = $asset->{image} ? qr/\A[0-9a-f]{32}\.(?:png|jpg|gif|webp)\z/ : qr/\A[0-9a-f]{32}\.bin\z/;
+        my $valid = $asset->{image} ? $ASSET_IMAGE_FILE : qr/\A[0-9a-f]{32}\.bin\z/;
         die "Ungueltiger Assetpfad\n" if (!defined($asset->{file}) || ref($asset->{file}) || $asset->{file} !~ $valid || $files{$asset->{file}}++);
-        my $file = File::Spec->catfile($asset->{image} ? $media : $store, $asset->{file});
+        my $file = File::Spec->catfile(FHEMCMS_AssetFileDir($asset, $media, $store), $asset->{file});
         die "Assetdatei fehlt oder wurde extern veraendert\n" if (-l $file || !-f $file || (-s $file) != $asset->{bytes});
     }
     my %assetsById = map { $_->{id} => $_ } @{$catalog->{assets}};
@@ -232,7 +272,7 @@ sub FHEMCMS_AssetUsage {
             die "Ungueltige Seite bei Verwendungspruefung\n" if (ref($page) ne 'HASH' || ref($page->{widgets}) ne 'ARRAY');
             die "Ungueltiges Hintergrundbild bei Verwendungspruefung\n"
                 if (exists($page->{background}) && (!defined($page->{background}) || ref($page->{background})
-                    || $page->{background} !~ m{\Amedia/[0-9a-f]{32}\.(?:png|jpg|gif|webp)\z}));
+                    || $page->{background} !~ m{\Amedia/[0-9a-f]{32}\.(?:png|jpg|gif|webp|svg)\z}));
             if ($asset && $asset->{image} && defined($page->{background})
                 && $page->{background} eq $href) {
                 push(@usage, { source => $source, page => $page->{id},
@@ -327,13 +367,17 @@ sub FHEMCMS_AssetRequest {
         die "Ungueltiger Dateiname\n" if (!FHEMCMS_AssetString($request->{name}, 180) || $request->{name} !~ /\.([a-zA-Z0-9]{1,10})\z/);
         my $ext = lc($1);
         die "Dateityp ist gesperrt\n" if (!$catalog->{policy}{types}{$ext} || $ext =~ $ASSET_BLOCKED);
-        my $image = $ext =~ /\A(?:png|jpe?g|gif|webp)\z/;
+        my $image = $ext =~ /\A(?:png|jpe?g|gif|webp|svg)\z/;
         if (exists($request->{variantOf})) {
             my $original = $asset->($request->{variantOf});
             die "Bildvariante benoetigt ein Originalbild im selben Ordner\n"
                 if (!$image || !$original->{image} || exists($original->{variantOf})
                     || $original->{folder} ne $request->{folder});
+            die "SVG-Bilder haben keine Bildvarianten\n" if ($ext eq 'svg' || $original->{file} =~ /\.svg\z/);
         }
+        die "SVG-Bild ist groesser als 1 MiB\n"
+            if ($ext eq 'svg' && defined($request->{size}) && !ref($request->{size})
+                && $request->{size} =~ /\A[0-9]+\z/ && $request->{size} > $FHEMCMS_ASSET_SVG_BYTES);
         die "Ungueltige Dateigroesse\n" if (!defined($request->{size}) || ref($request->{size})
             || $ASSET_JSON->encode($request->{size}) !~ /\A[0-9]+\z/ || $request->{size} < 1
             || $request->{size} > $catalog->{policy}{$image ? 'imageBytes' : 'documentBytes'});
@@ -367,7 +411,13 @@ sub FHEMCMS_AssetRequest {
         die "Upload nicht gefunden\n" if (!$upload || $upload->{name} ne $name || $upload->{token} ne $token);
         die "Upload ist unvollstaendig\n" if ($upload->{received} != $upload->{size});
         my ($head, $ext) = @{$upload}{qw(head ext)};
-        if ($upload->{image}) {
+        if ($ext eq 'svg') {
+            $upload->{fh}->flush() or die "Upload konnte nicht gelesen werden: $!\n";
+            my ($svg, $readError) = FHEMCMS_ReadFile($upload->{path});
+            die "Upload konnte nicht gelesen werden\n" if (defined($readError));
+            die "SVG enthaelt aktive oder externe Inhalte (z. B. Skripte, Ereignisse, Animationen, externe Verweise)"
+                . " oder nicht unterstuetzte Elemente\n" if (!FHEMCMS_AssetSvgSafe($svg));
+        } elsif ($upload->{image}) {
             die "Bildformat stimmt nicht mit Dateiendung ueberein\n" if (
                 ($ext eq 'png' && substr($head, 0, 8) ne "\x89PNG\r\n\x1a\n")
                 || ($ext =~ /jpe?g/ && substr($head, 0, 3) ne "\xff\xd8\xff")
@@ -400,8 +450,9 @@ sub FHEMCMS_AssetRequest {
         my $out = delete($upload->{fh});
         $out->sync() or die "Upload konnte nicht synchronisiert werden: $!\n";
         close($out) or die "Upload konnte nicht geschlossen werden: $!\n";
-        FHEMCMS_AssetDirectory($media) if ($upload->{image});
-        my $target = File::Spec->catfile($upload->{image} ? $media : $store, $file);
+        my $targetDir = FHEMCMS_AssetFileDir({image => $upload->{image}, file => $file}, $media, $store);
+        FHEMCMS_AssetDirectory($targetDir);
+        my $target = File::Spec->catfile($targetDir, $file);
         die "Zieldatei existiert bereits\n" if (-e $target || -l $target);
         rename($upload->{path}, $target) or die "Upload konnte nicht uebernommen werden: $!\n";
         my $newAsset = { id => $id, file => $file, name => $upload->{filename}, folder => $upload->{folder},
@@ -468,7 +519,7 @@ sub FHEMCMS_AssetRequest {
         my $item = $asset->($request->{id});
         my $usage = FHEMCMS_AssetUsage($name, $item);
         return { error => 'Asset wird noch verwendet; zuerst Verweise entfernen', usage => $usage } if (@{$usage});
-        my $path = File::Spec->catfile($item->{image} ? $media : $store, $item->{file});
+        my $path = File::Spec->catfile(FHEMCMS_AssetFileDir($item, $media, $store), $item->{file});
         my $quarantine = File::Spec->catfile($store, ".$item->{id}.deleted");
         FHEMCMS_AssetDirectory($store);
         die "Loeschrest vorhanden; bitte pruefen\n" if (-e $quarantine || -l $quarantine);
@@ -552,14 +603,15 @@ sub FHEMCMS_AssetImage {
         my ($name, $id) = ($1, $2);
         die "Zugriff verweigert\n" if (!Authorized($FW_chash, 'cmd', 'get') || !Authorized($FW_chash, 'devicename', $name));
         die "CMS-Device nicht gefunden\n" if (!$defs{$name} || ($defs{$name}{TYPE} // '') ne 'FHEMCMS');
-        my ($catalog, undef, undef, $media) = FHEMCMS_AssetLoad($name);
+        my ($catalog, undef, undef, $media, $store) = FHEMCMS_AssetLoad($name);
         my ($asset) = grep { $_->{id} eq $id && $_->{image} } @{$catalog->{assets}};
         die "Bild nicht gefunden\n" if (!$asset);
-        my ($extension) = $asset->{file} =~ /\.(png|jpg|gif|webp)\z/;
-        my %types = (png => 'image/png', jpg => 'image/jpeg', gif => 'image/gif', webp => 'image/webp');
+        my ($extension) = $asset->{file} =~ /\.(png|jpg|gif|webp|svg)\z/;
+        my %types = (png => 'image/png', jpg => 'image/jpeg', gif => 'image/gif', webp => 'image/webp',
+            svg => 'image/svg+xml');
         die "Bildformat nicht unterstuetzt\n" if (!defined($extension) || !$types{$extension});
         $type = $types{$extension};
-        $path = File::Spec->catfile($media, $asset->{file});
+        $path = File::Spec->catfile(FHEMCMS_AssetFileDir($asset, $media, $store), $asset->{file});
         1;
     };
     if (!$ok) {
@@ -615,6 +667,57 @@ sub FHEMCMS_AssetDownloadChunk {
         Log3('FHEMCMS', 1, 'FHEMCMS: Assetdownload konnte nicht fortgesetzt werden');
         TcpServer_Close($connection, 1, 1) if (defined($connection->{FD}));
     }
+}
+
+# Legt ein serverseitig geladenes PNG- oder SVG-Bild in einem benannten Ordner direkt unter dem Stammordner ab.
+# Waehrend eines Browser-Uploads wird nicht importiert, weil dessen Abschluss den unveraenderten Katalog erwartet.
+sub FHEMCMS_AssetImport {
+    my ($name, $folderName, $fileName, $ext, $bytes) = @_;
+    my $done = eval {
+        die "Ungueltiger Import\n" if (!FHEMCMS_AssetString($folderName, 128) || !FHEMCMS_AssetString($fileName, 180)
+            || !defined($ext) || $ext !~ /\A(?:png|svg)\z/ || $fileName !~ /\.\Q$ext\E\z/
+            || !defined($bytes) || ref($bytes));
+        die "Upload laeuft; Import spaeter wiederholen\n" if (grep { $_->{name} eq $name } values %FHEMCMS_ASSET_UPLOADS);
+        my ($catalog, $token, $dir, $media, $store) = FHEMCMS_AssetLoad($name);
+        die "Dateityp ist gesperrt\n" if (!$catalog->{policy}{types}{$ext});
+        die "Bild ueberschreitet die konfigurierte Assetgrenze\n" if (length($bytes) > $catalog->{policy}{imageBytes});
+        die "Bildinhalt ist ungueltig\n" if ($ext eq 'svg' ? !FHEMCMS_AssetSvgSafe($bytes)
+            : (length($bytes) < 67 || substr($bytes, 0, 8) ne "\x89PNG\r\n\x1a\n" || substr($bytes, 12, 4) ne 'IHDR'));
+        my $total = length($bytes);
+        $total += $_->{bytes} for @{$catalog->{assets}};
+        die "Gesamtspeichergrenze oder Assetanzahl erreicht\n"
+            if ($total > $catalog->{policy}{totalBytes} || @{$catalog->{assets}} >= 2000);
+        my $id = md5_hex($bytes);
+        die "Asset ist bereits vorhanden\n" if (grep { $_->{id} eq $id } @{$catalog->{assets}});
+        my ($folder) = grep { $_->{parent} eq 'root' && lc($_->{name}) eq lc($folderName) } @{$catalog->{folders}};
+        if (!$folder) {
+            die "Hoechstens 200 Ordner erlaubt\n" if (@{$catalog->{folders}} >= 200);
+            $folder = { id => substr(sha256_hex(join(':', $token, $folderName, rand())), 0, 32),
+                name => $folderName, parent => 'root' };
+            push(@{$catalog->{folders}}, $folder);
+        }
+        my $asset = { id => $id, file => "$id.$ext", name => $fileName, folder => $folder->{id},
+            bytes => length($bytes), image => JSON::PP::true, uploadedAt => time() };
+        my $targetDir = FHEMCMS_AssetFileDir($asset, $media, $store);
+        FHEMCMS_AssetDirectory($targetDir);
+        my $target = File::Spec->catfile($targetDir, $asset->{file});
+        die "Zieldatei existiert bereits\n" if (-e $target || -l $target);
+        my $writeError = FHEMCMS_WizardAtomicWrite($target, $bytes);
+        die "Bild konnte nicht gespeichert werden\n" if (defined($writeError));
+        push(@{$catalog->{assets}}, $asset);
+        my $saved = eval { FHEMCMS_AssetSave($dir, $catalog); 1 };
+        my $saveError = $@;
+        if (!$saved) {
+            unlink($target) or Log3($name, 1, 'FHEMCMS: fehlgeschlagener Import konnte nicht zurueckgenommen werden');
+            die $saveError;
+        }
+        1;
+    };
+    return undef if ($done);
+    my $error = $@ || 'Import fehlgeschlagen';
+    $error =~ s/[\x00-\x1f\x7f]+/ /g;
+    $error =~ s/ at .*? line .*//;
+    return substr($error, 0, 240);
 }
 
 sub FHEMCMS_AssetLegacyPolicy {

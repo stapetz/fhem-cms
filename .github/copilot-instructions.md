@@ -1,62 +1,72 @@
-# Hinweise für KI-Agenten
+# Hinweise für KI-Agenten (fhem-cms)
 
-Vor Änderungen lesen:
-1. **Führendes Zielbild** für CMS-Neuentwicklung und Refactoring:
-   [`dev-docs/entwicklerdoku_und_styleguides.md`](../dev-docs/entwicklerdoku_und_styleguides.md).
-2. **Projektdokumentation**: [`dev-docs/ENTWICKLUNG.md`](../dev-docs/ENTWICKLUNG.md)
-   für bisherigen Stand, Sicherheitsanforderungen sowie Entwicklungs-, Test- und Freigabeprozess.
+- **Ansprache & Sprache:** Entwickler ist **Stefan** – sprich ihn direkt mit **Stefan** an. Kommunikation immer auf **Deutsch** (präzise, ohne Fülltext).
 
-Bei abweichenden Architektur- und Designvorgaben ist der Styleguide führend.
-Seine Beispiele ersetzen keine Sicherheitsprüfungen. Bestand und Nutzerdaten
-schrittweise und kompatibel umstellen; beide vorhandenen
-[Platzhalter-Schreibweisen](../docs/PLATZHALTER.md) beibehalten.
+## 1. Verbindliche Referenzdokumente
+Vor Änderungen prüfen:
+1. **UI-/Design-Skill:** [`fhem-cms-ui`](./skills/fhem-cms-ui/SKILL.md) (verbindlich für alle Frontend-, UI-, CSS-, Lit- und Widget-Aufgaben).
+2. **Architektur & Styleguide:** [`dev-docs/entwicklerdoku_und_styleguides.md`](../dev-docs/entwicklerdoku_und_styleguides.md).
+3. **Projektdokumentation & Prozesse:** [`dev-docs/ENTWICKLUNG.md`](../dev-docs/ENTWICKLUNG.md).
 
-Details:
-- Das Projektziel, die dokumentierten Anforderungen und Entwicklungswissen werden in `dev-docs/ENTWICKLUNG.md` als gemeinsamer Informationsraum gepflegt.
-- Anforderungen können dort im Rahmen der Entwicklung dokumentiert und angepasst werden. Prüfe sie vor der Umsetzung und halte Änderungen an Projektzielen oder Anforderungen dort fest.
-- Vision und Roadmap sind Zielbild, nicht automatisch bereits implementierte oder verbindliche Details. Kläre offene Anforderungen, bevor du daraus konkrete Architektur- oder Verhaltensentscheidungen ableitest.
-- Entwicklungsarbeit findet auf `dev` statt.
-- `main` enthält nur ausdrücklich freigegebene Stände. Ohne konkrete Freigabe nicht nach `main` pushen, mergen oder veröffentlichen.
-- Der CMS-Branch `main` existiert bereits und enthält Version `0.1.0`; keinen weiteren Branch gleichen Namens anlegen. Ein ausdrückliches „Go" für einen neuen `main`-Release gibt den aktuellen Umfang aus `Ready to publish` frei. Den bestehenden Branch niemals löschen oder per Force-Push überschreiben; falls sich `dev` nicht nachvollziehbar und sicher integrieren lässt, vor Änderungen an `main` mit dem Entwickler klären.
-- Diese Anweisungen werden auf `dev` gepflegt und nicht ohne ausdrücklichen Auftrag nach `main` übernommen.
-- Änderungen an FHEM-Modulen müssen die FHEM-Architektur und die Sicherheitsrichtlinien unten einhalten.
-- Kommunikation mit dem Entwickler auf Deutsch.
+**Projekt-Grundsätze:**
+- Vision/Roadmap sind Zielbild, keine bestätigten Details. Offene Anforderungen vorab klären und Änderungen in `dev-docs/ENTWICKLUNG.md` festhalten.
+- Bestehende Architekturverträge, Sicherheits-, Barrierefreiheits- und Kompatibilitätsregeln bleiben verbindlich. Bestand und Nutzerdaten schrittweise und abwärtskompatibel umstellen; beide [Platzhalter-Schreibweisen](../docs/PLATZHALTER.md) beibehalten.
 
-## Perl- und FHEM-Richtlinien
+---
 
-- Perl-Quelldateien verwenden `use strict;` und `use warnings;`. Variablen mit `my` im kleinstmöglichen Scope deklarieren.
-- Eingaben aus FHEM-Geräten und Benutzereingaben validieren, bevor sie verarbeitet, in Readings gespeichert oder protokolliert werden.
-- Keine Passwörter oder API-Schlüssel im Quellcode speichern. Sensible Werte nicht in Logs ausgeben.
-- Keine blockierenden Netzwerkzugriffe in FHEM: asynchrone FHEM-Funktionen wie `HttpUtils_NonblockingGet` verwenden.
-- FHEM-APIs wie `Log3`, `readingsSingleUpdate` und `readingsBeginUpdate`/`readingsEndUpdate` verwenden.
-- Zusätzliche CPAN-Abhängigkeiten vermeiden; vorhandene Projektkonventionen und Abhängigkeiten bevorzugen.
-- Shell-Befehle mit variablen Argumenten nicht über interpolierte Shell-Zeichenketten ausführen.
+## 2. Coding Guidelines (Verbindliche Arbeitsweise)
 
-## Änderungen und Prüfung
+1. **Think Before Coding:**
+   - Annahmen vor dem Codieren explizit benennen. Bei Unsicherheit oder fehlendem Zugriff (z. B. lokaler Testserver) stoppen, Unklarheit benennen und **Stefan fragen**, statt stillschweigend zu raten.
+   - Bei mehreren Interpretationsmöglichkeiten diese kurz vorstellen statt eigenmächtig zu wählen.
+2. **Simplicity First:**
+   - Minimalen Code schreiben, der das Problem löst – nichts Spekulatives, keine ungefragten Features.
+   - Keine Abstraktionen, Flexibilität oder Konfigurierbarkeit für Einmal-Code. Wenn 50 Zeilen reichen, keine 200 schreiben.
+3. **Surgical Changes:**
+   - Nur anfassen, was für die Aufgabe zwingend nötig ist. Bestehenden Code-Stil exakt übernehmen.
+   - Kein ungefragtes Refactoring, Umformatieren oder „Verbessern“ benachbarter Code-Passagen.
+   - Nur selbst verursachte ungenutzte Imports/Variablen/Funktionen entfernen; bestehenden Dead Code nur auf ausdrücklichen Auftrag anfassen.
+4. **Goal-Driven Execution:**
+   - Vor der Implementierung klare Erfolgskriterien definieren. Aufgaben in prüfbare Ziele übersetzen (z. B. erst Test/Reproduktion, dann Fix) und iterieren, bis alle Prüfungen bestehen.
 
-- Vorhandene Muster und den tatsächlichen Projekt-Stack prüfen, bevor neue Abhängigkeiten oder Verzeichnisstrukturen eingeführt werden.
-- Für Perl-Änderungen mindestens die passende Syntaxprüfung ausführen; vorhandene Tests und projektspezifische Prüfungen ebenfalls ausführen.
-- Commit-Nachrichten kurz und aussagekräftig formulieren. Bei KI-unterstützten Commits den vereinbarten `Co-authored-by`-Trailer ergänzen.
-- Bei funktionalen Änderungen einen datierten Eintrag mit Überschrift und kurzer Beschreibung in der FHEM-Änderungshistorie `CHANGED` ergänzen. Beim Release die Stories in `Ready to publish` als Zeilen `S<Nr> - <Issue-Titel>` aufnehmen (siehe `dev-docs/ENTWICKLUNG.md`).
-- Kanban-Workflow für die Umsetzung: Ein auf `Ready` begonnenes Issue auf `In Progress` setzen. Sobald der vereinbarte, abgrenzbare Lieferumfang implementiert, lokal geprüft und dokumentiert ist, das Issue auf `In Review` setzen, damit der Entwickler die Geräte-/FHEM-Prüfung durchführen kann. `In Review` heisst bereit zur Abnahme; eine noch ausstehende Geräteprüfung ist kein Grund, in `In Progress` zu bleiben. Bei einem ausdrücklich begrenzten Teilumfang Prüfumfang sowie ausgeschlossene/zurückgestellte Anforderungen im Issue dokumentieren und den testbaren Teil nach `In Review` geben; nicht enthaltene Folgearbeit blockiert die Abnahme nicht. Unklare Anforderungen, fehlende Freigaben oder noch nicht implementierter vereinbarter Umfang bleiben `In Progress` bzw. `Backlog`. Für ausstehende Geräte-/FHEM-Prüfung `needs-test` verwenden. Zeigt die Abnahme einen Mangel oder ein nicht erfülltes vereinbartes Kriterium, den Befund im Issue dokumentieren und es zurück auf `In Progress` setzen; nach Behebung und erneuter lokaler Prüfung wieder nach `In Review` verschieben. Nach bestätigter Abnahme `needs-test` entfernen und das offene Issue nach `Ready to publish` verschieben. Diese Spalte ist die getestete Warteschlange für das nächste `main`-Release; sie bedeutet noch nicht veröffentlicht. Vor dem Release nicht schliessen oder auf `Done` setzen. Vor der Veröffentlichung beim Erstellen des `CHANGED`-Eintrags Story-Zeilen aus diesen Issues ableiten (`S<Nr> - <Issue-Titel>`). Erst nach Veröffentlichung auf `main` enthaltene Issues schliessen; die Projektworkflows setzen geschlossene Issues auf `Done` und beim Wiederöffnen auf `Backlog`. `Closes #<Nr>` nur für die Veröffentlichung nach `main` verwenden; Entwicklungs-Commits und -PRs referenzieren Issues mit `Refs #<Nr>`. `Done` bedeutet getestet, auf `main` veröffentlicht und geschlossen.
-- Jeder inhaltliche Commit gehört genau zu einem Issue und enthält `Refs #<Nr>`, damit GitHub Commit und Issue verknüpft. Änderungen verschiedener Issues in derselben Datei in getrennte, möglichst unabhängige Commits aufteilen; nie unfertige Arbeit in einen Commit für ein freigegebenes Issue mischen. Issue-lose Änderungen nicht ungeprüft releasen. Wenn Commit-Inhalte vermischt oder abhängig sind, zuerst sauber trennen oder abhängige Issues gemeinsam abnehmen/freigeben; bei Unsicherheit Release anhalten.
-- Nach einem ausdrücklichen Release-Go einen Release-Branch vom aktuellen `main` erstellen und ausschliesslich die issuebezogenen Commits aller im Release enthaltenen `Ready to publish`-Issues darauf cherry-picken. Niemals den gesamten `dev`-Branch mergen oder ganze Dateien aus `dev` kopieren. Vor dem Push Commit-Zuordnung Issue → Hash und vollständigen Diff des Release-Branches prüfen: Jede Änderung muss zu einem ausgewählten freigegebenen Issue oder nötigen Release-Metadaten gehören. Sobald ein Commit zu einem Issue ausserhalb von `Ready to publish` auftaucht, ein benötigter Commit fehlt oder ein Patch nicht unabhängig anwendbar ist, Veröffentlichung stoppen und den Umfang isolieren oder die Issues gemeinsam freigeben lassen.
-- Vor dem Release automatisch die nächste stabile SemVer-Version anhand des letzten `main`-Stands und des tatsächlichen Releaseumfangs bestimmen: rückwärtsinkompatibel = MAJOR, neue kompatible Funktion = MINOR, nur Fehlerkorrekturen/Dokumentation = PATCH; bei gemischten Änderungen gilt die höchste Stufe. Die Versionsnummer ohne `-dev` in `FHEM/01_FHEMCMS.pm` setzen, die stabile Version in `README.md` aktualisieren und `CHANGED` mit Versionsnummer, Datum, Zusammenfassung und Story-Zeilen der tatsächlich ausgewählten Issues pflegen. Die `controls_fhem-cms.txt` generiert der vorhandene Push-Workflow automatisch; nicht von Hand bearbeiten. Nach erfolgreichem Push nur tatsächlich enthaltene Issues schliessen. Nicht enthaltene Issues bleiben offen in `Ready to publish`. Einzelheiten stehen in `dev-docs/ENTWICKLUNG.md`.
-- Nach jedem erfolgreichen Commit und Push nach `dev` in der Rückmeldung diesen Aktualisierungs-Codeblock anzeigen. Für `dev` kein `update add` als festen Schritt aufnehmen:
+5. **Kontext- und Kostensteuerung:**
+   - Unabhängige Issues oder Featurestränge getrennt bearbeiten und ihre Tests/Commits nicht vermischen.
+   - Nach einem abgeschlossenen Meilenstein und bei langem, thematisch gewachsenem Chat kurz einschätzen, ob ein neuer Chat den Kontext schlanker und fokussierter hält. Stefan proaktiv darauf hinweisen, aber den laufenden Auftrag nicht ohne seine Entscheidung abbrechen.
+   - Bei gewünschtem Chatwechsel eine knappe Übergabe mit Ziel, erledigten Änderungen, offenen Entscheidungen, Branch/Commit, relevanten Dateien und bestandenen/ausstehenden Tests vorbereiten. Keinen neuen Chat als bereits erstellt oder gestartet darstellen; der Agent kann die VS-Code-Chatoberfläche nicht selbst wechseln.
+   - Große Dateien, Logs und Toolausgaben nicht vollständig in den Chat übernehmen, wenn gezielte Ausschnitte genügen. Für GitHub-Status kurze `gh api --jq`-Abfragen bevorzugen; interaktive oder lang laufende Watch-Befehle nicht wiederholt offen halten.
+   - Einmalige Builds, Tests und Git-Befehle im bestehenden Chat-Terminal ausführen. Keine VS-Code-Taskdefinition/`tasks.json` für einen Einmalbefehl anlegen; Tasks nur für dauerhaft benötigte Dienste oder auf ausdrücklichen Wunsch erstellen.
+   - Geänderte Bereiche zuerst mit dem kleinsten passenden Test prüfen. Große Gesamtsuiten pro Änderungslauf höchstens einmal ausführen; nach erfolgreichem Abschluss keine redundanten Volltests starten.
 
-  ```text
-  update all https://raw.githubusercontent.com/stapetz/fhem-cms/dev/controls_fhem-cms.txt
-  shutdown restart
-  ```
+---
 
-## Zugriff auf die Testinstanz
+## 3. Frontend-Checkliste (Lit, Web Components & UI)
+Vor Abschluss jeder Frontend-, UI-, CSS-, Lit- oder Widget-Aufgabe prüfen:
+1. **Stack & Kapselung:** Native Web Components mit **Lit** (`LitElement`) und modernen ES-Modulen; Komponenten-CSS im Shadow DOM kapseln. Vorhandene Muster prüfen, bevor neue Abhängigkeiten eingeführt werden.
+2. **Tokens & Themes:** Bestehende CSS Custom Properties (`--cms-*`, `--fcui-*`) wiederverwenden; `--fhem-*` nur nutzen, wenn im Projekt definiert. Neue gemeinsame Tokens zentral anlegen. Gespeicherte Nutzergestaltung, Themes und Lesbarkeit erhalten.
+3. **Apple-Home-Ästhetik (`fhem-cms-ui`):** Ruhige Flächen, dezentes Glassmorphism, Squircle-Radien, `tabular-nums` und Farbe ausschließlich als semantisches Signal für bestätigte aktive Zustände.
+4. **Responsive GridStack-Widgets:** CSS Container Queries (`container-type: inline-size`, `@container`) nutzen, sofern Layout und unterstützte Browser dies zulassen.
+5. **Smart-Home-UX & FHEM-Semantik:** Split-Tap, Slider und Detail-Sheets passend einsetzen. FHEM-Readings validieren; bekannte States menschenlesbar darstellen, unbekannte/veraltete Zustände niemals als bestätigt ausgeben.
+6. **Einheitliche Auswahl und Dialoge:** Gleichartige Dialoge haben dieselbe Darstellung, Führung und Bedienung. Device- und Readingfelder öffnen ihren Suchdialog direkt ohne zusätzlichen Auswahlbutton. Wo fachlich möglich, dient der kombinierte Device-/Readingdialog der Bedingungsauswahl als gemeinsames Muster; Einheiten und Filter nur anbieten, wenn das Zielfeld sie unterstützt. Bei mehreren Readings zu einem bereits gewählten Device bleibt die Suche auf dieses Device beschränkt. Vorhandene Auswahl, fachliche Einschränkungen, Tastaturbedienung und Abbrechen erhalten.
 
-- Eine vom Entwickler ausdrücklich als Testinstanz benannte FHEM-/CMS-URL darf mit dem integrierten Browser direkt geöffnet und für vereinbarte UI- und Funktionstests verwendet werden, sofern sie aus der Browserumgebung erreichbar ist.
-- Eine gemeinsame LAN-Verbindung wird nicht vorausgesetzt: Erreichbarkeit zuerst über die vom Entwickler mitgeteilte URL prüfen. Keine Hosts oder Netzbereiche scannen und keine URL erraten.
-- Nur die ausdrücklich freigegebene Testinstanz verwenden, niemals ungefragt eine Produktivinstanz. Tests sind standardmässig lesend. FHEM-Befehle sowie das Anlegen, Ändern oder Löschen von Devices, Attributen und CMS-Inhalten erfordern die ausdrückliche Freigabe des Entwicklers.
-- Zugangsdaten weder in Repository-Dateien noch in Logs oder Testausgaben speichern. Eine Anmeldung nicht umgehen; bei erforderlicher Authentifizierung den Entwickler um eine bereits angemeldete Browser-Sitzung bitten.
+---
 
-## Fragen und Änderungen
+## 4. Perl- & FHEM-Richtlinien (`01_FHEMCMS.pm`)
+- `use strict;` und `use warnings;` verwenden; `my`-Variablen im kleinstmöglichen Scope deklarieren.
+- Alle FHEM-Device- und Benutzereingaben vor Verarbeitung, Reading-Update oder Logging validieren. Keine Passwörter/API-Keys im Code oder in Logs.
+- Keine blockierenden Netzwerkzugriffe (`HttpUtils_NonblockingGet` nutzen). Keine variablen Argumente in interpolierten Shell-Strings.
+- Standard-FHEM-APIs (`Log3`, `readingsSingleUpdate`, `readingsBeginUpdate`/`readingsEndUpdate`) verwenden; neue CPAN-Abhängigkeiten vermeiden.
+- Internal `VERSION` beim Definieren/Redefinieren aus `FHEMCMS_VERSION` setzen (`-dev` Suffix auf `dev`, stabile SemVer-Version auf `main`).
 
-Wenn mir eine Frage gestellt wird, antworte ich mit: „folgendes dazu:“
-Ich nehme zunächst keine Änderungen vor, sondern frage nach, ob diese Änderungen durchgeführt werden sollen.
+---
+
+## 5. Git-, Test- & Release-Workflow
+
+| Bereich | Verbindliche Regel |
+| :--- | :--- |
+| **Arbeitsbranch (`dev`)** | Entwicklung findet auf `dev` statt. **Ein Implementierungs-, Änderungs- oder Testauftrag ist keine Push-Freigabe.** |
+| **Lokale Validierung** | Vor jedem Push/Deployment: Perl-Syntax/Tests ausführen und UI/Funktion über den etablierten lokalen Testserver prüfen. Ist der lokale Testserver nicht verfügbar, **nicht** auf eine entfernte `dev`-Instanz ausweichen – Einschränkung melden und Stefan fragen. |
+| **Push-Freigabe** | Nach bestandener lokaler Prüfung Ergebnis & Umfang melden und vor Push/Deployment nach `dev` ausdrücklich **Ja/Nein-Freigabe** von Stefan einholen (gilt auch bei notwendigen Zielsystemtests nach Build-Änderungen; dort zuerst Grund, Commits und Zielbranch nennen). |
+| **Release (`main`)** | Bestehenden Branch `main` niemals neu anlegen, löschen oder per Force-Push überschreiben. Nur nach ausdrücklichem „Go“ (gibt Umfang aus `Ready to publish` frei) integrieren. Diese Instructions verbleiben auf `dev`, sofern nicht anders beauftragt. |
+| **Commits & `CHANGED`** | Kurze, aussagekräftige Commit-Messages inkl. vereinbartem `Co-authored-by`-Trailer und genau einem `Refs #<Nr>`. Funktionale Änderungen als datierte JSON-Datei unter `release-notes/` dokumentieren und mit `python3 scripts/generate_changed.py --validate` prüfen. `CHANGED` und `controls_fhem-cms.txt` erzeugt der Workflow; nicht von Hand ändern. |
+| **Kanban-Workflow** | Start: `Ready` -> `In Progress`. Nach Implementierung, lokaler Prüfung und Doku sofort auf `In Review` setzen (bereit zur Abnahme; eine ausstehende Geräte-/FHEM-Prüfung durch Stefan hält das Issue nicht in `In Progress`). |
+| **Post-Release (Wiki)** | Nach jedem erfolgreichen `main`-Deployment Stefan ausdrücklich an die Aktualisierung von https://fhem.de erinnern. Vorab [`docs/fhem-cms-fhem-wiki.mediawiki`](../docs/fhem-cms-fhem-wiki.mediawiki) mit dem veröffentlichten Stand abgleichen und **automatisch im VS-Code-Workspace öffnen** (nicht nur verlinken). |

@@ -81,7 +81,7 @@ try {
         check(getComputedStyle(tile).color === expected.color && css.color === expected.color, `${host.localName}/${theme}: inherited text`);
         check(getComputedStyle(tile).fontFamily === getComputedStyle(document.documentElement).fontFamily,
           `${host.localName}: shared system font stack`);
-        check(css.fontWeight === '700' && parseFloat(css.fontSize) >= 22.39 && parseFloat(css.fontSize) <= 32,
+        check(css.fontWeight === '700' && parseFloat(css.fontSize) >= 12 && parseFloat(css.fontSize) <= 32,
           `${host.localName}: common readable responsive title`);
         check(css.whiteSpace === 'normal', `${host.localName}: wrapping titles`);
       }

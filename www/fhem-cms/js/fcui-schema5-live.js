@@ -1,5 +1,7 @@
 import { isValidName } from './fhem-client.js';
 import { devicesOf, groupSnapshots } from './widget-factory.js';
+import { loadThermostatBatterySources } from './condition-snapshots.js';
+import { thermostatReadingDevice } from './device-suggestions.js';
 
 const POLL_INTERVAL_MS = 30000;
 const REFRESH_DEBOUNCE_MS = 300;
@@ -16,6 +18,8 @@ export class Schema5LivePage {
     }
     this.client = client;
     this.devices = [...new Set(widgets.flatMap(devicesOf).filter(isValidName))].sort();
+    this.thermostats = widgets.filter(widget => widget.type === 'thermostat' && widget.readings?.battery)
+      .map(widget => thermostatReadingDevice(widget, 'battery')).filter(isValidName);
     this.onUpdate = onUpdate;
     this.onStatus = onStatus;
     this.timers = timers;
@@ -61,6 +65,8 @@ export class Schema5LivePage {
       throw new Error('Live-Seite ist nicht aktiv oder Widget-Liste ungültig');
     }
     this.devices = [...new Set(widgets.flatMap(devicesOf).filter(isValidName))].sort();
+    this.thermostats = widgets.filter(widget => widget.type === 'thermostat' && widget.readings?.battery)
+      .map(widget => thermostatReadingDevice(widget, 'battery')).filter(isValidName);
     this.deviceRevision += 1;
     this.snapshots = new Map([...this.snapshots].filter(([device]) => this.devices.includes(device)));
     this.resubscribe();
@@ -102,7 +108,7 @@ export class Schema5LivePage {
     if (this.stopped) return;
     const names = new Set(this.devices);
     for (const group of this.snapshots.values()) {
-      for (const item of group) if (isValidName(item.name)) names.add(item.name);
+      for (const item of [...group, ...(group.batterySources || [])]) if (isValidName(item.name)) names.add(item.name);
     }
     const sorted = [...names].sort();
     const key = sorted.join('|');
@@ -137,9 +143,15 @@ export class Schema5LivePage {
     } catch (error) {
       request = Promise.reject(error);
     }
-    const operation = Promise.resolve(request).then((results) => {
+    const operation = Promise.resolve(request).then(async (results) => {
       if (this.stopped || generation !== this.generation || deviceRevision !== this.deviceRevision) return;
-      this.snapshots = groupSnapshots(this.devices, results);
+      const snapshots = groupSnapshots(this.devices, results);
+      await loadThermostatBatterySources(this.client, snapshots, this.thermostats);
+      return snapshots;
+    }).then((snapshots) => {
+      if (this.stopped || generation !== this.generation || deviceRevision !== this.deviceRevision) return;
+      if (!snapshots) return;
+      this.snapshots = snapshots;
       this.lastSuccess = this.now();
       this.error = null;
       this.syncing = false;

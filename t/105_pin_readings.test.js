@@ -3,7 +3,7 @@ import { spawnSync } from 'node:child_process';
 import { test } from 'node:test';
 import { pinReadingFields, pinReadingValues, preservePinReadings, validatePinReadings } from '../www/fhem-cms/js/pin-readings.js';
 import { PIN_TYPES, pinPresentation } from '../www/fhem-cms/js/pin-presentation.js';
-import { remapBlueprintDevice } from '../www/fhem-cms/js/fcui-schema5-blueprints.js';
+import { blueprintDevices, remapBlueprintDevice } from '../www/fhem-cms/js/fcui-schema5-blueprints.js';
 import { schema5GridItems } from '../www/fhem-cms/js/fcui-schema5-layout.js';
 
 const snapshots = (readings = {}) => new Map([
@@ -29,6 +29,34 @@ test('battery pin uses the same conservative status translation as the card', ()
   assert.deepEqual(pinReadingValues(battery, snapshots({battery:'2.8'})), [{value:'Unbekannt',unit:''}]);
   assert.deepEqual(pinReadingValues({...battery,reading:'batteryPercent'}, snapshots({batteryPercent:'75'})),
     [{value:'75 %',unit:''}]);
+});
+
+test('thermostat pin can display battery from its related source only', () => {
+  const groups = snapshots();
+  groups.get('Demo').batterySources = [{name:'Parent', readings:{battery:'low', target:'19'}}];
+  const widget = {...thermostat, readings:{...thermostat.readings, battery:'battery'},
+    showOnPin:{'readings.actual':false, 'readings.battery':true}};
+  assert.deepEqual(pinReadingValues(widget, groups), [{value:'low', unit:''}]);
+  assert.deepEqual(pinReadingValues({...value, reading:'battery'}, groups), [{value:'–', unit:''}]);
+});
+
+test('thermostat pin and blueprint retain and remap explicit source devices', () => {
+  const widget = {...thermostat, readings:{...thermostat.readings, humidity:'humidity', valve2:'position', valve20:'position'},
+    readingDevices:{actual:'WallSensor', humidity:'WallSensor', valve2:'ValveDevice', valve20:'ValveDevice'}, targetDevice:'Dummy', modeDevice:'ModeDevice',
+    valveOrder:['valve20','valve2','valve'],
+    showOnPin:{'readings.actual':true, 'readings.humidity':true, 'readings.valve2':true, 'readings.valve20':true}};
+  const groups = snapshots();
+  groups.set('WallSensor', [{name:'WallSensor', readings:{temperature:'21.2', humidity:'47'}}]);
+  groups.set('ValveDevice', [{name:'ValveDevice', readings:{position:'31'}}]);
+  assert.deepEqual(pinReadingValues(widget, groups), [{value:'21.2',unit:'°C'}, {value:'31',unit:'%'}, {value:'31',unit:'%'}, {value:'47',unit:'%'}]);
+  assert.deepEqual(pinReadingFields(widget).filter(field => /valve/.test(field.key)).map(field => field.key),
+    ['readings.valve20','readings.valve2','readings.valve']);
+  assert.deepEqual(blueprintDevices(widget), ['Demo', 'WallSensor', 'ValveDevice', 'Dummy', 'ModeDevice']);
+  const remapped = remapBlueprintDevice(remapBlueprintDevice(widget, 'WallSensor', 'NewSensor'), 'Dummy', 'NewDummy');
+  assert.deepEqual(remapped.readingDevices, {actual:'NewSensor', humidity:'NewSensor', valve2:'ValveDevice', valve20:'ValveDevice'});
+  assert.equal(remapped.targetDevice, 'NewDummy');
+  assert.equal(remapBlueprintDevice(widget, 'ModeDevice', 'NewMode').modeDevice, 'NewMode');
+  assert.equal(widget.targetDevice, 'Dummy');
 });
 
 test('device status pin uses the same explicit availability translation', () => {
@@ -142,6 +170,16 @@ test('Pin live projection handles stale, unavailable, zero, channels, dates and 
   assert.deepEqual(pinReadingValues({...thermostat, readings: {actual: 'humidity', target: 'target'}},
     snapshots()), [{value: '54.0', unit: '°C'}]);
   assert.deepEqual(pinReadingValues(thermostat, snapshots({temperature: 'off'})), [{value: 'off', unit: ''}]);
+  const modeWidget = {...thermostat, readings: {...thermostat.readings, mode: 'mode'},
+    showOnPin: {'readings.actual': false, 'readings.mode': true}};
+  assert.deepEqual(pinReadingValues(modeWidget, snapshots({mode: 'set_manual'})),
+    [{value: 'Manuell', unit: '', pending: true}]);
+  assert.equal(pinPresentation(modeWidget, false, snapshots({mode: 'set_manual'})).accessibleValues[0].value,
+    'Manuell, Bestätigung ausstehend');
+  assert.deepEqual(pinReadingValues({...value, reading:'state'}, snapshots({state:'set_manual'})),
+    [{value:'Manuell', unit:'', pending:true}]);
+  assert.deepEqual(pinReadingValues({...value, reading:'state'}, snapshots({state:'set_temperature'})),
+    [{value:'set_temperature', unit:''}]);
 });
 
 test('Pin source normalization covers table, both solar contracts, sections, slider and select', () => {

@@ -1,0 +1,10 @@
+{
+  "date": "2026-11-29",
+  "version": "1.49.0-dev",
+  "title": "FUIP-Mehrfachbindungen und sichere Originalseiten-Vorschau",
+  "changes": [
+    "ReadingsList-Views mit Device-/Readingarrays blockieren nicht mehr den ganzen FUIP-Import. Mehrfachbindungen werden als manuell zuzuordnen markiert; ungueltige Einzelwerte liefern einen feldbezogenen Fehler ohne Rohdaten.",
+    "Device-/Pfadauswahl und Seiten erscheinen in Tabellen mit Aktionen daneben. Seitendetails und sichere Vorschau sind getrennte Buttons, Originalseitenlinks sehen wie Buttons aus.",
+    "Die sichere Vorschau zeigt die statische Quellseite mit lokalen Styles in einem isolierten Popup. Quellskripte, Live-Verbindungen, Geraeteaktionen und eingebettete Ressourcen bleiben gesperrt; dynamische Inhalte koennen abweichen."
+  ]
+}

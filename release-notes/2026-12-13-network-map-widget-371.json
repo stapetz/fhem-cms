@@ -1,0 +1,22 @@
+{
+  "date": "2026-12-13",
+  "version": "1.57.4-dev",
+  "title": "Netzwerkkarte als Widget (Refs #371)",
+  "changes": [
+    "Die read-only Netzwerkkarte nutzt eine Ansicht mit responsiven Spalten, Inline-Zoom und Shift-Ziehen.",
+    "Ein manueller Live-Scan liest sein privates /24- bis /30-CIDR serverseitig aus dem gespeicherten Widget, nutzt UDP/ARP und keine Port- oder Dienstsuche.",
+    "Ohne Inventardaten zeigt die Live-Karte einen Leerzustand; Beispielgeraete erscheinen ausschliesslich in der gekennzeichneten Vorschau.",
+    "Die Widgetvorschau begrenzt das SVG auf die Kachelflaeche, auch bei grossen Inventaren.",
+    "FHEM-Client nutzt keinen festen Versionssuffix fuer eine veraltete Modulkopie.",
+    "Widgetdialog: ausgerichtete Textaktionen, passende Hoehe, CIDR-Beispiel.",
+    "SVG-Geraeteknoten werden korrekt gerendert; der Abschluss nennt gefundene Geraete ohne Modalansicht.",
+    "Reverse-DNS-Namen werden im begrenzten Hintergrund-Worker ergaenzt; manuelle Namen haben Vorrang.",
+    "Scanstatus zeigt Spinner; Klick oeffnet Details mit editierbarer Rolle und Parent.",
+    "Live und Edit speichern Namen und LAN/WLAN-Parents gemeinsam pro CMS.",
+    "Bestaetigte Parents als Baum; offline Markdownexport der Topologie.",
+    "Dienste manuell oder per Klick-Erkennung; Tab/Dialog/Smart; Markdownexport.",
+    "FritzSmart-Mesh: read-only UID-Zuordnung, MAC-only Switch/Powerline-Details per lanDeviceInfo.",
+    "Rollensymbole; FHEM-Matches nur exakt/read-only, kein Dienstscan.",
+    "Schema-4-Editor/Upgrade entfernt; Restore fuer Schemas 5 bis 7."
+  ]
+}

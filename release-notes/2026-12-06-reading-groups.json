@@ -1,0 +1,12 @@
+{
+  "date": "2026-12-06",
+  "version": "1.57.4-dev",
+  "title": "Reading Groups erweitert (Refs #350)",
+  "changes": [
+    "Reading Groups: Klima, Solar/Energie, Schalter und Lampen.",
+    "Listen/Kacheln per Symbol; Alias zuerst, Raum global optional.",
+    "Reading-Namen in Kacheln und Liste optional; Praezision gruppenweit.",
+    "Verlauf oeffnet cms-graph modal; Symbol nur bei numerischen Messwerten.",
+    "Tabellen zeigen Wert mit Einheit; Kacheln kompakter ausgerichtet."
+  ]
+}

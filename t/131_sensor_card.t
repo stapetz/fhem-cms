@@ -34,6 +34,39 @@ delete $free_text->{pages}[0]{widgets}[0]{grid};
 $free_text->{pages}[0]{widgets}[0]{rect} = {x => 20, y => 20, w => 200, h => 100};
 is(FHEMCMS_ValidateConfig($free_text, 6), undef, 'accepts generic subtitle in schema 6');
 is(FHEMCMS_ValidateConfig($config, 5), undef, 'accepts read-only sensor');
+my $cover = $json->decode($json->encode($config));
+$cover->{pages}[0]{widgets}[0] = {id => 'cover', type => 'smart-card', variant => 'cover',
+    device => 'Blind', reading => 'position', positionCommand => 'pct',
+    upCommand => 'up', stopCommand => 'stop', downCommand => 'down',
+    grid => {col => 1, row => 2, w => 4, h => 3}};
+for my $schema (5, 6, 7) {
+    my $copy = $json->decode($json->encode($cover));
+    $copy->{schemaVersion} = $schema;
+    is(FHEMCMS_ValidateConfig($copy, $schema), undef, "schema $schema accepts explicit cover commands");
+    for my $change (
+        sub { delete $_[0]{stopCommand} },
+        sub { $_[0]{upCommand} = 'up;shutdown' },
+        sub { $_[0]{downCommand} = $_[0]{upCommand} },
+        sub { $_[0]{positionCommand} = $_[0]{stopCommand} },
+        sub { $_[0]{unit} = '%' },
+    ) {
+        my $bad = $json->decode($json->encode($copy));
+        $change->($bad->{pages}[0]{widgets}[0]);
+        ok(defined(FHEMCMS_ValidateConfig($bad, $schema)), "schema $schema rejects invalid cover configuration");
+    }
+}
+is(FHEMCMS_ValidateBlueprints([{name => 'Cover', widget => $cover->{pages}[0]{widgets}[0]}]), undef,
+    'accepts explicit cover commands in blueprint');
+my $free_cover = $json->decode($json->encode($cover));
+$free_cover->{schemaVersion} = 6;
+$free_cover->{pages}[0]{layoutMode} = 'freeform';
+$free_cover->{pages}[0]{canvas} = {width => 800, height => 600};
+$free_cover->{pages}[0]{renderAsPins} = JSON::PP::true;
+my $cover_pin = $free_cover->{pages}[0]{widgets}[0];
+delete $cover_pin->{grid};
+$cover_pin->{rect} = {x => 20, y => 20, w => 200, h => 100};
+$cover_pin->{showOnPin} = {reading => JSON::PP::true};
+is(FHEMCMS_ValidateConfig($free_cover, 6), undef, 'accepts cover as a freeform pin');
 my $thermostat = $json->decode($json->encode($config));
 $thermostat->{pages}[0]{widgets}[0] = {id => 'therm', type => 'thermostat', device => 'Demo',
     readings => {actual => 'temperature', target => 'desired'}, targetCommand => 'setTemp',
@@ -41,6 +74,49 @@ $thermostat->{pages}[0]{widgets}[0] = {id => 'therm', type => 'thermostat', devi
 is(FHEMCMS_ValidateConfig($thermostat, 5), undef, 'accepts explicit thermostat command');
 is(FHEMCMS_ValidateBlueprints([{name => 'Thermostat', widget => $thermostat->{pages}[0]{widgets}[0]}]), undef,
     'accepts thermostat command in blueprint');
+my $advanced_thermostat = $json->decode($json->encode($thermostat));
+my $advanced_widget = $advanced_thermostat->{pages}[0]{widgets}[0];
+$advanced_widget->{readings}{humidity} = 'humidity';
+$advanced_widget->{readings}{valve2} = 'position';
+$advanced_widget->{readings}{valve20} = 'position';
+$advanced_widget->{readingDevices} = {actual => 'WallSensor', humidity => 'WallSensor', valve2 => 'ValveDevice', valve20 => 'Valve20'};
+$advanced_widget->{valveLabels} = {valve2 => 'Living room', valve20 => 'Guest room'};
+$advanced_widget->{valveOrder} = ['valve20', 'valve2'];
+$advanced_widget->{targetDevice} = 'Dummy';
+$advanced_widget->{targetRange} = {min => 5, max => 30, step => 0.5};
+$advanced_widget->{modeDevice} = 'ModeDevice';
+$advanced_widget->{modeCommand} = 'controlMode';
+for my $schema (5, 6, 7) {
+    $advanced_thermostat->{schemaVersion} = $schema;
+    is(FHEMCMS_ValidateConfig($advanced_thermostat, $schema), undef, "schema $schema accepts separate thermostat sources");
+}
+is(FHEMCMS_ValidateBlueprints([{name => 'Advanced thermostat', widget => $advanced_widget}]), undef,
+    'accepts separate thermostat sources in blueprint');
+for my $change (
+    sub { $_[0]{targetDevice} = 'dummy;shutdown' },
+    sub { $_[0]{readings}{valve21} = 'position' },
+    sub { $_[0]{valveLabels}{valve2} = "bad\nlabel" },
+    sub { $_[0]{valveLabels}{valve3} = 'no reading' },
+    sub { $_[0]{valveLabels}{valve2} = 'x' x 65 },
+    sub { $_[0]{valveOrder} = ['valve2', 'valve2'] },
+    sub { $_[0]{valveOrder} = ['valve2'] },
+    sub { $_[0]{valveOrder} = ['valve2', 'valve21'] },
+    sub { $_[0]{targetRange}{step} = 0 },
+    sub { $_[0]{targetRange}{min} = 31 },
+    sub { $_[0]{targetRange}{max} = '30' },
+    sub { $_[0]{targetRange}{step} = 0.25 },
+    sub { $_[0]{targetRange}{extra} = 1 },
+    sub { $_[0]{modeDevice} = 'bad device' },
+    sub { $_[0]{modeCommand} = 'mode;shutdown' },
+    sub { $_[0]{readingDevices}{actual} = 'bad device' },
+    sub { $_[0]{readingDevices}{other} = 'Device' },
+    sub { $_[0]{readingDevices}{battery} = 'Device' },
+    sub { $_[0]{readings}{humidity} = 'bad reading' },
+) {
+    my $copy = $json->decode($json->encode($advanced_thermostat));
+    $change->($copy->{pages}[0]{widgets}[0]);
+    ok(defined(FHEMCMS_ValidateConfig($copy, 7)), 'rejects invalid separate thermostat source');
+}
 my $free_thermostat = $json->decode($json->encode($thermostat));
 $free_thermostat->{schemaVersion} = 6;
 $free_thermostat->{pages}[0]{layoutMode} = 'freeform';
@@ -143,7 +219,7 @@ $climate_widget->{humidityReading} = 'humidity';
 my $light_widget = {id => 'light', type => 'fhem-switch', variant => 'light',
     device => 'Demo', reading => 'state', on => 'on', off => 'off',
     grid => {col => 1, row => 2, w => 4, h => 3}};
-for my $entry (['battery', $battery->{pages}[0]{widgets}[0]], ['status', $device_status->{pages}[0]{widgets}[0]], ['climate', $climate_widget], ['light', $light_widget]) {
+for my $entry (['battery', $battery->{pages}[0]{widgets}[0]], ['status', $device_status->{pages}[0]{widgets}[0]], ['climate', $climate_widget], ['light', $light_widget], ['cover', $cover->{pages}[0]{widgets}[0]]) {
     my ($name, $card) = @{$entry};
     my $next = $json->decode($json->encode($current->{draft}));
     $next->{pages}[0]{widgets} = [$card];
@@ -202,4 +278,13 @@ is(FHEMCMS_WriteVersion5Draft($dataDir, $free_text_draft, $before_free_text->{to
 my ($stored_free_text) = FHEMCMS_ReadVersion5State($dataDir, 1);
 is_deeply($stored_free_text->{draft}{pages}[0]{widgets}[0], $free_text->{pages}[0]{widgets}[0],
     'generic subtitle survives schema 6 draft reload');
+my $free_cover_draft = $json->decode($json->encode($stored_free_text->{draft}));
+$free_cover_draft->{pages}[0]{renderAsPins} = JSON::PP::true;
+$free_cover_draft->{pages}[0]{widgets} = [$cover_pin];
+is(FHEMCMS_WriteVersion5Draft($dataDir, $free_cover_draft, $stored_free_text->{token}, 1), undef,
+    'saves cover pin in schema 6 draft');
+my ($stored_free_cover) = FHEMCMS_ReadVersion5State($dataDir, 1);
+is_deeply($stored_free_cover->{draft}{pages}[0]{widgets}[0], $cover_pin,
+    'cover pin survives schema 6 draft reload');
+is_deeply($stored_free_cover->{live}, $initial->{live}, 'cover drafts leave live untouched');
 done_testing();

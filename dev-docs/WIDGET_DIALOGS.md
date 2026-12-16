@@ -1,5 +1,15 @@
 # Widget-Konfigurationsdialoge
 
+Native Modaldialoge mit `showCmsModal(dialog)` aus
+[`modal-dialog.js`](../www/fhem-cms/js/modal-dialog.js) öffnen. Der Dialog
+bleibt ein Scrollcontainer (`overflow: auto` oder bei einem inneren
+Scrollbereich `overflow: hidden`), damit Scrollen am Dialogrand nicht auf
+die CMS-Seite übergeht. Für nichtmodale Popups wie die Freeform-Eigenschaften
+gilt `overscroll-behavior: contain` direkt am Popup plus
+`containPopupScroll(popup)`. Der gemeinsame Schutz blockiert zusätzlich
+Mausrad- und Einfinger-Scrollgesten am Rand, falls Safari das Scrollen
+sonst an die Seite weitergibt.
+
 ## Bestandsaufnahme (Refs #165)
 
 Die Dialoge enthalten unterschiedliche Aufgaben und werden nicht pauschal in
@@ -17,8 +27,9 @@ Formulare bleiben kompakt.
 | FHEM-Tabelle | Titel, ein oder mehrere Devices/Readings, Überschrift und Summe | Allgemein, Datenquelle und Readings, Tabellenanzeige |
 | FHEM-Thermostat | Titel, Device und Temperatur-/Steuerungs-Readings | Allgemein, Datenquelle und Temperaturwerte |
 | FHEM-Wert | Titel, Device/Reading, Einheit und Icon | Allgemein, Datenquelle, Darstellung |
-| LinkWidget | Widgettitel, Linkraster, Linkeinstellungen und Asset-Auswahl | Widgettitel, Links und Layout |
+| LinkWidget | Titel, Linkraster, Linkeinstellungen und Asset-Auswahl | Allgemein, Links und Layout |
 | SolarFlow | Titel, ein oder mehrere Devices/Readings, Einheiten und Berechnung | Allgemein, Datenquelle und Readings, Darstellung und Berechnung |
+| Solar und Energiefluss | Titel, Leistungs-/Ertragseinheiten, einzelne Device-/Reading-Quellen, benannte Ertragskarten und Summen | Allgemein, Datenquellen, Ertragskarten je Anlagenteil |
 | Status-Symbol | Titel, Device/Reading, Zuordnung der Reading-Werte zu Icon und Farbe | Allgemein, Datenquelle, Wertzuordnung und Darstellung |
 | Uhr/Datum | Titel, Uhrdarstellung und Zusatzangaben | Kompakt; Darstellungsoptionen sind bereits in Fieldsets gruppiert |
 | Freies HTML | Titel, HTML-Editor und Platzhalterhilfe | Kompakt; die optionale Hilfe ist bereits einklappbar |
@@ -38,6 +49,32 @@ Fokusmarkierung bleibt sichtbar. Geschlossene Gruppen reduzieren die anfänglich
 Dialoglänge; gruppierte Formulare behalten ihre vorhandene responsive Breite und
 dürfen auf schmalen Ansichten keinen horizontalen Dialog-Scroll benötigen.
 
+## Gemeinsame Device- und Quellenwahl
+
+Wenn ein Widget genau ein Device und ein dazugehöriges Reading oder einen
+angebotenen Set-Befehl benötigt, kann der gemeinsame Picker beide Angaben in
+einem Dialog wählen. Set-Auswahlen müssen zusätzlich auf die vom Widget bereits
+erlaubten Befehle begrenzt bleiben. Übernehmen aktualisiert nur den offenen
+Entwurf; es speichert nicht und sendet keine FHEM-Befehle.
+
+Der FHEM-Taster nutzt dieses Muster für Device und parameterlosen Set-Befehl,
+der Schieberegler für Device und bestätigten Slider-Set-Befehl, die diskrete
+Wertauswahl für Device und angebotenen Wertlisten-Befehl. Beim Schieberegler
+bleibt das Reading separat und wird nach den bestehenden Regeln vorgeschlagen;
+manuelle Bereiche behalten ihre Validierung. Reine Readings, Einheiten, Titel,
+Icons und Beschriftung bleiben eigene Widgeteinstellungen. Widgets mit mehreren
+oder fachlich eingeschränkten Quellen verwenden weiterhin ihre passende
+Auswahl, statt in einen generischen Ablauf gezwungen zu werden.
+SolarFlow verwendet im Mehrgeräte-Modus den kombinierten Picker pro Feld; im
+Ein-Device-Modus wird das gemeinsame Device separat gewählt, weil mehrere
+Readings aus derselben Quelle gebraucht werden.
+
+Diagramme und Graph-Datenreihen verwenden den gemeinsamen Picker ebenfalls für
+Device und geloggtes Reading. Die Readings werden dabei aus der ausgewählten
+Logquelle geladen;
+Ladefehler oder fehlende Logdaten erlauben keine Übernahme. Der geladene
+Ergebnisdatensatz wird direkt angewendet, ohne eine zweite Log-Abfrage.
+
 ## Umsetzungshinweise
 
 - Die gemeinsamen Gruppenstile liegen in `www/fhem-cms/js/dialog-groups.js`.
@@ -46,6 +83,17 @@ dürfen auf schmalen Ansichten keinen horizontalen Dialog-Scroll benötigen.
   von der Gruppierung abhängig gemacht.
 - Die Device-/Reading-Auswahl bleibt ein eigener Ablauf und wird nicht in
   zusätzliche Dialog-Tabs verschoben.
+- LinkWidget-Titel und Titeloption stehen in seiner offenen Gruppe „Allgemein“;
+  der Titel hat keine eigene geschlossene Disclosure-Gruppe.
+
+## Vorschau und Hilfe
+
+Jeder Widgetdialog zeigt die echte, inaktive Komponentenvorschau rechts neben
+dem Formular; darunter steht die registrierte Beschreibung. Auf Phone-Breiten
+folgen Vorschau und Hilfe unter dem Formular. Varianten nutzen ihre eigene
+Beschreibung, wenn vorhanden; andernfalls gilt die Beschreibung ihres
+Basistyps. Vorschau und Hilfe dürfen keine Gerätebefehle senden oder
+Konfigurationen speichern.
 
 ## Device-bezogene Vorschläge (Refs #130)
 

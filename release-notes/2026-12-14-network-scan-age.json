@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-14",
+  "version": "1.57.4-dev",
+  "title": "Netzwerkkarte: Stand des letzten Scans",
+  "changes": [
+    "Die Zusammenfassung nennt den Zeitpunkt des letzten Scans.",
+    "Ab einem Tag steht das Alter dabei, damit veraltete Onlineangaben auffallen."
+  ]
+}

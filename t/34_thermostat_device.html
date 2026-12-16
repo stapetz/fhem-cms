@@ -4,6 +4,10 @@
 <pre id="result">RUNNING</pre>
 <script type="module">
 import '../www/fhem-cms/components/cms-thermostat.js';
+import { createWidgetServices } from '../www/fhem-cms/js/widget-services.js';
+import { readOnlyWidgetServices } from '../www/fhem-cms/js/widget-dialog-preview.js';
+import { createWidgetElement } from '../www/fhem-cms/js/widget-factory.js';
+import { mountWidgetDialogPreview } from '../www/fhem-cms/js/widget-dialog-preview.js';
 
 const result = document.querySelector('#result');
 const checks = [];
@@ -40,12 +44,14 @@ try {
   };
   const saved = [];
   const commands = [];
+  const modeCommands = [];
   const widget = document.createElement('cms-thermostat');
   widget.services = {
     listDevices: async () => devices.filter(device => device.type !== 'HMCCUCHN'),
     listAllDevices: async () => devices,
     saveWidget: async (value) => saved.push(structuredClone(value)),
     setTarget: async (...args) => commands.push(args),
+    setCommand: async (...args) => modeCommands.push(args),
   };
   widget.config = structuredClone(original);
   document.body.append(widget);
@@ -59,6 +65,70 @@ try {
   widget.data = [{...devices[0],readings:{...devices[0].readings,battery:'2.7'}}];
   check(battery.title.includes('Unbekannt') && battery.textContent.includes('2.7'),
     'Ambiguous battery voltage stays visible without inventing a charge');
+  const layoutWidget = document.createElement('cms-thermostat');
+  layoutWidget.style.cssText = 'width:557px;height:398px;font-size:24px';
+  layoutWidget.config = {...original, readings:{...original.readings, valve:'position'}};
+  document.body.append(layoutWidget);
+  layoutWidget.data = [{...devices[0], readings:{...devices[0].readings, position:'50'}}];
+  const valveViewport = layoutWidget.shadowRoot.querySelector('[data-valves]');
+  const valveBar = layoutWidget.shadowRoot.querySelector('[data-valve]');
+  check(valveBar.getBoundingClientRect().bottom <= valveViewport.getBoundingClientRect().bottom + 1,
+    'A single named valve remains fully visible at the standard widget size');
+  const manyReadings = {...original.readings, humidity:'humidity'};
+  for (let index = 1; index <= 8; index++) manyReadings[index === 1 ? 'valve' : `valve${index}`] = 'position';
+  layoutWidget.config = {...original, readings:manyReadings};
+  layoutWidget.data = [{...devices[0], readings:{...devices[0].readings, position:'50', humidity:'48'}}];
+  const actualBox = layoutWidget.shadowRoot.querySelector('.box.ist');
+  const humidityElement = layoutWidget.shadowRoot.querySelector('[data-humidity]');
+  check(actualBox.contains(humidityElement),
+    'Humidity is displayed inside the actual temperature box');
+  check(humidityElement.getBoundingClientRect().top >= actualBox.querySelector('.num').getBoundingClientRect().bottom
+    && humidityElement.getBoundingClientRect().bottom <= actualBox.getBoundingClientRect().bottom,
+  'Humidity appears below the temperature and fits inside its box');
+  check(humidityElement.querySelector('.humidity-label').textContent === 'Luftfeuchte'
+    && parseFloat(getComputedStyle(humidityElement).fontSize) >= 18,
+  'Humidity has a readable label and value');
+  const temperatureBoxes = layoutWidget.shadowRoot.querySelector('.boxes');
+  const modeAndBattery = layoutWidget.shadowRoot.querySelector('.foot');
+  check(getComputedStyle(temperatureBoxes).flexGrow === '0'
+    && valveViewport.compareDocumentPosition(modeAndBattery) & Node.DOCUMENT_POSITION_FOLLOWING
+    && valveViewport.getBoundingClientRect().top < modeAndBattery.getBoundingClientRect().top,
+  'Temperature boxes do not stretch and valves appear above mode and battery');
+  layoutWidget.style.width = '351px';
+  layoutWidget.style.height = '552px';
+  check(temperatureBoxes.getBoundingClientRect().height < layoutWidget.shadowRoot.querySelector('.body').clientHeight * 0.65
+    && valveViewport.getBoundingClientRect().top < modeAndBattery.getBoundingClientRect().top,
+  'Portrait tiles keep compact temperature boxes and raised valves');
+  layoutWidget.style.cssText = 'width:557px;height:398px;font-size:24px';
+  check(valveViewport.scrollHeight <= valveViewport.clientHeight + 1
+    && layoutWidget.shadowRoot.querySelector('.body').scrollHeight <= layoutWidget.shadowRoot.querySelector('.body').clientHeight + 1,
+  'Multiple valves fit without internal scrolling at the standard widget size');
+  check([...valveViewport.querySelectorAll('.valve-item:not([hidden])')].every(item =>
+    item.getBoundingClientRect().bottom <= valveViewport.getBoundingClientRect().bottom + 1),
+  'All configured valve rows remain inside the valve area');
+  check(parseFloat(getComputedStyle(layoutWidget.shadowRoot.querySelector('[data-mode-select]')).fontSize) <= 16,
+    'Mode selector text remains compact');
+  for (const [width, height] of [[180, 300], [400, 320], [557, 398]]) {
+    layoutWidget.style.width = `${width}px`;
+    layoutWidget.style.height = `${height}px`;
+    check([...layoutWidget.shadowRoot.querySelectorAll('.box .num')].every(value => {
+      const bounds = value.getBoundingClientRect();
+      const box = value.parentElement.getBoundingClientRect();
+      return value.scrollWidth <= value.clientWidth + 1 && bounds.bottom <= box.bottom + 1;
+    }), `Temperature values fit their boxes at ${width}x${height}`);
+  }
+  layoutWidget.style.cssText = 'width:557px;height:398px;font-size:24px';
+  for (let index = 9; index <= 20; index++) manyReadings[`valve${index}`] = 'position';
+  layoutWidget.config = {...original, readings:manyReadings};
+  const valveItems = [...valveViewport.querySelectorAll('.valve-item:not([hidden])')];
+  check(valveItems.length === 20 && valveViewport.scrollHeight <= valveViewport.clientHeight + 1,
+    'The supported maximum of 20 valves fits without a scrollbar');
+  check(valveItems.every((item, index) => valveItems.slice(index + 1).every(other => {
+    const first = item.getBoundingClientRect(), second = other.getBoundingClientRect();
+    return first.right <= second.left + 1 || second.right <= first.left + 1
+      || first.bottom <= second.top + 1 || second.bottom <= first.top + 1;
+  })), 'Twenty valve rows do not overlap');
+  layoutWidget.remove();
   const form = root.querySelector('[data-form]');
   const field = (key) => form.elements[`reading-${key}`];
   const choose = async (name, keyboard = false) => {
@@ -71,9 +141,22 @@ try {
     if (keyboard) row.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
     else row.click();
   };
+  const choosePickerSource = (picker, name, value) => {
+    const search = picker.querySelector('[data-search]');
+    search.value = name;
+    search.dispatchEvent(new Event('input', {bubbles:true}));
+    const option = [...picker.querySelectorAll('[data-rows] [role="option"]')].find(item => item.textContent === name);
+    check(Boolean(option), `Combined picker offers ${name}`);
+    option.click();
+    const input = picker.querySelector('[data-source-value]');
+    input.value = value;
+    input.dispatchEvent(new Event('input', {bubbles:true}));
+  };
 
   await widget.openConfig();
   check(field('actual').value === 'measured-temp', 'Opening preserves saved reading choices');
+  check(form.elements.targetControl.value === 'Old: desired-temp' && form.elements.modeControl.value === 'Old: controlMode',
+    'Automatic target and mode commands are visible with their source devices');
   await choose('NewClimate');
   check(form.elements.device.value === 'NewClimate', 'Selected channel is not replaced by its parent');
   check(root.querySelector('[data-device-alias]').textContent.includes('New climate channel'),
@@ -82,8 +165,10 @@ try {
     'Device change reselects actual and target readings from the new device');
   check(![...field('actual').options].some((option) => option.value === 'measured-temp'),
     'Old device readings are removed');
-  check(field('battery').value === '' && field('valve').value === 'valveposition',
-    'Optional readings follow the new device');
+  check(field('battery').value === 'battery' && field('valve').value === 'valveposition',
+    'Battery follows the parent while valve follows the selected channel');
+  check([...field('battery').options].find(option => option.value === 'battery').textContent.includes('Old'),
+    'Battery source names the parent device');
   check(widget.config.device === 'Old', 'Unsaved selection does not change stored config');
   await widget.onSave();
   check(saved.length === 1 && saved[0].device === 'NewClimate'
@@ -91,9 +176,10 @@ try {
   check(JSON.stringify(saved[0].grid) === JSON.stringify(original.grid), 'Saving preserves layout');
 
   widget.config = saved[0];
-  widget.data = [devices[1]];
+  widget.data = [devices[1], { ...devices[0], readings: { battery:'ok' } }];
   check(widget.control.device === 'NewClimate' && widget.control.min === 10 && widget.control.max === 25,
     'Target setter device and range follow saved device');
+  check(battery.textContent === 'ok', 'Battery from the parent appears on the selected channel');
   check(widget.control.modeDevice === 'NewClimate'
     && widget.control.modes.join(',') === 'manual,boost', 'Mode setter follows saved device');
   await widget.openConfig();
@@ -235,8 +321,478 @@ try {
     'Unknown MAX set options still disable target control');
   await widget.sendTarget();
   check(commands.length === 8, 'Unknown MAX set options never send a target');
+  const advanced = {...original, device:'NewClimate', targetDevice:'Dummy', targetCommand:'setTemp',
+    readings:{actual:'temperature', target:'desiredTemperature', humidity:'humidity', valve:'valveposition', valve2:'position', valve3:'position'},
+    readingDevices:{actual:'WallSensor', humidity:'WallSensor', target:'Dummy', valve2:'Valve2', valve3:'Valve3'},
+    valveLabels:{valve3:'Kamin'}};
+  const advancedData = [devices[1]];
+  advancedData.sourceGroups = new Map([
+    ['WallSensor', [{name:'WallSensor', readings:{temperature:'23', humidity:'45'}, sets:''}]],
+    ['Dummy', [{name:'Dummy', readings:{desiredTemperature:'21'}, sets:'setTemp:17,20.5,23'}]],
+    ['Valve2', [{name:'Valve2', alias:'Wohnzimmer links', readings:{position:'55'}, sets:''}]],
+    ['Valve3', [{name:'Valve3', readings:{position:'70'}, sets:''}]],
+  ]);
+  widget.sent = null;
+  widget.config = advanced;
+  widget.data = advancedData;
+  check(root.querySelector('[data-actual]').textContent === '23.0'
+    && root.querySelector('[data-humidity-value]').textContent === '45 %'
+    && root.querySelector('[data-target-out]').textContent === '21.0', 'External sensors and target reading use their configured devices');
+  check(root.querySelector('[data-valve] .pct').textContent === '30%'
+    && root.querySelector('[data-valve2] .pct').textContent === '55%'
+    && root.querySelector('[data-valve3] .pct').textContent === '70%', 'Three independently sourced valves are displayed');
+  check(root.querySelector('[data-valve-item="valve2"] .valve-name').textContent === 'Wohnzimmer links'
+    && root.querySelector('[data-valve-item="valve3"] .valve-name').textContent === 'Kamin',
+  'Valve labels default to device aliases and support custom names');
+  check(widget.control.device === 'Dummy' && widget.control.values.length === 3,
+    'Target controls use the explicitly selected setter device');
+  check(widget.control.modeDevice === 'NewClimate' && widget.control.modeCommand === 'controlMode',
+    'A separate target setter does not disable the thermostat mode control');
+  advancedData.sourceGroups.set('NewClimate', [devices[1]]);
+  advancedData.sourceGroups.set('Dummy', [{name:'Dummy', readings:{desiredTemperature:'21'}, sets:'setTemp:17,20.5,23 controlMode:auto,manual'}]);
+  widget.data = advancedData;
+  check(widget.control.modeDevice === 'Dummy', 'A target device with its own mode command is preferred automatically');
+  widget.config = {...advanced, modeDevice:'NewClimate', modeCommand:'controlMode'};
+  widget.data = advancedData;
+  const advancedMode = root.querySelector('[data-mode-select]');
+  advancedMode.value = 'manual';
+  await widget.onModeChange();
+  check(modeCommands.length === 1 && modeCommands[0][0] === 'NewClimate'
+    && modeCommands[0][1] === 'controlMode' && modeCommands[0][2] === 'manual',
+  'Explicit mode device and advertised command are used for mode changes');
+  widget.config = {...advanced, modeDevice:'NewClimate', modeCommand:'unavailable'};
+  widget.data = advancedData;
+  check(widget.control.modes.length === 0 && modeCommands.length === 1,
+    'Unavailable explicit mode commands cannot be sent');
+  widget.modePending = false;
+  advancedData.sourceGroups.set('ModeUnit', [{...devices[1], name:'ModeUnit',
+    sets:`specialMode:summer,winter,noArg,slider,${'x'.repeat(33)}`}]);
+  widget.config = {...advanced, modeDevice:'ModeUnit', modeCommand:'specialMode'};
+  widget.data = advancedData;
+  check(widget.control.modes.join(',') === 'summer,winter', 'Explicit commands expose advertised custom modes without inventing meanings');
+  advancedMode.value = 'winter';
+  await widget.onModeChange();
+  check(modeCommands.length === 2 && modeCommands[1][1] === 'specialMode' && modeCommands[1][2] === 'winter',
+    'An advertised custom mode can be sent');
+  advancedMode.append(new Option('Invalid', 'invalid'));
+  advancedMode.value = 'invalid';
+  await widget.onModeChange();
+  check(modeCommands.length === 2, 'An unadvertised mode cannot be sent');
+  widget.config = advanced;
+  widget.data = advancedData;
+  const wallGroup = advancedData.sourceGroups.get('WallSensor');
+  advancedData.sourceGroups.delete('WallSensor');
+  widget.data = advancedData;
+  check(root.querySelector('[data-actual]').textContent === '–' && root.querySelector('[data-humidity-value]').textContent === '–',
+    'Unavailable explicit sensors never fall back to another device');
+  advancedData.sourceGroups.set('WallSensor', wallGroup);
+  widget.data = advancedData;
+  slider.value = '1';
+  await widget.sendTarget();
+  check(commands.length === 9 && commands[8][2] === 'Dummy' && commands[8][3] === 'setTemp',
+    'Explicit setter receives the advertised command and value');
+  advancedData.sourceGroups.delete('Dummy');
+  widget.data = advancedData;
+  check(slider.disabled, 'A missing setter disables target control');
+  await widget.sendTarget();
+  check(commands.length === 9, 'A missing setter never sends to a different device');
+  const rangeCommands = [];
+  const rangeWidget = document.createElement('cms-thermostat');
+  rangeWidget.services = {setTarget:async (...args) => rangeCommands.push(args)};
+  rangeWidget.config = advanced;
+  document.body.append(rangeWidget);
+  const rangeData = [devices[1]];
+  rangeData.sourceGroups = new Map(advancedData.sourceGroups);
+  rangeData.sourceGroups.set('Dummy', [{name:'Dummy', readings:{desiredTemperature:'21'}, sets:'setTemp:textField'}]);
+  rangeWidget.data = rangeData;
+  const rangeSlider = rangeWidget.shadowRoot.querySelector('[data-slider]');
+  check(rangeSlider.disabled && rangeWidget.shadowRoot.querySelector('[data-status]').textContent.includes('Sollwertbereich'),
+    'An explicit setter without a range is disabled until a range is configured');
+  rangeWidget.config = {...advanced, targetRange:{min:10, max:25, step:0.5}};
+  check(!rangeSlider.disabled && rangeSlider.min === '10' && rangeSlider.max === '25',
+    'A validated manual range enables an offered text-field command');
+  rangeSlider.value = '20.5';
+  await rangeWidget.sendTarget();
+  check(rangeCommands.length === 1 && rangeCommands[0][2] === 'Dummy' && rangeCommands[0][3] === 'setTemp',
+    'The explicitly configured range sends only to the selected device');
+  rangeData.sourceGroups.set('Dummy', [{name:'Dummy', readings:{desiredTemperature:'21'}, sets:'setTemp:noArg'}]);
+  rangeWidget.data = rangeData;
+  check(rangeSlider.disabled, 'Manual ranges cannot enable a no-argument command');
+  await rangeWidget.sendTarget();
+  check(rangeCommands.length === 1, 'No-argument commands never receive a temperature');
+  rangeData.sourceGroups.set('Dummy', [{name:'Dummy', readings:{desiredTemperature:'21'}, sets:'setTemp:17,20.5,23'}]);
+  rangeWidget.data = rangeData;
+  check(rangeWidget.control.values.join(',') === '17,20.5,23', 'Advertised values take precedence over a manual range');
+  rangeWidget.remove();
+  devices.push(
+    {name:'WallSensor', parent:'', alias:'Wall sensor', type:'CUL_HM', room:'Test', readings:{temperature:'23', humidity:'45'}, sets:''},
+    {name:'OtherSensor', parent:'', alias:'Other sensor', type:'CUL_HM', room:'Test', readings:{temperature:'24'}, sets:''},
+    {name:'Dummy', parent:'', alias:'Dummy', type:'dummy', room:'Test', readings:{desiredTemperature:'21'}, sets:'setTemp:17,20.5,23'},
+    {name:'Valve2', parent:'', alias:'Valve 2', type:'dummy', room:'Test', readings:{position:'55'}, sets:''},
+    {name:'Valve3', parent:'', alias:'Valve 3', type:'dummy', room:'Test', readings:{position:'70'}, sets:''},
+    {name:'Valve4', parent:'', alias:'Valve 4', type:'dummy', room:'Test', readings:{position:'35'}, sets:''},
+    {name:'EmptyDummy', parent:'', alias:'Empty dummy', type:'dummy', room:'Test', readings:{}, sets:''},
+    {name:'ModeSource', parent:'', alias:'Mode source', type:'dummy', room:'Test', readings:{mode:'manual'}, sets:''},
+  );
+  await widget.openConfig();
+  check(form.elements.configMode.value === 'advanced' && !root.querySelector('[data-advanced]').hidden,
+    'Explicit sources open the advanced configuration');
+  form.elements.targetMin.value = '10';
+  form.elements.targetMax.value = '25';
+  form.elements.targetStep.value = '0';
+  let invalidRange = false;
+  try { widget.collectWidget(); } catch { invalidRange = true; }
+  check(invalidRange, 'Invalid manual step is rejected before saving');
+  form.elements.targetStep.value = '0.5';
+  form.elements.configMode.value = 'standard';
+  form.querySelector('[value="standard"]').dispatchEvent(new Event('change', {bubbles:true}));
+  const standardConfig = widget.collectWidget();
+  check(!standardConfig.readingDevices && !standardConfig.targetDevice && !standardConfig.targetCommand,
+    'Standard mode uses automatic sources and commands');
+  form.elements.configMode.value = 'advanced';
+  form.querySelector('[value="advanced"]').dispatchEvent(new Event('change', {bubbles:true}));
+  const restoredConfig = widget.collectWidget();
+  check(restoredConfig.readingDevices.actual === 'WallSensor' && restoredConfig.targetDevice === 'Dummy'
+    && restoredConfig.targetCommand === 'setTemp' && restoredConfig.targetRange.min === 10
+    && restoredConfig.valveLabels.valve3 === 'Kamin',
+  'Switching back restores the unsaved advanced sources and range');
+  root.querySelector('[data-add-valve]').click();
+  check(!root.querySelector('[data-valve-field="valve4"]').hidden, 'A fourth valve can be added');
+  const valvePick = widget.pickReadingSource({key:'valve4'});
+  await new Promise(resolve => setTimeout(resolve, 0));
+  const valvePicker = document.querySelector('dialog.cms-dp-dialog');
+  check(valvePicker.querySelector('h3').textContent.includes('Ventilstellung 4')
+    && Boolean(valvePicker.querySelector('[data-filter="type"]')), 'Reading picker names the field and provides device filters');
+  choosePickerSource(valvePicker, 'Valve4', 'position');
+  valvePicker.querySelector('form').dispatchEvent(new Event('submit', {bubbles:true, cancelable:true}));
+  await valvePick;
+  check(form.elements['valve-label-valve4'].placeholder === 'Standard: Valve 4',
+    'Valve label field shows the default alias of its selected device');
+  form.elements['valve-label-valve4'].value = 'Heizkreis Nord';
+  check(widget.collectWidget().readingDevices.valve4 === 'Valve4'
+    && widget.collectWidget().valveLabels.valve4 === 'Heizkreis Nord', 'Fourth valve source and custom label are collected');
+  const valveFields = root.querySelector('[data-valve-fields]');
+  check(valveFields.lastElementChild.matches('[data-add-valve]'), 'Add valve follows the last valve field');
+  for (let index = 0; index < 3; index++) root.querySelector('[data-valve-up="valve4"]').click();
+  check(widget.collectWidget().valveOrder[0] === 'valve4'
+    && root.querySelector('[data-valve-up="valve4"]').disabled, 'Valve order can be changed using accessible controls');
+  root.querySelector('[data-add-valve]').click();
+  const missingPick = widget.pickReadingSource({key:'valve5'});
+  await new Promise(resolve => setTimeout(resolve, 0));
+  const missingPicker = document.querySelector('dialog.cms-dp-dialog');
+  choosePickerSource(missingPicker, 'EmptyDummy', 'futureReading');
+  check(!missingPicker.querySelector('[data-source-confirm]').disabled
+    && missingPicker.querySelector('[data-source-warning]').textContent.includes('nicht vorhanden'),
+  'A valid but not yet available reading on a dummy can be selected with a warning');
+  missingPicker.querySelector('form').dispatchEvent(new Event('submit', {bubbles:true, cancelable:true}));
+  await missingPick;
+  check(widget.collectWidget().readingDevices.valve5 === 'EmptyDummy', 'An empty dummy remains selectable');
+  root.querySelector('[data-valve-field="valve5"] button').click();
+  form.elements['source-actual'].dispatchEvent(new KeyboardEvent('keydown', {key:'Enter', bubbles:true, cancelable:true}));
+  check(Boolean(document.querySelector('dialog.cms-ph-dialog[open]')), 'Reading source opens with the keyboard');
+  document.querySelector('dialog.cms-ph-dialog [data-cancel]').click();
+  await new Promise(resolve => setTimeout(resolve, 0));
+  form.elements.modeControl.dispatchEvent(new KeyboardEvent('keydown', {key:' ', bubbles:true, cancelable:true}));
+  check(Boolean(document.querySelector('dialog.cms-dp-dialog[open]')), 'Mode device opens with the keyboard');
+  document.querySelector('dialog.cms-dp-dialog [data-cancel]').click();
+  await new Promise(resolve => setTimeout(resolve, 0));
+  const readingPick = widget.pickReadingSource({key:'actual'});
+  await new Promise(resolve => setTimeout(resolve, 0));
+  const sourcePicker = document.querySelector('dialog.cms-dp-dialog');
+  check(sourcePicker.querySelector('h3').textContent.includes('Isttemperatur'), 'Reading picker identifies the calling field');
+  check(sourcePicker.querySelector('[data-rows] [role="option"]').textContent === 'WallSensor',
+    'The existing source device is visible at the top of the combined picker');
+  choosePickerSource(sourcePicker, 'OtherSensor', 'temperature');
+  check(!sourcePicker.querySelector('[data-source-confirm]').disabled, 'Combined picker accepts a valid external reading');
+  sourcePicker.querySelector('form').dispatchEvent(new Event('submit', {bubbles:true, cancelable:true}));
+  await readingPick;
+  check(widget.collectWidget().readingDevices.actual === 'OtherSensor', 'Combined picker selects the external source');
+  const targetPick = widget.pickControlDevice('target');
+  await new Promise(resolve => setTimeout(resolve, 0));
+  const devicePicker = document.querySelector('dialog.cms-dp-dialog');
+  check(devicePicker.querySelector('h3').textContent.includes('Solltemperatur'), 'Set picker identifies the target field');
+  const typeFilter = devicePicker.querySelector('[data-filter="type"]');
+  typeFilter.value = 'dummy';
+  typeFilter.dispatchEvent(new Event('input', {bubbles:true}));
+  check([...devicePicker.querySelectorAll('[data-rows] tr')].every(row => row.children[2].textContent.toLowerCase().includes('dummy')),
+    'Device type filter restricts the combined set picker');
+  choosePickerSource(devicePicker, 'Dummy', 'setTemp');
+  check(devicePicker.querySelector('[data-selected-device]').textContent.includes('Dummy'),
+    'Combined picker identifies the selected device beside its set command');
+  devicePicker.querySelector('[data-source-value]').value = 'bad;shutdown';
+  devicePicker.querySelector('[data-source-value]').dispatchEvent(new Event('input', {bubbles:true}));
+  check(devicePicker.querySelector('[data-source-confirm]').disabled, 'Unadvertised or unsafe set commands are rejected');
+  devicePicker.querySelector('[data-source-value]').value = 'setTemp';
+  devicePicker.querySelector('[data-source-value]').dispatchEvent(new Event('input', {bubbles:true}));
+  devicePicker.querySelector('form').dispatchEvent(new Event('submit', {bubbles:true, cancelable:true}));
+  await targetPick;
+  check(form.elements.targetControl.value === 'Dummy: setTemp', 'Target control shows device and set command together');
+  field('target').dispatchEvent(new Event('change', {bubbles:true}));
+  check(form.elements.targetCommand.value === 'setTemp', 'Target reading changes retain the independently configured setter command');
+  const modePick = widget.pickControlDevice('mode');
+  await new Promise(resolve => setTimeout(resolve, 0));
+  const modePicker = document.querySelector('dialog.cms-dp-dialog');
+  check(modePicker.querySelector('h3').textContent.includes('Betriebsart'), 'Set picker identifies the mode field');
+  choosePickerSource(modePicker, 'NewClimate', 'controlMode');
+  modePicker.querySelector('form').dispatchEvent(new Event('submit', {bubbles:true, cancelable:true}));
+  await modePick;
+  check(form.elements.modeControl.value === 'NewClimate: controlMode', 'Mode control shows device and set command together');
+  const disposePreview = mountWidgetDialogPreview(widget, widget.collectWidget(), widget.services);
+  await new Promise(resolve => setTimeout(resolve, 0));
+  check(Boolean(root.querySelector('.cms-thermostat-preview-help'))
+    && root.querySelector('.cms-dialog-widget-preview-stage > cms-thermostat')?.inert,
+  'Configuration preview includes help and remains inert');
+  const stage = root.querySelector('.cms-dialog-widget-preview-stage').getBoundingClientRect();
+  const help = root.querySelector('.cms-thermostat-preview-help').getBoundingClientRect();
+  const close = root.querySelector('[data-dialog] > .cms-close-button').getBoundingClientRect();
+  check(help.top >= stage.bottom, 'Thermostat help appears below the preview');
+  check(stage.right <= close.left || stage.left >= close.right || stage.top >= close.bottom || stage.bottom <= close.top,
+    'Thermostat preview never overlaps the close button');
+  if (innerWidth > 800) check(stage.width > 220, 'Desktop thermostat preview uses a larger stage');
+  check(root.querySelector('.cms-thermostat-preview-help a')?.href
+    === 'https://github.com/stapetz/fhem-cms/wiki/Thermostat-und-Steuerung#thermostat', 'Thermostat help links to its wiki');
+  const livePreview = root.querySelector('.cms-dialog-widget-preview-stage > cms-thermostat').shadowRoot;
+  check(livePreview.querySelector('[data-actual]').textContent === '24.0'
+    && livePreview.querySelector('[data-humidity-value]').textContent === '45 %'
+    && livePreview.querySelector('[data-target-out]').textContent === '21.0',
+  'Configuration preview uses the independently selected live sources');
+  check(livePreview.querySelector('[data-valve4] .pct').textContent === '35%'
+    && livePreview.querySelector('[data-valve-item="valve4"] .valve-name').textContent === 'Heizkreis Nord',
+  'Configuration preview shows the added valve and custom label');
+  check(livePreview.querySelector('[data-valves]').firstElementChild.dataset.valveItem === 'valve4',
+    'Preview displays valves in the selected order');
+  const beforeExtraValve = root.querySelector('.cms-dialog-widget-preview-stage').getBoundingClientRect().height;
+  root.querySelector('[data-add-valve]').click();
+  const previewValvePick = widget.pickReadingSource({key:'valve5'});
+  await new Promise(resolve => setTimeout(resolve, 0));
+  const previewValvePicker = document.querySelector('dialog.cms-dp-dialog');
+  choosePickerSource(previewValvePicker, 'Valve2', 'position');
+  previewValvePicker.querySelector('form').dispatchEvent(new Event('submit', {bubbles:true, cancelable:true}));
+  await previewValvePick;
+  await new Promise(resolve => setTimeout(resolve, 200));
+  check(root.querySelector('.cms-dialog-widget-preview-stage').getBoundingClientRect().height > beforeExtraValve,
+    'Preview grows when an added valve creates another row');
+  check(livePreview.querySelector('.body').scrollHeight <= livePreview.querySelector('.body').clientHeight + 1
+    && livePreview.querySelector('[data-valves]').scrollHeight <= livePreview.querySelector('[data-valves]').clientHeight + 1,
+  'Growing thermostat preview has no internal scrollbar');
+  root.querySelector('[data-valve-field="valve5"] button').click();
+  await new Promise(resolve => setTimeout(resolve, 200));
+  check(Math.abs(root.querySelector('.cms-dialog-widget-preview-stage').getBoundingClientRect().height - beforeExtraValve) < 1,
+    'Preview shrinks again after the additional valve is removed');
+  const modeReadingPick = widget.pickReadingSource({key:'mode'});
+  await new Promise(resolve => setTimeout(resolve, 0));
+  const modeReadingPicker = document.querySelector('dialog.cms-dp-dialog');
+  choosePickerSource(modeReadingPicker, 'ModeSource', 'mode');
+  modeReadingPicker.querySelector('form').dispatchEvent(new Event('submit', {bubbles:true, cancelable:true}));
+  await modeReadingPick;
+  await new Promise(resolve => setTimeout(resolve, 200));
+  check(root.querySelector('.cms-dialog-widget-preview-stage').getBoundingClientRect().height > beforeExtraValve,
+    'Preview also grows when a new status row is configured');
+  root.querySelector('[name="source-mode"]').closest('.source-row').querySelector('button').click();
+  await new Promise(resolve => setTimeout(resolve, 200));
+  const previewBox = root.querySelector('.cms-dialog-widget-preview').getBoundingClientRect();
+  const formBox = form.getBoundingClientRect();
+  check(innerWidth <= 800 ? previewBox.top >= formBox.bottom : previewBox.left >= formBox.right,
+    'Preview is beside the form on desktop and below it on smaller screens');
+  check(root.querySelector('[data-dialog]').scrollWidth <= root.querySelector('[data-dialog]').clientWidth + 2,
+    'Thermostat dialog has no horizontal overflow');
+  form.elements.configMode.value = 'standard';
+  form.querySelector('[value="standard"]').dispatchEvent(new Event('change', {bubbles:true}));
+  if (innerWidth > 800) {
+    check(root.querySelector('[data-dialog]').getBoundingClientRect().height
+      <= Math.max(form.getBoundingClientRect().height, root.querySelector('.cms-dialog-widget-preview').getBoundingClientRect().height) + 60,
+    'Compact standard dialog fits its content instead of filling the viewport');
+  }
+  check(!root.querySelector('[data-dialog-move], [data-dialog-resize]'),
+    'Thermostat dialog does not offer move or resize controls');
+  form.elements.configMode.value = 'advanced';
+  form.querySelector('[value="advanced"]').dispatchEvent(new Event('change', {bubbles:true}));
+  disposePreview();
+  await widget.onSave();
+  check(saved.at(-1).readingDevices.actual === 'OtherSensor' && saved.at(-1).targetDevice === 'Dummy'
+    && saved.at(-1).modeDevice === 'NewClimate' && saved.at(-1).modeCommand === 'controlMode'
+    && saved.at(-1).targetRange.step === 0.5 && saved.at(-1).valveLabels.valve4 === 'Heizkreis Nord'
+    && saved.at(-1).valveOrder[0] === 'valve4',
+  'Saving preserves independently selected sensor, target and mode devices');
+  widget.config = saved.at(-1);
+  await widget.openConfig();
+  check(form.elements['source-actual'].value === 'OtherSensor: temperature'
+    && form.elements.targetDevice.value === 'Dummy' && form.elements.modeDevice.value === 'NewClimate'
+    && form.elements.modeCommand.value === 'controlMode', 'Reopening retains the advanced configuration');
+  check([...root.querySelectorAll('[data-valve-field]')].find(item => !item.hidden).dataset.valveField === 'valve4',
+    'Reopening preserves the selected valve order');
+  root.querySelector('[data-valve-field="valve4"] button').click();
+  check(root.querySelector('[data-valve-field="valve4"]').hidden && !widget.collectWidget().readings.valve4
+    && !widget.collectWidget().valveLabels?.valve4
+    && devices.find(device => device.name === 'Valve4').readings.position === '35',
+  'Removing a valve removes only its widget configuration, not the source reading');
+  for (let index = 0; index < 25; index++) widget.addValve();
+  check(widget.visibleValveKeys.size === 20 && root.querySelector('[data-add-valve]').disabled,
+    'Valve list is bounded to 20 entries');
+  widget.closeDialog(true);
+  await new Promise(resolve => setTimeout(resolve, 0));
+  check(saved.at(-1).readingDevices.actual === 'OtherSensor', 'Cancelling does not alter saved sources');
   widget.closeDialog(true);
   widget.remove();
+  document.body.append(widget);
+  await widget.openConfig();
+  check(root.querySelector('[data-dialog]').open, 'Thermostat dialog reopens after disconnection');
+  widget.closeDialog(true);
+  widget.remove();
+  const writes = [];
+  let failWrite = false;
+  const client = {
+    setCommand: async (...args) => { if (failWrite) throw new Error('offline'); writes.push(args); },
+    setReading: async (...args) => { if (failWrite) throw new Error('offline'); writes.push(args); },
+  };
+  const noop = async () => {};
+  const services = createWidgetServices({client, listDevices:noop, listAllDevices:noop, listIcons:noop,
+    saveWidget:noop, deleteWidget:noop});
+  const thermostat = document.createElement('cms-thermostat');
+  thermostat.setAttribute('view-only', '');
+  thermostat.services = services;
+  thermostat.config = {...original, device:'NewClimate', readings:{actual:'temperature', target:'desiredTemperature', mode:'mode'}};
+  document.body.append(thermostat);
+  thermostat.data = [{...devices[1], readings:{...devices[1].readings, mode:'manual'}}];
+  const mode = thermostat.shadowRoot.querySelector('[data-mode-select]');
+  for (const [raw, expected] of [['set_manual','Manuell'], ['set_manuel','Manuell'], ['set_auto','Auto'],
+    ['set_boost','Boost'], ['manual','Manuell'], ['custom','custom'], ['set_constructor','constructor']]) {
+    thermostat.data = [{...devices[1], readings:{...devices[1].readings, mode:raw}}];
+    check(mode.selectedOptions[0].textContent === expected && !mode.selectedOptions[0].textContent.includes('set_'),
+      `${raw} is presented as mode only`);
+    if (raw.startsWith('set_')) check(mode.selectedOptions[0].disabled
+      && mode.getAttribute('aria-label').includes('Bestätigung ausstehend'), 'Unconfirmed mode is not presented as confirmed');
+  }
+  thermostat.data = [{...devices[1], sets:'desiredTemperature:10,22,25',
+    readings:{...devices[1].readings, mode:'set_manual'}}];
+  check(thermostat.shadowRoot.querySelector('[data-mode]').textContent === 'Manuell'
+    && thermostat.shadowRoot.querySelector('[data-mode]').getAttribute('aria-label').includes('Bestätigung ausstehend'),
+  'Read-only mode also excludes the prefix and indicates pending state');
+  thermostat.data = [{...devices[1], readings:{...devices[1].readings, mode:'manual'}}];
+  mode.value = 'boost';
+  await thermostat.onModeChange();
+  let toast = document.querySelector('[data-cms-command-toast]');
+  check(toast?.shadowRoot.textContent.includes('NewClimate · controlMode boost')
+    && toast.shadowRoot.textContent.includes('Bestätigung offen'), 'Mode write opens a page toast with its unconfirmed command');
+  check(mode.value === 'boost' && !thermostat.shadowRoot.querySelector('[data-status]').textContent.includes('gesendet'),
+    'Mode field contains only the chosen mode without a send message');
+  const target = thermostat.shadowRoot.querySelector('[data-slider]');
+  target.value = '2';
+  await thermostat.sendTarget();
+  toast = document.querySelector('[data-cms-command-toast]');
+  check(toast.shadowRoot.textContent.includes('NewClimate · desiredTemperature 25.0')
+    && !thermostat.shadowRoot.querySelector('[data-status]').textContent.includes('gesendet'),
+  'Target write updates the same page toast without a widget message');
+  check(toast.shadowRoot.querySelector('[role=status]') && toast.matches(':popover-open'),
+    'Toast is a live region in the browser top layer');
+  document.body.style.minHeight = '2500px';
+  window.scrollTo(0, 1000);
+  const rect = toast.getBoundingClientRect();
+  check(rect.left >= 0 && rect.left <= 16 && rect.bottom <= window.innerHeight && rect.bottom >= window.innerHeight - 20,
+    'Toast stays at the bottom left of the visible viewport after scrolling');
+  const dialog = document.createElement('dialog');
+  document.body.append(dialog);
+  dialog.showModal();
+  await services.setCommand('Lamp', 'on');
+  check(dialog.open && toast.matches(':popover-open') && toast.shadowRoot.textContent.includes('Lamp · on'),
+    'Other widget commands use the same toast above an open modal');
+  dialog.close();
+  dialog.remove();
+  const lamp = {name:'Lamp', readings:{state:'off', pct:'40', mode:'auto'},
+    sets:'on:noArg off:noArg toggle:noArg pct:slider,0,1,100 mode:auto,eco'};
+  const lampSnapshots = new Map([['Lamp', [lamp]]]);
+  const grid = {col:1,row:1,w:4,h:2};
+  const modeSnapshot = new Map([['ModeDevice', [{name:'ModeDevice', readings:{state:'set_manual', mode:'set_auto'}}]]]);
+  const modeValue = createWidgetElement({id:'mode-value', type:'fhem-value', device:'ModeDevice', reading:'state', grid}, services, modeSnapshot, true);
+  document.body.append(modeValue);
+  check(modeValue.shadowRoot.querySelector('[data-value]').textContent === 'Manuell'
+    && modeValue.shadowRoot.querySelector('[data-value]').getAttribute('aria-label').includes('Bestätigung ausstehend'),
+  'Value widget formats pending mode while retaining an accessible pending state');
+  modeValue.remove();
+  const modeTable = createWidgetElement({id:'mode-table', type:'fhem-table', rows:[{device:'ModeDevice',reading:'mode'}], grid}, services, modeSnapshot, true);
+  document.body.append(modeTable);
+  check(modeTable.shadowRoot.querySelector('[data-rows] tr td:last-child').textContent === 'Auto'
+    && modeTable.shadowRoot.querySelector('[data-rows] tr td:last-child').getAttribute('aria-label').includes('Bestätigung ausstehend'),
+  'Table formats pending mode without modifying the source reading');
+  check(modeSnapshot.get('ModeDevice')[0].readings.mode === 'set_auto', 'Mode formatting leaves source readings unchanged');
+  modeTable.remove();
+  const modeIcon = createWidgetElement({id:'mode-icon', type:'fhem-icon', device:'ModeDevice', reading:'state', states:[], grid}, services, modeSnapshot, true);
+  document.body.append(modeIcon);
+  check(!modeIcon.shadowRoot.querySelector('[data-state]').textContent.includes('set_')
+    && modeIcon.shadowRoot.querySelector('[data-accessible]').textContent.includes('Bestätigung ausstehend'),
+  'Status icon hides the pending prefix without confirming the state');
+  modeIcon.remove();
+  const modeSelectionData = new Map([['ModeDevice', [{name:'ModeDevice', readings:{mode:'set_manual'}, sets:'mode:auto,manual'}]]]);
+  const modeSelection = createWidgetElement({id:'mode-select', type:'fhem-select', device:'ModeDevice', reading:'mode',
+    command:'mode', mode:'dropdown', grid}, services, modeSelectionData, true);
+  document.body.append(modeSelection);
+  check(modeSelection.shadowRoot.querySelector('select[data-selection]').selectedOptions[0].textContent === 'Manuell'
+    && modeSelection.shadowRoot.querySelector('[data-choices]').getAttribute('aria-busy') === 'true'
+    && !modeSelection.shadowRoot.querySelector('[data-status]').textContent, 'Selection shows the pending mode without claiming confirmation');
+  modeSelection.remove();
+  const invalidModeSlider = createWidgetElement({id:'invalid-mode-slider', type:'fhem-slider', device:'ModeDevice',
+    reading:'state', command:'pct', grid}, services, modeSnapshot, true);
+  document.body.append(invalidModeSlider);
+  check(invalidModeSlider.shadowRoot.querySelector('[data-value]').textContent === 'Manuell'
+    && invalidModeSlider.shadowRoot.querySelector('[data-slider]').disabled,
+  'Slider does not expose a pending prefix or enable nonnumeric data');
+  invalidModeSlider.remove();
+  const modeSwitch = createWidgetElement({id:'mode-switch',type:'fhem-switch',device:'ModeDevice',reading:'state',on:'on',off:'off',grid},
+    services, modeSnapshot, true);
+  document.body.append(modeSwitch);
+  check(!modeSwitch.shadowRoot.querySelector('[data-tile]').title.includes('set_')
+    && modeSwitch.shadowRoot.querySelector('[data-tile]').title.includes('Bestätigung ausstehend'),
+  'Switch tooltip does not expose a pending mode prefix');
+  modeSwitch.remove();
+  const actionWidget = config => {
+    const element = createWidgetElement({...config, grid}, services, lampSnapshots, true);
+    document.body.append(element);
+    return element;
+  };
+  const button = actionWidget({id:'button',type:'fhem-button',device:'Lamp',command:'toggle'});
+  await button.push();
+  check(toast.shadowRoot.textContent.includes('Lamp · toggle'), 'Button writes use the page toast');
+  button.remove();
+  const switchWidget = actionWidget({id:'switch',type:'fhem-switch',device:'Lamp',reading:'state',on:'on',off:'off'});
+  await switchWidget.toggle();
+  check(toast.shadowRoot.textContent.includes('Lamp · on'), 'Switch writes use the page toast');
+  switchWidget.remove();
+  const sliderWidget = actionWidget({id:'slider',type:'fhem-slider',device:'Lamp',reading:'pct',command:'pct'});
+  sliderWidget.shadowRoot.querySelector('[data-slider]').value = '60';
+  await sliderWidget.sendValue();
+  check(toast.shadowRoot.textContent.includes('Lamp · pct 60')
+    && !sliderWidget.shadowRoot.querySelector('[data-status]').textContent.includes('gesendet'),
+  'Slider writes use the page toast without a widget message');
+  sliderWidget.remove();
+  const selectWidget = actionWidget({id:'select',type:'fhem-select',device:'Lamp',reading:'mode',command:'mode',mode:'dropdown'});
+  await selectWidget.sendValue('eco');
+  check(toast.shadowRoot.textContent.includes('Lamp · mode eco'), 'Selection writes use the page toast');
+  selectWidget.remove();
+  const htmlWidget = actionWidget({id:'html',type:'fhem-html',devices:['Lamp'],
+    html:'<button set-device="Lamp" set-cmd="on">An</button>'});
+  await htmlWidget.sendSetCommand(htmlWidget.shadowRoot.querySelector('[set-device]'));
+  check(toast.shadowRoot.textContent.includes('Lamp · on')
+    && htmlWidget.shadowRoot.querySelector('[data-cms-action-status]').hidden,
+  'Free HTML actions use the page toast without a widget message');
+  htmlWidget.remove();
+  await services.setCommand('Lamp', 'password secret');
+  check(!toast.shadowRoot.textContent.includes('secret') && toast.shadowRoot.textContent.includes('[geschützt]'),
+    'Sensitive command arguments are not exposed in the toast');
+  const nativeTimeout = window.setTimeout;
+  let expireToast;
+  window.setTimeout = (callback, delay, ...args) => delay === 4000
+    ? (expireToast = callback, 0) : nativeTimeout(callback, delay, ...args);
+  await services.setCommand('Lamp', 'off');
+  window.setTimeout = nativeTimeout;
+  check(typeof expireToast === 'function', 'Command toast schedules its automatic dismissal');
+  expireToast();
+  check(!document.querySelector('[data-cms-command-toast]'), 'Command toast is removed after its display interval');
+  failWrite = true;
+  await services.setCommand('Lamp', 'off').catch(() => {});
+  check(!document.querySelector('[data-cms-command-toast]'), 'Failed writes do not show a sent toast');
+  await readOnlyWidgetServices(services).setCommand('Lamp', 'on').catch(() => {});
+  check(!document.querySelector('[data-cms-command-toast]'), 'Configuration previews cannot write or show a sent toast');
+  thermostat.remove();
   result.textContent = JSON.stringify({checks: checks.length});
   result.dataset.result = 'pass';
 } catch (error) {

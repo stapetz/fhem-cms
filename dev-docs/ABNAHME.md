@@ -1,5 +1,225 @@
 # MVP-Abnahmeprotokoll (S10)
 
+## Konfigurierte Pin-Icons (24.11.2026, dev, #252)
+
+`node --test t/105_pin_readings.test.js`: alle 18 Typen ohne pauschale
+Ersatzsymbole, validierte konfigurierte Icons, An-/Aus- und Status-Zuordnungen,
+explizites °C und absichtlich fehlende Einheit ohne Konfigurationsmutation.
+`node --test --test-name-pattern='Pin badges|Pin reading|Pin editor|Pin interactions' t/35_schema5_scaling.test.js`:
+564 Badge-Checks plus Eingabe/Vorschau, 110 Reading-Dialogchecks,
+69 Editorchecks und bestehende Tap/Hold-/Popupfälle erfolgreich.
+Die Masken-/Kein-Icon-Regressionsfälle prüfen drei Themes, ausgeblendete
+Iconfläche ohne Leerabstand und Ablehnung fremder/injizierter Icon-URLs.
+Echte Safari-/Touch-Geräteabnahme steht aus.
+
+## Einheitliches Schließen-X (24.11.2026, dev, #250)
+
+`node --test --test-name-pattern='shared close buttons|Pin editor supports|Pin interactions' t/35_schema5_scaling.test.js`:
+96 Checks für denselben SVG-/48px-Vertrag in Themes, Dialogen, verschachtelten
+Pickern und Widgets; Pin-Popup 34 Checks plus echte Maus-/Touch-/Holdfälle.
+Die Pin-Editorfixture ergänzt die nichtnative Freeform-Positionseinstellung:
+dasselbe X, Schließen ohne Geometriespeicherung (nun insgesamt 69 Checks).
+`node --test t/19_schema5_editor.test.js t/68_cms_admin.test.js`:
+bestehende Panel-/Adminpfade unverändert. Escape, Dirty- und Busy-Schutz
+bleiben in den bestehenden Schließpfaden; X speichert nie automatisch.
+Echte Safari-/Touch-Geräteabnahme steht aus.
+
+## Kompakter Pin-Editor (24.11.2026, dev, #249)
+
+`node --test t/109_pin_editor.test.js t/103_pin_layout.test.js` und
+`prove t/92_schema6_persistence.t`: strikte optionale Prozentposition,
+Altbestand ohne Migration, Kartenmasse, Rasterwechsel, echter Publish/Backup.
+`node --test --test-name-pattern='Pin editor supports' t/35_schema5_scaling.test.js`:
+67 Browserchecks mit drei Themes, drei Canvasbreiten, echter contain-Bildfläche, 48px-Werkzeugen,
+forceCard-Mischung, vier Rändern, echtem Maus-/Touch-Drag, Escape/Touchcancel,
+Tastaturalternative und keinem Gerätebefehl. Ergänzend bestehende Pin-,
+Reading-, Freeform-, Lifecycle- und Cachetests. Geräteabnahme in Safari und
+auf echtem Touchgerät offen: Auswahl, Verschieben am Bildrand, Seitenwechsel,
+Widgetdialog/Speichern, Entwurf verwerfen/veröffentlichen und Orientierung.
+Kein main-Release.
+
+## Pin-Tap/Hold und Popup-X (24.11.2026, dev, #248)
+
+Ab 1.28.0-dev: nur klassisches X oben rechts, mit gemeinsamem Seitenpopup-
+Stilvertrag, zugänglicher Beschriftung und 48px-Ziel. Schalter/Taster nutzen
+live Tap `<400 ms` für ihren konfigurierten Befehl und Hold `>=400 ms` für die
+normale Karte. Andere Pins und Tastatur/Screenreader öffnen die Karte direkt.
+Unbekannte/veraltete Zustände, Preview und Editor senden keine Pin-Befehle.
+
+Reproduzierbar:
+- `node --test t/107_pin_gestures.test.js`: exakte Grenzen
+  0/349/350/399/400/401/1000 ms, 0/6/6.001/7 px inklusive Loslassposition,
+  verzögerter Timer, Cancel/Captureverlust/Fokusverlust/Escape/Disconnect,
+  Mehrfingerabbruch, keine Doppelaktivierung, alle realen Registrytypen,
+  validierte konfigurierte Befehle und unveränderter FHEMWEB-Fehlerpfad.
+- `node --test --test-name-pattern='Pin interactions|Pin badges|Pin reading choices|CMS popups|page settings preview' t/35_schema5_scaling.test.js`:
+  Interaktionsfixture `t/108_pin_interactions.html` mit 34 Checks plus
+  Preview- und echten Eingabefällen. Der Läufer sendet reale CDP-Maus- und
+  Touch-Taps/Holds, Bewegung und Touchcancel, Tab/Enter/Escape.
+  Hold öffnet genau eine echte Karte, nie zusätzlich einen Befehl;
+  anschließendes Touch-Loslassen darf das Popup nicht schließen.
+  X-Position, Zielgröße, Label, Lazy-Lifecycle, aktuelle Schalterdaten,
+  fehlende/veraltete Werte, sichtbare Berechtigungsfehler,
+  Doppelsendeschutz und späte Fehler nach Seitenabbau sind abgedeckt.
+- Die bestehende Pin-/Reading-/Seitendialog- und Scrollregression bleibt aktiv.
+  Zusätzlich Lifecycle-/Cachetests, Perl-Syntax, Build und Release-JSON-Prüfung.
+
+Geräteabnahme: Live-Schalter kurz tippen und lange halten; dabei Bewegungen
+und Scrollen prüfen. Langes Halten darf nie zusätzlich schalten, kurzes
+Tippen bei bekanntem Zustand darf kein Popup öffnen. Taster entsprechend.
+Wert-Pin kurz tippen: normale Karte mit X oben rechts; X und Escape schließen.
+Ohne Pointer/mit Screenreader direkt öffnen und über normale Bedienelemente
+bedienen. Fehler und Offlinezustand sichtbar, Vorschau/Editor ohne Befehle.
+Echte Safari-/Touch-Geräteprüfung noch offen. Pin-Editor folgt in #249;
+kein `main`-Release.
+
+## Pin-Readings und Garten-Wert (24.11.2026, dev, #247)
+
+Im freigegebenen Browser war das Garten-Reading in der normalen Karte vorhanden,
+der bisherige Pin enthielt jedoch noch keine Readingprojektion. Ab 1.27.0-dev
+zeigen bestehende Wert-Widgets ihr Reading automatisch; Thermostate ihren
+Istwert, ohne Konfigurationen beim Laden zu verändern. Andere feste Quellen
+werden mit „Auf Pin anzeigen“ ausgewählt. Einheiten werden nicht geraten.
+
+Prüfumfang:
+- `node --test --test-name-pattern='Pin reading choices|Pin badges|page settings preview' t/35_schema5_scaling.test.js`:
+  109 Checks der neun echten Widgetdialoge, 536 Badge-/Integrationschecks plus
+  Maus-/Touch-/Tastatur- und Previewfälle, 51 echte Seitendialogvorschauchecks.
+  Defaults, Kreis/Pille/Multi-Pille, zugängliche 48px-Optionslabels,
+  Speichern/Abbrechen, inaktive Auswahl außerhalb des Pin-Modus und
+  Hinzufügen/Entfernen von Tabellenzeilen sind enthalten.
+- `node --test t/105_pin_readings.test.js t/103_pin_layout.test.js t/11_schema5_widgets.test.js t/13_schema5_live.test.js t/18_schema5_page_panel.test.js t/21_schema5_widget_session.test.js t/93_freeform.test.js`:
+  echte JS-/Perl-Typprüfung und Blueprint-Validierung, Snapshot-Gruppen/Kanäle,
+  Null, fehlende Werte, Datumsformat, Einheiten, hostile Text, beide SolarFlow-
+  Verträge, Solar-Ertragskarten, Select-Labels und Sliderformat.
+- `perl -c FHEM/01_FHEMCMS.pm`, `prove t/91_schema6_validation.t t/92_schema6_persistence.t`,
+  `npm run build:check`, Release-JSON-Generatorprüfung.
+  Die echte Persistenzprüfung enthält explizites `showOnPin.reading: false`
+  in Entwurf, Publish und Backup.
+
+Geräteabnahme nach Update: Geräte-Vorschau im Querformat öffnen; Garten muss
+seinen aktuellen Temperaturwert ohne erneutes Speichern anzeigen. Für °C bei
+Bedarf die Einheit am Wert-Widget konfigurieren. Im Widgetdialog Auswahl
+ausschalten und abbrechen: keine gespeicherte Änderung. Ausschalten und
+speichern: Entwurf zeigt Kreis; Einschalten zeigt Pille. Thermostat:
+Ist-/Sollwert gemeinsam auswählen und Multi-Pille prüfen. Live-Reading ändern
+und Stale/Reconnect prüfen. Hochkant und Editor bleiben normale Karten.
+Keine Gerätebefehle durch Pin-Auswahl oder Vorschau.
+
+Typen ohne feste Livequelle (u.a. historisches Diagramm, Wetter-API, automatische
+Volvo-/Anruflisteninhalte und freies HTML) bleiben ohne willkürliche Projektion.
+400ms-Tap/Hold und kompakter Pin-Editor folgen in #248/#249.
+FHEM-/Safari-/echte Touch-Abnahme noch offen; kein `main`-Release.
+
+## Pin-Seitenschalter (24.11.2026, dev, #245)
+
+Nach der Wrapper-Anbindung ist der Schalter „Widgets als Pins darstellen“
+unter Seitenlayout bedienbar, ausschließlich für Freeform. Die vorhandenen
+Seitendialogtests prüfen Vorschau, Abbrechen, Entwurfsspeicherung,
+unveränderte normale Kachelgeometrie und das Entfernen beim Rasterwechsel.
+Die echte iframe-Vorschau prüft Opt-in/Opt-out, `contain`, fehlendes/geladenes
+Bild, Text-als-Karte-Standard und keine Schreibaktionen.
+
+Geräteprüfung: Freeform-Seitendialog öffnen, Pin-Schalter aktivieren und
+Vorschau prüfen. Abbrechen darf nichts speichern; nach Speichern zunächst
+nur im Entwurf. Nach eigenem Veröffentlichen Pin antippen: normale Karte
+öffnet, Escape/Schließen entfernt sie. Werte/Bedienung in der normalen Karte
+prüfen. Typausnahmen im Widgetdialog ändern. Mobil hochkant normale Karten,
+quer wieder Pins. Ohne Grundriss sichtbarer Canvas-Hinweis.
+Der Dialog weist auf ausstehende Reading-Auswahl, direktes Schalten und
+vorläufig normale Karten im Editor hin. Diese Folgefunktionen gehören
+zu #247–#249 und sind nicht Teil der Seitenoption-Abnahme.
+
+## Pin-Wrapper und Freeform-Anbindung (24.11.2026, dev, #246)
+
+Prüfumfang: zentraler Badge, 48px-Hitflächen, fünf Themes, normale/aktive/
+Alarm-/Stale-Darstellung, geometrisches Clamping, `forceCard` sowie Lazy-Popup
+mit der echten Widget-Factory. Im mobilen Hochformat normale Karten, im
+Querformat wieder Pins, keine parallelen Vollwidgets. Bild proportional im
+Canvas, fehlende/defekte Bilder mit sichtbarem Canvas-Hinweis.
+
+`node --test --test-concurrency=1 --test-name-pattern='Pin badges preserve|page settings preview shows|widget editor actions|editor tools require activation' t/35_schema5_scaling.test.js`
+prüft die neue Fixture `t/104_pin_badges.html`: mindestens 512 Browserchecks plus
+separate Preview-/Eingabefälle; der Läufer ergänzt echte Maus-, emulierte
+Touch- und Tastaturaktivierung (Tab/Fokus, Enter, Escape, kein Doppelpopup).
+Abgedeckt sind alle 18 Typen, Maßstäbe 0.25/0.5/1/1.5, breite Multi-Pillen an
+allen vier Canvasrändern, unveränderte gespeicherte Daten, Liveupdates in der
+geöffneten Karte, sichtbare Fehler und vollständiges Aufräumen. Der echte
+Textdialog speichert `forceCard` über den bestehenden Sitzungspfad.
+Die bestehende Widget-Werkzeugregression und Seitendialogvorschau bleiben Teil
+der Prüfung. Die Grid-Interaktion wartet auf das Fixture-Signal `grid ready`,
+bevor sie Ergebnisse setzt; sonst kann die asynchrone Initialisierung diese
+überschreiben.
+
+Zusätzlich: Schema-6-/Persistenztests (133 Perl-Assertions), 27 gezielte
+Node-Tests für Lifecycle/Session/Freeform/Cache/Validierung, Perl-Syntax,
+Build-Check und Release-JSON-Prüfung.
+
+Die vollständige CI deckte eine zu breite Anwendung der Pin-Bildprüfung
+auf normale Freeform-Ansätze auf. Korrektur: Bildflächenberechnung erst
+bei `renderAsPins === true`. Die bestehenden Browsergruppen
+`standard widget typography grows` und `widget titles inherit alignment`
+sowie die Pin-Gruppe wurden danach erfolgreich erneut ausgeführt.
+
+Bewusst separat: Auswahl/Projektion echter Readingwerte und Statuszuordnung
+(#247), direktes Schalten samt 400ms-Hold (#248), kompakter Pin-Editor
+einschließlich Prozent-Drag (#249). Produktions-Pins zeigen zunächst neutrale
+Typsymbole und öffnen auf Aktivierung immer die normale Karte. Editor:
+vorerst normale Karten. FHEM-/Safari-/echte Touch-Abnahme noch offen;
+kein `main`-Release.
+
+## Pin-Grundlagen: erstes Inkrement (24.11.2026, dev, #245)
+
+Umgesetzt: streng optionale Freeform-Seitenfelder in Schema 6, gemeinsame
+Bild-/Prozentprojektionen und nutzbare Hintergrund-Abdunklung mit echter
+Seitendialogvorschau. Noch kein Pin-Modus: Wrapper, Bildladehinweise,
+Pin-Schalter, Reading-Auswahl, Popup-Gesten und Pin-Editor bleiben offen.
+#245 und Epic #243 bleiben in Arbeit.
+
+Lokale Prüfung:
+- `perl -c FHEM/01_FHEMCMS.pm` und
+  `prove t/91_schema6_validation.t t/92_schema6_persistence.t`: 123 Assertions,
+  echte JSON-Typen und Grenzen, alte Rasterdaten, Entwurf/Publish/Backup-Restore.
+- `node --test t/103_pin_layout.test.js t/18_schema5_page_panel.test.js t/93_freeform.test.js t/11_schema5_widgets.test.js t/13_schema5_live.test.js t/19_schema5_editor.test.js t/21_schema5_widget_session.test.js t/101_frontend_cache.test.js`:
+  45 Tests einschließlich Bildrändern/Contain/Projektionen, Abbrechen/Speichern,
+  Seitenisolation, Lifecycle, Transaktionen und aktuellem Importgraph.
+- `node --test --test-name-pattern='editor tools require activation|page settings preview shows' t/35_schema5_scaling.test.js`:
+  echte Chromium-iframe-Vorschau, 0/25/50-%-Abdunklung, unveränderte
+  Widget-Deckkraft und geerbte Bilder; bestehende Pointer-/Touch-/Tastaturgesten.
+- `npm run build:check` und
+  `python3 -m unittest discover -s t -p 'test_generate_changed.py'`.
+
+Geräteprüfung: Freeform-Seite mit Bild öffnen, Regler verschieben, Vorschau
+prüfen; Abbrechen darf nichts speichern, Speichern zunächst nur den Entwurf.
+Nach eigenem Veröffentlichen in FHEM bleibt nur das Bild abgedunkelt.
+Andere Seiten behalten ihren Wert, auch bei gemeinsamem Bild. Ohne Bild
+keine dunkle Ersatzfläche; beim Wechsel ins Raster kein Abdunklungsregler.
+FHEM-/Safari-/echte Touch-Abnahme steht aus. Kein `main`-Release.
+
+## Widget-Bearbeitungsknöpfe (24.11.2026, dev, #244)
+
+Alle 18 Widgettypen teilen mindestens 48×48 sichtbare CSS-Pixel große
+Editor-Aktionen mit lesbaren Symbolen. Die auswahlbasierte Einblendung bleibt;
+kleine Widgets erhalten umgebrochene, innerhalb der Layoutgrenzen erreichbare
+Leisten statt verkleinerter Ziele. Die dauerhafte Vorgabe steht im Styleguide.
+
+Lokal erfolgreich:
+- Browserläufer `node --test --test-name-pattern='widget editor actions|editor tools require activation' t/35_schema5_scaling.test.js`:
+  je 19152 Assertions der neuen Fixture in Desktop-Chromium und
+  Tablet-Touch-Emulation; alle Typen, drei Themes, Grid/Freeform/gemeinsamer
+  Canvas, Maßstäbe 0.25 bis 1.5, winzige Randwidgets und Größenwechsel.
+  Zusätzlich reale Pointer-/Touch-Ereignisse, Tastaturauswahl, Tab-Fokus,
+  Escape und vorhandene Drag-/Resize-Regression.
+- Elf Tests mit `node --test t/11_schema5_widgets.test.js t/13_schema5_live.test.js t/19_schema5_editor.test.js t/93_freeform.test.js`:
+  Lifecycle, unveränderte Live-Daten, Entwurfstransaktionen und Freeform-Gesten.
+- `perl -c FHEM/01_FHEMCMS.pm`, `npm run build:check` und
+  `python3 -m unittest discover -s t -p 'test_generate_changed.py'`.
+
+Offen: Abnahme in FHEM sowie echte Tablet-/Phone- und Safari-Bedienung.
+Touch-Emulation ist kein Ersatz für diese Geräteprüfung. Kein `main`-Release.
+Das separat erfasste Pin-Epic #243 und seine fünf Stories bleiben Planung
+im Backlog; diese Änderung implementiert keinen Pin-Modus.
+
 ## Freigegebener Release 1.8.0 (#136, #137, #139)
 
 Am 11.11.2026 bestätigte der Entwickler die Geräteabnahme und gab den
@@ -50,6 +270,11 @@ Releaseprüfung auf dem isolierten Branch: `perl -c FHEM/01_FHEMCMS.pm`,
 639 Perl-Assertions (`prove -l t/*.t`) und alle 110 JS-Tests
 (`node --test t/*.test.js`) erfolgreich, einschließlich 204 Assetmanager-
 und 100 LinkWidget-Chromiumchecks.
+
+GitHub-CI und Controls-Generierung für `main` erfolgreich. Releasecommit:
+68d2e79, erzeugte Controls: fc6c01b. Nach Veröffentlichung wird `main`
+nach `dev` zurückgeführt; Weiterentwicklung als 1.6.2-dev. Die Gerätehilfe
+bleibt dort erhalten, aber ausdrücklich außerhalb von Release 1.6.1.
 
 ## Nachbesserung 1.6.1-dev: Informations- und Löschdialoge (#125)
 
@@ -429,7 +654,7 @@ Stand: 2026-10-31, Branch `dev`. Dieses Protokoll trennt ehrlich zwischen **gepr
 - **Performance und Serverlast:** Nicht gemessen (Ziele: 2 s bis bedienbar, 500 ms bis sichtbare Änderung bei 20 Widgets).
 - **WebSocket-Live-Updates im Mock:** Der Mock unterstützt keinen WebSocket; auf der Testinstanz wurden Live-Updates früher geprüft, die neueste Version (S07 bis S09, Backup-Dialog, Purge) aber noch nicht.
 - **Neueste Version auf der Testinstanz:** Seiten, Textbaustein, WYSIWYG-Editor, Bild-Upload (auch die POST-Größe von bis zu ca. 4,2 MB über FHEMWEB und nginx), Layout-Modus, Stale-Verhalten, `rebuild`, `purge`, Backup-Dialog und Restore-Auswahlliste sowie Entwurf/Veröffentlichen (S13) sind dort noch nicht getestet; im lokalen Mock lief Speichern als Entwurf, Veröffentlichen und Live-Ansicht. Der Editor wurde nur in Chromium getestet (Firefox und Safari offen); der Touch-Drag ist nicht auf echten Geräten geprüft.
-- **FHEM-6.5-Kompatibilität** außerhalb der Testinstanz und die genaue FHEM-Version sind nicht festgehalten.
+- Die genaue FHEM-/FHEMWEB-Version außerhalb der Testinstanz ist nicht festgehalten.
 
 ## Vorgeschlagener Testlauf auf der Testinstanz
 

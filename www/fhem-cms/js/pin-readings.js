@@ -6,9 +6,10 @@ import { deviceStatus } from './device-status.js';
 import { formatSolarPower, normalizeSolarPower, parseSolarFlowNumber, solarPowerUnit } from './solar-power.js';
 import { gaugeReading } from './gauge.js';
 import { pendingModeReading, thermostatMode } from './thermostat-mode.js';
+import { THERMOSTAT_VALVE_KEYS, thermostatReadingDevice, thermostatValveOrder } from './device-suggestions.js';
 
 export const PIN_READING_FIELDS = Object.freeze({
-  thermostat: ['actual', 'target', 'valve', 'mode', 'battery'],
+  thermostat: ['actual', 'target', ...THERMOSTAT_VALVE_KEYS, 'mode', 'battery', 'humidity'],
   'fhem-solarflow': ['pv', 'home', 'grid', 'battery', 'soc'],
   'fhem-solar-energy': ['pv', 'home', 'grid', 'battery', 'soc', 'status', 'hour', 'day', 'month', 'year', 'total'],
 });
@@ -27,10 +28,11 @@ export function pinReadingFields(widget) {
   }
   if (type === 'fhem-table') return (widget.rows || []).map((row, index) =>
     ({...row, key: `rows.${index}`, selected: false}));
-  const fields = PIN_READING_FIELDS[type];
+  const fields = type === 'thermostat'
+    ? ['actual', 'target', ...thermostatValveOrder(widget), 'mode', 'battery', 'humidity'] : PIN_READING_FIELDS[type];
   if (!fields) return [];
   const source = (key, entry, prefix = 'readings') => typeof entry === 'string'
-    ? {key: `${prefix}.${key}`, device: widget.device, reading: entry}
+    ? {key: `${prefix}.${key}`, device: type === 'thermostat' ? thermostatReadingDevice(widget, key) : widget.device, reading: entry}
     : {key: `${prefix}.${key}`, ...entry};
   const result = fields.filter(key => widget.readings?.[key]).map(key =>
     ({...source(key, widget.readings[key]), selected: type === 'thermostat' && key === 'actual'}));
@@ -61,16 +63,18 @@ export function preservePinReadings(candidate, original) {
   return candidate;
 }
 
-export function pinReadingRaw(field, snapshots, mainOnly = false) {
+export function pinReadingRaw(field, snapshots, mainOnly = false, includeBatterySources = false) {
   const group = snapshots.get(field.device);
   const item = mainOnly ? group?.find(item => item.name === field.device)
-    : group?.find(item => Object.hasOwn(item.readings || {}, field.reading));
+    : [...(group || []), ...(includeBatterySources ? group?.batterySources || [] : [])]
+      .find(item => Object.hasOwn(item.readings || {}, field.reading));
   const raw = item?.readings?.[field.reading];
   return typeof raw === 'string' || typeof raw === 'number' && Number.isFinite(raw) ? String(raw) : null;
 }
 
 function pinReadingValue(widget, field, snapshots) {
-  const raw = pinReadingRaw(field, snapshots, widget.type === 'fhem-select');
+  const raw = pinReadingRaw(field, snapshots, widget.type === 'fhem-select',
+    widget.type === 'thermostat' && field.key === 'readings.battery');
   if (widget.type === 'fhem-gauge') {
     const reading = gaugeReading(raw, widget.min, widget.max);
     return reading ? {value:String(reading.value), unit:field.unit || ''} : {value:'–', unit:''};
@@ -105,10 +109,14 @@ function pinReadingValue(widget, field, snapshots) {
     && /^-?[0-9]+(\.[0-9]+)?$/.test(text.trim()) && Number.isFinite(Number(text))) {
     return {value: Number(text).toFixed(1), unit: '°C'};
   }
-  if (widget.type === 'thermostat' && field.key === 'readings.valve') {
+  if (widget.type === 'thermostat' && THERMOSTAT_VALVE_KEYS.some(key => field.key === `readings.${key}`)) {
     const number = text.replace('%', '').trim();
     return /^-?[0-9]+(\.[0-9]+)?$/.test(number) && Number.isFinite(Number(number))
       ? {value: String(Math.max(0, Math.min(100, Number(number)))), unit: '%'} : {value: '–', unit: ''};
+  }
+  if (widget.type === 'thermostat' && field.key === 'readings.humidity') {
+    const humidity = climateValue(raw, 'humidity');
+    return {value:humidity, unit:humidity === '–' ? '' : '%'};
   }
   if (widget.type === 'thermostat' && field.key === 'readings.mode') {
     const mode = thermostatMode(text);

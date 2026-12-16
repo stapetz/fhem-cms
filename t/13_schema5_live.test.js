@@ -1,5 +1,36 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { thermostatBatterySources, thermostatDevices, thermostatReadingDevice } from '../www/fhem-cms/js/device-suggestions.js';
+
+test('thermostat sources preserve the standard device and include explicit devices once', () => {
+  const standard = {device:'Thermostat', readings:{actual:'temperature', target:'desired-temp'}};
+  assert.equal(thermostatReadingDevice(standard, 'actual'), 'Thermostat');
+  assert.deepEqual(thermostatDevices(standard), ['Thermostat']);
+  const advanced = {...standard, readingDevices:{actual:'WallSensor', humidity:'WallSensor'}, targetDevice:'Dummy'};
+  assert.equal(thermostatReadingDevice(advanced, 'actual'), 'WallSensor');
+  assert.equal(thermostatReadingDevice(advanced, 'target'), 'Thermostat');
+  assert.deepEqual(thermostatDevices(advanced), ['Thermostat', 'WallSensor', 'Dummy']);
+});
+
+test('thermostat battery sources use the parent or an unambiguous sibling', () => {
+  const channel = {name:'Climate', parent:'Thermostat', readings:{'desired-temp':'20'}};
+  const parent = {name:'Thermostat', readings:{battery:'ok', 'desired-temp':'19'}};
+  const siblings = [
+    {name:'Weather', parent:'Thermostat', readings:{battery:'low', batteryLevel:'2.7'}},
+    {name:'Other', parent:'Thermostat', readings:{battery:'low', batteryState:'ok'}},
+    {name:'Unrelated', parent:'OtherParent', readings:{batteryPercent:'50'}},
+  ];
+  const sources = thermostatBatterySources(channel, [channel, parent, ...siblings]);
+  assert.deepEqual(sources.map(({name, readings}) => ({name, readings})), [
+    {name:'Thermostat', readings:{battery:'ok'}},
+    {name:'Weather', readings:{batteryLevel:'2.7'}},
+    {name:'Other', readings:{batteryState:'ok'}},
+  ]);
+  assert.deepEqual(thermostatBatterySources(channel, [channel, ...siblings]), []);
+  assert.deepEqual(thermostatBatterySources(parent, [channel, parent, ...siblings]), []);
+  assert.deepEqual(thermostatBatterySources(channel, [channel, {...parent, readings:{}},
+    ...siblings]).some(item => Object.hasOwn(item.readings, 'battery')), false);
+});
 
 test('schema 5 live page refreshes, reconnects and ignores results after stop', async () => {
   const previous = {
@@ -80,7 +111,8 @@ test('schema 5 live page refreshes, reconnects and ignores results after stop', 
     assert.equal(statuses.at(-1).error, 'Netzwerkfehler');
     subscriptions[1].state('live');
     assert.equal(statuses.at(-1).error, 'Netzwerkfehler', 'reconnection does not hide a failed refresh');
-    fireTimeout(300);
+    assert.equal(statuses.at(-1).syncing, true, 'reconnection waits for a new snapshot');
+    fireTimeout(0);
     now = 200;
     requests[2].resolve([{ name: 'Temp', readings: { state: 'new' } }]);
     await live.inFlight;
@@ -89,9 +121,73 @@ test('schema 5 live page refreshes, reconnects and ignores results after stop', 
     assert.equal(statuses.at(-1).error, null);
     assert.equal(statuses.at(-1).lastSuccess, 200);
     assert.deepEqual(subscriptions[2].names, ['Temp'], 'removed channels are unsubscribed');
+    const beforeResume = live.refresh();
+    live.resume();
+    assert.equal(updates.at(-1).stale, 200, 'cached values are marked stale during resume');
+    assert.equal(statuses.at(-1).syncing, true);
+    subscriptions[2].event();
+    assert.equal(timeouts.size, 1, 'an event cannot delay the immediate resume refresh');
+    fireTimeout(0);
+    assert.equal(requests.length, 4, 'resume waits for an existing request rather than overlapping');
+    requests[3].resolve([{ name: 'Temp', readings: { state: 'before resume' } }]);
+    await beforeResume;
+    assert.notEqual(updates.at(-1).data.get('Temp')[0].readings.state, 'before resume',
+      'a response requested before resume cannot make old data current');
+    fireTimeout(0);
+    requests[4].resolve([{ name: 'Temp', readings: { state: 'after resume' } }]);
+    await live.inFlight;
+    assert.equal(updates.at(-1).stale, null);
+    assert.equal(updates.at(-1).data.get('Temp')[0].readings.state, 'after resume');
+    assert.equal(statuses.at(-1).syncing, false);
+    for (let event = 0; event < 100; event += 1) subscriptions[2].event();
+    assert.equal(timeouts.size, 1, '100 rapid events share one pending refresh');
+    assert.equal(requests.length, 5, 'events do not issue immediate duplicate requests');
+    fireTimeout(300);
+    assert.equal(requests.length, 6, '100 rapid events trigger one batched value request');
+    requests[5].resolve([{ name: 'Temp', readings: { state: 'batched' } }]);
+    await live.inFlight;
+    assert.equal(updates.at(-1).data.get('Temp')[0].readings.state, 'batched');
+    live.resume();
+    fireTimeout(0);
+    requests[6].reject(new Error('offline after standby'));
+    await live.inFlight;
+    assert.equal(updates.at(-1).stale, 200);
+    assert.equal(statuses.at(-1).error, 'offline after standby');
+    assert.equal(statuses.at(-1).syncing, false);
+    subscriptions[2].state('polling');
+    subscriptions[2].state('live');
+    fireTimeout(0);
+    requests[7].resolve([{ name: 'Temp', readings: { state: 'reconnected' } }]);
+    await live.inFlight;
+    assert.equal(updates.at(-1).stale, null);
+    assert.equal(statuses.at(-1).error, null);
+    const beforeReconnect = live.refresh();
+    subscriptions[2].state('polling');
+    subscriptions[2].state('live');
+    assert.equal(updates.at(-1).stale, 200, 'reconnecting marks existing values stale');
+    assert.equal(statuses.at(-1).syncing, true, 'reconnecting exposes synchronization');
+    for (let attempt = 0; attempt < 5; attempt++) {
+      subscriptions[2].state('polling');
+      subscriptions[2].state('live');
+    }
+    assert.equal(timeouts.size, 1, 'repeated reconnects share one immediate refresh');
+    assert.equal(subscriptions.length, 3, 'reconnect never creates an additional subscription');
+    fireTimeout(0);
+    assert.equal(requests.length, 9, 'reconnect never starts an overlapping request');
+    requests[8].resolve([{ name: 'Temp', readings: { state: 'before reconnect' } }]);
+    await beforeReconnect;
+    assert.equal(updates.at(-1).data.get('Temp')[0].readings.state, 'reconnected',
+      'a response requested before reconnect cannot clear stale values');
+    fireTimeout(0);
+    now = 300;
+    requests[9].resolve([{ name: 'Temp', readings: { state: 'after reconnect' } }]);
+    await live.inFlight;
+    assert.equal(updates.at(-1).data.get('Temp')[0].readings.state, 'after reconnect');
+    assert.equal(updates.at(-1).stale, null);
+    assert.equal(statuses.at(-1).syncing, false);
     [...intervals.values()][0].fn();
     fireTimeout(0);
-    assert.equal(requests.length, 4);
+    assert.equal(requests.length, 11);
     const late = live.inFlight;
     live.stop();
     live.stop();
@@ -102,7 +198,7 @@ test('schema 5 live page refreshes, reconnects and ignores results after stop', 
     const statusCount = statuses.length;
     subscriptions[2].event();
     subscriptions[2].state('live');
-    requests[3].resolve([{ name: 'Temp', readings: { state: 'late' } }]);
+    requests[10].resolve([{ name: 'Temp', readings: { state: 'late' } }]);
     await late;
     assert.equal(updates.length, updateCount);
     assert.equal(statuses.length, statusCount);
@@ -191,12 +287,12 @@ test('schema 5 live page refreshes, reconnects and ignores results after stop', 
     const integration = new Schema5LivePage(client, config.pages[0].widgets,
       (data, stale) => mounted.update(data, stale), (status) => integrationStatuses.push(status), timers, () => 300);
     const loaded = integration.start();
-    requests[4].resolve([{ name: 'Temp', readings: { state: 'bound' } }]);
+    requests[11].resolve([{ name: 'Temp', readings: { state: 'bound' } }]);
     await loaded;
     assert.equal(component.data[0].readings.state, 'bound');
     assert.equal(component.stale, null);
     const failed = integration.refresh();
-    requests[5].reject(new Error('offline'));
+    requests[12].reject(new Error('offline'));
     await failed;
     assert.equal(component.data[0].readings.state, 'bound');
     assert.equal(component.stale, 300);
@@ -226,6 +322,47 @@ test('schema 5 live page refreshes, reconnects and ignores results after stop', 
     assert.equal(failedStatuses.at(-1).error, 'Synchroner Fehler');
     assert.equal(failedStatuses.at(-1).lastSuccess, null);
     syncFailure.stop();
+
+    const thermostatRequests = [], thermostatSubscriptions = [], thermostatUpdates = [], thermostatStatuses = [];
+    let battery = 'ok';
+    let failParent = false;
+    const thermostatClient = {
+      jsonlist(spec) {
+        thermostatRequests.push(spec);
+        if (spec === 'Climate,device=Climate') {
+          return Promise.resolve([{name:'Climate', parent:'Thermostat', readings:{'desired-temp':'20'}, sets:'desired-temp'}]);
+        }
+        if (failParent) return Promise.reject(new Error('Hauptgerät nicht verfügbar'));
+        return Promise.resolve([{name:'Thermostat', readings:{battery, 'desired-temp':'19'}, sets:'desired-temp'}]);
+      },
+      subscribe(names) { thermostatSubscriptions.push(names); }, unsubscribe() {},
+    };
+    const thermostatWidget = {type:'thermostat', device:'Climate', readings:{target:'desired-temp', battery:'battery'}};
+    const thermostatLive = new Schema5LivePage(thermostatClient, [thermostatWidget],
+      (data, stale) => thermostatUpdates.push({data, stale}), status => thermostatStatuses.push(status), timers, () => 600);
+    await thermostatLive.start();
+    assert.deepEqual(thermostatRequests, ['Climate,device=Climate', 'Thermostat,device=Thermostat']);
+    assert.deepEqual(thermostatSubscriptions.at(-1), ['Climate', 'Thermostat']);
+    const {dataFor, devicesOf} = await import('../www/fhem-cms/js/widget-factory.js');
+    const thermostatData = dataFor(thermostatWidget, thermostatUpdates.at(-1).data);
+    assert.equal(thermostatData[0].name, 'Climate');
+    assert.deepEqual(thermostatData[1].readings, {battery:'ok'});
+    assert.equal(dataFor({type:'fhem-value', device:'Climate'}, thermostatUpdates.at(-1).data).length, 1);
+    const advancedWidget = {...thermostatWidget, readingDevices:{actual:'WallSensor'}, targetDevice:'Dummy'};
+    const advancedSnapshots = new Map(thermostatUpdates.at(-1).data);
+    advancedSnapshots.set('WallSensor', [{name:'WallSensor', readings:{temperature:'21'}}]);
+    advancedSnapshots.set('Dummy', [{name:'Dummy', readings:{}, sets:'desired-temp:5,20,30'}]);
+    assert.deepEqual(devicesOf(advancedWidget), ['Climate', 'WallSensor', 'Dummy']);
+    assert.equal(dataFor(advancedWidget, advancedSnapshots).sourceGroups.get('WallSensor')[0].readings.temperature, '21');
+    assert.equal(dataFor(advancedWidget, advancedSnapshots).sourceGroups.get('Dummy')[0].name, 'Dummy');
+    battery = 'low';
+    await thermostatLive.refresh();
+    assert.equal(dataFor(thermostatWidget, thermostatUpdates.at(-1).data)[1].readings.battery, 'low');
+    failParent = true;
+    await thermostatLive.refresh();
+    assert.equal(thermostatUpdates.at(-1).stale, 600);
+    assert.equal(thermostatStatuses.at(-1).error, 'Hauptgerät nicht verfügbar');
+    thermostatLive.stop();
 
     const fatalStatuses = [];
     let updateCalls = 0;

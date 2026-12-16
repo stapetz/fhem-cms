@@ -23,8 +23,10 @@ is(FHEMCMS_EnsureConfig('CMS', $dataDir, $created), undef, 'creates the initial 
 my $hash = {NAME => 'CMS'};
 my $json = JSON::PP->new->utf8->canonical;
 my $sequence = 0;
-like(FHEMCMS_Set($hash, 'CMS', 'layoutupgrade'), qr/"schemaVersion":5/,
-    'upgrades the fixture to the supported schema 5 format');
+my ($layoutBytes, $layoutError) = FHEMCMS_ReadFile(File::Spec->catfile($dataDir, 'config.json'));
+is($layoutError, undef, 'reads the initial live config');
+my $layout = $json->decode($layoutBytes);
+is($layout->{schemaVersion}, 5, 'starts with the supported schema 5 format');
 my $upload = sub {
     my ($marker) = @_;
     my $token = sprintf('%032x', ++$sequence);

@@ -1,0 +1,189 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cover card regression</title>
+<pre id="result">RUNNING</pre>
+<script type="module">
+import '../www/fhem-cms/components/cms-cover-card.js';
+import { Schema5WidgetPanel } from '../www/fhem-cms/js/fcui-schema5-widget-panel.js';
+
+const output = document.querySelector('#result');
+let checks = 0;
+const check = (condition, message) => { if (!condition) throw new Error(message); checks++; };
+try {
+  const card = document.createElement('cms-cover-card');
+  card.style.cssText = 'display:block;width:320px;height:240px';
+  card.config = {id:'cover',type:'smart-card',variant:'cover',device:'Blind',reading:'position',
+    positionCommand:'pct',upCommand:'up',stopCommand:'stop',downCommand:'down',title:'Jalousie'};
+  document.body.append(card);
+  const device = {name:'Blind',readings:{position:'25 %'},sets:'up:noArg stop:noArg down:noArg pct:slider,0,1,100'};
+  card.data = [device];
+  await card.updateComplete;
+  check(card.shadowRoot.querySelector('[data-position]').textContent === '25', 'Position is rendered from the selected reading');
+  check(card.shadowRoot.querySelectorAll('[data-action]').length === 3, 'Up, stop and down controls are present');
+  check([...card.shadowRoot.querySelectorAll('[data-action]')].every(button => button.disabled), 'Controls start inactive');
+  const writes = [];
+  let offered = device;
+  card.services = {listAllDevices:async () => [offered], setCommand:async (...args) => writes.push(args)};
+  card.viewOnly = true;
+  await card.updateComplete;
+  check([...card.shadowRoot.querySelectorAll('[data-action]')].every(button => !button.disabled), 'Advertised controls are enabled in live mode');
+  await card.sendAction('up');
+  check(JSON.stringify(writes[0]) === JSON.stringify(['Blind','up',null]), 'Up uses the explicitly selected command');
+  await card.sendAction('position', 50);
+  check(JSON.stringify(writes[1]) === JSON.stringify(['Blind','pct','50']), 'Position uses the explicit bounded slider command');
+  await card.sendAction('position', 101);
+  check(writes.length === 2, 'Out-of-range position never reaches FHEM');
+  offered = {...device,sets:'up:noArg stop:noArg pct:slider,0,1,100'};
+  await card.sendAction('down');
+  check(writes.length === 2 && card.error.includes('nicht verfügbar'), 'Changed offers are rechecked before sending');
+  offered = device;
+  card.inert = true;
+  await card.sendAction('up');
+  check(writes.length === 2, 'Inert preview never sends commands');
+  card.inert = false;
+  card.stale = Date.now();
+  await card.updateComplete;
+  await card.sendAction('stop');
+  check(writes.length === 2 && card.shadowRoot.querySelector('[data-action=stop]').disabled, 'Stale data blocks commands');
+  card.stale = null;
+  card.data = [{...device,readings:{position:'invalid'}}];
+  await card.updateComplete;
+  check(card.shadowRoot.querySelector('[data-position]').textContent === '–', 'Invalid positions remain unknown');
+  await card.sendAction('up');
+  check(writes.length === 2, 'Unknown position cannot trigger movement');
+  await card.sendAction('stop');
+  check(writes.length === 3 && writes[2][1] === 'stop', 'Stop remains available when the current position is unknown');
+  card.stale = Date.now();
+  await card.updateComplete;
+  check(card.shadowRoot.querySelector('[data-tile]').hasAttribute('data-stale')
+    && card.shadowRoot.querySelector('[role=status]').textContent.includes('veraltet'), 'Stale data is explicit');
+  card.stale = null;
+  card.data = [device];
+  let saved;
+  card.services = {...card.services, saveWidget:async config => {saved = structuredClone(config);},
+    deleteWidget:async () => {}, iconUrl:() => '', listIcons:async () => []};
+  await card.openConfig();
+  const form = card.shadowRoot.querySelector('[data-form]');
+  check(form.elements.reading.value === 'position' && form.elements.positionCommand.value === 'pct'
+    && form.elements.upCommand.value === 'up' && form.elements.stopCommand.value === 'stop'
+    && form.elements.downCommand.value === 'down', 'Dialog retains explicit device, reading and command mappings');
+  form.elements.title.value = 'Rollo';
+  form.elements.subtitle.value = 'Wohnzimmer';
+  const collected = card.collectWidget();
+  check(collected.title === 'Rollo' && collected.subtitle === 'Wohnzimmer'
+    && collected.positionCommand === 'pct', 'Valid unsaved dialog values form the preview configuration');
+  form.elements.upCommand.value = 'stop';
+  let rejected = false;
+  try { card.collectWidget(); } catch { rejected = true; }
+  check(rejected, 'Duplicate action commands are rejected');
+  form.elements.upCommand.value = 'up';
+  await card.saveConfig();
+  check(saved?.variant === 'cover' && saved.upCommand === 'up' && saved.downCommand === 'down'
+    && !card.shadowRoot.querySelector('[data-dialog]').open && writes.length === 3,
+  'Saving configuration stores mappings without sending device commands');
+  card.config = saved;
+  await card.openConfig();
+  check(card.shadowRoot.querySelector('[name=subtitle]').value === 'Wohnzimmer', 'Reopening preserves saved settings');
+  const choosing = card.pickDevice();
+  for (let attempt = 0; attempt < 50 && !document.querySelector('.cms-ph-dialog [data-device-list] [role=option]'); attempt++) {
+    await new Promise(resolve => setTimeout(resolve, 10));
+  }
+  const picker = document.querySelector('.cms-ph-dialog');
+  picker.querySelector('[data-device-list] [role=option]').click();
+  picker.querySelector('[data-reading-list] [role=option]').click();
+  picker.querySelector('[data-ok]').click();
+  await choosing;
+  check(card.shadowRoot.querySelector('[name=reading]').value === 'position'
+    && card.shadowRoot.querySelector('[name=upCommand]').value === 'up', 'Combined picker preserves mappings for the same device');
+  card.closeConfig(false);
+  const delayed = [];
+  card.services = {...card.services, listAllDevices:() => new Promise(resolve => delayed.push(resolve))};
+  const beforeStop = writes.length;
+  const moving = card.sendAction('up');
+  await card.updateComplete;
+  check(!card.shadowRoot.querySelector('[data-action=stop]').disabled, 'Stop remains available while movement is being checked');
+  const stopping = card.sendAction('stop');
+  await card.updateComplete;
+  check(card.shadowRoot.querySelector('[data-action=up]').disabled
+    && card.shadowRoot.querySelector('[data-position-slider]').disabled,
+  'Movement controls remain blocked while stop is being checked');
+  await card.sendAction('down');
+  check(delayed.length === 2, 'No new movement starts while stop is pending');
+  delayed[1]([device]);
+  await stopping;
+  delayed[0]([device]);
+  await moving;
+  check(writes.length === beforeStop + 1 && writes.at(-1)[1] === 'stop',
+    'Stop cancels a movement that has not yet been sent');
+  const beforeStale = writes.length;
+  const delayedMove = card.sendAction('down');
+  card.stale = Date.now();
+  delayed[2]([device]);
+  await delayedMove;
+  check(writes.length === beforeStale, 'A stale transition during device validation prevents the write');
+  card.remove();
+
+  const root = document.createElement('div');
+  document.body.append(root);
+  const live = {schemaVersion:5, settings:{layoutMode:'grid',gridColumns:12},
+    navigation:{grid:{col:1,row:1,w:12,h:1}},pages:[{id:'home',title:'Start',widgets:[]}]};
+  let draft;
+  const controller = {snapshot:() => ({token:'test',live,draft:null}),
+    saveWidget:async (pageId, widget, token, action) => {
+      check(pageId === 'home' && token === 'test' && action === 'create', 'Panel saves the correct draft transaction');
+      draft = structuredClone(widget);
+      return {token,live,draft:{...live,pages:[{...live.pages[0],widgets:[widget]}]}};
+    }, deleteWidget:async () => { throw new Error('Unexpected delete'); }};
+  const services = {listAllDevices:async () => [device], listDevices:async () => [device],
+    listIcons:async () => [], iconUrl:() => '', setCommand:async (...args) => writes.push(args)};
+  const panel = new Schema5WidgetPanel({root,controller,services,pageId:'home',token:'test',onClose() {}});
+  const choice = [...root.querySelectorAll('.cms-widget-choice')].find(button => button.textContent === 'Beschattungskarte');
+  check(Boolean(choice), 'Cover card appears in the widget catalogue');
+  choice.click();
+  for (let attempt = 0; attempt < 100 && !root.querySelector('cms-cover-card [data-dialog]'); attempt++) {
+    if (root.querySelector('cms-cover-card')?.shadowRoot?.querySelector('[data-dialog]')?.open) break;
+    await new Promise(resolve => setTimeout(resolve, 10));
+  }
+  const editorCard = root.querySelector('.cms-widget-dialog-host cms-cover-card');
+  const dialog = editorCard.shadowRoot.querySelector('[data-dialog]');
+  check(dialog.open, 'Catalogue opens the real cover configuration dialog');
+  dialog.querySelector('[name=device]').click();
+  for (let attempt = 0; attempt < 50 && !document.querySelector('.cms-ph-dialog [data-device-list] [role=option]'); attempt++) {
+    await new Promise(resolve => setTimeout(resolve, 10));
+  }
+  const source = document.querySelector('.cms-ph-dialog');
+  source.querySelector('[data-device-list] [role=option]').click();
+  source.querySelector('[data-reading-list] [role=option]').click();
+  source.querySelector('[data-ok]').click();
+  for (let attempt = 0; attempt < 50 && dialog.querySelector('[name=device]').value !== 'Blind'; attempt++) {
+    await new Promise(resolve => setTimeout(resolve, 10));
+  }
+  for (const [name, value] of Object.entries({positionCommand:'pct',upCommand:'up',stopCommand:'stop',downCommand:'down'})) {
+    const field = dialog.querySelector(`[name=${name}]`);
+    field.value = value;
+    field.dispatchEvent(new Event('change', {bubbles:true}));
+  }
+  const preview = dialog.querySelector('.cms-dialog-widget-preview-stage cms-cover-card');
+  for (let attempt = 0; attempt < 100 && preview?.config?.upCommand !== 'up'; attempt++) {
+    await new Promise(resolve => setTimeout(resolve, 10));
+  }
+  check(preview?.inert && preview.config.upCommand === 'up' && preview.config.reading === 'position',
+    'Dialog preview follows the unsaved configuration and remains inert');
+  const beforePreview = writes.length;
+  await preview.sendAction('up');
+  check(writes.length === beforePreview, 'Configuration preview cannot send a device command');
+  dialog.querySelector('[data-save]').click();
+  for (let attempt = 0; attempt < 100 && !draft; attempt++) await new Promise(resolve => setTimeout(resolve, 10));
+  check(draft?.type === 'smart-card' && draft.variant === 'cover' && draft.reading === 'position'
+    && draft.positionCommand === 'pct' && draft.upCommand === 'up' && draft.stopCommand === 'stop'
+    && draft.downCommand === 'down', 'Widget panel saves the complete explicit cover configuration');
+  panel.close();
+  root.remove();
+  output.textContent = JSON.stringify({checks});
+  output.dataset.result = 'pass';
+} catch (error) {
+  output.textContent = error.stack || String(error);
+  output.dataset.result = 'fail';
+}
+</script>

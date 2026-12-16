@@ -1,0 +1,10 @@
+{
+  "date": "2026-11-29",
+  "version": "1.46.0-dev",
+  "title": "Assistierte FTUI-Migration als gepruefter CMS-Entwurf",
+  "changes": [
+    "Datei > FTUI importieren liest FTUI2-/FTUI3-HTML lokal ein und zeigt korrigierbare Widgetzuordnungen, Migrationsbericht und aktionsfreie Rastervorschau.",
+    "Kernwidgets, explizite Readings, einzeln freigegebene Schreibaktionen und relative Mehrseitenlinks werden in neue CMS-Seiten uebernommen. Bestehende Seiten, Entwurf und Liveansicht bleiben erhalten.",
+    "FUIP, unbekannte Transformationen, fehlende Links und Spezialwidgets bleiben mit deutlichen Hinweisen als sichere Platzhalter erhalten. Bilder werden separat im Assetmanager zugeordnet; Quellskripte und externe Ressourcen werden nicht geladen."
+  ]
+}

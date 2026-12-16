@@ -83,7 +83,7 @@ class FHEMCMSSwitch extends HTMLElement {
         ${fittedContentCss}
         .tile:has([data-switch-source]:not([hidden])) { padding: .5rem; gap: .25rem; }
         .tile:has([data-switch-source]:not([hidden])) header h3[data-title] {
-          font-size: clamp(1rem, 3cqw, 1.25rem); line-height: 1.2;
+          font-size: clamp(.75rem, 5cqi, 2rem); line-height: 1.2;
         }
         .tile:has([data-switch-source]:not([hidden])) .main { min-height: var(--cms-widget-main-height, 0px);
           flex: 1 1 var(--cms-widget-main-basis, 0px); }
@@ -96,6 +96,9 @@ class FHEMCMSSwitch extends HTMLElement {
         .label { white-space: nowrap; line-height: 1.1; }
         .label[hidden] { display: none; }
         .state { color: inherit; font-size: 0.75em; line-height: 1.1; white-space: nowrap; }
+        .toggle:not([data-unknown]) :is(.state-mark, .state):not([hidden]) {
+          display: var(--cms-switch-known-state-display, inline-block);
+        }
         .toggle:focus-visible { outline: 2px solid var(--cms-accent, #8fd0a8); outline-offset: 3px; }
         .toggle:disabled { cursor: default; }
         .glyph { display: inline-block; flex: none; width: 1.1em; height: 1.1em; background-color: var(--cms-icon-color);
@@ -155,8 +158,8 @@ class FHEMCMSSwitch extends HTMLElement {
           <details class="config-group" open><summary>Allgemein</summary>
             <div class="config-group-fields">
               <label>Titel (optional)<input name="title" maxlength="64" autocomplete="off"></label>
-              <label>Untertitel (optional)<input name="subtitle" maxlength="64" autocomplete="off"></label>
               ${titleVisibilityField}
+              <label>Untertitel (optional)<input name="subtitle" maxlength="64" autocomplete="off"></label>
             </div>
           </details>
           <details class="config-group" open><summary>Datenquelle und Schaltverhalten</summary>
@@ -599,6 +602,7 @@ class FHEMCMSSwitch extends HTMLElement {
   }
 
   closeDialog(cancelled) {
+    this.sourcePicker?.abort();
     const dialog = this.shadowRoot.querySelector('[data-dialog]');
     if (dialog.open) {
       dialog.close();
@@ -623,7 +627,7 @@ class FHEMCMSLightCard extends FHEMCMSSwitch {
       .tile { padding: .5rem; gap: .25rem; }
       header { position: static; padding: 0 2.5rem 0 0; font-size: 1rem; }
       h3 { font-weight: 600; color: var(--cms-text, #edf4ef); }
-      .tile header h3[data-title] { font-size: clamp(1rem, 3cqw, 1.25rem); line-height: 1.2; }
+      .tile header h3[data-title] { font-size: clamp(.75rem, 5cqi, 2rem); line-height: 1.2; }
       .tile .main { justify-content: safe center; min-height: var(--cms-widget-main-height, 0px);
         flex: 1 1 var(--cms-widget-main-basis, 0px); }
       .toggle { min-width: 48px; min-height: 48px; justify-content: center; }

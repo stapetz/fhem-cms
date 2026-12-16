@@ -444,6 +444,17 @@ class FHEMCMSSolarFlow extends HTMLElement {
   async pickDevice(key) {
     const form = this.shadowRoot.querySelector('[data-form]');
     try {
+      if (key !== 'single') {
+        const field = READING_FIELDS.find(item => item.key === key);
+        if (!field) return;
+        const source = await openDevicePicker({services:this.services,
+          title:`Device und Reading für ${field.label} wählen`,
+          source:{kind:'reading',device:form.elements[`device-${key}`].value,value:form.elements[`reading-${key}`].value}});
+        if (!source) return;
+        if (!(this.devices || []).some(item => item.name === source.device)) this.devices = [...(this.devices || []),source.deviceInfo];
+        this.setSource(key,source.device,source.reading);
+        return;
+      }
       const device = await openDevicePicker({ services: this.services });
       if (!device) {
         return;

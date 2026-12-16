@@ -4,7 +4,7 @@
 
 import { placeholderText, splitPlaceholders } from './freehtml.js';
 import { openPlaceholderPicker } from './placeholder-picker.js';
-import { ASSET_DOCUMENT, ASSET_IMAGE, assetImageUrl } from './asset-contract.js';
+import { ASSET_DOCUMENT, ASSET_IMAGE, ASSET_ROUTED, assetImageUrl } from './asset-contract.js';
 import { decodeCondition, encodeCondition } from './condition-markup.js';
 import { openConditionWizard } from './condition-wizard.js';
 
@@ -209,7 +209,7 @@ export function renderHtml(html) {
 
 function displayEditorImage(image) {
   const src = image.getAttribute('src');
-  if (src?.endsWith('.webp') && MEDIA_SRC.test(src)) {
+  if (src && ASSET_ROUTED.test(src) && MEDIA_SRC.test(src)) {
     image.dataset.cmsMediaSource = src;
     image.setAttribute('src', assetImageUrl(src));
   }
@@ -220,7 +220,7 @@ function restoreClipboardImageSources(html) {
   template.innerHTML = html;
   for (const image of template.content.querySelectorAll('img[data-cms-media-source]')) {
     const source = image.dataset.cmsMediaSource;
-    if (MEDIA_SRC.test(source) && source.endsWith('.webp')
+    if (MEDIA_SRC.test(source) && ASSET_ROUTED.test(source)
       && image.getAttribute('src') === assetImageUrl(source)) {
       image.setAttribute('src', source);
     }

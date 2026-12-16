@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-16",
+  "version": "1.57.4-dev",
+  "title": "Demo: Netzwerkkarte und Systemstatus",
+  "changes": [
+    "Die Demo zeigt Router, Switch, Raspberry Pi, openWB und Apple-Geraete.",
+    "Das SYSMON-Beispiel zeigt FHEM- und Systemwerte.",
+    "Neue Screenshots zeigen Karte, Status und Widgetdialoge.",
+    "Die Demo bleibt schreibgeschuetzt und gesperrt fuer Netzwerkscans."
+  ]
+}

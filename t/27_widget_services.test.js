@@ -2,6 +2,25 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createSchema5WidgetServices, createWidgetServices } from '../www/fhem-cms/js/widget-services.js';
 
+test('write notifications follow successful command and target calls only', async () => {
+  const notifications = [];
+  let reject = false;
+  const client = {
+    setCommand: async () => { if (reject) throw new Error('offline'); return 'ok'; },
+    setReading: async () => { if (reject) throw new Error('offline'); return 'ok'; },
+  };
+  const noop = async () => {};
+  const services = createWidgetServices({client, listDevices:noop, listAllDevices:noop, listIcons:noop,
+    saveWidget:noop, deleteWidget:noop, notifyCommand:(...args) => notifications.push(args)});
+  assert.equal(await services.setCommand('Lamp', 'pct', '30'), 'ok');
+  assert.equal(await services.setTarget({device:'Heat', readings:{target:'desired'}}, '21.0', 'Channel', 'desired-temp'), 'ok');
+  assert.deepEqual(notifications, [['Lamp', 'pct', '30'], ['Channel', 'desired-temp', '21.0']]);
+  reject = true;
+  await assert.rejects(services.setCommand('Lamp', 'off'), /offline/);
+  await assert.rejects(services.setTarget({device:'Heat', readings:{target:'desired'}}, '20'), /offline/);
+  assert.equal(notifications.length, 2);
+});
+
 test('system monitor discovery is read-only and never creates a missing SYSMON', async () => {
   const calls = [];
   const services=createSchema5WidgetServices({

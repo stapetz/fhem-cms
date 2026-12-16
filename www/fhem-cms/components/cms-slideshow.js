@@ -23,7 +23,7 @@ export class FHEMCMSSlideshow extends LitElement {
   };
 
   static styles = css`
-    :host { display:block; min-width:0; min-height:0; height:100%; color:var(--cms-text,inherit); }
+    :host { display:block; min-width:0; min-height:0; height:100%; color:var(--cms-text,inherit); container-type:inline-size; }
     * { box-sizing:border-box; }
     article { position:relative; width:100%; height:var(--cms-widget-height,100%); aspect-ratio:4/3;
       overflow:hidden; border-radius:20px;
@@ -37,12 +37,12 @@ export class FHEMCMSSlideshow extends LitElement {
       background:var(--cms-surface,rgba(0,0,0,.7)); border-radius:12px; }
     .placeholder { inset:12px; display:grid; place-items:center; text-align:center; }
     .status { top:8px; left:8px; max-width:calc(100% - 16px); font-size:.8rem; }
-    header { position:absolute; top:8px; left:8px; max-width:calc(100% - 16px); }
+    .caption { position:absolute; top:8px; left:8px; max-width:calc(100% - 16px); }
     header[hidden], [data-common-subtitle][hidden] { display:none; }
-    .title { max-width:100%; margin:0;
-      padding:4px 8px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; border-radius:12px;
+    .title { max-width:100%; margin:0; font-size:clamp(.75rem,5cqi,2rem); line-height:1.2;
+      padding:4px 8px; overflow-wrap:anywhere; text-align:var(--cms-widget-title-align,left); border-radius:12px;
       color:var(--cms-text,#fff); background:var(--cms-surface,rgba(0,0,0,.7)); }
-    [data-common-subtitle] { position:absolute; top:40px; left:8px; max-width:calc(100% - 16px);
+    [data-common-subtitle] { max-width:100%;
       padding:4px 8px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; border-radius:12px;
       font-size:.75rem; color:var(--cms-text,#fff); background:var(--cms-surface,rgba(0,0,0,.7)); }
     .status { top:auto; bottom:8px; }
@@ -232,8 +232,10 @@ export class FHEMCMSSlideshow extends LitElement {
           : html`<img data-frame="b" src=${assetImageUrl(current.source)} alt="" draggable="false"
               style=${`object-fit:${fit}`} data-transition=${transition}>` : ''}
         ${showEmpty ? html`<p class="placeholder">Bilder oder einen Ordner in den Widget-Einstellungen auswählen.</p>` : ''}
-        <header ?hidden=${!config.title || config.showTitle === false}><h3 class="title">${config.title || ''}</h3></header>
-        <div data-common-subtitle ?hidden=${!config.subtitle}>${config.subtitle || ''}</div>
+        <div class="caption">
+          <header ?hidden=${!config.title || config.showTitle === false}><h3 class="title">${config.title || ''}</h3></header>
+          <div data-common-subtitle ?hidden=${!config.subtitle}>${config.subtitle || ''}</div>
+        </div>
         ${error ? html`<p class="status" role="status">${error}</p>` : ''}
         ${config.arrows && current.total > 1 ? html`<div class="controls">
           <button type="button" aria-label="Vorheriges Bild" @click=${() => this.move(-1)}>‹</button>

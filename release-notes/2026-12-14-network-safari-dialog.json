@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-14",
+  "version": "1.57.4-dev",
+  "title": "Netzwerkkarte: Geraetedialog in Safari",
+  "changes": [
+    "Safari zeigte den Geraetedialog nur als Strich; er hat wieder seine volle Hoehe.",
+    "Im Dienstdialog ueberdeckt die eingebettete Seite den Tab-Link in Safari nicht mehr."
+  ]
+}

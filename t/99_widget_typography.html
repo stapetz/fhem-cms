@@ -177,7 +177,13 @@ const measure=(host,layout,width,scale=1) => {
   const primary=primarySelector && root.querySelector(primarySelector);
   if(primary && ['cms-thermostat','cms-slider','cms-weather'].includes(host.localName)) {
     check(font(primary)>=base*(host.localName==='cms-weather'?2.5:2)-.01,
-      `${host.localName}: relative primary value remains prominent`);
+      `${layout}/${width}/${scale}/${host.localName}: primary ${font(primary)} relative to ${base} remains prominent`);
+  }
+  if(host.localName==='cms-thermostat') {
+    for(const value of root.querySelectorAll('.box .num')) {
+      check(value.scrollWidth<=value.clientWidth+1,
+        `${layout}/${width}/${scale}: thermostat temperature fits its box`);
+    }
   }
   measurements.push({layout,widget:host.localName,width,scale,logicalWidth,body:base,
     label:label?font(label):null,primary:primary?font(primary):null});

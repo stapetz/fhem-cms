@@ -1,0 +1,246 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>FTUI 3 import parser regression</title>
+<pre id="result">RUNNING</pre>
+<script type="module">
+import { parseFtui3Html } from '../www/fhem-cms/js/ftui3-import-parser.js';
+
+let checks = 0;
+const check = (condition, message) => {
+  if (!condition) throw new Error(message);
+  checks++;
+};
+const page = content => `<title>Wohnzimmer</title><ftui-grid>
+  <ftui-grid-tile col="2" row="3" width="4" height="2" title="Licht">${content}</ftui-grid-tile>
+</ftui-grid>`;
+const rejects = (html, message, sourceFile) => {
+  let error;
+  try {
+    parseFtui3Html(html, sourceFile);
+  } catch (caught) {
+    error = caught;
+  }
+  check(error instanceof Error && error.message.includes(message), message);
+};
+
+try {
+  const parsed = parseFtui3Html(page(
+    '<ftui-switch [(value)]="Lamp:state"></ftui-switch>'
+      + '<ftui-label [text]="Sensor:temperature | multiply(2) | round(1)" unit="°C"></ftui-label>'
+      + '<ftui-button (click)="Lamp:set(\'on\')"></ftui-button>'
+      + '<ftui-icon [value]="Lamp:state | add(1) | divide(2)"></ftui-icon>'
+      + '<ftui-slider (value)="Dimmer:level"></ftui-slider>'
+      + '<ftui-knob [value]="Dial:angle | subtract(10)"></ftui-knob>'
+      + '<ftui-thermostat [value]="Heat:desired"></ftui-thermostat>'
+      + '<ftui-clock></ftui-clock>'
+  ), 'rooms/living-room.html');
+  check(parsed.version === 'FTUI3' && parsed.sourceFile === 'rooms/living-room.html', 'version and safe source path');
+  check(parsed.pageName === 'Wohnzimmer' && parsed.widgetCount === 8, 'page title and widget count');
+  const tile = parsed.tiles[0];
+  check(tile.col === 2 && tile.row === 3 && tile.width === 4 && tile.height === 2, 'declared tile geometry');
+  check(tile.title === 'Licht' && tile.widgets.length === 8, 'tile title and widgets');
+  check(tile.widgets[0].rawType === 'switch' && tile.widgets[0].read.reading === null,
+    'two-way value binding does not guess reading or command');
+  check(tile.widgets[0].write.command === null
+    && parsed.warnings.some(warning => warning.code === 'WRITE_ACTION_REQUIRES_REVIEW'),
+  'ambiguous two-way write is not inferred');
+  check(tile.widgets[1].read.device === 'Sensor'
+    && tile.widgets[1].read.reading === 'temperature'
+    && JSON.stringify(tile.widgets[1].read.transforms) === JSON.stringify([
+      { name: 'multiply', argument: 2 }, { name: 'round', argument: 1 },
+    ]), 'text binding and supported transforms');
+  check(tile.widgets[2].write.device === 'Lamp'
+    && tile.widgets[2].write.command === 'set' && tile.widgets[2].write.on === 'on',
+  'write command remains separate from reading');
+  check(tile.widgets[3].read.transforms.length === 2
+    && tile.widgets[4].read.reading === null
+    && tile.widgets[4].write.device === 'Dimmer' && tile.widgets[4].write.command === 'level'
+    && tile.widgets[5].read.transforms[0].name === 'subtract', 'value and event bindings');
+  check(tile.widgets[6].rawType === 'thermostat' && tile.widgets[7].rawType === 'clock',
+    'all supported component types retained');
+  check(parsed.grid.columns === 5 && parsed.grid.rows === 4, 'grid extents');
+  check(parsed.types.switch === 1 && parsed.types.label === 1 && parsed.types.clock === 1,
+    'type summary');
+
+  const text = parseFtui3Html(page('<ftui-label>Warm</ftui-label>'));
+  check(text.tiles[0].widgets[0].text === 'Warm' && text.tiles[0].widgets[0].read.implicit,
+    'static label text and implicit read');
+  const simple = parseFtui3Html(page('<ftui-label [value]="Sensor:temperature"></ftui-label>'));
+  check(simple.tiles[0].widgets[0].read.device === 'Sensor'
+    && simple.tiles[0].widgets[0].read.reading === 'temperature', 'simple device and reading');
+  const aliases = parseFtui3Html(page(
+    '<ftui-label get-value="Sensor:temperature"></ftui-label>'
+      + '<ftui-label get-text="Weather:summary"></ftui-label>'
+      + '<ftui-button set-value="Lamp:set"></ftui-button>'
+      + '<ftui-button getset-value="Lamp:state"></ftui-button>'
+      + '<ftui-label [text]="Sensor:temperature | fix(2)"></ftui-label>'
+  ));
+  const aliasWidgets = aliases.tiles[0].widgets;
+  check(aliasWidgets[0].read.device === 'Sensor' && aliasWidgets[0].read.reading === 'temperature'
+    && aliasWidgets[1].read.reading === 'summary', 'long input aliases map to read bindings');
+  check(aliasWidgets[2].write.device === 'Lamp' && aliasWidgets[2].write.command === 'set',
+    'set-value alias maps as an explicit output');
+  check(aliasWidgets[3].read.reading === null && aliasWidgets[3].write.command === null
+    && aliases.warnings.some(warning => warning.code === 'WRITE_ACTION_REQUIRES_REVIEW'),
+  'getset-value remains manual for ambiguous directions');
+  check(aliasWidgets[4].read.transforms[0].name === 'fix'
+    && aliasWidgets[4].read.transforms[0].argument === 2, 'fix pipe retained declaratively');
+  const inputConflict = parseFtui3Html(page(
+    '<ftui-label [value]="First:state" get-value="Second:state"></ftui-label>'
+      + '<ftui-label [value]="First:state" [text]="Second:state"></ftui-label>'
+  ));
+  check(inputConflict.tiles[0].widgets.every(widget => widget.read.reading === null)
+    && inputConflict.warnings.filter(warning => warning.code === 'COMPLEX_READING_BINDING').length === 2,
+  'conflicting input aliases clear reading');
+  const outputConflict = parseFtui3Html(page(
+    '<ftui-button (value)="First:set" set-value="Second:set"></ftui-button>'
+      + '<ftui-button (value)="First:set" (click)="Second:set"></ftui-button>'
+  ));
+  check(outputConflict.tiles[0].widgets.every(widget =>
+    widget.write.device === null && widget.write.command === null)
+    && outputConflict.warnings.filter(warning => warning.code === 'COMPLEX_WRITE_BINDING').length === 2,
+  'conflicting output aliases clear command');
+  const transformBounds = parseFtui3Html(page(
+    '<ftui-label [value]="Sensor:state | round(6)"></ftui-label>'
+      + '<ftui-label [value]="Sensor:state | round(7)"></ftui-label>'
+      + '<ftui-label [value]="Sensor:state | fix(6)"></ftui-label>'
+      + '<ftui-label [value]="Sensor:state | fix(7)"></ftui-label>'
+  ));
+  check(transformBounds.tiles[0].widgets[0].read.reading === 'state'
+    && transformBounds.tiles[0].widgets[2].read.reading === 'state',
+  'round and fix support at most six decimal places');
+  check(transformBounds.tiles[0].widgets[1].read.reading === null
+    && transformBounds.tiles[0].widgets[3].read.reading === null
+    && transformBounds.warnings.filter(warning => warning.code === 'COMPLEX_READING_BINDING').length === 2,
+  'out-of-range transforms reject the full binding');
+  const deviceScope = parseFtui3Html(page(
+    '<section device="Wrapper"><ftui-label [value]="state"></ftui-label></section>'
+  ));
+  check(deviceScope.tiles[0].widgets[0].device === null
+    && deviceScope.tiles[0].widgets[0].read.device === null
+    && deviceScope.warnings.some(warning => warning.code === 'MISSING_DEVICE'),
+  'read binding does not inherit wrapper device');
+
+  const unknownPipe = parseFtui3Html(page(
+    '<ftui-label [value]="Sensor:temperature | custom(10)"></ftui-label>'
+  ));
+  check(unknownPipe.tiles[0].widgets[0].read.reading === null
+    && unknownPipe.warnings.some(warning => warning.code === 'COMPLEX_READING_BINDING'),
+  'unknown pipe rejected without stripping');
+  const invalidTransform = parseFtui3Html(page(
+    '<ftui-label [value]="Sensor:temperature | divide(0)"></ftui-label>'
+  ));
+  check(invalidTransform.tiles[0].widgets[0].read.reading === null
+    && invalidTransform.warnings.some(warning => warning.code === 'COMPLEX_READING_BINDING'),
+  'invalid transform argument rejected');
+  check(!JSON.stringify(unknownPipe).includes('custom(10)'),
+    'unknown pipe expression is not retained');
+  const pseudoDevices = parseFtui3Html(page(
+    '<ftui-label [value]="local:dark"></ftui-label>'
+      + '<ftui-label get-value="ha:light.bedroom"></ftui-label>'
+      + '<ftui-button (value)="local:set"></ftui-button>'
+      + '<ftui-button (value)="ha:turn_on"></ftui-button>'
+  ));
+  check(pseudoDevices.tiles[0].widgets.every(widget =>
+    widget.read.reading === null && widget.write.command === null),
+  'local and HA pseudo-devices are not imported as FHEM bindings');
+  const unknownWidget = parseFtui3Html(page('<ftui-custom-widget></ftui-custom-widget>'));
+  check(unknownWidget.widgetCount === 1
+    && unknownWidget.warnings.some(warning => warning.code === 'UNSUPPORTED_WIDGET'),
+  'unknown FTUI elements reported');
+  const nested = parseFtui3Html(page(
+    '<ftui-button><ftui-label [value]="Lamp:state"></ftui-label></ftui-button>'
+  ));
+  check(nested.widgetCount === 2
+    && nested.tiles[0].widgets[0].parentWidget === -1
+    && nested.tiles[0].widgets[1].parentWidget === 0, 'nested widget relationships retained');
+  const invalidGeometry = parseFtui3Html(page('<ftui-label></ftui-label>')
+    .replace('col="2"', 'col="-1"'));
+  check(invalidGeometry.tiles[0].col === null
+    && invalidGeometry.warnings.some(warning => warning.code === 'INVALID_GEOMETRY')
+    && invalidGeometry.grid.columns === null, 'invalid geometry is not defaulted');
+  const outside = parseFtui3Html(page('<ftui-label></ftui-label>')
+    + '<ftui-button></ftui-button>');
+  check(outside.warnings.some(warning => warning.code === 'WIDGETS_OUTSIDE_TILES'),
+    'components outside tiles reported');
+  const links = parseFtui3Html(page(
+    '<ftui-link href="rooms/kitchen.html"></ftui-link>'
+      + '<ftui-link href="../private.html"></ftui-link>'
+      + '<ftui-link href="https://private.example/secret.html"></ftui-link>'
+  ));
+  check(links.tiles[0].widgets[0].rawType === 'link'
+    && links.tiles[0].widgets[0].pageReference === 'rooms/kitchen.html'
+    && JSON.stringify(links.linkedPages) === '["rooms/kitchen.html"]',
+  'safe relative FTUI link is recorded as page reference');
+  check(links.tiles[0].widgets.slice(1).every(widget => widget.pageReference === null)
+    && links.warnings.filter(warning => warning.code === 'UNRESOLVED_PAGE_REFERENCE').length === 2
+    && !JSON.stringify(links).includes('private.example'),
+  'unsafe FTUI links are warned without forwarding URLs');
+  const css = parseFtui3Html(page('<ftui-label class="wide" style="color:red"></ftui-label>'));
+  check(css.warnings.some(warning => warning.code === 'ACTIVE_OR_EXTERNAL_CONTENT_NOT_IMPORTED'),
+    'CSS class and inline styles report unimported layout');
+  const nestedScript = parseFtui3Html(page(
+    '<ftui-label>Visible<script>window.privateScriptText="not-forwarded";<\/script></ftui-label>'
+  ));
+  check(nestedScript.tiles[0].widgets[0].text === 'Visible'
+    && !JSON.stringify(nestedScript).includes('privateScriptText'),
+  'nested script text is not imported as label content');
+  const unmapped = parseFtui3Html(page('<ftui-label custom-behavior="secret"></ftui-label>'));
+  check(unmapped.warnings.some(warning => warning.code === 'UNMAPPED_ATTRIBUTES'),
+    'unknown semantic attributes are reported');
+  const protectedTypes = parseFtui3Html(page('<ftui-__proto__></ftui-__proto__>'));
+  check(Object.hasOwn(protectedTypes.types, '__proto__'), 'type summary has no mutable prototype');
+
+  const inert = parseFtui3Html(page(
+    '<script>window.ftui3SourceExecuted=true;<\/script>'
+      + '<img src="https://private.example/ftui3-parser-must-not-request">'
+      + '<template><ftui-label></ftui-label></template>'
+      + '<ftui-label [value]="Secret:state"></ftui-label>'
+  ));
+  await new Promise(resolve => setTimeout(resolve, 100));
+  check(window.ftui3SourceExecuted !== true, 'source scripts remain inert');
+  check(!performance.getEntriesByType('resource')
+    .some(entry => entry.name.includes('ftui3-parser-must-not-request')), 'source resources are not requested');
+  check(inert.warnings.some(warning => warning.code === 'ACTIVE_OR_EXTERNAL_CONTENT_NOT_IMPORTED')
+    && inert.warnings.some(warning => warning.code === 'RUNTIME_CONTENT_NOT_ANALYZED'),
+  'active and template content are reported');
+  check(!JSON.stringify(inert).includes('ftui3-parser-must-not-request')
+    && !JSON.stringify(inert).includes('private.example')
+    && !JSON.stringify(inert).includes('Secret:state'), 'source resource, URL and binding text are not forwarded');
+  customElements.define('ftui-probe', class extends HTMLElement {
+    constructor() {
+      super();
+      window.ftui3SourceConstructed = true;
+    }
+  });
+  parseFtui3Html(page('<ftui-probe></ftui-probe>'));
+  check(window.ftui3SourceConstructed !== true, 'source custom elements are not upgraded');
+
+  rejects('', 'fehlt');
+  rejects('ä'.repeat(524289), '1 MiB');
+  rejects(page('<ftui-label></ftui-label>'), 'Dateiname', '../private.html');
+  rejects(page('<ftui-label></ftui-label>'), 'Dateiname', 'https://private.example/page.html');
+  rejects('<ftui-grid></ftui-grid>', 'Grid-Tiles');
+  rejects('<div>plain</div>', 'Keine FTUI-3');
+  rejects(page('<ftui-label></ftui-label>') + '<div data-type="label"></div>', 'Gemischte');
+  rejects(page('<ftui-label></ftui-label>'.repeat(201)), 'Widgets');
+  rejects('<ftui-grid>' + '<ftui-grid-tile col="1" row="1" width="1" height="1"></ftui-grid-tile>'.repeat(201)
+    + '</ftui-grid>', 'Kacheln');
+  rejects(page('<span></span>'.repeat(5001)), 'HTML-Knoten');
+  rejects(page('<template>' + '<span></span>'.repeat(5000) + '</template>'), 'HTML-Knoten');
+  rejects(page('<ftui-label></ftui-label>'), 'Dateiname', 'folder/../page.html');
+  const deepPath = `${'dir/'.repeat(256)}page.html`;
+  check(parseFtui3Html(page('<ftui-label></ftui-label>'), deepPath).sourceFile === deepPath,
+    'relative source paths support 256 directories');
+  rejects(page('<ftui-label></ftui-label>'), 'Dateiname', `${'dir/'.repeat(257)}page.html`);
+
+  const result = document.querySelector('#result');
+  result.dataset.result = 'pass';
+  result.dataset.checks = String(checks);
+  result.textContent = JSON.stringify({ checks });
+} catch (error) {
+  const result = document.querySelector('#result');
+  result.dataset.result = 'fail';
+  result.textContent = error.stack || String(error);
+}
+</script>

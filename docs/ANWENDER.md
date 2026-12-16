@@ -2,7 +2,8 @@
 
 ## Voraussetzungen
 
-- FHEM 6.5 oder neuer (getestet mit Featurelevel 6.5, Perl 5.40).
+- Eine laufende FHEM-Installation mit FHEMWEB. fhem-cms integriert sich direkt in diese Umgebung.
+- Keine zusätzliche Datenbank, kein eigener Webserver und kein weiterer Node-/Backend-Server sind erforderlich.
 - FHEMWEB muss laufen. Das CMS nutzt dessen Sitzung, Rechte und CSRF-Schutz; es gibt keine eigene Anmeldung.
 - Ein aktueller Browser mit ES-Modulen, Web Components und `<dialog>`.
 
@@ -16,6 +17,9 @@ FHEMWEB-Inform-Endpunkt: `ws://` bei HTTP, `wss://` bei HTTPS.
 bleibt das CMS bedienbar und liest Gerätewerte per HTTP-Polling alle 30 Sekunden
 neu ein. WebSocket-Ereignisse lösen ein früheres Nachladen aus; das regelmäßige
 Polling bleibt auch bei bestehender WebSocket-Verbindung aktiv.
+Nach einer Wiederverbindung kennzeichnet das CMS vorhandene Werte bis zum
+erfolgreichen erneuten Abruf als veraltet. Ein Schalter mit unbekanntem oder
+veraltetem Zustand sendet keinen Befehl.
 
 Dieses HTTP-Polling ist **nicht FHEMWEB-Longpoll**; einen eigenen Longpoll-Transport
 verwendet das CMS nicht. Eine vorhandene Longpoll-Einstellung allein verlangt
@@ -49,11 +53,385 @@ define CMS fhemcms
 ```
 
 Das Device erscheint im Raum `FHEM CMS` mit den Links `CMS starten` und `Zeige Homepage`. Alternativ: `get CMS url`.
+Die eingebettete deutsche Gerätehilfe öffnen Sie mit `help CMS de`
+(bei `attr global language DE` genügt `help CMS`).
 Neu angelegte Devices verwenden Schema 5 mit 12 Spalten. Vorhandene
 Konfigurationen behalten ihr bisheriges Format bis zur bestätigten Umstellung.
 Fehlt die Live-Konfiguration in einem bereits vorhandenen Datenverzeichnis oder
 fehlt bei einer vorhandenen Startseite das ganze Datenverzeichnis, werden die
 Daten nicht neu angelegt: In diesem Fall die Sicherung prüfen und wiederherstellen.
+
+## Erster Network-Map-Testscan
+
+Der erste Scan ist eine manuelle, begrenzte Bestandsaufnahme fuer die
+Netzwerkkarte. Fuege **Netzwerkkarte** ueber **Einfuegen → Widget** hinzu und
+trage den privaten Netzbereich im Widgetdialog ein, zum Beispiel
+`192.168.1.0/24`. Der Bereich wird mit der CMS-Seite gespeichert. Erlaubt sind
+ausgerichtete RFC1918-IPv4-Netze von `/24` bis `/30` (hoechstens 254
+Zieladressen). Speichere das Widget, danach kannst du den einmaligen Scan ueber
+das Scan-Symbol starten. Der Scan ist in Live und Edit verfuegbar, nicht in
+Vorschauen oder der Demo. Waehrenddessen dreht mittig auf der Karte ein Spinner.
+
+Der gespeicherte Bereich bleibt Teil des Network-Map-Widgets. Ein manueller
+FHEM-Set-Aufruf referenziert dieselbe Auswahl mit
+`set CMS scanNetwork live network1` oder im Editorentwurf mit
+`set CMS scanNetwork draft network1`; `network1` ist die Widget-ID.
+
+Das Modul sendet im Hintergrund pro Adresse eine leere UDP-Nachbarprobe und
+liest danach die Linux-ARP-Tabelle `/proc/net/arp`. Es werden keine Ports oder
+Dienste geprueft und keine Folgescans gestartet. Der FHEM-Prozess braucht
+keinen Root-Zugriff; FHEM muss aber auf einem System mit `/proc/net/arp` laufen
+und das konfigurierte Netz lokal erreichen koennen.
+
+Gefundene Geraete werden einmal pro CMS-Device in
+`fhem-cms-data/<Device>/network.json` gespeichert. Live- und Editansicht
+verwenden dieselbe Liste; nur der CIDR-Bereich kommt aus der jeweiligen
+Live-/Entwurfskonfiguration. Ein Klick auf eine Geraetekarte oeffnet Details.
+Anzeigename, Rolle, Parent-Geraet und Verbindungstyp koennen dort bearbeitet
+werden. Diese Angaben bleiben beim naechsten Scan erhalten. Eine Linie wird
+nur fuer einen gespeicherten Parent gezeichnet. Bestaetigte Verbindungen
+erscheinen als eingerueckte Baumstruktur; Geraete ohne bestaetigten Parent
+stehen separat. Durchgezogen bedeutet LAN, gestrichelt WLAN, gepunktet einen
+unbekannten Verbindungstyp. DNS-Namen allein beweisen weder Router noch
+Mesh-Verbindung.
+
+**Stand der Daten:** Unter der Gerätezahl steht, wann zuletzt gescannt
+wurde, zum Beispiel „Letzter Scan: 14.12.2026 10:41“. Ist der Scan älter als
+ein Tag, steht das Alter dabei („vor 3 Tagen“). Online und Offline geben den
+Stand dieses Scans wieder; für aktuelle Angaben den Scan erneut starten.
+
+**Bedienung der Karte:** Das Mausrad scrollt die Karte und danach die Seite
+bzw. das umgebende Fenster; es vergrößert nicht mehr. **Strg + Mausrad**
+(am Mac auch Cmd + Mausrad) vergrößert und verkleinert um den Mauszeiger,
+ebenso die Knöpfe **+**, **−** und **Gesamtansicht**. Zum Verschieben den
+Mauszeiger über die Karte bewegen, die **Leertaste gedrückt halten** und mit
+der Maus ziehen – wie bei den Diagrammen; Shift + Ziehen funktioniert
+weiterhin. Bei vergrößerter Karte verschiebt das Mausrad zuerst den
+Ausschnitt (Shift + Mausrad seitlich). Mit Tastaturfokus auf der Karte
+verschieben die Pfeiltasten, `+`/`-` zoomen und `0` zeigt wieder alles.
+
+**Tablet und Smartphone:** Mit **zwei Fingern** lässt sich die Karte
+verschieben; Auseinander- und Zusammenziehen der Finger vergrößert und
+verkleinert. Ein Finger scrollt wie gewohnt, Antippen öffnet die
+Gerätedetails. **Gesamtansicht** zeigt wieder alles.
+
+**Demo und Screenshot:** Die öffentliche Demo zeigt auf der Seite **Netzwerk & System** eine repräsentative Karte mit FRITZ!Box, Repeater, Switch, openWB, Apple-Geräten und NPM:
+
+![Netzwerkkarte und Systemstatus in der fhem-cms-Demo](images/handbuch/netzwerk-system.png)
+
+**Gerätedetails:** Der Dialog ist wie die übrigen Detaildialoge aufgebaut:
+Im Kopf stehen Name, Hersteller, IP-Adresse und DNS-Name sowie das
+Schließen-X. Darunter folgen die Karten „Geräteinformationen“, „Name und
+Zuordnung“ und „Bestätigte Dienste“; dieser Bereich scrollt, **Schließen**
+und **Speichern** bleiben unten immer sichtbar.
+Wird das CMS über HTTPS aufgerufen, öffnet ein Dienst mit `http://`-Adresse
+immer in einem neuen Tab, weil der Browser solche Seiten nicht einbettet;
+der Eintrag weist darauf hin.
+Jeder Dienst nennt seine Herkunft: „Automatisch erkannt“ oder „Manuell
+eingetragen“.
+Ein im Dialog geöffneter Dienst zeigt im Kopf Name und Adresse und wird
+über dasselbe Schließen-X beendet. Der Konfigurationsdialog der Karte zeigt
+die verknüpfte FRITZ!Box jetzt auch beim Öffnen korrekt an.
+
+Reverse-DNS-Namen erscheinen, wenn der konfigurierte Systemresolver einen
+PTR-Namen liefert. Ein fehlender oder langsamer Eintrag bleibt unbekannt.
+Findet das CMS ein FHEM-Device vom Typ `FritzSmart`, erscheint in der Karte
+**Verknüpfen …**. Die Auswahl im Widgetdialog ist ausdrücklich; erst danach
+werden Mesh-Daten dieses Devices read-only geladen. Aktualisierungsintervalle
+von 5, 15, 30 oder 60 Minuten aktualisieren nur die Router-Mesh-Liste und
+starten keinen aktiven Netzwerkscan.
+
+Mesh-Einträge werden nur bei eindeutigen Namen und Mesh-UIDs mit der gemeinsamen
+Inventarliste verknüpft. Nicht eindeutige Geräte bleiben unverknüpft. FritzSmart
+kann Hersteller- und Mesh-Status liefern; `meshInfo` sagt nicht zuverlässig,
+ob ein direkter Link LAN oder WLAN ist. Unbekannte Verbindungstypen bleiben
+gepunktet, bis sie manuell oder durch eine passende Routerauskunft bestätigt
+werden. Rollen können im Gerätedialog gepflegt werden; Symbol und lesbare Rolle
+werden gemeinsam angezeigt. Scan und Meshabgleich erkennen oder prüfen keine
+Dienste oder offenen Ports; das geschieht nur auf ausdrücklichen Klick im
+Gerätedialog (siehe unten).
+
+Mesh-Geräte ohne IP-Adresse bleiben als Router-Knoten im Baum sichtbar. Beim
+Öffnen ihrer Details fragt das CMS gezielt `lanDeviceInfo` für die bereits
+bekannte Mesh-UID ab. So kann beispielsweise ein Switch nur mit MAC oder ein
+Powerline-Gerät mit `DEVTYPE=plc` angezeigt werden. Die Angaben werden nicht ins
+Inventar geschrieben; es werden keine Ports geprüft.
+
+Beim Öffnen der Gerätedetails wird außerdem lesend nach passenden FHEM-Devices
+gesucht. Dafür werden nur gültige MAC-, IPv4- und Hostnamefelder exakt verglichen;
+Teiltreffer werden ignoriert. Mehrere Treffer erscheinen als mehrdeutig und
+werden nicht automatisch verbunden. Typ und FHEM-Zustand erscheinen nur, wenn
+sie vorliegen; die Zuordnung wird nicht gespeichert.
+
+Im Gerätedialog lassen sich Dienste mit einem Namen und einer expliziten absoluten
+HTTP(S)-URL manuell eintragen. Jeder Eintrag muss ausdrücklich bestätigt werden;
+Zugangsdaten, Query-Strings und Fragmente sind nicht erlaubt. Ein Klick öffnet den
+Dienst wahlweise in einem neuen Tab mit `noopener` oder in einem isolierten Dialog.
+Der Dialog bietet einen Tab-Fallback, falls die Zielseite keine Einbettung zulässt.
+Ohne Klick wird die URL nicht aufgerufen. Der Startmodus **Smart** öffnet den
+Dialog nur, wenn die Web-UI-Erkennung bestätigt hat, dass sich die Seite
+einbetten lässt; sonst öffnet er einen neuen Tab. Für einen manuell
+eingetragenen Dienst heißt das: neuer Tab, bis die Erkennung gelaufen ist
+oder der Startmodus **Dialog** gewählt wird. Lehnt eine Seite das Einbetten
+ab, öffnet sie auch im Startmodus Dialog in einem neuen Tab. Der Eintrag
+nennt jeweils den Grund.
+
+**Web-UI automatisch erkennen** im Gerätedialog erspart das Abtippen: Erst nach
+dem Klick fragt der FHEM-Server im Hintergrund einzelne HTTP(S)-Ports der
+gespeicherten privaten IPv4-Adresse genau dieses Geräts ab. Ohne Angabe sind
+das zwölf übliche Ports (80, 443, 3000, 5000, 5001, 8006, 8080, 8081, 8083,
+8123, 8443, 9000); optional lassen sich bis zu zwölf eigene Ports oder eine URL
+auf diesem Gerät angeben. Gelesen werden nur Statuszeile, Antwortkopf und
+Seitentitel der Startseite; es werden keine Zugangsdaten gesendet. Gefundene
+Oberflächen werden sofort als bestätigte Dienste mit Startmodus Smart
+gespeichert und als „Automatisch erkannt“ gekennzeichnet. Passt ein Treffer zu
+einem vorhandenen Eintrag, bleiben dessen Name, URL und Startmodus unverändert;
+ergänzt werden nur die erkannten Angaben (Anwendungstyp, Webserver, Einbettbarkeit,
+Favicon-Adresse). Der vorgeschlagene Name stammt aus Seitentitel oder Port und
+kann falsch sein – bitte prüfen und bei Bedarf umbenennen oder entfernen. Die
+Erkennung läuft nie automatisch, wiederholt sich nicht und prüft keine anderen
+Geräte oder Netze. Nicht gespeicherte Dienständerungen im Dialog müssen vorher
+gespeichert werden.
+
+**Hersteller:** Aus den ersten drei Bytes der MAC-Adresse ergänzt das CMS den
+Hersteller. Eine mitgelieferte Basisliste kennt typische Smart-Home- und
+Heimnetz-Hersteller und schlägt zusätzlich eine Geräterolle vor (zum Beispiel
+Smart Home, NAS, Gateway, Access Point, Medien oder Server). Der Vorschlag
+ersetzt nur die Rollen „Unbekannt“ und „Client“. Wer im Gerätedialog bewusst
+eine andere Rolle wählt, behält sie dauerhaft. Ein bereits eingetragener
+Hersteller wird nie überschrieben.
+
+„Gateway“ wird nur für Router (FRITZ!Box) vorgeschlagen. Smart-Home-Zentralen
+wie Homematic/eQ-3 oder Philips Hue erhalten den Vorschlag „Smart Home“;
+bereits gespeicherte Vorschläge werden beim nächsten Scan, beim
+Aktualisieren der Hersteller-DB oder beim Speichern eines Geräts angepasst.
+
+Der Hersteller steht auf der Gerätekachel neben dem Status (bei wenig Platz
+gekürzt) und vollständig in den Gerätedetails – dort im Kopf unter dem
+Gerätenamen und im Feld „Hersteller“. Eine nur vorgeschlagene Rolle
+ist in den Details und im Markdownexport als Vorschlag gekennzeichnet und
+gilt nicht als bestätigt: Ein Gerät mit vorgeschlagener Rolle „Gateway“
+erscheint deshalb nicht unter „Bestätigte Verbindungen“, solange ihm kein
+Gerät zugeordnet ist. Nach einem Update bitte die CMS-Seite neu laden, damit
+die neue Oberfläche aktiv wird.
+
+Die Schaltfläche **Hersteller-DB aktualisieren** (Datenbank-Symbol neben dem
+Scan) lädt die vollständige, öffentliche Herstellerliste von Wireshark
+(rund 40.000 Einträge) auf den FHEM-Server und ergänzt fehlende Hersteller.
+Dabei werden keine Gerätedaten übertragen. Unter der Karte steht der Stand,
+etwa „Hersteller-DB: 40.418 Hersteller (Stand: 13.12.2026)“ oder „nur
+Basis-Liste aktiv“. Wireshark aktualisiert die Liste wöchentlich; ein erneuter
+Klick innerhalb einer Woche lädt deshalb nichts neu, ergänzt aber neu
+gefundene Geräte. Alternativ: `set <CMS> updateOuiDb`; der Stand steht im
+Reading `ouiDbStatus`. Zufällige (private) MAC-Adressen von Smartphones lassen
+sich keinem Hersteller zuordnen.
+
+**Logos und App-Typ:** Jeder Dienst kann einen App-Typ tragen (zum Beispiel
+`home-assistant`, `grafana`); automatisch erkannte Dienste bringen ihn mit.
+Im Dienstformular schlägt das Feld **App-Typ** beim Tippen passende Apps vor.
+Ohne weitere Freigabe stammen die Vorschläge aus der mitgelieferten App-Liste
+und Dienste zeigen ein Standardsymbol.
+
+Logos liegen im **Assetmanager** im Ordner `device-icons` (direkt unter dem
+Stammordner). Ein Bild mit dem Dateinamen des App-Typs, zum Beispiel
+`grafana.svg` oder `home-assistant.png`, wird als Logo dieses App-Typs an den
+Diensten und auf der Gerätekarte gezeigt. Eigene Logos können Sie dort einfach
+hochladen; das funktioniert ohne jede externe Freigabe. Weil es normale Assets
+sind, lassen sie sich auch in Bild/Slideshow, LinkWidget, Texten und freiem
+HTML auswählen. Wird ein Logo gelöscht oder umbenannt, erscheint wieder das
+Standardsymbol.
+
+Mit `attr <CMS> allowExternalLookups 1` (Standard: aus) lädt FHEM das Logo
+eines App-Typs einmalig aus dem Projekt „Dashboard Icons“ über jsDelivr und
+legt es als SVG, ersatzweise als PNG, in diesem Ordner ab; der Ordner wird
+beim ersten Logo angelegt. Ist der Assetmanager gerade geöffnet, übernimmt er
+den ergänzten Katalog bei der nächsten Aktion mit einem Hinweis. Zusätzlich lädt der Browser für die App-Suche die Icon-Liste von
+GitHub (sieben Tage im Browser zwischengespeichert) und Logo-Vorschauen von
+jsDelivr. Übertragen wird dabei nur der Name der App, keine Geräteadresse;
+GitHub und jsDelivr sehen jedoch die IP-Adresse des FHEM-Servers bzw. des
+Browsers. Gibt es kein passendes Logo, bleibt das Standardsymbol.
+
+Über **Netzwerkdokumentation herunterladen** erzeugt die Karte eine lokale
+Markdown-Datei mit Inventar, bestätigten Parents, FritzSmart-Details und
+eindeutigen FHEM-Zuordnungen sowie bestätigten manuellen Dienstnamen und URLs.
+Unbekannte oder mehrdeutige Werte bleiben gekennzeichnet. Der Export lädt nichts
+hoch und löst selbst keine Port- oder Diensterkennung aus.
+Zu jedem Dienst stehen Startmodus und Herkunft (automatisch erkannt oder
+manuell eingetragen). Namen, die mit `=`, `-`, `+` oder `@` beginnen, werden
+so geschrieben, dass eine Tabellenkalkulation sie nicht als Formel ausführt.
+
+Nur Eintraege aus der aktuellen ARP-Tabelle gelten als online; fehlende
+Eintraege werden nicht als offline behauptet. Ein leerer Scan kann bedeuten,
+dass das Betriebssystem keine aktuellen ARP-Eintraege hat oder
+`/proc/net/arp` nicht bereitstellt.
+
+## Von FTUI nach fhem-cms umsteigen
+
+**Zurückgestellt:** Der FTUI-/FUIP-Migrationsassistent wird derzeit überarbeitet
+und ist im Datei-Menü nicht verfügbar. Die folgende Beschreibung dokumentiert
+den bisherigen Stand und ist keine Anleitung für den aktuell sichtbaren Editor.
+Der Assistent übernimmt FTUI-2- und FTUI-3-HTML in **neue CMS-Seiten**.
+Er steht im aktuellen CMS-Layoutformat Schema 5/6 zur Verfügung.
+Ihre vorhandenen CMS-Seiten und ein bereits begonnener Entwurf bleiben erhalten.
+Die bisherige FTUI-Oberfläche wird weder verändert noch ersetzt. FHEM-Geräte,
+Readings, Automatisierungen und Logdaten verwenden Sie weiterhin aus Ihrer
+bestehenden Installation.
+
+### Schritt für Schritt
+
+1. **Sichern:** FTUI-Dateien und CMS-Konfiguration sichern. Lassen Sie FTUI
+   während des Umstiegs parallel in Betrieb.
+2. **Quellen auswählen:** Mit **FTUI-Devices suchen** vorhandene HTTPSRV- und
+   FUIP-Devices anzeigen. Bei einem HTTPSRV-Einstieg **Seiten dieses Devices
+   anzeigen** wählen. Der Dialog zeigt den Device-Namen, den URL-Pfad und das
+   tatsächliche Dateiverzeichnis: Beispielsweise kann `/ftui/` Dateien aus
+   `www/tablet` liefern. Der Abruf verwendet den registrierten URL-Pfad.
+   Auch sichere Unterverzeichnisse innerhalb von `www` können so ausgewählt
+   werden. HTTPSRV-Einstiege sind HTML-Kandidaten, nicht zwingend FTUI.
+   **FUIP migrieren:** Bei einem FUIP-Device **FUIP-Seiten dieses Devices anzeigen**
+   wählen. Der Dialog liest die bereits geladene Konfiguration, auch bei
+   `configDB`, ohne Dateien hochzuladen oder Konfigurationscode auszuführen.
+   Alias und Device-Name, Seiten-ID sowie Kachel-/Viewanzahlen werden angezeigt.
+   Gewünschte Seiten markieren und **Ausgewählte FUIP-Seiten laden** wählen.
+   Zielseiten von Menülinks ebenfalls auswählen. Einfache Readinganzeigen,
+   Titel, Uhren, Menülinks und explizite Bedienbindungen werden übersetzt;
+   Schreibaktionen benötigen weiterhin eine einzelne Freigabe. Fehlende
+   Defaults/Bindings werden nicht erfunden. Spezialviews, Templates, Popups,
+   Remote-Systeme und komplexe Anzeigen bleiben prüfbare Platzhalter.
+   FUIP-Styles und Zusatzfunktionen werden nicht übernommen. Seine Oberfläche entsteht dynamisch;
+   ein Menüpfad wie `/ipad/` bezeichnet nicht automatisch ein Verzeichnis
+   `www/ipad`. Es werden nur bereits geladene Seiten angeboten, keine neuen
+   FUIP-Seiten erzeugt und keine gespeicherten CFG-Dateien separat eingelesen.
+   Devices und Seiten stehen in Tabellen; die Aktionen befinden sich neben
+   dem jeweiligen Pfad bzw. der Seite. **Seitendetails** zeigt Titel, Version,
+   Bindings und Widgetstruktur in einem eigenen Dialog; Dateigröße und
+   Änderungszeit stehen bei HTML bereits in der Liste.
+   **Sichere Vorschau** öffnet die tatsächliche statische Quellseite mit ihren
+   lokalen Styles in einem isolierten Popup. Quellskripte, Geräteaktionen,
+   Live-Verbindungen, Bilder und Fonts bleiben gesperrt. Dynamische Widgets
+   können fehlen; skriptgesteuerte Rasterpositionen werden angenähert.
+   Das ist keine vollständig aktive FUIP-/FTUI-Oberfläche.
+   Nicht unterstützte/externe Stylesheets oder Abruffehler werden gemeldet,
+   statt eine leere Vorschau als Erfolg anzuzeigen.
+   **Originalseite öffnen** ist als Button gestaltet und öffnet nach
+   Warnbestätigung einen separaten Tab: dort können echte Geräteaktionen
+   stattfinden. FUIP-Readinglisten und lokale Batterieanzeigen werden als
+   native Readingtabellen vorgeschlagen. Zeilen und Quellfilter müssen
+   geprüft werden; eine native Tabelle übernimmt nicht alle FUIP-Symbole
+   und Zeitstempeldarstellungen.
+   Nicht unterstützte Pfade und symbolische Links werden ebenfalls
+   gekennzeichnet; die Device-Auswahl beachtet FHEMWEB-Geräteberechtigungen.
+   Alternativ mit **In FHEM suchen** nach HTML-Seiten in den
+   üblichen Verzeichnissen `www/tablet` und `www/ftui` suchen. Optional den
+   Namen eines anderen Verzeichnisses direkt unter `www` angeben. Gewünschte
+   Seiten markieren und mit **Ausgewählte Seiten laden** über FHEMWEB lesen.
+   Die Suche findet HTML-Kandidaten, nicht ausschließlich FTUI-Seiten; die
+   Version wird bei der Analyse geprüft. Sie durchsucht höchstens drei
+   Unterverzeichnisebenen, keine symbolischen Links und keine üblichen
+   Ressourcenverzeichnisse wie `js` und `components`. Der FHEMWEB-Zugriff
+   muss für die ausgewählten Seiten erlaubt sein. Gefunden werden Pfade mit
+   Buchstaben A–Z, Ziffern, Punkt, Unterstrich, Bindestrich und Leerzeichen;
+   Dateinamen und Unterverzeichnisse müssen mit einem Buchstaben, einer Ziffer
+   oder einem Unterstrich beginnen. Der optionale Verzeichnisname direkt unter
+   `www` darf keine Leerzeichen enthalten. Wer den FHEMCMS-Get-Befehl
+   `ftuisources` ausführen darf, kann dabei die Namen passender HTML-Dateien
+   in diesen Verzeichnissen sehen; das Laden der Inhalte erfolgt separat über
+   FHEMWEB und dessen Zugriffsrechte.
+   Alternativ eine oder mehrere HTML-Dateien auswählen. Geben Sie den relativen Seitenpfad an,
+   beispielsweise `index.html` oder `rooms/light.html`. Bei mehreren Dateien
+   muss jeder Pfad eindeutig sein. Andere Installationsorte und nicht gefundene
+   Seiten können weiterhin über eine Datei importiert werden.
+3. **Analysieren:** Der Bericht zeigt jedes erkannte Kachelelement mit seinem
+   vorgesehenen CMS-Widget und dem Status **Bereit**, **Prüfung erforderlich**
+   oder **Nicht unterstützt**.
+4. **Zuordnen:** Öffnen Sie den jeweiligen Berichtseintrag. Sie können das
+   Zielwidget auswählen, Device und Reading korrigieren, Titel und Einheit
+   angeben oder ein Element mit **Nicht übernehmen** auslassen.
+   Die Elemente sind nach Quellseite gruppiert und tragen nach Möglichkeit
+   ihren ursprünglichen Titel. Offene Zuordnungen sind hervorgehoben.
+   **Bearbeiten** öffnet die passenden Einstellungen; **Nicht importieren**
+   schließt ein Element aus, **Wieder aufnehmen** stellt es wieder her.
+   Die sichere Originalseitenansicht zeigt die ganze Quellseite ohne aktive
+   Funktionen. Der gesonderte Link öffnet die aktive Originalseite und kann
+   Geräteaktionen auslösen. Die CMS-Layoutskizze ist keine Originalvorschau.
+   Ist für ein FUIP-Device keine zugehörige FHEMWEB-Route registriert, meldet
+   der Assistent, dass die Originalansicht nicht verfügbar ist.
+   Auch ein Kasten der Layoutskizze öffnet die zugehörigen Einstellungen.
+   Dort erscheinen nur die zum gewählten Widget passenden Felder.
+   **Readings und Set-Methoden dieses Devices ermitteln** liest die verfügbaren
+   Optionen des eingetragenen Devices, ohne Zuordnungen zu überschreiben.
+   Alle Felder bleiben manuell bearbeitbar. Bei einem FUIP-Schalter werden
+   vorhandenes `state`-Reading und die Set-Befehle `on` und `off` automatisch
+   vorgeschlagen, wenn FHEM diese ausdrücklich bereitstellt. Unter
+   **Readings der Tabelle** können Sie Zeilen über Eingabefelder korrigieren (höchstens 40 eindeutige
+   Device-/Readingpaare; Bezeichner höchstens 32 Zeichen).
+   Gibt es kein passendes natives Widget, übersetzt der Assistent unterstützte
+   Inhalte automatisch in **Freies HTML**, ohne Quellcode anzuzeigen.
+   Einfache FTUI-Labels werden zu `{{Device:reading}}`, einfache Taster zu
+   geprüften CMS-Set-Aktionen. Beliebige Quellskripte, FUIP-Flexfields und
+   Spezialfunktionen werden nicht automatisch übersetzt: Wählen Sie ein
+   anderes Widget und konfigurieren Sie es oder lassen Sie das Element aus.
+   Fehlen nach einer Teilübersetzung Funktionen, weist der Dialog darauf hin;
+   übernehmen Sie diese nur nach ausdrücklicher Prüfung der Abweichung.
+   Der Assistent erzeugt keine generischen Textplatzhalter mehr. Für
+   Statussymbole können Werte, Icons und Farben als kommagetrennte Listen
+   konfiguriert werden. FUIP-Fenster mit explizitem Reading werden als
+   Wertanzeige übernommen; Zustandsicons und Darstellung können abweichen.
+5. **Schreibaktionen prüfen:** Schalter, Taster, Regler und Thermostate benötigen
+   eine einzelne Freigabe. Prüfen Sie das Device und den tatsächlichen Set-Befehl
+   getrennt vom Reading. Für Thermostate geben Sie Ist- und Sollreading an;
+   das Sollreading muss dem Set-Befehl entsprechen. Es wird niemals ein
+   Schreibbefehl aus einem Readingnamen erfunden.
+6. **Vorschau aktualisieren:** Nach jeder Korrektur **Zuordnung und Vorschau
+   aktualisieren** wählen. Erst die aktualisierte Vorschau kann bestätigt werden.
+   Sie zeigt das angenäherte Layout ohne Livewerte und ohne Geräteaktionen.
+   **Alle Zuordnungen und Vorschau aktualisieren** übernimmt alle Korrekturen
+   gemeinsam. Solange Elemente ungeklärt sind oder Tabellenangaben ungültig sind,
+   bleiben Prüfcheckbox und Import gesperrt. Ein erneutes **Analysieren**
+   beginnt dagegen eine neue Analyse und verwirft die bisherigen Zuordnungen.
+7. **Übernehmen:** Den Prüfhinweis bestätigen und **Als neue Seiten zum Entwurf
+   hinzufügen** wählen. Eine abschließende Sicherheitsabfrage bestätigt die
+   Übernahme. **Abbrechen** übernimmt keine Seiten.
+8. **Nachbearbeiten und testen:** Im CMS-Editor Layout, Platzhalter, Diagramme und
+   mobile Darstellung prüfen. Gerätebefehle erst anschließend bewusst testen.
+   Veröffentlichen Sie den Entwurf erst, wenn die neue Oberfläche wie gewünscht
+   funktioniert.
+
+Mit **Migrationsbericht herunterladen** sichern Sie die Übersicht der
+Zuordnungen und Prüfhinweise. Der Bericht enthält keine HTML-Quelltexte und keine
+Gerätewerte.
+
+### Mehrere Seiten, Bilder und Grenzen
+
+- **Seitenlinks:** Laden Sie alle verlinkten HTML-Dateien gemeinsam.
+  Relative Links werden von der jeweiligen Quelldatei aus aufgelöst:
+  `rooms/index.html` mit einem Link auf `light.html` benötigt die Datei unter
+  `rooms/light.html`. Fehlende oder externe Ziele werden nicht automatisch geladen.
+- **Bilder:** Bei Bild-Elementen wählen Sie **Bild separat im Assetmanager
+  zuordnen**. Dort können Sie ein vorhandenes CMS-Bild auswählen oder eine eigene
+  Bilddatei hochladen. Quell-URLs werden nicht übernommen oder abgerufen.
+  Eine separat hochgeladene Bilddatei bleibt auch bei Abbruch des Seitenimports
+  im Assetmanager vorhanden.
+- **Zusammengesetzte Kacheln:** Die enthaltenen Elemente werden zu einzelnen
+  CMS-Widgets. Das Raster bleibt kollisionsfrei, übernimmt aber kein berechnetes
+  CSS-Layout. Größen und Anordnung können Sie anschließend im Editor anpassen.
+- **FTUI 3:** Eindeutige Eingabe- und Ausgabebindings werden getrennt analysiert.
+  `round` und `fix` mit 0–6 Nachkommastellen können als formatierter CMS-Text
+  übernommen werden. Andere Transformationen werden nicht stillschweigend
+  entfernt; sie erfordern Nacharbeit.
+- **Spezialfälle:** FUIP-Popups, laufzeitgenerierte Inhalte, unbekannte Widgets,
+  komplexe Mehrgerätebindungen und nicht passende Status-/Befehlszuordnungen
+  bleiben Prüfaufgaben. Nicht zugeordnete Elemente erscheinen als sichtbare
+  Textplatzhalter, bis Sie sie ersetzen oder entfernen.
+- **Schalter und Regler:** Native CMS-Schalter benötigen direkte, zum Status
+  passende Ein-/Ausbefehle. Parameterisierte FTUI-Schaltbefehle werden nicht
+  ungeprüft übernommen. Regler verwenden die Grenzen aus FHEM PossibleSets.
+- **Grenzen:** Alle HTML-Quelltexte zusammen maximal 1 MiB, pro Seite maximal
+  200 Kacheln und 200 Widgets; insgesamt maximal 50 CMS-Seiten. Gemischte
+  FTUI-Versionen innerhalb einer HTML-Datei bitte in getrennte Seiten aufteilen.
+- **Fehler:** Bei einem Speicherfehler oder Konflikt wird kein Erfolg angezeigt.
+  Schließen Sie den Dialog und laden Sie den Zustand erneut, bevor Sie den
+  Import wiederholen.
 
 ## Updates einspielen
 
@@ -147,7 +525,6 @@ dem Editor. Ein Klick stellt alle Seiten auf Schema 5 mit 12 Spalten um.
 Es gibt keine Rastervorschau, Sicherungs-Checkbox oder Einzelbestätigung mehr.
 Alternativ `/fhem/fhem-cms/examples/migration-preview.html` öffnen, das CMS-Device
 eingeben und denselben Button wählen (FHEMWEB-Webnamen gegebenenfalls anpassen).
-In FHEM ist auch `set <CMS> layoutupgrade` möglich.
 
 Alle gespeicherten Widgets, Einstellungen, Seiten und beide Platzhalterformen
 bleiben erhalten. Live und ein vorhandener Entwurf werden **getrennt** umgestellt:
@@ -182,7 +559,7 @@ Die ausgewählte Datei ersetzt immer den Live-Stand. Für einen vollständigen
 Rollback mit Entwurf beide Originaldateien bei gestopptem FHEM aus den jeweils
 zugehörigen Sicherungen wiederherstellen.
 
-`version5draft` und `migrationcommit` sind interne Schnittstellen für die Oberfläche,
+`version5draft` und `restorecommit` sind interne Schnittstellen für die Oberfläche,
 keine direkt auszuführenden Set-Menüpunkte.
 
 Für einen Rollback auf eine ältere CMS-Version ausschließlich eine zusammengehörige
@@ -409,7 +786,61 @@ Die kopierte URL ohne Bearbeitungsmodus normal öffnen; ein zusätzlicher
 Kioskparameter ist nicht nötig. Kiosk blendet die CMS-Navigation aus,
 aktiviert aber nicht automatisch den Browser-Vollbildmodus.
 
+### Batterieübersicht und Reading Group
+
+Unter **Einfügen → Widget hinzufügen** zeigt die **Batterieübersicht** bekannte
+Batterie-Readings aller für den FHEMWEB-Zugang sichtbaren Geräte kompakt pro
+Device. Prozentwerte bis 20 % erscheinen rot, bis 50 % gelb, darüber grün.
+Bekannte Statuswerte wie `ok`, `low` und `nicht ok` erscheinen als Text;
+unbekannte Werte bleiben neutral. Einheitenlose Zahlen gelten nur bei eindeutig
+als Prozent benannten Readings wie `batteryPercent`, `batteryChargeLevel`,
+`batterySOC` und `battery_remain_capacity` als Prozentwerte. Spannung wird
+nicht als Ladestand ausgegeben.
+
+Die **Reading Group** kann Raumklima, Solar-/Energiewerte, bestätigte
+Schalter/Steckdosen oder explizit als Lampe markierte Geräte anzeigen. Eine
+generische FHEM-Gruppe wird nicht mehr automatisch in eine Widgetgruppe
+umgewandelt; bereits gespeicherte Widgets fordern zur Neuauswahl auf. Schalter
+werden nur erkannt, wenn ein bekanntes Zustands-Reading `on`/`off` meldet und
+beide Set-Befehle angeboten werden. Lampen verwenden `fm_type=lamp` oder
+`genericDeviceType=light`. Lampen dürfen zusätzlich in der Schaltergruppe
+erscheinen. Bestätigte Zustände erscheinen als farbige Stecker- oder
+Lampensymbole; unbekannte Zustände werden nicht als Ein/Aus dargestellt. Ein
+separates Kontrollkästchen schaltet die Live-Schaltknöpfe ein oder aus. Editor
+und Vorschau bleiben schreibgeschützt.
+
+Die Standardansicht wird im Widgetdialog festgelegt; ein einzelnes Ansichtssymbol
+am Widget wechselt zwischen Kacheln und Liste. Das gilt auch für die
+Batterieübersicht. Im kompakten Dialog sind Quell-Device und jedes Reading ohne
+Aufklappen sichtbar. Alle Readings sind standardmäßig aktiviert; einzelne
+Devices oder Readings lassen sich gezielt abwählen. Der Alias, sonst der
+Device-Name, ist die Hauptbeschriftung. Räume können für alle Reading-Group-
+Einträge gemeinsam ein- oder ausgeblendet werden. Reading-Namen sind in
+Kacheln und Listen optional und standardmäßig ausgeblendet; Raum- und
+Reading-Namen lassen sich nebeneinander einstellen. Die Liste enthält je
+Messwert eine eigene Zeile mit Device sowie Wert und Einheit direkt
+nebeneinander. Die Nachkommastellen der Reading Group sind global einstellbar,
+voreingestellt ist eine. Lange Namen werden gekürzt und bleiben per Titel
+vollständig lesbar. Batteriekacheln zeigen den Alias klein in der ersten Zeile
+und den zugehörigen Batteriestatus darunter. So ist „Batterie niedrig“ immer
+einem Device-Alias zugeordnet. Batterien lassen sich einzeln ausblenden; eine
+Nachkommastelleneinstellung gibt es dort nicht. Die Auswahl im Dialog zeigt
+Checkbox, Device und Alias kompakt in einer Zeile.
+Solargruppen unterscheiden aktuelle PV-Leistung von kumulierten Ertragszählern.
+Für `SolaxModbus`-Readings sind W, kWh und Prozent gemäß Moduldefinition
+zugeordnet; bei anderen Solarreadings wird eine Einheit nur aus dem Readingwert
+übernommen. Fehlende oder unbekannte Einheiten werden nicht geraten.
+`virtualSolar` liefert eine Gesamt-PV-Leistung, aber keine separate aktuelle
+Leistung für Dach und Garage; dafür werden nur die vorhandenen Ertragszähler
+gezeigt und die fehlende Leistung ausdrücklich markiert. Das Verlaufsymbol
+erscheint nur bei numerischen Messwerten. Es öffnet den vollständigen Graphen
+mit Zeitraum, Granularität und Messwert-Hover in einem großen Dialog; Logdaten
+werden erst beim Öffnen geladen. Beide Widgets aktualisieren ihre Geräteliste
+alle 60 Sekunden; bei Fehlern werden vorhandene Werte als veraltet markiert.
+
 ### FHEM- und Systemstatus
+
+![FHEM- und Systemstatus in der fhem-cms-Demo](images/handbuch/netzwerk-system.png)
 
 Das Widget erstellt **niemals automatisch ein SYSMON-Device**. Wenn kein
 zugängliches SYSMON-Device vorhanden ist, zeigt es statt leerer Kennzahlen
@@ -777,7 +1208,7 @@ der Wert des berührten Segments. Loslassen blendet die Werte aus.
 Ein horizontales Ziehen im Linien-
 oder Stapeldiagramm wählt weiterhin einen Zeitraum; vertikales Wischen scrollt.
 Dies gilt auch für die Vorschau, die keine Bereichsauswahl anbietet.
-Ab 1.15.0 lässt sich die Ansicht im Linien- und Stapeldiagramm zeitlich
+Ab 1.41.0-dev lässt sich die Ansicht im Linien- und Stapeldiagramm zeitlich
 verschieben: auf Touchgeräten mit zwei Fingern, am Desktop mit gehaltener
 Leertaste und gedrückter Maustaste (der Mauszeiger wird dabei zur Hand). Nach
 rechts ziehen zeigt ältere Daten, nach links geht es bis zum aktuellen Zeitpunkt; in die
@@ -831,6 +1262,35 @@ zurückhaltend; mit **Alle Widget-Typen anzeigen** lässt sich der Filter für
 die manuelle Konfiguration abschalten und anschließend wieder einschalten.
 Beim Thermostat wird das ausgewählte Gerät übernommen. Ist- und Soll-Reading
 sowie bei Bedarf ein abweichender Set-Befehl lassen sich im Dialog zuordnen.
+**Standard** verwendet die erkannten Quellen. Unter **Erweitert** können Sie
+für Temperatur, Luftfeuchtigkeit, bis zu 20 Ventile, Betriebsart und Batterie
+jeweils ein anderes Device und Reading wählen. Solltemperatur und Betriebsart
+können über getrennte Set-Devices und Befehle gesteuert werden. Ohne passenden
+angebotenen Befehl bleibt die jeweilige Steuerung gesperrt.
+Für ein frei angebotenes Sollwert-Set ohne Zahlenbereich können Sie Minimum,
+Maximum und Schrittweite ausdrücklich eintragen. Nennt das Device bereits
+zulässige Werte oder einen Bereich, verwendet der Regler dessen Angebot.
+Beim Wechsel zu Standard gelten die erkannten Quellen; bis zum Speichern können
+Sie zu Ihren erweiterten Eingaben zurückkehren. Über **Ventil hinzufügen**
+ergänzen Sie weitere Ventile und ändern deren Reihenfolge mit den Pfeilen.
+Ihre Beschriftung ist optional; ohne eigene
+Beschriftung erscheint der Alias des Quell-Devices, sonst dessen Name. Das X
+entfernt die Ventilzeile beziehungsweise die optionale Readingzuordnung aus
+dem Widget, aber nicht das Device oder Reading aus FHEM.
+Ein noch nicht vorhandenes Reading eines sichtbaren Devices kann mit Warnung
+eingetragen werden; sein Wert bleibt bis zum Eintreffen unbekannt.
+Die Vorschau im Dialog ist inaktiv und sendet keine Gerätebefehle. Vorschau,
+Hilfe und [ausführliche Thermostatdokumentation](https://github.com/stapetz/fhem-cms/wiki/Thermostat-und-Steuerung#thermostat)
+stehen im Dialog rechts beziehungsweise auf schmalen Ansichten darunter.
+Die Suchdialoge bieten kombinierbare Gerätefilter; für Sollwert- und
+Betriebsartsteuerung werden Device und Set-Befehl gemeinsam ausgewählt.
+Die Vorschau wächst bei zusätzlichen Ventilreihen mit. Die Luftfeuchtigkeit
+steht unter der Isttemperatur.
+Bei einem Thermostatkanal stehen außerdem Batterie-Readings des zugehörigen
+Hauptgeräts oder eindeutig zugeordneter weiterer Kanäle zur Auswahl. Bereits
+vorhandene Widgets ohne Batterieanzeige im Dialog öffnen und die gewünschte
+Batterieauswahl übernehmen. Mehrdeutige Quellen werden nicht automatisch
+zugeordnet; die Temperatursteuerung bleibt beim gewählten Kanal.
 Ein einzelnes eindeutiges DOIF-Temperaturreading kann vorgeschlagen werden;
 bei mehreren muss die passende Quelle manuell gewählt werden. Bietet das Gerät
 eine diskrete Sollwertliste an, lässt der Regler nur diese Werte zu.
@@ -846,6 +1306,14 @@ mit den angebotenen Befehlen `on` und `off`; zusätzliche Lichtregler erscheinen
 nur bei passenden Zuordnungen. Bei unbekanntem oder veraltetem Status und bei
 fehlendem aktuellem Set-Angebot ist das Schalten gesperrt. Ist die Kachel für
 ihren Inhalt zu klein, bleibt dieser durch Scrollen erreichbar.
+
+In der Lichtsteuerung können Sie im Konfigurationsdialog eigene Presets verwalten.
+**Aktuellen Zustand als Preset speichern** übernimmt Ein-/Aus-Zustand sowie Helligkeit,
+RGB-Farbe und Farbtemperatur aus dem aktuellen Gerätestand. Presets lassen sich
+benennen, nach oben oder unten sortieren und löschen. Ein Preset wird mit einem
+Tap angewendet; das gespeicherte Ein-/Aus-Zustands- und Lichtangebot wird dabei
+explizit geprüft. Nach einer manuellen Slider- oder Farbeingabe erlischt die
+aktive Preset-Markierung. Vorschauen senden keine Befehle.
 
 Die Widgetwahl öffnet den gewohnten Konfigurationsdialog mit vorbelegtem Gerät,
 passenden Readings und gegebenenfalls Befehlen. Diese Angaben bleiben änderbar.
@@ -897,6 +1365,17 @@ Die Readingauswahl wird neu vorbelegt, auch wenn zuvor manuell ein anderes
 Reading gewählt war. Das gilt für das gemeinsame Device und einzelne Zeilen
 im Mehr-Device-Modus. Eigene Bezeichner bleiben unverändert.
 
+### Diagramme ohne Logdaten (nur dev, noch nicht in 1.11.0)
+
+Findet die Logprüfung für ein Device keine geloggten Readings, erscheint
+**Keine Daten zum Device vorhanden**. Der Diagrammdialog bietet dann keine
+alte Readingauswahl an; im Weg **Gerät hinzufügen** erklärt dieselbe Meldung,
+warum kein Diagramm vorgeschlagen wird. Laufende Prüfungen leeren die Auswahl,
+damit keine veraltete Quelle gespeichert wird. Fehler beim Zugriff auf DbLog
+oder FileLog werden getrennt angezeigt und nicht als „keine Daten“ ausgegeben.
+Bei vorhandener Protokollierung, aber einem leeren gewählten Zeitraum, lautet
+die Diagramm-Rückmeldung weiterhin **Keine Werte im gewählten Zeitraum**.
+
 ### Wert auswählen (ab 1.11.0)
 
 **Einfügen → Widget hinzufügen → Wert auswählen** zeigt diskrete FHEM-Set-Listen
@@ -911,7 +1390,7 @@ Das Widget sendet nur in der normalen Ansicht und nur Befehle/Werte aus dem
 aktuellen Geräteangebot. Laufende Anforderungen sperren die Bedienelemente;
 Fehler bleiben sichtbar. Im Editor wird nicht geschaltet.
 
-### Freeform: Mehrfachauswahl und Gruppen (ab 1.15.0)
+### Freeform: Mehrfachauswahl und Gruppen (dev, ab 1.45.0-dev)
 
 Im Bearbeitungsmodus auf freien Pixel-Seiten kannst du mehrere Widgets mit
 **Cmd-Klick** am Mac bzw. **Strg-Klick** unter Windows auswählen. **Alt-Klick**
@@ -1388,6 +1867,16 @@ Im Editor sind Fahrzeugaktionen gesperrt.
 das Fahrzeug den Auftrag bereits abgeschlossen hat; maßgeblich sind die
 zurückkommenden Readings. Vorhandene freie HTML-Widgets bleiben unverändert.
 
+Nach einem erfolgreich übergebenen Gerätebefehl zeigt das CMS unten links im
+sichtbaren Browserbereich kurz Gerät, Befehl und gegebenenfalls den Wert an.
+Das gilt auch für Thermostat, Schalter und andere steuernde Widgets. Die Meldung
+bestätigt nur die Übergabe, nicht die Ausführung durch das Gerät. Fehler und
+veraltete Zustände bleiben gesondert sichtbar.
+Erkennbare ausstehende Modi erscheinen in Thermostat-, Wert-, Tabellen-,
+Status-, Auswahl- und Pin-Anzeigen ohne technische Präfixe wie `set_`. Eine
+ausstehende Bestätigung bleibt für Screenreader gekennzeichnet und bedeutet
+keinen bestätigten Gerätezustand. Rohwerte und Platzhalter bleiben unverändert.
+
 ### Anrufliste für FB_CALLLIST
 
 Im Schema-5-Editor unter **Widget hinzufügen → Anrufliste** ein
@@ -1425,7 +1914,8 @@ Unter **Widget hinzufügen → DWD-Wetter** wählen Sie die Quelle je nach Zweck
 Die Kachel zeigt je nach Einstellung aktuelles Wetter, bis zu acht
 Vorhersagetage und amtliche DWD-Warnungen. Das **ⓘ** am Widget öffnet verfügbare
 Messwerte, Warntexte, die Vorhersage für die nächsten 48 Stunden und
-bis zu zehn Tage. Die Stundenwerte stehen in einer Tabelle im vertikal
+bis zu zehn Tage. Ein Klick auf das Warnfeld öffnet die Warntexte auch dann,
+wenn das Informationssymbol ausgeschaltet ist. Die Stundenwerte stehen in einer Tabelle im vertikal
 scrollenden Detailfenster. Datum, Uhrzeit, Wetter und Temperatur bleiben als
 Kopfzeile bis zum Ende der Stundentabelle sichtbar. Über den Pfeil am Ende
 jeder Stundenzeile lassen sich die weiteren Wetterwerte aufklappen.
@@ -1549,8 +2039,8 @@ Die [Galerieanleitung mit Screenshots und GIF](BILDERGALERIE.md) zeigt den Ablau
 aus lokalen Assets anlegen. Wählen Sie einzelne Bilder in ihrer gewünschten
 Reihenfolge oder einen Ordner im Assetmanager. Der Ordner enthält nur seine
 direkten Bilder; Änderungen werden beim nächsten Durchlauf beziehungsweise
-spätestens nach 30 Sekunden eingelesen. Unterstützt werden PNG, JPEG, GIF und
-WebP, sofern der jeweilige Dateityp im Assetmanager freigegeben ist.
+spätestens nach 30 Sekunden eingelesen. Unterstützt werden PNG, JPEG, GIF,
+WebP und SVG, sofern der jeweilige Dateityp im Assetmanager freigegeben ist.
 Bei einer turnusmäßigen Aktualisierung zwischen Bildwechseln bleibt das
 gerade angezeigte Bild erhalten, solange es im Ordner vorhanden ist. Wurde es
 entfernt, beginnt die Bildfolge mit dem ersten verfügbaren Bild.
@@ -1710,7 +2200,7 @@ zusätzliche Benutzerrolle ein.
 
 | Vorgabe | Standard |
 |---|---|
-| Bilder | PNG, JPEG, GIF, WebP; höchstens 3 MiB je Datei |
+| Bilder | PNG, JPEG, GIF, WebP, SVG; höchstens 3 MiB je Datei (SVG höchstens 1 MiB) |
 | Dokumente | PDF, Word (`doc`, `docx`), Excel (`xls`, `xlsx`), PowerPoint (`ppt`, `pptx`), OpenDocument (`odt`, `ods`, `odp`), TXT und CSV |
 | Dokumentgröße | höchstens 20 MiB je Datei |
 | Gesamtspeicher | 500 MiB je CMS-Device |
@@ -1722,8 +2212,17 @@ ergänzt und freigegeben werden.
 In freiem HTML können lokale WebP-Bilder auch in CSS-Hintergründen über
 `url(media/<Asset-ID>.webp)` eingebunden werden; der gespeicherte Pfad bleibt
 dabei unverändert.
-Weitere Endungen können ergänzt werden; aktive Web-/Skriptformate wie HTML,
-SVG oder JavaScript bleiben gesperrt. Bestehende Dateien eines später gesperrten
+**SVG** ist als Bildtyp freigegeben, auch in bestehenden Assetkatalogen, und
+kann unter **Assetmanager verwalten** abgeschaltet werden. Angenommen werden
+nur passive Vektorgrafiken: SVG-Dateien mit Skripten, Ereignisattributen,
+Animationen, eingebettetem HTML oder Verweisen auf externe Adressen weist der
+Upload mit einer Meldung ab. In Inkscape hilft dann **Speichern als →
+Normales SVG** bzw. **Optimiertes SVG**. SVG-Bilder werden nicht im
+Web-Verzeichnis abgelegt, sondern ausschließlich über eine abgeschottete
+Bildadresse ausgeliefert; Bildvarianten und der Bildeditor stehen für SVG
+nicht zur Verfügung. Komprimiertes SVG (`svgz`) bleibt gesperrt.
+Weitere Endungen können ergänzt werden; aktive Web-/Skriptformate wie HTML
+oder JavaScript bleiben gesperrt. Bestehende Dateien eines später gesperrten
 Typs bleiben erhalten. Größenlimits lassen sich konfigurieren, mit technischen
 Obergrenzen von 50 MiB je Datei und 2048 MiB gesamt. Ein niedrigeres Limit löscht
 keine vorhandenen Assets, verhindert aber weitere Uploads, solange es überschritten
@@ -1754,6 +2253,18 @@ deaktiviert wird. Feste Größen wirken als Maximum: Auf schmalen Kacheln und
 Fenstern schrumpfen die Punkte mit. Im Schema-5-Renderer entscheidet die
 tatsächlich benötigte Menübreite statt eines festen Bildschirm-Breakpoints
 über das ☰-Menü.
+
+Für jeden Navigationspunkt lässt sich ein Icon auswählen und als Darstellung
+**Text**, **Icon** oder **Icon und Text** festlegen. Das Icon steht links vom
+Text; reine Iconpunkte behalten ihren Seitennamen für Screenreader. Die
+Iconsuche öffnet sich direkt unter dem Iconfeld; die Trefferliste ist scrollbar.
+Das gewählte Icon erscheint neben dem Auswahlbutton; ohne Auswahl zeigt ein
+Platzhalter dessen Position.
+**Anzeigen** bestimmt, ob der Seitenlink in der gemeinsamen Navigation erscheint.
+**Kiosk** blendet dagegen die CMS-Navigation beim Live-Aufruf dieser Seite aus.
+Bei aktiviertem Kiosk zeigt der Dialog die direkte Live-URL mit Kopierfunktion.
+Neue oder umbenannte Seiten und die Kioskeinstellung gelten live erst nach
+Veröffentlichung; Kiosk ersetzt keine FHEMWEB-Zugriffskontrolle.
 
 Mit **Seite löschen** entfernen Sie eine Seite einschließlich ihrer Widgets.
 Bei belegten Seiten bestätigen Sie den Hinweis auf den Verlust der Widgets.
@@ -1812,7 +2323,11 @@ Das CMS speichert keine Zugangsdaten und erlaubt keine fremden Origins (kein COR
 ### Dialoge schließen
 
 Das X oben rechts schließt Dialoge, Widgetkarten und Vorschauen. Bei
-verschachtelten Dialogen wird nur der vorderste geschlossen. Vorhandene
+verschachtelten Dialogen wird nur der vorderste geschlossen.
+
+![Widgetdialog mit Vorschau und getrenntem Close-X](images/handbuch/widgetdialog-thermostat.png)
+
+Vorhandene
 Rückfragen zu ungespeicherten Änderungen bleiben bestehen; das X veröffentlicht
 und verwirft keinen Entwurf automatisch. „Abbrechen“ und „Speichern“ behalten
 ihre bisherige Bedeutung.
@@ -1839,6 +2354,7 @@ Homepage zeigt Live, `?mode=preview` den Entwurf und `?mode=edit` den Editor.
 - **Automatische Zustands-Symbole:** Ohne selbst gewähltes Icon zeigen Schalter und Lichtkarten unterschiedliche Symbole für An, Aus und unbekannten Zustand. Kontakt-, Batterie- und Gerätestatuskarten zeigen passende Symbole für ihre erkannten Zustände; bei Temperatur, Luftfeuchtigkeit und eindeutig erkennbaren Batterie- und Kontakt-Readings erhalten auch Wert- und Sensor-Anzeigen automatisch passende Symbole. Bei der Temperatur kennzeichnen unterschiedliche Füllhöhen Werte unter 15 °C, 15 bis unter 25 °C und ab 25 °C; bei der Luftfeuchtigkeit unter 30 %, 30 bis 60 % und über 60 %. Batterie-Symbole unterscheiden bis 20 %, über 20 bis 60 % und über 60 %. Diese Bereiche sind reine Darstellungshilfen und keine medizinischen oder sicherheitstechnischen Bewertungen. Ein vorhandenes eigenes Icon bleibt erhalten und hat Vorrang. Die Batterieanzeige im Thermostat zeigt ebenfalls ein zustandsabhängiges Symbol. Unbekannte Werte werden nicht geraten; bei veralteten Daten bleibt die Kennzeichnung sichtbar.
   Bei Kontakt-, Batterie- und Gerätestatuskarten kann „Statustext anzeigen“ ausgeschaltet werden. Prozentwerte bleiben sichtbar, auch wenn der ergänzende Batteriewarntext ausgeblendet ist; unbekannte Werte bleiben sichtbar. Die Zustandsinformation bleibt für assistive Technik zugänglich. Vorschau, Karte und Pin verwenden dieselben Symbole; die Textoption gilt auch für Pins. Bei Schaltern steuert weiterhin „Nur Symbol“ beziehungsweise „Symbol + Beschriftung“ die Textanzeige.
 - **Gerätestatus:** Gerätestatuskarten zeigen `opened` als „Offen“ und `closed` als „Geschlossen“, ohne daraus die Erreichbarkeit abzuleiten.
+- **Beschattungskarte:** Über `Einfügen → Beschattungskarte` ordnen Sie explizit Device, Positionsreading und die Set-Befehle für Auf, Stopp, Ab und Position zu. Die Position wird nur über ein bestätigtes FHEM-Sliderangebot mit Mindestwert, Schrittweite und Höchstwert gelesen und geschrieben. Auf, Ab und Stopp erscheinen nur bei passenden Angeboten; unbekannte, veraltete oder offline gemeldete Werte sperren Fahrbefehle und zeigen den Zustand ausdrücklich. Stopp bleibt bei unbekannter Position verfügbar, wenn das Stoppangebot bestätigt ist. Vorschauen und Konfigurationsdialoge bleiben aktionsfrei.
 - **Schalterkarten:** Licht- und Schalterkarten unterstützen wie Smart Cards einen optionalen Untertitel.
 - **Schalterfarben:** Eigene Schalter-Icons verwenden im ausgeschalteten Zustand die Akzentfarbe des Themes und im eingeschalteten Zustand Orange.
 - **Widgetplatzierung:** Neue Widgets werden im freien Layout mittig angelegt, im Raster möglichst mittig auf einem freien Platz. Bestehende Rasterwidgets werden dabei nicht verschoben.
@@ -1858,9 +2374,8 @@ Homepage zeigt Live, `?mode=preview` den Entwurf und `?mode=edit` den Editor.
 - **Licht-/Schalter-Karte:** Über `Einfügen → Licht-/Schalter-Karte` wählen Sie ein Device mit den Befehlen `on` und `off` und das Zustandsreading. Dieses muss ebenfalls `on` bzw. `off` anzeigen. Die Karte schaltet nur bei bekanntem, aktuellem Zustand; vor jedem Schalten werden Device, Zustand und verfügbarer Befehl erneut geprüft. Bei unbekanntem oder veraltetem Zustand wird nicht geschaltet. Ein Pin öffnet zunächst die Karte; dort erfolgt das geprüfte Schalten. Die Vorschau im Dialog ist inaktiv und sendet keine Befehle. Testen Sie die Zuordnung vor der Nutzung mit Ihrem Gerät.
 - **Raumklima-Karte:** Über `Einfügen → Raumklima-Karte` wählen Sie ein Device und dessen Temperatur-Reading in °C; ein Luftfeuchtigkeits-Reading desselben Devices ist optional und wird in Prozent angezeigt. Bei bekannten Readingnamen werden passende Quellen vorgeschlagen. Fehlende oder ungültige Werte erscheinen als „–“, veraltete Daten werden gekennzeichnet. Die inaktive Vorschau und Pins zeigen dieselben Werte. Die Karte ist rein lesend.
 - **SolarFlow:** Über `Einfügen → SolarFlow` wählen Sie zuerst, ob die Werte aus einem Device (Standard) oder aus mehreren Devices kommen. Bei einem Device wählen Sie es einmal und danach nur noch die Readings für PV, Haus, Netz, Batterie und Ladestand; bei mehreren Devices wählen Sie für jede Station Device und Reading getrennt (höchstens 5 Devices). Die Darstellung skaliert mit der Kachelgröße und passt den Bildausschnitt an die sichtbaren Stationen an. Nur die PV-Leistung ist Pflicht; fehlt das Reading für den Hausverbrauch, bleibt dessen Wertanzeige ausgeblendet, ohne Netz- oder Batterie-Reading entfällt die Station. Es wird kein Ersatzverbrauch berechnet, auch nicht bei alten Einstellungen. Zugeordnete, aber fehlende Messwerte erscheinen als „–“; ein echter Nullwert bleibt sichtbar. Netzbezug und Batterieentladung sind standardmäßig negativ, Einspeisung und Laden positiv. Einheiten und Vorzeichen lassen sich wie oben beschrieben konfigurieren. Die Verbindungen sind immer grau und gleich dick; nur die Punkte zeigen den Fluss, Tempo und Punktanzahl wachsen mit der Leistung. Bei unbekanntem Hausverbrauch und unterhalb des Schwellwerts laufen keine Punkte. Bei der Einstellung „Bewegung reduzieren“ des Systems stehen die Punkte still. Das Widget liest nur.
-- **Schieberegler:** `Einfügen → Schieberegler` bietet Devices mit einem Slider-Set-Befehl an. Bereich und Schrittweite werden aus der FHEM-Set-Beschreibung übernommen; das aktuelle Reading wird angezeigt. Änderungen werden 1,5 Sekunden nach der letzten Bewegung gesendet.
-  - *Voraussetzung für die Auswahl:* Das Device muss in seiner Set-Liste (`set <device> ?`) einen Befehl der Form `<name>:slider,<min>,<step>,<max>` melden, zum Beispiel `pct:slider,0,1,100`. Es gibt keine feste Liste von Devicetypen; Devices ohne Slider-Hinweis erscheinen nicht.
-  - *Thermostate:* Sie melden die Solltemperatur oft als Werteliste (`desired-temp:5,5.5,…,30`) statt als Slider und werden deshalb derzeit nicht angeboten. Die Erkennung solcher Wertelisten ist als Erweiterung geplant.
+- **Schieberegler:** Device, numerischen Set-Befehl und das Reading für den aktuellen Wert auswählen. Für FHEM-Slider werden Bereich und Schrittweite aus der Set-Beschreibung übernommen. Bei freien Set-Befehlen und zu großen Sliderbereichen Minimum, Maximum und Schrittweite selbst passend zum Gerät festlegen; gemeldete Gerätegrenzen bleiben verbindlich. Nicht jeder freie Set-Befehl nimmt Zahlen an: die Geräteanleitung beachten. Änderungen werden 1,5 Sekunden nach der letzten Bewegung gesendet.
+  - *Voraussetzung für die Bedienung:* Der gewählte Set-Befehl muss entweder einen FHEM-Sliderbereich melden oder freie numerische Werte akzeptieren. Für freie Befehle ist ein eigener Bereich erforderlich; Wertelisten wie `desired-temp:5,5.5,…,30` werden nicht als Slider unterstützt.
 - **Anzeigeinstrument:** Über **Einfügen → Widget hinzufügen → Anzeigeinstrument**
   ein Device und ein numerisches Reading wählen. Darstellung als Balken oder
   Halbkreis, Minimum, Maximum, Einheit und die beiden Verlaufsfarben sind

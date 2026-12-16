@@ -23,7 +23,6 @@ export class FHEMCMSCoverCard extends LitElement {
     :host { display:block; min-width:0; min-height:0; color:var(--cms-text,inherit); }
     .tile { box-sizing:border-box; gap:8px; padding:12px; }
     .tile[data-stale] { opacity:.72; border-style:dashed; }
-    header h3 { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
     .subtitle { color:var(--cms-muted,#a5c9b2); font-size:.8rem; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
     .position { display:flex; align-items:center; justify-content:space-between; gap:8px; font-size:.9rem; }
     output { font-variant-numeric:tabular-nums; font-weight:700; }
@@ -331,8 +330,8 @@ export class FHEMCMSCoverCard extends LitElement {
         <h3 id="cover-dialog-title">Beschattungskarte konfigurieren</h3>
         <details class="config-group" open><summary>Allgemein</summary><div class="config-group-fields">
           <label>Titel (optional)<input name="title" type="text" maxlength="64" .value=${this.formDraft.title || ''}></label>
-          <label>Untertitel (optional)<input name="subtitle" type="text" maxlength="64" .value=${this.formDraft.subtitle || ''}></label>
           <label class="cms-title-visibility"><input name="showTitle" type="checkbox" ?checked=${this.formDraft.showTitle !== false}> Titel anzeigen</label>
+          <label>Untertitel (optional)<input name="subtitle" type="text" maxlength="64" .value=${this.formDraft.subtitle || ''}></label>
           <label>Icon <button type="button" @click=${() => this.chooseIcon()}>${this.formDraft.icon || 'Icon wählen …'}</button></label>
         </div></details>
         <details class="config-group" open><summary>Datenquelle und Steuerung</summary><div class="config-group-fields">

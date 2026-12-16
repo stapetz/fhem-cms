@@ -1,0 +1,9 @@
+{
+  "date": "2026-11-29",
+  "version": "1.46.0-dev",
+  "title": "FTUI-Seiten direkt aus FHEM auswaehlen",
+  "changes": [
+    "Der FTUI-Import findet HTML-Seiten in den ueblichen FTUI-Verzeichnissen oder einem angegebenen www-Unterverzeichnis und laedt ausgewaehlte Seiten ueber FHEMWEB.",
+    "Die Suche bleibt lesend und begrenzt; Datei- und Paste-Import sowie die gepruefte Uebernahme ausschliesslich als Entwurf bleiben erhalten."
+  ]
+}

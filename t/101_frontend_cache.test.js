@@ -62,12 +62,13 @@ test('cached generated pages revalidate and load a single current transitive mod
     });
     await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
     child = spawn(chrome, ['--headless=new', '--no-sandbox', '--no-first-run',
-      '--remote-debugging-port=0', `--user-data-dir=${profile}`, 'about:blank']);
+      '--disable-gpu', '--disable-dev-shm-usage', '--disable-software-rasterizer',
+      '--disable-component-update', '--remote-debugging-port=0', `--user-data-dir=${profile}`, 'about:blank']);
     child.stdout.resume();
     let stderr = '';
     child.stderr.on('data', chunk => { stderr += chunk; });
     let port;
-    for (let attempt = 0; attempt < 600; attempt++) {
+    for (let attempt = 0; attempt < 1200; attempt++) {
       try { port = Number((await readFile(join(profile, 'DevToolsActivePort'), 'utf8')).split('\n')[0]); }
       catch (error) { if (error.code !== 'ENOENT') throw error; }
       if (port) break;

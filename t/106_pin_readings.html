@@ -84,6 +84,10 @@ try {
     }
     check(dialog.querySelector('cms-pin-badge').shadowRoot.querySelector('.circle'), `${spec.type}: zero values becomes circle`);
     const configured = inputs.filter(input => {
+      if (spec.type === 'thermostat') {
+        const key = input.dataset.showOnPin.replace('readings.', '');
+        return dialog.querySelector(`[name="reading-${key}"]`)?.value;
+      }
       const previous = input.closest('label').previousElementSibling;
       return (previous?.matches('select') ? previous : previous?.querySelector('select'))?.value;
     });
@@ -100,6 +104,21 @@ try {
     check(writes === 1 && saved.rect.w === 300 && saved.rect.x === 100, `${spec.type}: existing save path preserves rect`);
     check(pinReadingValues(saved, snapshots).length === configured.length, `${spec.type}: every selected value survives save`);
     panel.close();
+  }
+  {
+    const {dialog} = await open(specs[1]);
+    const advanced = dialog.querySelector('[name="configMode"][value="advanced"]');
+    advanced.checked = true;
+    advanced.dispatchEvent(new Event('change', {bubbles:true}));
+    dialog.querySelector('[data-add-valve]').click();
+    await paint();
+    const choice = dialog.querySelector('[data-show-on-pin="readings.valve2"]');
+    check(choice && !choice.closest('label').hidden, 'Added valve receives a visible pin option');
+    dialog.querySelector('[data-valve-field="valve2"] button').click();
+    await paint();
+    check(choice.closest('label').hidden, 'Removed valve no longer has a visible pin option');
+    dialog.querySelector('[data-cancel]').click();
+    await paint();
   }
   {
     const {dialog} = await open({...specs[2], showLabel:false, showOnPin:{reading:true}});

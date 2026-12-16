@@ -1,0 +1,9 @@
+{
+  "date": "2026-11-29",
+  "version": "1.47.0-dev",
+  "title": "FTUI-Import nach HTTPSRV-Device auswaehlen",
+  "changes": [
+    "Die FTUI-Device-Suche zeigt HTTPSRV-Einstiege mit ihrem registrierten URL-Pfad und tatsaechlichen www-Verzeichnis; ausgewaehlte Seiten werden ueber die passende URL geladen.",
+    "FUIP-Devices erscheinen ausdruecklich als noch nicht unterstuetzt. Unsichere Quellen und fehlende Berechtigungen werden nicht als importierbare Verzeichnisse angeboten; Datei- und Verzeichnisimport bleiben erhalten."
+  ]
+}

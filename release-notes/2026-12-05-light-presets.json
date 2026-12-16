@@ -1,0 +1,10 @@
+{
+  "date": "2026-12-05",
+  "version": "1.16.0-dev",
+  "title": "Benutzer-Presets fuer Lichtsteuerung",
+  "changes": [
+    "Benutzerdefinierte Licht-Presets koennen mit Namen gespeichert, umbenannt, sortiert und geloescht werden (Refs #347).",
+    "Presets sichern Ein-/Aus-Zustand, Helligkeit, RGB-Farbe und Farbtemperatur und werden nur gegen bestaetigte FHEM-Angebote gesendet.",
+    "Aktive Preset-Markierung wird bei manueller Bedienung entfernt; Vorschau und Konfigurationsdialog bleiben schreibfrei."
+  ]
+}

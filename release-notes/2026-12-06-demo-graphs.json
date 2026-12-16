@@ -1,0 +1,8 @@
+{
+  "date": "2026-12-06",
+  "version": "1.57.4-dev",
+  "title": "Demo und Widgetbeispiele (Refs #348)",
+  "changes": [
+    "Die Demo bietet einen direkten Wechsel zwischen Editor und Live-Ansicht sowie erweiterte Raum-, Energie- und Widgetbeispiele."
+  ]
+}

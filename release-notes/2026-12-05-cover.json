@@ -1,0 +1,10 @@
+{
+  "date": "2026-12-05",
+  "version": "1.16.0-dev",
+  "title": "Beschattungskarte",
+  "changes": [
+    "Beschattungskarte mit Positionsreading, Positionsslider und expliziten Auf-, Stopp- und Ab-Befehlen (Refs #289).",
+    "Aktive Angebote, Wertebereiche, Offline- und Veraltet-Zustaende sowie Stopp-Prioritaet werden vor jedem Befehl erneut geprueft.",
+    "Beschattungskarte in Katalog, Vorschau, Konfigurationsdialog, Raster, Freeform und Pin-Darstellung integriert."
+  ]
+}

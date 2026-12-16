@@ -6,6 +6,8 @@
 import '../www/fhem-cms/components/cms-button.js';
 import '../www/fhem-cms/components/cms-chart.js';
 import '../www/fhem-cms/components/cms-icon.js';
+import '../www/fhem-cms/components/cms-select.js';
+import '../www/fhem-cms/components/cms-solarflow.js';
 import '../www/fhem-cms/components/cms-slider.js';
 import '../www/fhem-cms/components/cms-switch.js';
 import '../www/fhem-cms/components/cms-table.js';
@@ -34,6 +36,10 @@ const devices = [
     readings: {}, sets: 'press:noArg' },
   { name: 'MultiButton', parent: '', alias: '', type: 'FSD', room: 'Test',
     readings: {}, sets: 'on:noArg off:noArg' },
+  { name: 'Discrete', parent: '', alias: '', type: 'FSD', room: 'Test',
+    readings: { mode: 'eco' }, sets: 'mode:eco,comfort toggle:noArg' },
+  { name: 'SolaxWR', parent: '', alias: '', type: 'SolaxModbus', room: 'Solar',
+    readings: { gridExportLimit: '4300 W' }, sets: 'gridExportLimitWrite stop:noArg mode:auto,off' },
   { name: 'Climate', parent: '', alias: '', type: 'FSD', room: 'Test',
     readings: { temperature: '20', desiredTemperature: '21' }, sets: '' },
   { name: 'ClimateChannel', parent: 'Climate', alias: '', type: 'FSD', room: 'Test',
@@ -134,11 +140,77 @@ try {
   buttonForm.elements.device.value = 'OneButton';
   button.fillCommands(null);
   check(buttonForm.elements.command.value === 'press', 'Button suggests a unique available command');
+  buttonForm.elements.device.value = '';
+  const buttonSelection = button.pickDevice();
+  await new Promise(resolve => setTimeout(resolve, 0));
+  const buttonPicker = document.querySelector('dialog.cms-dp-dialog[open]');
+  const lampRow = [...buttonPicker.querySelectorAll('[data-rows] tr')]
+    .find(row => row.cells[0].textContent === 'Lamp');
+  lampRow.click();
+  const availableCommands = [...buttonPicker.querySelectorAll('[data-source-values] [role=option]')]
+    .map(option => option.textContent);
+  check(availableCommands.some(command => command.startsWith('press'))
+    && !availableCommands.some(command => command.startsWith('dim') || command.startsWith('pct')),
+  'Combined button picker offers only safe no-argument commands');
+  buttonPicker.querySelector('[data-source-values] [role=option]').click();
+  buttonPicker.querySelector('[data-source-confirm]').click();
+  await buttonSelection;
+  check(buttonForm.elements.device.value === 'Lamp' && buttonForm.elements.command.value === 'off',
+    'Button selection applies its Device and chosen Set command together');
   buttonForm.elements.device.value = 'MultiButton';
   button.fillCommands(null);
   check(buttonForm.elements.command.value === '', 'Button leaves multiple commands unselected');
   button.closeDialog(true);
   button.remove();
+
+  const selection = document.createElement('cms-select');
+  selection.services = services;
+  selection.config = { id: 'selection', type: 'fhem-select', device: '', command: '', reading: '', grid };
+  document.body.append(selection);
+  await selection.openConfig({ isNew: true });
+  const selectionForm = selection.shadowRoot.querySelector('[data-form]');
+  const selectionPromise = selection.pickDevice();
+  await new Promise(resolve => setTimeout(resolve, 0));
+  const selectionPicker = document.querySelector('dialog.cms-dp-dialog[open]');
+  [...selectionPicker.querySelectorAll('[data-rows] tr')]
+    .find(row => row.cells[0].textContent === 'Discrete').click();
+  const selectedValues = [...selectionPicker.querySelectorAll('[data-source-values] [role=option]')]
+    .map(option => option.textContent);
+  check(selectedValues.some(value => value.startsWith('mode') && value.includes('eco'))
+    && !selectedValues.some(value => value.startsWith('toggle')),
+    'Discrete selection uses only offered value-list commands');
+  selectionPicker.querySelector('[data-source-values] [role=option]').click();
+  selectionPicker.querySelector('[data-source-confirm]').click();
+  await selectionPromise;
+  check(selectionForm.elements.device.value === 'Discrete' && selectionForm.elements.command.value === 'mode'
+    && selectionForm.elements.reading.value === 'mode',
+  'Discrete selection applies Device, command and the unambiguous Reading together');
+  selection.closeConfig(false);
+  selection.remove();
+
+  const solarFlow = document.createElement('cms-solarflow');
+  solarFlow.services = services;
+  solarFlow.config = {id:'solar-picker',type:'fhem-solarflow',readings:{pv:{device:'Climate',reading:'temperature'}},grid};
+  document.body.append(solarFlow);
+  await solarFlow.openConfig({isNew:true});
+  const solarForm = solarFlow.shadowRoot.querySelector('[data-form]');
+  const solarSelection = solarFlow.pickDevice('home');
+  await new Promise(resolve => setTimeout(resolve,0));
+  const solarPicker = document.querySelector('dialog.cms-dp-dialog[open]');
+  [...solarPicker.querySelectorAll('[data-rows] tr')]
+    .find(row => row.cells[0].textContent === 'Lamp').click();
+  const solarReadings = [...solarPicker.querySelectorAll('[data-source-values] [role=option]')]
+    .map(option => option.textContent);
+  check(solarReadings.some(reading => reading.startsWith('power')),
+    'SolarFlow multi-source picker offers Readings for the selected Device');
+  [...solarPicker.querySelectorAll('[data-source-values] [role=option]')]
+    .find(option => option.textContent.startsWith('power')).click();
+  solarPicker.querySelector('[data-source-confirm]').click();
+  await solarSelection;
+  check(solarForm.elements['device-home'].value === 'Lamp' && solarForm.elements['reading-home'].value === 'power',
+    'SolarFlow applies Device and Reading together for a multi-source field');
+  solarFlow.closeConfig(false);
+  solarFlow.remove();
 
   const slider = document.createElement('cms-slider');
   slider.services = services;
@@ -159,6 +231,85 @@ try {
   );
   check(sliderForm.elements.command.value === 'dim' && sliderForm.elements.reading.value === 'humidity',
     'Slider keeps manually selected command and Reading on device change');
+  await slider.openConfig({ isNew: true });
+  const sliderSelection = slider.pickDevice();
+  await new Promise(resolve => setTimeout(resolve, 0));
+  const sliderPicker = document.querySelector('dialog.cms-dp-dialog[open]');
+  [...sliderPicker.querySelectorAll('[data-rows] tr')]
+    .find(row => row.cells[0].textContent === 'SolaxWR').click();
+  const sliderCommandsInPicker = [...sliderPicker.querySelectorAll('[data-source-values] [role=option]')]
+    .map(option => option.textContent);
+  check(sliderCommandsInPicker.some(value => value.startsWith('gridExportLimitWrite'))
+    && !sliderCommandsInPicker.some(value => value.startsWith('stop') || value.startsWith('mode')),
+  'Slider picker includes manual numeric commands and excludes no-argument and discrete commands');
+  [...sliderPicker.querySelectorAll('[data-source-values] [role=option]')]
+    .find(option => option.textContent.startsWith('gridExportLimitWrite')).click();
+  sliderPicker.querySelector('[data-source-confirm]').click();
+  await sliderSelection;
+  sliderForm.elements.reading.value = 'gridExportLimit';
+  check(sliderForm.elements.device.value === 'SolaxWR',
+    'Slider picker selects the Device together with its Set command');
+  check([...sliderForm.elements.command.options].some(option => option.value === 'gridExportLimitWrite')
+    && ![...sliderForm.elements.command.options].some(option => ['stop', 'mode'].includes(option.value)),
+    'Slider offers free set commands but excludes no-argument and discrete commands');
+  sliderForm.elements.command.value = 'gridExportLimitWrite';
+  sliderForm.elements.command.dispatchEvent(new Event('change', { bubbles: true }));
+  check(!slider.shadowRoot.querySelector('[data-manual-range]').hidden, 'Free command requires an explicit range');
+  for (const [field, value] of Object.entries({ min: '0', max: '5000', step: '1' })) sliderForm.elements[field].value = value;
+  const solarConfig = slider.collectWidget();
+  check(JSON.stringify(solarConfig.range) === JSON.stringify({ min: 0, max: 5000, step: 1 }),
+    'Manual range is saved with the widget');
+  slider.config = solarConfig;
+  const sent = [];
+  let savedSlider;
+  slider.services = { ...services, setCommand: async (...args) => sent.push(args),
+    saveWidget: async config => { savedSlider = config; } };
+  await slider.saveConfig();
+  check(JSON.stringify(savedSlider.range) === JSON.stringify(solarConfig.range) && sent.length === 0,
+    'Saving configuration retains the range without sending device commands');
+  await slider.openConfig();
+  check(sliderForm.elements.command.value === 'gridExportLimitWrite' && sliderForm.elements.min.value === '0'
+    && sliderForm.elements.max.value === '5000' && sliderForm.elements.step.value === '1',
+  'Reopening configuration restores command and range');
+  const dialogRect = slider.shadowRoot.querySelector('[data-dialog]').getBoundingClientRect();
+  check(['min', 'max', 'step'].every(field => {
+    const rect = sliderForm.elements[field].getBoundingClientRect();
+    return rect.left >= dialogRect.left && rect.right <= dialogRect.right;
+  }), 'Manual range fields fit inside the dialog');
+  slider.data = [devices.find(device => device.name === 'SolaxWR')];
+  const sliderInput = slider.shadowRoot.querySelector('[data-slider]');
+  check(sliderInput && !sliderInput.disabled && sliderInput.value === '4300', 'Reading with unit enables the slider at its numeric value');
+  sliderInput.value = '4500';
+  await slider.sendValue();
+  check(JSON.stringify(sent) === JSON.stringify([['SolaxWR', 'gridExportLimitWrite', '4500']]),
+    'Slider sends the selected numeric value using the configured command');
+  slider.stale = Date.now();
+  await slider.sendValue();
+  check(sent.length === 1 && sliderInput.disabled, 'Stale data prevents sending');
+  slider.stale = null;
+  slider.data = [{ ...devices.find(device => device.name === 'SolaxWR'), sets: 'stop:noArg' }];
+  check(sliderInput.disabled, 'Missing command disables the slider');
+  sliderForm.elements.step.value = '0';
+  let invalidRange = false;
+  try { slider.collectWidget(); } catch { invalidRange = true; }
+  check(invalidRange, 'Invalid manual range cannot be saved');
+  const maxValues = ['eco', 'comfort', 'boost', 'auto', 'off',
+    ...Array.from({ length: 51 }, (_, index) => (5 + index / 2).toFixed(1)), 'on'].join(',');
+  const maxDevice = { name: 'th_Buero', alias: 'Büro', type: 'MAX', room: 'Haus->Büro',
+    readings: { desiredTemperature: '19.5', temperature: '19.6', externalTemp: '21.2' },
+    sets: `desiredTemperature:${maxValues}` };
+  slider.services = { ...slider.services, listAllDevices: async () => [...devices, maxDevice] };
+  slider.config = { ...slider.config, device: 'th_Buero', command: 'desiredTemperature', reading: 'desiredTemperature' };
+  slider.setDevice(maxDevice, 'desiredTemperature', 'desiredTemperature');
+  check(sliderForm.elements.command.value === 'desiredTemperature'
+    && sliderForm.elements.reading.value === 'desiredTemperature'
+    && sliderForm.elements.min.value === '' && sliderForm.elements.max.value === '',
+  'MAX thermostat offers its mixed numeric setpoint list without manual range fields');
+  await slider.saveConfig();
+  check(!slider.shadowRoot.querySelector('[data-dialog]').open && savedSlider.device === 'th_Buero'
+    && savedSlider.command === 'desiredTemperature' && !savedSlider.range && sent.length === 1,
+  'Saving the MAX slider closes the dialog without sending a device command');
+  slider.closeConfig(false);
   slider.remove();
 
   const chart = document.createElement('cms-chart');

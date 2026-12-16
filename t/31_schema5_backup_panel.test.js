@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Schema5BackupPanel } from '../www/fhem-cms/js/fcui-schema5-backup-panel.js';
-import { MigrationController } from '../www/fhem-cms/js/fcui-migration-controller.js';
+import { BackupRestoreController } from '../www/fhem-cms/js/fcui-migration-controller.js';
 
 class Element {
   constructor(tag) {
@@ -26,7 +26,7 @@ class Element {
 
 const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
 
-test('backup panel lists, previews and restores through the guarded migration controller', async () => {
+test('backup panel lists, previews and restores through the guarded restore controller', async () => {
   const previous = globalThis.document;
   globalThis.document = { createElement: (tag) => new Element(tag) };
   try {
@@ -36,13 +36,11 @@ test('backup panel lists, previews and restores through the guarded migration co
     let restored = 0;
     let failRestore = false;
     const transport = {
-      previewMigration: async () => { throw new Error('nicht benötigt'); },
       previewRestore: async (name) => {
         // Vorschau für die Auswahl und für die Verifikation nach der Wiederherstellung.
         assert.match(name, /^config\.json\./);
         return structuredClone({ live: restored ? backupConfig : live, backup: backupConfig, token: 'c'.repeat(64) });
       },
-      migrate: async () => { throw new Error('nicht benötigt'); },
       restore: async (name, token) => {
         assert.equal(name, backupName);
         assert.equal(token, 'c'.repeat(64));
@@ -52,14 +50,14 @@ test('backup panel lists, previews and restores through the guarded migration co
       },
     };
     const client = {
-      getMigrationBackups: async () => [backupName],
+      getRestoreBackups: async () => [backupName],
     };
     let confirmed = false;
     const browser = { confirm: () => confirmed };
     const root = new Element('section');
     let closed;
     new Schema5BackupPanel({ root, client, browser,
-      createController: () => new MigrationController(transport),
+      createController: () => new BackupRestoreController(transport),
       onClose: (outcome) => { closed = outcome; } });
     assert.equal(root.children[0].textContent, 'Sicherungen / Wiederherstellung');
     const status = root.children[2];
@@ -110,7 +108,7 @@ test('backup panel lists, previews and restores through the guarded migration co
     let closed2;
     restored = 0;
     new Schema5BackupPanel({ root: root2, client, browser,
-      createController: () => new MigrationController(transport),
+      createController: () => new BackupRestoreController(transport),
       onClose: (outcome) => { closed2 = outcome; } });
     const controls2 = root2.children[3];
     await controls2.children[0].fire('click');

@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-06",
+  "version": "1.57.4-dev",
+  "title": "Responsive Widgettitel und Graphsteuerung (Refs #352)",
+  "changes": [
+    "Widgettitel passen sich der Kachelbreite an und brechen bei Bedarf um; Graph und Diagramm zeigen ihre Zeitraumauswahl darunter.",
+    "Das Graph-Rastersymbol ist zentriert und bei Tortendiagrammen ausgeblendet."
+  ]
+}

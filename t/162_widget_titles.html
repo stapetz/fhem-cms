@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="de">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Responsive Widgettitel</title>
+<pre id="result">RUNNING</pre>
+<script type="module">
+import { WIDGET_PREVIEWS, createWidgetPreview } from '../www/fhem-cms/js/widget-preview.js';
+
+const output = document.querySelector('#result');
+const titleText = 'Energieverbrauch im gesamten Wohnbereich';
+let checks = 0;
+const check = (condition, message) => { if (!condition) throw new Error(message); checks++; };
+const settle = () => new Promise(resolve => setTimeout(resolve, 120));
+try {
+  for (const type of Object.keys(WIDGET_PREVIEWS)) {
+    const widget = createWidgetPreview(type, titleText).element;
+    if (type === 'weather') widget.config = {...widget.config, config:{...widget.config.config, customTitle:titleText}};
+    widget.style.cssText = 'display:block;width:400px;height:480px';
+    document.body.append(widget);
+    await settle();
+    const root = widget.shadowRoot;
+    const title = root.querySelector('.tile header [data-title], .tile header h3.title, .tile header h3, .tile > h3');
+    check(title && title.textContent === titleText, `${type}: full configured title is rendered`);
+    const largeFont = parseFloat(getComputedStyle(title).fontSize);
+    for (const width of [400, 180]) {
+      widget.style.width = `${width}px`;
+      await settle();
+      const tile = root.querySelector('.tile').getBoundingClientRect();
+      const bounds = title.getBoundingClientRect();
+      const style = getComputedStyle(title);
+      check(bounds.width >= 40 && bounds.left >= tile.left - 1 && bounds.right <= tile.right + 1,
+        `${type}/${width}: title has usable width inside the tile (${bounds.width})`);
+      check(title.scrollWidth <= title.clientWidth + 1 && title.scrollHeight <= title.clientHeight + 1,
+        `${type}/${width}: title is not clipped`);
+      check(style.whiteSpace === 'normal', `${type}/${width}: title can wrap`);
+      if (width === 180) check(parseFloat(style.fontSize) < largeFont,
+        `${type}: title shrinks with the widget`);
+      if (type === 'fhem-graph') {
+        check(bounds.bottom <= root.querySelector('.controls').getBoundingClientRect().top + 1,
+          `${type}/${width}: title stays above the time controls`);
+      }
+    }
+    if (type === 'fhem-graph' || type === 'fhem-chart') {
+      widget.removeAttribute('view-only');
+      await settle();
+      check(title.getBoundingClientRect().bottom <= root.querySelector('.controls').getBoundingClientRect().top + 1,
+        `${type}: title stays above controls in edit mode`);
+    }
+    if (type === 'fhem-slideshow') {
+      widget.config = {...widget.config, subtitle:'Bildersammlung'};
+      await settle();
+      check(root.querySelector('[data-common-subtitle]').getBoundingClientRect().top >= title.getBoundingClientRect().bottom,
+        'slideshow subtitle stays below a wrapped title');
+    }
+    widget.remove();
+  }
+  output.dataset.result = 'pass';
+  output.textContent = JSON.stringify({checks});
+} catch (error) {
+  output.dataset.result = 'fail';
+  output.textContent = error.stack || error.message;
+}
+</script>
+</html>

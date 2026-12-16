@@ -1,0 +1,8 @@
+{
+  "date": "2026-11-29",
+  "version": "1.51.0-dev",
+  "title": "FTUI-Migration vorerst zurueckgestellt",
+  "changes": [
+    "Der Migrationsassistent ist vorerst nicht mehr im Datei-Menue sichtbar; seine Implementierung bleibt fuer eine spaetere Neukonzeption erhalten."
+  ]
+}

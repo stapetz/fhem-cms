@@ -4,7 +4,7 @@ import { formatDateDisplay } from '../js/date-display.js';
 import { pendingModeReading } from '../js/thermostat-mode.js';
 import { widgetDesignCss } from '../js/widget-design.js';
 import { updateWidgetDom } from '../js/widget-dom.js';
-import { openPlaceholderPicker } from '../js/placeholder-picker.js';
+import { openDevicePicker } from '../js/device-picker.js';
 import { dialogGroupStyles, titleVisibilityField } from '../js/dialog-groups.js';
 import { createManualFieldTracker } from '../js/device-suggestions.js';
 import { parseDiscreteSetCommands } from '../js/select-commands.js';
@@ -106,13 +106,13 @@ class FHEMCMSSelect extends HTMLElement {
       </style>
       <article class="tile" data-tile>
         <header><h3 data-title></h3></header>
-        <button type="button" class="gear" data-open-config title="Widget konfigurieren" aria-label="Auswahl-Widget konfigurieren">⚙</button>
+        <button type="button" class="gear" data-open-config title="Widget konfigurieren" aria-label="Wert-Optionsliste konfigurieren">⚙</button>
         <div class="choices" data-choices></div>
         <p class="status" data-status role="status" aria-live="polite"></p>
       </article>
       <dialog data-dialog aria-labelledby="select-dialog-title">
         <form method="dialog" data-form novalidate>
-          <h3 id="select-dialog-title">Auswahl-Widget konfigurieren</h3>
+          <h3 id="select-dialog-title">Wert-Optionsliste (set) konfigurieren</h3>
           <details class="config-group" open><summary>Allgemein</summary>
             <div class="config-group-fields">
               <label>Titel (optional)<input name="title" type="text" maxlength="64" autocomplete="off"></label>
@@ -358,14 +358,17 @@ class FHEMCMSSelect extends HTMLElement {
       this.sourcePicker?.abort();
       this.sourcePicker = new AbortController();
       const form = this.shadowRoot.querySelector('[data-form]');
-      const source = await openPlaceholderPicker({services:this.services, signal:this.sourcePicker.signal, ownerDialog:form.closest('dialog'),
-        widgetSource:true, sourceUnit:false, accept:item => parseDiscreteSetCommands(item.sets).length > 0,
-        initial:{device:form.elements.device.value, reading:form.elements.reading.value}});
+      const source = await openDevicePicker({services:this.services, signal:this.sourcePicker.signal,
+        title:'Device und Set-Befehl für die Wertauswahl wählen',
+        accept:item => parseDiscreteSetCommands(item.sets).length > 0,
+        acceptValue:(name,item) => parseDiscreteSetCommands(item.sets).some(entry => entry.command === name),
+        source:{kind:'command',device:form.elements.device.value,value:form.elements.command.value}});
       if (source && this.isConnected && this.shadowRoot.querySelector('[data-dialog]').open) {
+        if (!this.devices.some(item => item.name === source.device)) this.devices.push(source.deviceInfo);
         this.setDevice(
-          source.selectedDevice,
-          this.suggestionTracker.isEdited(form.elements.command) ? form.elements.command.value : undefined,
-          source.reading
+          source.deviceInfo,
+          source.command,
+          this.suggestionTracker.isEdited(form.elements.reading) ? form.elements.reading.value : undefined
         );
         form.dispatchEvent(new Event('change', {bubbles:true}));
       }
@@ -499,6 +502,7 @@ class FHEMCMSSelect extends HTMLElement {
   }
 
   closeConfig(saved) {
+    this.sourcePicker?.abort();
     const dialog = this.shadowRoot.querySelector('[data-dialog]');
     if (dialog.open) dialog.close();
     if (!saved && this.isNew) {

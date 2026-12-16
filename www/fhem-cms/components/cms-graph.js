@@ -205,7 +205,8 @@ class FHEMCMSGraph extends HTMLElement {
           border-radius:.5rem; padding:.4rem; }
         button { cursor:pointer; min-height:44px; }
         button:focus-visible,select:focus-visible,input:focus-visible { outline:2px solid var(--cms-accent); outline-offset:2px; }
-        [data-grid] svg { width:20px; height:20px; display:block; fill:none; stroke:currentColor; stroke-width:1.6; }
+        [data-grid] { display:inline-grid; place-items:center; padding:0; }
+        [data-grid] svg { width:30px; height:30px; display:block; fill:none; stroke:currentColor; stroke-width:1.6; }
         :host([view-only]) [data-open-config] { display:none; }
         .plot { position:relative; flex:1; min-height:10rem; border-radius:.75rem; background:rgba(128,128,128,.08); }
         .plot svg { width:100%; height:100%; position:absolute; inset:0; touch-action:pan-y;
@@ -284,6 +285,7 @@ class FHEMCMSGraph extends HTMLElement {
         [hidden] { display:none !important; }
         ${unitInputCss}
         ${widgetDesignCss}
+        .tile header h3[data-title] { flex:0 0 100%; }
         .tile header .controls select[data-range] { width:7.5rem; font-size:.75rem; }
         .tile header .controls select[data-granularity] { width:7rem; font-size:.75rem; }
       </style>
@@ -306,7 +308,7 @@ class FHEMCMSGraph extends HTMLElement {
           <label>Zeitraum<select name="range"></select></label>
           <div class="granularity-grid">
             <label>Granularität<select name="granularity"></select></label>
-            <label>Raster anzeigen<input type="checkbox" name="showGrid"></label>
+            <label data-grid-setting>Raster anzeigen<input type="checkbox" name="showGrid"></label>
           </div>
           <label data-aggregation>Tortenwerte<select name="aggregation"></select></label>
           <label data-pie-labels>Bezeichner und Wert im Tortenstück einblenden<input type="checkbox" name="showPieLabels"></label>
@@ -362,6 +364,7 @@ class FHEMCMSGraph extends HTMLElement {
     $('[data-form]').addEventListener('change', () => {
       $('[data-aggregation]').hidden = $('[data-form]').elements.chartType.value !== 'pie';
       $('[data-pie-labels]').hidden = $('[data-form]').elements.chartType.value !== 'pie';
+      $('[data-grid-setting]').hidden = $('[data-form]').elements.chartType.value === 'pie';
       $('[data-stack-linear]').hidden = $('[data-form]').elements.chartType.value !== 'stack';
       this.updateRowControls();
       $('[data-config-from]').hidden = $('[data-config-to]').hidden = $('[data-form]').elements.range.value !== 'custom';
@@ -386,6 +389,7 @@ class FHEMCMSGraph extends HTMLElement {
     const aggregation = this.shadowRoot.querySelector('[data-live-aggregation]');
     aggregation.replaceChildren(...options(AGGREGATIONS, this.aggregation));
     aggregation.hidden = config.chartType !== 'pie';
+    this.shadowRoot.querySelector('[data-grid]').hidden = config.chartType === 'pie';
     this.shadowRoot.querySelector('[data-grid]').setAttribute('aria-pressed', String(this.showGrid));
     this.shadowRoot.querySelector('[data-live-custom]').hidden = !bounds;
     if (bounds) {
@@ -411,6 +415,8 @@ class FHEMCMSGraph extends HTMLElement {
               || !Number.isFinite(point[0]) || !Number.isFinite(point[1]))) {
             throw new Error(`Ungültige Verlaufsdaten für ${row.device}: ${row.reading}`);
           }
+          if (row.historyUnit === true && typeof result.unit === 'string'
+            && result.unit.length <= 16 && /^[\w%°/.-]+$/.test(result.unit)) row.unit = result.unit;
           if (config.chartType === 'pie' && result.points.length && !result.summary) {
             throw new Error(`Auswertung für ${row.device}: ${row.reading} nicht verfügbar`);
           }
@@ -437,7 +443,7 @@ class FHEMCMSGraph extends HTMLElement {
     status.removeAttribute('data-error');
     spinner.hidden = false;
     try {
-      const current = {...config, range:this.range, granularity:this.granularity,
+      const current = {...config, series:config.series.map(row => ({...row})), range:this.range, granularity:this.granularity,
         aggregation:this.aggregation, showGrid:this.showGrid};
       validate(current);
       const data = await this.fetchData(current, () => request === this.request && this.isConnected);
@@ -874,6 +880,7 @@ class FHEMCMSGraph extends HTMLElement {
     form.elements.aggregation.replaceChildren(...options(AGGREGATIONS, config.aggregation || 'last'));
     this.shadowRoot.querySelector('[data-aggregation]').hidden = form.elements.chartType.value !== 'pie';
     this.shadowRoot.querySelector('[data-pie-labels]').hidden = form.elements.chartType.value !== 'pie';
+    this.shadowRoot.querySelector('[data-grid-setting]').hidden = form.elements.chartType.value === 'pie';
     this.shadowRoot.querySelector('[data-stack-linear]').hidden = form.elements.chartType.value !== 'stack';
     form.elements.showPieLabels.checked = config.showPieLabels !== false;
     form.elements.stackLinear.checked = config.stackLinear === true;
@@ -941,22 +948,38 @@ class FHEMCMSGraph extends HTMLElement {
     const pick = async () => {
       try {
         const source = $('[data-source]').value;
-        const device = await openDevicePicker({services:this.services, signal:this.pickerAbort.signal,
+        const logResults = new Map();
+        const readSource = async device => {
+          let result = logResults.get(device.name);
+          if (!result) {
+            result = await this.services.logReadings(device.name,source);
+            logResults.set(device.name,result);
+          }
+          if (!result.readings.length && result.warnings?.length) throw new Error(result.warnings.join(' '));
+          if (!result.readings.length && result.truncated) {
+            throw new Error('Logprüfung unvollständig; keine Aussage über vorhandene Readings möglich');
+          }
+          return result;
+        };
+        const selection = await openDevicePicker({services:this.services, signal:this.pickerAbort.signal,
           loadCandidates: this.services.logDevices ? signal => this.services.logDevices(source, signal) : undefined,
           classify: async entry => {
-            const result = await this.services.logReadings(entry.name, source);
-            if (!result.readings.length && result.warnings?.length) {
-              throw new Error(result.warnings.join(' '));
-            }
-            if (!result.readings.length && result.truncated) {
-              throw new Error('Logprüfung unvollständig; keine Aussage über vorhandene Readings möglich');
-            }
+            const result = await readSource(entry);
             return result.readings.length > 0;
-          }});
-        if (!device || !row.isConnected) return;
-        $('[data-device]').value = device.name;
-        $('[data-label]').value = device.alias || device.name;
-        await this.loadReadings(row);
+          },
+          title:'Device und geloggtes Reading für die Datenreihe wählen',
+          source:{kind:'reading',device:$('[data-device]').value,value:$('[data-reading]').value,
+            loadValues:async entry => {
+              const result = await readSource(entry);
+              return {values:result.readings,result};
+            }}});
+        if (!selection || !row.isConnected) return;
+        $('[data-device]').value = selection.device;
+        $('[data-label]').value = selection.deviceInfo.alias || selection.device;
+        const revision = row.graphRevision = (row.graphRevision || 0) + 1;
+        row.setAttribute('data-loading','');
+        row.querySelector('[data-reading]').disabled = true;
+        this.applyLoggedReadings(row,selection.valueResult,selection.reading,revision);
       } catch (error) {
         $('[data-row-status]').textContent = `Device-Auswahl fehlgeschlagen: ${error.message || String(error)}`;
       }
@@ -984,23 +1007,32 @@ class FHEMCMSGraph extends HTMLElement {
     status.textContent = 'Geloggte Readings werden geladen …';
     try {
       const result = await this.services.logReadings(device, source);
-      if (!row.isConnected || revision !== row.graphRevision) return;
-      const names = result.readings;
-      const choices = { '': 'Reading wählen …' };
-      for (const reading of names) choices[reading] = reading;
-      select.replaceChildren(...options(choices, names.includes(selected) ? selected : ''));
-      status.textContent = names.length ? `Quelle: ${result.source === 'mixed' ? 'DbLog und FileLog' : SOURCES[result.source]}; ${names.length} Readings.`
-        : result.source === 'filelog'
-          ? 'Keine FileLog-Readings im untersuchten Zeitraum erkannt.'
-          : 'Keine Datenlogs für dieses Device in der gewählten Quelle.';
-      if (result.truncated) status.textContent += ' Die Logprüfung wurde begrenzt; die Liste kann unvollständig sein.';
-      if (result.warnings?.length) status.textContent += ` ${result.warnings.join(' ')}`;
-      if (selected && !names.includes(selected)) status.textContent += ` Das gespeicherte Reading ${selected} ist nicht verfügbar; bitte ein geloggtes Reading auswählen.`;
+      this.applyLoggedReadings(row,result,selected,revision);
     } catch (error) {
       if (!row.isConnected || revision !== row.graphRevision) return;
       select.replaceChildren(...options({'':'Reading wählen …'}, ''));
       status.textContent = `Logprüfung fehlgeschlagen: ${error.message || String(error)}`;
+      row.removeAttribute('data-loading');
+      select.disabled = false;
+      this.queuePreview();
     }
+  }
+
+  applyLoggedReadings(row,result,selected,revision) {
+    if (!row.isConnected || revision !== row.graphRevision) return;
+    const select = row.querySelector('[data-reading]');
+    const status = row.querySelector('[data-row-status]');
+    const names = result.readings;
+    const choices = { '': 'Reading wählen …' };
+    for (const reading of names) choices[reading] = reading;
+    select.replaceChildren(...options(choices,names.includes(selected) ? selected : ''));
+    status.textContent = names.length ? `Quelle: ${result.source === 'mixed' ? 'DbLog und FileLog' : SOURCES[result.source]}; ${names.length} Readings.`
+      : result.source === 'filelog'
+        ? 'Keine FileLog-Readings im untersuchten Zeitraum erkannt.'
+        : 'Keine Datenlogs für dieses Device in der gewählten Quelle.';
+    if (result.truncated) status.textContent += ' Die Logprüfung wurde begrenzt; die Liste kann unvollständig sein.';
+    if (result.warnings?.length) status.textContent += ` ${result.warnings.join(' ')}`;
+    if (selected && !names.includes(selected)) status.textContent += ` Das gespeicherte Reading ${selected} ist nicht verfügbar; bitte ein geloggtes Reading auswählen.`;
     if (revision === row.graphRevision) {
       row.removeAttribute('data-loading');
       select.disabled = false;

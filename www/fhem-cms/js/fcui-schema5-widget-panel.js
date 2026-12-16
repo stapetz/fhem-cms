@@ -44,10 +44,11 @@ const WIDGET_TYPES = [
     {device:'', reading:'', style:'bar', min:0, max:100, colorStart:'#0a84ff', colorEnd:'#30d158'}],
   ['fhem-light', 'Lichtsteuerung', 'lamp', 5, 6,
     { device: '', reading: '', on: '', off: '', onValue: 'on', offValue: 'off', controls: {} }],
-  ['fhem-select', 'Wert auswählen', 'q', 4, 4, { device: '', command: '', reading: '', mode: 'dropdown' }],
+  ['fhem-select', 'Wert-Optionsliste (set)', 'q', 4, 4, { device: '', command: '', reading: '', mode: 'dropdown' }],
   ['fhem-chart', 'Diagramm', 'g', 6, 10, { device: '', reading: '' }],
   ['fhem-graph', 'Graph', 'graph', 6, 10, {series: [], chartType:'line', aggregation:'last', range:'24h', granularity:'auto'}],
   ['fhem-calllist', 'Anrufliste', 'a', 6, 6, { device: '', limit: 5, columns: ['state', 'party', 'timestamp', 'duration'] }],
+  ['network-map', 'Netzwerkkarte', 'network', 8, 7, {subnet:'', routerDevice:'', routerRefreshMinutes:15}],
   ['fhem-container', 'Widget-Container', 'container', 6, 6, { title: '', showTitle: true }],
   ['fhem-solarflow', 'SolarFlow', 'f', 5, 14, { readings: {} }],
   ['fhem-solar-energy', 'Solar und Energiefluss', 'e', 12, 12, { readings: {}, sections: [] }],
@@ -57,6 +58,7 @@ const WIDGET_TYPES = [
     showAlertsBanner: true, showCurrentDetails: true, enableDetailPopup: true,
   } }],
   ['system-monitor', 'FHEM- und Systemstatus', 'system', 6, 8, { systemDevice: '' }],
+  ['battery-overview', 'Batterieübersicht', 'batteries', 6, 8, {layout:'tiles'}],
   ['text', 'Textbaustein', 'x', 6, 2, { html: '' }],
   ['fhem-link', 'LinkWidget', 'k', 4, 3, { links: [] }],
 ];
@@ -96,9 +98,10 @@ export class Schema5WidgetPanel {
   #showAllWidgets = false;
   #showAllChoice;
   #pickerAbort = new AbortController();
+  #widgetOptions;
 
   constructor({ root, controller, services, pageId, token, onClose, widgetId,
-    deviceFirst = false, addContainer = false, targetContainer, targetPosition, createElement = createWidgetElement }) {
+    deviceFirst = false, addContainer = false, targetContainer, targetPosition, widgetOptions = {}, createElement = createWidgetElement }) {
     if (!root || root.children.length || !controller || typeof controller.snapshot !== 'function'
       || !services || typeof onClose !== 'function' || typeof createElement !== 'function') {
       throw new Error('Dienste und leerer Container für Widget-Verwaltung erforderlich');
@@ -114,6 +117,7 @@ export class Schema5WidgetPanel {
     this.#page = pageId;
     this.#onClose = onClose;
     this.#createElement = createElement;
+    this.#widgetOptions = widgetOptions;
     this.#deviceFirst = deviceFirst && !widgetId;
     this.#addContainer = addContainer && !widgetId;
     if (targetContainer !== undefined) {
@@ -485,7 +489,8 @@ export class Schema5WidgetPanel {
         pinReadings?.destroy();
         this.#finish(session, outcome);
       });
-      const opening = item.openConfig({ isNew: action === 'create' });
+      const opening = item.openConfig({ isNew: action === 'create',
+        ...(widget.type === 'network-map' ? this.#widgetOptions : {}) });
       const opened = dialog.open;
       await opening;
       if (this.#closed || this.#session !== session) return;
@@ -504,18 +509,20 @@ export class Schema5WidgetPanel {
         subtitleInput.value = widget.subtitle || '';
         label.append(subtitleInput);
         const title = form.querySelector('[name="title"]')?.closest('label');
-        if (title) title.after(label);
+        const showTitle = form.querySelector('[name="showTitle"]')?.closest('label');
+        if (title) {
+          const anchor = showTitle?.parentElement === title.parentElement
+            && (title.compareDocumentPosition(showTitle) & Node.DOCUMENT_POSITION_FOLLOWING) ? showTitle : title;
+          anchor.after(label);
+        }
         else (form.querySelector('.config-group-fields') || form).prepend(label);
       }
-      if ((widget.type !== 'smart-card' || widget.variant === 'cover')
-        && !(widget.type === 'fhem-switch' && widget.variant === 'light')) {
-        try {
-          disposePreview = mountWidgetDialogPreview(item, widget, services, subtitleInput);
-        } catch (error) {
-          const warning = element('p', `Vorschau konnte nicht geöffnet werden: ${error.message || String(error)}`);
-          warning.setAttribute('role', 'alert');
-          dialog.append(warning);
-        }
+      try {
+        disposePreview = mountWidgetDialogPreview(item, widget, services, subtitleInput);
+      } catch (error) {
+        const warning = element('p', `Vorschau konnte nicht geöffnet werden: ${error.message || String(error)}`);
+        warning.setAttribute('role', 'alert');
+        dialog.append(warning);
       }
       const conditionRow = element('div');
       conditionRow.style.display = 'flex';

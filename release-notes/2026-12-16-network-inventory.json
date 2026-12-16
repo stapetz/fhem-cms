@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-16",
+  "version": "1.57.4-dev",
+  "title": "Netzwerkkarte: Anfangszustand und FRITZ-Info",
+  "changes": [
+    "Leere Scan-Tokens vor dem ersten Scan werden korrekt erkannt.",
+    "FRITZ-Information und Verknuepfung liegen hinter einem Info-Symbol."
+  ]
+}

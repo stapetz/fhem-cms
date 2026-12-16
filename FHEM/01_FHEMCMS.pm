@@ -17,15 +17,22 @@ use MIME::Base64 qw(decode_base64 encode_base64);
 use POSIX qw(strftime);
 use Time::HiRes ();
 use Time::Local ();
+use lib File::Spec->catdir(File::Basename::dirname(File::Spec->rel2abs(__FILE__)), 'lib');
+use FHEMCMS::NetworkHttpProbe;
 
 require File::Spec->catfile(File::Basename::dirname(File::Spec->rel2abs(__FILE__)), 'lib', 'FHEMCMS', 'Assets.pm');
 require File::Spec->catfile(File::Basename::dirname(File::Spec->rel2abs(__FILE__)), 'lib', 'FHEMCMS', 'Admin.pm');
 require File::Spec->catfile(File::Basename::dirname(File::Spec->rel2abs(__FILE__)), 'lib', 'FHEMCMS', 'Weather.pm');
 require File::Spec->catfile(File::Basename::dirname(File::Spec->rel2abs(__FILE__)), 'lib', 'FHEMCMS', 'LogIndex.pm');
 require File::Spec->catfile(File::Basename::dirname(File::Spec->rel2abs(__FILE__)), 'lib', 'FHEMCMS', 'LogIndexJobs.pm');
+require File::Spec->catfile(File::Basename::dirname(File::Spec->rel2abs(__FILE__)), 'lib', 'FHEMCMS', 'NetworkScan.pm');
+require File::Spec->catfile(File::Basename::dirname(File::Spec->rel2abs(__FILE__)), 'lib', 'FHEMCMS', 'NetworkOui.pm');
+require File::Spec->catfile(File::Basename::dirname(File::Spec->rel2abs(__FILE__)), 'lib', 'FHEMCMS', 'ServiceIcons.pm');
+require File::Spec->catfile(File::Basename::dirname(File::Spec->rel2abs(__FILE__)), 'lib', 'FHEMCMS', 'FTUI.pm');
+require File::Spec->catfile(File::Basename::dirname(File::Spec->rel2abs(__FILE__)), 'lib', 'FHEMCMS', 'FUIPImport.pm');
 require File::Spec->catfile(File::Basename::dirname(File::Spec->rel2abs(__FILE__)), 'lib', 'FHEMCMS', 'WidgetTree.pm');
 
-our $FHEMCMS_VERSION = '1.19.0';
+our $FHEMCMS_VERSION = '1.57.4-dev';
 our ($readingFnAttributes, $FW_ME);
 our (%attr, %data);
 our $FHEMCMS_MAX_CONFIG_BYTES = 1048576;
@@ -56,7 +63,7 @@ sub FHEMCMS_Initialize {
     $modHash->{SetFn} = 'FHEMCMS_Set';
     $modHash->{AttrFn} = 'FHEMCMS_Attr';
     $modHash->{FW_summaryFn} = 'FHEMCMS_Summary';
-    $modHash->{AttrList} = 'adminMenu:0,1 dbLog fileLog historySource:auto,dblog,filelog ' . ($readingFnAttributes // '');
+    $modHash->{AttrList} = 'adminMenu:0,1 allowExternalLookups:0,1 dbLog fileLog historySource:auto,dblog,filelog ' . ($readingFnAttributes // '');
     $data{FWEXT}{'/fhemcms-assets'}{FUNC} = 'FHEMCMS_AssetDownload';
     $data{FWEXT}{'/fhemcms-images'}{FUNC} = 'FHEMCMS_AssetImage';
     $data{FWEXT}{'/fhemcms-admin'}{FUNC} = 'FHEMCMS_AdminEndpoint';
@@ -66,6 +73,9 @@ sub FHEMCMS_Attr {
     my ($command, $name, $attribute, $value) = @_;
     return 'adminMenu erwartet 0 oder 1'
         if ($command eq 'set' && $attribute eq 'adminMenu'
+            && (!defined($value) || $value !~ /\A[01]\z/));
+    return 'allowExternalLookups erwartet 0 oder 1'
+        if ($command eq 'set' && $attribute eq 'allowExternalLookups'
             && (!defined($value) || $value !~ /\A[01]\z/));
     return undef;
 }
@@ -96,11 +106,6 @@ sub FHEMCMS_Define {
 
     my ($dataError, $dataDir, $created) = FHEMCMS_CreateDataDir($name);
     return $dataError if (defined($dataError));
-    if (FHEMCMS_UpgradePending($dataDir)) {
-        my (undef, $upgradeError) = FHEMCMS_FinishLayoutUpgrade($dataDir);
-        return $upgradeError if (defined($upgradeError));
-        Log3($name, 3, "FHEMCMS ($name): unterbrochene Layoutumstellung abgeschlossen");
-    }
     $error = FHEMCMS_EnsureConfig($name, $dataDir, $created);
     return $error if (defined($error));
 
@@ -116,6 +121,9 @@ sub FHEMCMS_Define {
 
 sub FHEMCMS_Undef {
     my ($hash) = @_;
+    FHEMCMS_NetworkScanCancel($hash);
+    FHEMCMS_NetworkOuiCancel($hash);
+    FHEMCMS_ServiceIconCancel($hash);
     if (defined(&RemoveInternalTimer) && !grep {
         $_ ne ($hash->{NAME} // '') && ref($main::defs{$_}) eq 'HASH'
             && ($main::defs{$_}{TYPE} // '') eq 'FHEMCMS'
@@ -154,6 +162,21 @@ sub FHEMCMS_Get {
         return 'systemlogs erwartet keine Parameter' if (@args);
         return FHEMCMS_SystemLogs($name);
     }
+    if ($cmd eq 'ftuisources') {
+        return 'ftuisources erwartet optional ein Verzeichnis unter www oder device <name>'
+            if (@args > 2 || (@args == 2 && $args[0] ne 'device'));
+        return 'Ungueltiges Device' if (!FHEMCMS_ValidName($name));
+        return FHEMCMS_FtuiSources(@args);
+    }
+    if ($cmd eq 'ftuidevices') {
+        return 'ftuidevices erwartet keine Parameter' if (@args);
+        return 'Ungueltiges Device' if (!FHEMCMS_ValidName($name));
+        return FHEMCMS_FtuiDevices();
+    }
+    if ($cmd eq 'fuipmigration') {
+        return 'fuipmigration erwartet ein FUIP-Device' if (@args != 1);
+        return FHEMCMS_FuipMigration($args[0]);
+    }
 
     if ($cmd eq 'history') {
         return 'history erwartet <device> <reading> [Zeitraum] [auto|raw|15m|1h|1d|1w|1mo|1y] [auto|dblog|filelog]'
@@ -174,6 +197,15 @@ sub FHEMCMS_Get {
         return $basePath . '/fhem-cms/' . $name . '/index.html';
     }
 
+    if ($cmd eq 'networkmap') {
+        return 'networkmap erwartet keine Parameter' if (@args);
+        return FHEMCMS_NetworkMapGet($name);
+    }
+    if ($cmd eq 'serviceicons') {
+        return 'serviceicons erwartet keine Parameter' if (@args);
+        return FHEMCMS_ServiceIconsGet($name);
+    }
+
     if ($cmd eq 'layoutformat') {
         return 'layoutformat erwartet keine Parameter' if (@args);
         return 'Ungueltiges Device' if (!FHEMCMS_ValidName($name));
@@ -188,33 +220,6 @@ sub FHEMCMS_Get {
             adminMenuEnabled => ($main::attr{$name}{adminMenu} // '0') eq '1'
                 ? JSON::PP::true : JSON::PP::false,
         });
-    }
-
-    if ($cmd eq 'migrationstate') {
-        return 'migrationstate erwartet keine Parameter' if (@args);
-        return 'Ungueltiges Device' if (!FHEMCMS_ValidName($name));
-        my ($error, $dataDir) = FHEMCMS_CreateDataDir($name, 1);
-        return $error if (defined($error));
-        my (undef, $source, $readError) = FHEMCMS_ReadMigrationSource($dataDir);
-        return $readError if (defined($readError));
-        return JSON::PP->new->utf8->canonical->encode($source);
-    }
-
-    if ($cmd eq 'migrationpreview') {
-        return 'migrationpreview erwartet genau einen Base64-Parameter' if (@args != 1);
-        return 'Ungueltiges Device' if (!FHEMCMS_ValidName($name));
-        return 'Migrationsplan ist nicht Base64-kodiert' if (!defined($args[0]) || ref($args[0]));
-        return 'Migrationsplan ist zu gross' if (length($args[0]) > 2 * $FHEMCMS_MAX_CONFIG_BYTES);
-        return 'Migrationsplan ist nicht Base64-kodiert' if ($args[0] !~ /\A[A-Za-z0-9+\/]+={0,2}\z/);
-        my $decoded = decode_base64($args[0]);
-        return 'Migrationsplan ist zu gross' if (length($decoded) > $FHEMCMS_MAX_CONFIG_BYTES);
-        my $plan = eval { JSON::PP->new->utf8->decode($decoded) };
-        return 'Migrationsplan ist kein gueltiges JSON' if ($@ || !defined($plan));
-        my ($error, $dataDir) = FHEMCMS_CreateDataDir($name, 1);
-        return $error if (defined($error));
-        my ($candidate, $token, $previewError, $source) = FHEMCMS_PreviewLayoutMigration($dataDir, $plan);
-        return $previewError if (defined($previewError));
-        return JSON::PP->new->utf8->canonical->encode({config => $candidate, source => $source, token => $token});
     }
 
     if ($cmd eq 'version5state' || $cmd eq 'version6state') {
@@ -237,8 +242,8 @@ sub FHEMCMS_Get {
         return JSON::PP->new->utf8->canonical->encode({items => $blueprints, token => $token});
     }
 
-    if ($cmd eq 'migrationbackups') {
-        return 'migrationbackups erwartet keine Parameter' if (@args);
+    if ($cmd eq 'restorebackups') {
+        return 'restorebackups erwartet keine Parameter' if (@args);
         return 'Ungueltiges Device' if (!FHEMCMS_ValidName($name));
         my ($error, $dataDir) = FHEMCMS_CreateDataDir($name, 1);
         return $error if (defined($error));
@@ -248,13 +253,13 @@ sub FHEMCMS_Get {
         return JSON::PP->new->utf8->canonical->encode(\@backups);
     }
 
-    if ($cmd eq 'migrationrestorepreview') {
-        return 'migrationrestorepreview erwartet genau einen Backup-Namen' if (@args != 1);
+    if ($cmd eq 'restorereview') {
+        return 'restorereview erwartet genau einen Backup-Namen' if (@args != 1);
         return 'Ungueltiges Device' if (!FHEMCMS_ValidName($name));
         my ($error, $dataDir) = FHEMCMS_CreateDataDir($name, 1);
         return $error if (defined($error));
         my ($backupBytes, $token, $previewError, $liveBytes) =
-            FHEMCMS_PreviewMigrationRestore($dataDir, $args[0]);
+            FHEMCMS_PreviewBackupRestore($dataDir, $args[0]);
         return $previewError if (defined($previewError));
         my $json = JSON::PP->new->utf8->canonical;
         return $json->encode({
@@ -306,7 +311,7 @@ sub FHEMCMS_Get {
         return JSON::PP->new->utf8->encode([FHEMCMS_ListIcons()]);
     }
 
-    return 'Unknown argument ' . $cmd . ', choose one of url:noArg config:noArg draft:noArg status:noArg backups:noArg media:noArg assets:noArg icons:noArg logreadings logdevices systemlogs:noArg history weather weathergeocode weatherdevices:noArg weatherstations weathertemperature layoutformat:noArg migrationstate:noArg migrationpreview migrationbackups:noArg migrationrestorepreview version5state:noArg version6state:noArg version5blueprints:noArg';
+    return 'Unknown argument ' . $cmd . ', choose one of url:noArg networkmap:noArg serviceicons:noArg config:noArg draft:noArg status:noArg backups:noArg media:noArg assets:noArg icons:noArg logreadings logdevices systemlogs:noArg ftuisources ftuidevices:noArg fuipmigration history weather weathergeocode weatherdevices:noArg weatherstations weathertemperature layoutformat:noArg restorebackups:noArg restorereview version5state:noArg version6state:noArg version5blueprints:noArg';
 }
 
 # Abgelehnte Schreibbefehle werden mit Befehl und Fehlertext protokolliert, nie mit den uebergebenen Inhalten.
@@ -314,10 +319,7 @@ sub FHEMCMS_Set {
     my ($hash, $name, $cmd, @args) = @_;
     my $result = FHEMCMS_SetCommand($hash, $name, $cmd, @args);
     if (defined($result) && length($result) && defined($cmd)
-        && $cmd =~ /\A(?:config|draft|restore|publish|discard|media|magicmedia|magicmediacleanup|magicmediarelease|purge|rebuild|version[56]draft|version5blueprints|migrationcommit|layoutupgrade)\z/
-        && !($cmd eq 'layoutupgrade' && $result =~ /\A\{.*"schemaVersion":5\}\z/)
-        && !($cmd eq 'migrationcommit'
-            && $result =~ /\A\{"backup":"config\.json\.\d{8}-\d{6}(?:-\d+)?\.bak"\}\z/)
+        && $cmd =~ /\A(?:config|draft|restore|restorecommit|publish|discard|media|magicmedia|magicmediacleanup|magicmediarelease|purge|rebuild|scanNetwork|updateNetworkDevice|probeNetworkServices|updateOuiDb|cacheServiceIcons|version[56]draft|version5blueprints)\z/
         && !($cmd eq 'version5blueprints' && $result =~ /\A\{"token":"[0-9a-f]{64}"\}\z/)) {
         my $reason = substr($result, 0, 200);
         $reason =~ s/[\x00-\x1f\x7f]/ /g;
@@ -329,6 +331,31 @@ sub FHEMCMS_Set {
 sub FHEMCMS_SetCommand {
     my ($hash, $name, $cmd, @args) = @_;
     $cmd //= '';
+
+    if ($cmd eq 'scanNetwork') {
+        return 'scanNetwork erwartet live|draft und eine Widget-ID' if (@args != 2);
+        return FHEMCMS_NetworkScanStart($hash, $name, @args);
+    }
+
+    if ($cmd eq 'updateNetworkDevice') {
+        return 'updateNetworkDevice erwartet einen kodierten Datensatz' if (@args != 1);
+        return FHEMCMS_NetworkMapUpdate($name, $args[0]);
+    }
+
+    if ($cmd eq 'probeNetworkServices') {
+        return 'probeNetworkServices erwartet einen kodierten Datensatz' if (@args != 1);
+        return FHEMCMS_NetworkProbeStart($hash, $name, $args[0]);
+    }
+
+    if ($cmd eq 'updateOuiDb') {
+        return 'updateOuiDb erwartet keine Parameter' if (@args);
+        return FHEMCMS_NetworkOuiUpdateStart($hash, $name);
+    }
+
+    if ($cmd eq 'cacheServiceIcons') {
+        return 'cacheServiceIcons erwartet eine kommagetrennte Liste von Icon-Kennungen' if (@args != 1);
+        return FHEMCMS_ServiceIconsFetch($name, $args[0]);
+    }
 
     if ($cmd eq 'purge') {
         return 'purge erwartet den Device-Namen als Bestaetigung' if (@args != 1);
@@ -344,20 +371,6 @@ sub FHEMCMS_SetCommand {
 
     return 'Die Daten dieses Devices wurden geloescht; bitte das Device loeschen oder FHEM neu starten'
         if (defined($name) && $FHEMCMS_PURGED{$name});
-
-    if ($cmd eq 'layoutupgrade') {
-        return 'layoutupgrade erwartet keine Parameter' if (@args);
-        return 'Ungueltiges Device' if (!FHEMCMS_ValidName($name));
-        my ($error, $dataDir) = FHEMCMS_CreateDataDir($name, 1);
-        return $error if (defined($error));
-        my ($result, $upgradeError) = FHEMCMS_UpgradeLayout($dataDir);
-        return $upgradeError if (defined($upgradeError));
-        my $backups = defined($result->{backup}) ? "Live-Sicherung: $result->{backup}"
-            : 'Schema 5 bereits aktiv';
-        $backups .= "; Entwurfssicherung: $result->{draftBackup}" if (defined($result->{draftBackup}));
-        Log3($name, 3, "FHEMCMS ($name): $backups; Live und Entwurf getrennt erhalten");
-        return JSON::PP->new->utf8->canonical->encode($result);
-    }
 
     if ($cmd eq 'version5blueprints') {
         return 'version5blueprints erwartet Zustandskennung und Base64-Daten' if (@args != 2);
@@ -383,15 +396,23 @@ sub FHEMCMS_SetCommand {
         return JSON::PP->new->utf8->canonical->encode({token => sha256_hex($bytes)});
     }
 
-    if ($cmd eq 'version5draft' || $cmd eq 'version6draft' || $cmd eq 'migrationcommit') {
+    if ($cmd eq 'restorecommit') {
+        return 'restorecommit erwartet Zustandskennung und Backup-Namen' if (@args != 2);
+        return 'Ungueltiges Device' if (!FHEMCMS_ValidName($name));
+        my ($error, $dataDir) = FHEMCMS_CreateDataDir($name, 1);
+        return $error if (defined($error));
+        my ($backup, $restoreError) = FHEMCMS_RestoreCommand($dataDir, @args);
+        return $restoreError if (defined($restoreError));
+        return JSON::PP->new->utf8->canonical->encode({backup => $backup});
+    }
+
+    if ($cmd eq 'version5draft' || $cmd eq 'version6draft') {
         return 'Ungueltiges Device' if (!FHEMCMS_ValidName($name));
         my ($error, $dataDir) = FHEMCMS_CreateDataDir($name, 1);
         return $error if (defined($error));
         return FHEMCMS_Version5DraftCommand($dataDir, @args) if ($cmd eq 'version5draft');
         return FHEMCMS_LayoutDraftCommand($dataDir, 1, @args) if ($cmd eq 'version6draft');
-        my ($backup, $migrationError) = FHEMCMS_MigrationCommand($dataDir, @args);
-        return $migrationError if (defined($migrationError));
-        return JSON::PP->new->utf8->canonical->encode({backup => $backup});
+        return FHEMCMS_LayoutDraftCommand($dataDir, 1, @args);
     }
 
     if ($cmd eq 'assets') {
@@ -501,7 +522,7 @@ sub FHEMCMS_SetUsage {
         splice(@backups, $FHEMCMS_USAGE_BACKUPS) if (@backups > $FHEMCMS_USAGE_BACKUPS);
     }
     my $restore = @backups ? 'restore:' . join(',', @backups) : 'restore';
-    return "config draft publish:noArg discard:noArg $restore rebuild:noArg media purge layoutupgrade:noArg version5blueprints";
+    return "config draft publish:noArg discard:noArg $restore rebuild:noArg media purge scanNetwork:live,draft updateNetworkDevice probeNetworkServices updateOuiDb:noArg cacheServiceIcons version5blueprints";
 }
 
 sub FHEMCMS_Summary {
@@ -1088,7 +1109,7 @@ sub FHEMCMS_ValidateConfig {
                 : ();
             my %seenItem;
             for my $item (@{$items}) {
-                $err = $exact->($item, 'Navigationseintrag', ['page'], ['label', 'width', 'height', 'hidden']);
+                $err = $exact->($item, 'Navigationseintrag', ['page'], ['label', 'width', 'height', 'hidden', 'icon', 'display']);
                 return $err if ($err);
                 return 'Navigationseintrag verweist auf eine unbekannte Seite'
                     if (ref($item->{page}) || !defined($item->{page}) || !$known{$item->{page}});
@@ -1097,6 +1118,13 @@ sub FHEMCMS_ValidateConfig {
                     if (exists($item->{label}) && (ref($item->{label}) || !defined($item->{label})
                         || length($item->{label}) < 1 || length($item->{label}) > 64
                         || $item->{label} =~ /[\x00-\x1f\x7f]/));
+                return 'Ungueltiges Navigationsicon'
+                    if (exists($item->{icon}) && (ref($item->{icon}) || !defined($item->{icon})
+                        || $item->{icon} !~ $FHEMCMS_ICON_NAME));
+                return 'Ungueltige Navigationsanzeige'
+                    if (exists($item->{display}) && (ref($item->{display}) || !defined($item->{display})
+                        || $item->{display} !~ /\A(?:text|icon|both)\z/
+                        || ($item->{display} ne 'text' && !exists($item->{icon}))));
                 return 'Ungueltige Breite'
                     if (exists($item->{width}) && !$isInt->($item->{width}, 40, 600));
                 return 'Ungueltige Hoehe'
@@ -1149,7 +1177,7 @@ sub FHEMCMS_ValidateConfig {
         }
         return 'Ungueltiges Hintergrundbild'
             if (exists($page->{background}) && (ref($page->{background}) || !defined($page->{background})
-                || $page->{background} !~ m{\Amedia/[0-9a-f]{32}\.(?:png|jpg|gif|webp)\z}));
+                || $page->{background} !~ m{\Amedia/[0-9a-f]{32}\.(?:png|jpg|gif|webp|svg)\z}));
         return 'Ungueltige Seiten-ID'
             if (ref($page->{id}) || !defined($page->{id}) || $page->{id} !~ $id);
         return "Doppelte Seiten-ID '$page->{id}'" if ($pageIds{$page->{id}}++);
@@ -1220,11 +1248,26 @@ sub FHEMCMS_ValidateConfig {
                             || $widget->{type} eq 'fhem-solar-energy' || $widget->{type} eq 'fhem-volvoconnect'
                             || $widget->{type} eq 'weather' || $widget->{type} eq 'fhem-graph'
                             || $widget->{type} eq 'system-monitor' || $widget->{type} eq 'smart-card' || $widget->{type} eq 'fhem-gauge'
+                            || $widget->{type} eq 'battery-overview' || $widget->{type} eq 'reading-group'
                             || $widget->{type} eq 'fhem-light' || $widget->{type} eq 'fhem-slideshow'
+                            || $widget->{type} eq 'network-map'
                             || ($widgetTree && $widget->{type} eq 'fhem-container')))));
 
             if ($widget->{type} eq 'fhem-container') {
                 $err = $widgetExact->($widget, 'Widget', ['id', 'type', 'grid'], ['title', 'showTitle']);
+            } elsif ($widget->{type} eq 'network-map') {
+                $err = $widgetExact->($widget, 'Widget', ['id', 'type', 'grid'],
+                    ['title', 'showTitle', 'subnet', 'routerDevice', 'routerRefreshMinutes']);
+                return 'Ungueltiger Netzwerk-Scanbereich'
+                    if (exists($widget->{subnet}) && (!defined($widget->{subnet}) || ref($widget->{subnet})
+                        || ($widget->{subnet} ne '' && defined(FHEMCMS_NetworkSubnetError($widget->{subnet})))));
+                return 'Ungueltiges FritzSmart-Device'
+                    if (exists($widget->{routerDevice}) && (!defined($widget->{routerDevice})
+                        || ref($widget->{routerDevice}) || ($widget->{routerDevice} ne ''
+                            && !FHEMCMS_ValidName($widget->{routerDevice}))));
+                return 'Ungueltiges Mesh-Aktualisierungsintervall'
+                    if (exists($widget->{routerRefreshMinutes}) && (ref($widget->{routerRefreshMinutes})
+                        || $widget->{routerRefreshMinutes} !~ /\A(?:5|15|30|60)\z/));
             } elsif ($widget->{type} eq 'text') {
                 my $body = exists($widget->{html}) ? 'html' : 'markdown';
                 $err = $widgetExact->($widget, 'Widget', ['id', 'type', $body, 'grid'], ['title', 'showTitle']);
@@ -1238,14 +1281,20 @@ sub FHEMCMS_ValidateConfig {
                 $err = $widgetExact->($widget, 'Widget',
                     [qw(id type device reading style min max colorStart colorEnd grid)], ['title', 'showTitle', 'unit']);
             } elsif ($widget->{type} eq 'smart-card') {
-                $err = $widgetExact->($widget, 'Widget', ['id', 'type', 'variant', 'device', 'reading', 'grid'], ['title', 'subtitle', 'showTitle', 'showStatusText', 'unit', 'icon', 'openValue', 'closedValue', 'humidityReading']);
+                if (defined($widget->{variant}) && !ref($widget->{variant}) && $widget->{variant} eq 'cover') {
+                    $err = $widgetExact->($widget, 'Widget',
+                        [qw(id type variant device reading positionCommand upCommand stopCommand downCommand grid)],
+                        ['title', 'subtitle', 'showTitle', 'icon']);
+                } else {
+                    $err = $widgetExact->($widget, 'Widget', ['id', 'type', 'variant', 'device', 'reading', 'grid'], ['title', 'subtitle', 'showTitle', 'showStatusText', 'unit', 'icon', 'openValue', 'closedValue', 'humidityReading']);
+                }
             } elsif ($widget->{type} eq 'fhem-switch') {
                 $err = $widgetExact->($widget, 'Widget', ['id', 'type', 'device', 'reading', 'on', 'off', 'grid'],
                     ['title', 'subtitle', 'showTitle', 'icon', 'iconOff', 'label', 'showLabel', 'variant']);
             } elsif ($widget->{type} eq 'fhem-light') {
                 $err = $widgetExact->($widget, 'Widget',
                     ['id', 'type', 'device', 'reading', 'on', 'off', 'onValue', 'offValue', 'controls', 'grid'],
-                    ['title', 'showTitle']);
+                    ['title', 'subtitle', 'showTitle', 'presets']);
             } elsif ($widget->{type} eq 'fhem-button') {
                 $err = $widgetExact->($widget, 'Widget', ['id', 'type', 'device', 'command', 'grid'],
                     ['title', 'showTitle', 'label', 'icon', 'showLabel']);
@@ -1260,6 +1309,29 @@ sub FHEMCMS_ValidateConfig {
                 $err = $widgetExact->($widget, 'Widget', ['id', 'type', 'config', 'grid'], []);
             } elsif ($widget->{type} eq 'system-monitor') {
                 $err = $widgetExact->($widget, 'Widget', ['id', 'type', 'systemDevice', 'grid'], ['title', 'showTitle', 'hiddenMetrics', 'metricMappings']);
+            } elsif ($widget->{type} eq 'battery-overview') {
+                $err = $widgetExact->($widget, 'Widget', ['id', 'type', 'grid'],
+                    ['title', 'showTitle', 'layout', 'decimals', 'hiddenItems']);
+                return 'Ungueltige Batterieansicht' if (exists($widget->{layout})
+                    && (!defined($widget->{layout}) || ref($widget->{layout}) || $widget->{layout} !~ /\A(?:table|tiles)\z/));
+                return 'Ungueltige Nachkommastellen' if (exists($widget->{decimals})
+                    && (!defined($widget->{decimals}) || ref($widget->{decimals})
+                        || $scalarJson->encode($widget->{decimals}) !~ /\A[0-3]\z/));
+                if (exists($widget->{hiddenItems})) {
+                    return 'Ungueltige ausgeblendete Batterien'
+                        if (ref($widget->{hiddenItems}) ne 'ARRAY' || @{$widget->{hiddenItems}} > 1000);
+                    my %seen;
+                    for my $item (@{$widget->{hiddenItems}}) {
+                        my $itemError = $exact->($item, 'Batterie-Ausblendregel', [qw(device reading)], []);
+                        return $itemError if (defined($itemError));
+                        return 'Ungueltige ausgeblendete Batterie'
+                            if (!$isName->($item->{device}) || !defined($item->{reading}) || ref($item->{reading})
+                                || $item->{reading} ne '' || $seen{$item->{device}}++);
+                    }
+                }
+            } elsif ($widget->{type} eq 'reading-group') {
+                $err = $widgetExact->($widget, 'Widget', ['id', 'type', 'topic', 'layout', 'showGraphs', 'grid'],
+                    ['title', 'showTitle', 'hiddenItems', 'groupName', 'showSwitches', 'showRoom', 'showReadingNames', 'decimals']);
             } elsif ($widget->{type} eq 'fhem-icon') {
                 $err = $widgetExact->($widget, 'Widget', ['id', 'type', 'device', 'reading', 'states', 'grid'], ['title', 'showTitle']);
             } elsif ($widget->{type} eq 'fhem-table') {
@@ -1284,12 +1356,13 @@ sub FHEMCMS_ValidateConfig {
                 $err = $widgetExact->($widget, 'Widget', ['id', 'type', 'readings', 'grid'],
                     ['title', 'showTitle', 'device', 'unit', 'powerUnits', 'gridSign', 'batterySign', 'invertGrid', 'invertBattery', 'threshold', 'deriveHome']);
             } elsif ($widget->{type} eq 'fhem-slider') {
-                $err = $widgetExact->($widget, 'Widget', ['id', 'type', 'device', 'command', 'reading', 'grid'], ['title', 'showTitle']);
+                $err = $widgetExact->($widget, 'Widget', ['id', 'type', 'device', 'command', 'reading', 'grid'], ['title', 'showTitle', 'range']);
             } elsif ($widget->{type} eq 'fhem-select') {
                 $err = $widgetExact->($widget, 'Widget', ['id', 'type', 'device', 'command', 'reading', 'mode', 'grid'],
                     ['title', 'showTitle', 'labels']);
             } else {
-                $err = $widgetExact->($widget, 'Widget', ['id', 'type', 'device', 'grid', 'readings'], ['title', 'showTitle', 'targetCommand']);
+                $err = $widgetExact->($widget, 'Widget', ['id', 'type', 'device', 'grid', 'readings'],
+                    ['title', 'showTitle', 'targetCommand', 'targetDevice', 'targetRange', 'modeCommand', 'modeDevice', 'readingDevices', 'valveLabels', 'valveOrder']);
             }
             return $err if ($err);
 
@@ -1420,9 +1493,42 @@ sub FHEMCMS_ValidateConfig {
                         if (ref($widget->{hiddenMetrics}) ne 'ARRAY' || @{$widget->{hiddenMetrics}} > 21
                            || grep { !defined($_) || ref($_) || !$allowed{$_} || $seen{$_}++ } @{$widget->{hiddenMetrics}});
                 }
-            } elsif ($widget->{type} ne 'fhem-clock' && $widget->{type} ne 'fhem-slideshow' && $widget->{type} ne 'fhem-table' && $widget->{type} ne 'fhem-solar-energy'
+            } elsif ($widget->{type} eq 'reading-group') {
+                return 'Ungueltiges Gruppenthema' if (!defined($widget->{topic}) || ref($widget->{topic})
+                    || $widget->{topic} !~ /\A(?:temperature|solar|switches|lights|fhem-group)\z/);
+                return 'Ungueltige Gruppendarstellung' if (!defined($widget->{layout}) || ref($widget->{layout})
+                    || $widget->{layout} !~ /\A(?:table|tiles)\z/);
+                return 'Ungueltige Verlaufsauswahl' if (!$isBool->($widget->{showGraphs}));
+                return 'Ungueltige Schalterauswahl' if (exists($widget->{showSwitches}) && !$isBool->($widget->{showSwitches}));
+                return 'Ungueltige Raumauswahl' if (exists($widget->{showRoom}) && !$isBool->($widget->{showRoom}));
+                return 'Ungueltige Reading-Namensauswahl' if (exists($widget->{showReadingNames}) && !$isBool->($widget->{showReadingNames}));
+                return 'Ungueltige Nachkommastellen' if (exists($widget->{decimals})
+                    && (!defined($widget->{decimals}) || ref($widget->{decimals})
+                        || $scalarJson->encode($widget->{decimals}) !~ /\A[0-3]\z/));
+                if ($widget->{topic} eq 'fhem-group') {
+                    return 'Ungueltige FHEM-Gruppe' if (!defined($widget->{groupName}) || ref($widget->{groupName})
+                        || $widget->{groupName} !~ /\A[^\x00-\x1f\x7f]{1,64}\z/);
+                } elsif (exists($widget->{groupName})) {
+                    return 'Ungueltige FHEM-Gruppe' if (!defined($widget->{groupName}) || ref($widget->{groupName})
+                        || $widget->{groupName} ne '');
+                }
+                if (exists($widget->{hiddenItems})) {
+                    return 'Ungueltige ausgeblendete Gruppenwerte'
+                        if (ref($widget->{hiddenItems}) ne 'ARRAY' || @{$widget->{hiddenItems}} > 1000);
+                    my %seen;
+                    for my $item (@{$widget->{hiddenItems}}) {
+                        my $itemError = $exact->($item, 'Ausblendregel', [qw(device reading)], []);
+                        return $itemError if (defined($itemError));
+                        return 'Ungueltige ausgeblendete Gruppe'
+                            if (!$isName->($item->{device}) || !defined($item->{reading}) || ref($item->{reading})
+                                || ($item->{reading} ne '' && !$isName->($item->{reading}))
+                                || $seen{$item->{device} . "\0" . $item->{reading}}++);
+                    }
+                }
+            } elsif ($widget->{type} ne 'battery-overview' && $widget->{type} ne 'fhem-clock' && $widget->{type} ne 'fhem-slideshow' && $widget->{type} ne 'fhem-table' && $widget->{type} ne 'fhem-solar-energy'
                 && $widget->{type} ne 'fhem-graph'
                 && $widget->{type} ne 'fhem-container'
+                && $widget->{type} ne 'network-map'
                 && !($widget->{type} eq 'fhem-solarflow' && !exists($widget->{device}))) {
                 return 'Ungueltiger Wert fuer device' if (!$isName->($widget->{device}));
             }
@@ -1437,7 +1543,9 @@ sub FHEMCMS_ValidateConfig {
                             || $widget->{label} =~ /[\x00-\x1f\x7f]/));
             }
             if ($widget->{type} eq 'text' || $widget->{type} eq 'fhem-html' || $widget->{type} eq 'fhem-link'
-                || $widget->{type} eq 'weather' || $widget->{type} eq 'system-monitor') {
+                || $widget->{type} eq 'weather' || $widget->{type} eq 'system-monitor'
+                || $widget->{type} eq 'battery-overview' || $widget->{type} eq 'reading-group'
+                || $widget->{type} eq 'network-map') {
                 # keine weiteren Felder
             } elsif ($widget->{type} eq 'fhem-button') {
                 return 'Ungueltiger Wert fuer command' if (!$isName->($widget->{command}));
@@ -1483,7 +1591,14 @@ sub FHEMCMS_ValidateConfig {
             } elsif ($widget->{type} eq 'fhem-value' || $widget->{type} eq 'smart-card') {
                 return 'Ungueltige Smart-Card-Variante'
                     if ($widget->{type} eq 'smart-card' && (!defined($widget->{variant}) || ref($widget->{variant})
-                        || $widget->{variant} !~ /\A(?:sensor|contact|battery|climate|device-status)\z/));
+                        || $widget->{variant} !~ /\A(?:sensor|contact|battery|climate|device-status|cover)\z/));
+                if ($widget->{type} eq 'smart-card' && $widget->{variant} eq 'cover') {
+                    my %commands;
+                    for my $field (qw(positionCommand upCommand stopCommand downCommand)) {
+                        return "Ungueltiger Wert fuer $field" if (!$isName->($widget->{$field}));
+                        return 'Beschattungsbefehle muessen verschieden sein' if ($commands{$widget->{$field}}++);
+                    }
+                }
                 return 'Ungueltiger Wert fuer showStatusText'
                     if (exists($widget->{showStatusText}) && ($widget->{type} ne 'smart-card'
                         || $widget->{variant} !~ /\A(?:contact|battery|device-status)\z/
@@ -1681,6 +1796,20 @@ sub FHEMCMS_ValidateConfig {
                 for my $field ('command', 'reading') {
                     return "Ungueltiger Wert fuer $field" if (!$isName->($widget->{$field}));
                 }
+                if (exists($widget->{range})) {
+                    my $range = $widget->{range};
+                    $err = $exact->($range, 'Slider-Bereich', [qw(min max step)], []);
+                    return $err if ($err);
+                    for my $field (qw(min max step)) {
+                        return 'Ungueltiger Slider-Bereich'
+                            if (!defined($range->{$field}) || ref($range->{$field})
+                                || $scalarJson->encode($range->{$field}) !~ /\A-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?\z/
+                                || abs($range->{$field}) > 1000000000);
+                    }
+                    return 'Ungueltiger Slider-Bereich'
+                        if ($range->{step} <= 0 || $range->{max} <= $range->{min}
+                            || ($range->{max} - $range->{min}) / $range->{step} > 10000);
+                }
             } elsif ($widget->{type} eq 'fhem-light') {
                 for my $field ('reading', 'on', 'off') {
                     return "Ungueltiger Wert fuer $field" if (!$isName->($widget->{$field}));
@@ -1706,6 +1835,43 @@ sub FHEMCMS_ValidateConfig {
                     for my $field (qw(reading command)) {
                         return "Ungueltiger Wert fuer controls.$feature.$field"
                             if (!$isName->($controls->{$feature}{$field}));
+                    }
+                }
+                if (exists $widget->{presets}) {
+                    return 'Ungueltige Lichtpresets' if (ref($widget->{presets}) ne 'ARRAY');
+                    return 'Zu viele Lichtpresets' if (@{$widget->{presets}} > 32);
+                    my %presetIds;
+                    for my $preset (@{$widget->{presets}}) {
+                        return 'Ungueltiges Lichtpreset' if (ref($preset) ne 'HASH');
+                        return 'Ungueltige Lichtpreset-ID' if (!$isName->($preset->{id}));
+                        return 'Doppelte Lichtpreset-ID' if ($presetIds{$preset->{id}}++);
+                        for my $key (keys %{$preset}) {
+                            return 'Unbekanntes Lichtpreset-Feld'
+                                if ($key !~ /\A(?:id|label|icon|on|brightness|rgb|colorTemp)\z/);
+                        }
+                        return 'Ungueltiger Lichtpreset-Titel'
+                            if (!defined($preset->{label}) || ref($preset->{label})
+                                || length($preset->{label}) < 1 || length($preset->{label}) > 64
+                                || $preset->{label} =~ /[\x00-\x1f\x7f]/);
+                        return 'Ungueltige Lichtpreset-Farbe'
+                            if (exists $preset->{rgb} && (ref($preset->{rgb})
+                                || $preset->{rgb} !~ /\A#?[0-9A-Fa-f]{6}\z/));
+                        for my $field ('brightness', 'colorTemp') {
+                            if (exists $preset->{$field}) {
+                                return "Ungueltiger Lichtpreset-Wert fuer $field"
+                                    if (ref($preset->{$field}) || $preset->{$field} !~ /\A(?:\d+(?:\.\d*)?|\.\d+)\z/
+                                        || $preset->{$field} < 0);
+                            }
+                        }
+                        if (exists $preset->{on}) {
+                            my $onRef = ref($preset->{on});
+                            return 'Ungueltiger Lichtpreset-Status'
+                                if ($onRef ne 'JSON::PP::Boolean' && $onRef ne '');
+                        }
+                        if (exists $preset->{icon}) {
+                            return 'Ungueltiges Lichtpreset-Icon'
+                                if (ref($preset->{icon}) || $preset->{icon} !~ /\A[A-Za-z0-9_.-]{1,64}\z/);
+                        }
                     }
                 }
             } elsif ($widget->{type} eq 'fhem-select') {
@@ -1899,12 +2065,64 @@ sub FHEMCMS_ValidateConfig {
                             || length($widget->{title}) > 64 || $widget->{title} =~ /[\x00-\x1f\x7f]/));
                 return 'Ungueltiger Solltemperatur-Befehl'
                     if (exists($widget->{targetCommand}) && !$isName->($widget->{targetCommand}));
+                return 'Ungueltiges Solltemperatur-Device'
+                    if (exists($widget->{targetDevice}) && !$isName->($widget->{targetDevice}));
+                return 'Ungueltiges Betriebsart-Device'
+                    if (exists($widget->{modeDevice}) && !$isName->($widget->{modeDevice}));
+                return 'Ungueltiger Betriebsart-Befehl'
+                    if (exists($widget->{modeCommand}) && !$isName->($widget->{modeCommand}));
+                if (exists($widget->{targetRange})) {
+                    my $range = $widget->{targetRange};
+                    $err = $exact->($range, 'Solltemperaturbereich', [qw(min max step)], []);
+                    return $err if ($err);
+                    for my $field (qw(min max step)) {
+                        return 'Ungueltiger Solltemperaturbereich'
+                            if (!defined($range->{$field}) || ref($range->{$field})
+                                || $scalarJson->encode($range->{$field}) !~ /\A-?(?:0|[1-9][0-9]*)(?:\.[0-9])?\z/
+                                || abs($range->{$field}) > 999);
+                    }
+                    return 'Ungueltiger Solltemperaturbereich'
+                        if ($range->{step} <= 0 || $range->{max} <= $range->{min}
+                            || ($range->{max} - $range->{min}) / $range->{step} > 10000);
+                }
+                my @valve_fields = map { $_ == 1 ? 'valve' : "valve$_" } (1 .. 20);
                 $err = $exact->($widget->{readings}, 'readings', ['actual', 'target'],
-                    ['valve', 'mode', 'battery']);
+                    [@valve_fields, 'mode', 'battery', 'humidity']);
                 return $err if ($err);
                 for my $field (keys %{$widget->{readings}}) {
                     return "Ungueltiger Wert fuer readings.$field"
                         if (!$isName->($widget->{readings}{$field}));
+                }
+                if (exists($widget->{readingDevices})) {
+                    $err = $exact->($widget->{readingDevices}, 'readingDevices', [],
+                        ['actual', 'target', @valve_fields, 'mode', 'battery', 'humidity']);
+                    return $err if ($err);
+                    for my $field (keys %{$widget->{readingDevices}}) {
+                        return "Ungueltiger Wert fuer readingDevices.$field"
+                            if (!exists($widget->{readings}{$field}) || !$isName->($widget->{readingDevices}{$field}));
+                    }
+                }
+                if (exists($widget->{valveLabels})) {
+                    $err = $exact->($widget->{valveLabels}, 'valveLabels', [], \@valve_fields);
+                    return $err if ($err);
+                    for my $field (keys %{$widget->{valveLabels}}) {
+                        my $label = $widget->{valveLabels}{$field};
+                        return "Ungueltige Ventilbeschriftung fuer $field"
+                            if (!exists($widget->{readings}{$field}) || !defined($label) || ref($label)
+                                || length($label) < 1 || length($label) > 64 || $label =~ /[\x00-\x1f\x7f]/);
+                    }
+                }
+                if (exists($widget->{valveOrder})) {
+                    my $order = $widget->{valveOrder};
+                    return 'Ungueltige Ventilreihenfolge' if (ref($order) ne 'ARRAY' || @{$order} > @valve_fields);
+                    my %allowed = map { $_ => 1 } @valve_fields;
+                    my %seen;
+                    for my $field (@{$order}) {
+                        return 'Ungueltige Ventilreihenfolge' if (!defined($field) || ref($field)
+                            || !$allowed{$field} || !exists($widget->{readings}{$field}) || $seen{$field}++);
+                    }
+                    return 'Unvollstaendige Ventilreihenfolge'
+                        if (scalar(@{$order}) != scalar(grep { exists($widget->{readings}{$_}) } @valve_fields));
                 }
             }
 
@@ -2043,7 +2261,7 @@ sub FHEMCMS_ValidateLinks {
             return 'Ungueltiges externes Linkziel' if ($link->{target} !~ /\A(?:self|tab|window)\z/);
         }
         return 'Ungueltiges Linkbild' if (exists($link->{image}) && (!defined($link->{image}) || ref($link->{image})
-            || $link->{image} !~ m{\Amedia/[0-9a-f]{32}\.(?:png|jpg|gif|webp)\z}));
+            || $link->{image} !~ m{\Amedia/[0-9a-f]{32}\.(?:png|jpg|gif|webp|svg)\z}));
         my $grid = $link->{grid};
         return 'Ungueltiges Linkraster' if (ref($grid) ne 'HASH' || join(',', sort keys %{$grid}) ne 'col,h,row,w');
         for my $key (qw(col row w h)) {
@@ -2492,7 +2710,7 @@ sub FHEMCMS_ValidateHtml {
                         if ($decoded !~ m{\A(?:https?://[A-Za-z0-9._~:/?\#\[\]\@!\$&'()*+,;=%-]{1,2000}|mailto:[A-Za-z0-9._%+-]{1,64}\@[A-Za-z0-9.-]{1,255}|\#/[A-Za-z0-9_-]{1,64}|\.\./\.\./fhemcms-assets/[A-Za-z0-9_.-]{1,128}/[0-9a-f]{32})\z});
                 } elsif ($attr eq 'src') {
                     return 'ungueltige Bildquelle'
-                        if ($decoded !~ m{\Amedia/[0-9a-f]{32}\.(?:png|jpg|gif|webp)\z});
+                        if ($decoded !~ m{\Amedia/[0-9a-f]{32}\.(?:png|jpg|gif|webp|svg)\z});
                 } elsif ($attr eq 'style') {
                     return 'ungueltige Farbe'
                         if ($value !~ /\A(?:color:\#[0-9a-f]{6}(?:;background-color:\#[0-9a-f]{6})?|background-color:\#[0-9a-f]{6})\z/);
@@ -2836,10 +3054,12 @@ sub FHEMCMS_ScanFileLog {
                 last FILE;
             }
             next if (index($line, " $device ") < 0);
-            next if ($line !~ /\A(\d{4})-(\d{2})-(\d{2})_(\d{2}):(\d{2}):(\d{2})(?:\.\d+)?\s+\Q$device\E\s+([A-Za-z0-9_.-]+):\s*(\S+)/);
+            next if ($line !~ /\A(\d{4})-(\d{2})-(\d{2})_(\d{2}):(\d{2}):(\d{2})(?:\.\d+)?\s+\Q$device\E\s+([A-Za-z0-9_.-]+):\s*([^\r\n]+)/);
             my $epoch = eval { Time::Local::timelocal($6, $5, $4, $3, $2 - 1, $1) };
             next if (!defined($epoch) || $epoch < $from || $epoch > $to);
-            $onLine->($epoch, $7, $8);
+            my $value = $8;
+            $value =~ s/\s+\z//;
+            $onLine->($epoch, $7, $value);
         }
         return (0, 'FileLog-Datei konnte nicht gelesen werden') if ($file =~ /\.gz\z/ && $fh->error());
         close($fh) or return (0, 'FileLog-Datei konnte nicht geschlossen werden');
@@ -2864,6 +3084,21 @@ sub FHEMCMS_ReadingNumber {
     return undef if (!defined($value) || $value !~ /\A\s*([-+]?\d+(?:\.\d+)?(?:[eE][-+]?\d+)?)/);
     my $number = $1 + 0;
     return POSIX::isfinite($number) ? $number : undef;
+}
+
+sub FHEMCMS_HistoryUnit {
+    my ($unit) = @_;
+    return undef if (!defined($unit) || ref($unit));
+    $unit =~ s/\A\s+|\s+\z//g;
+    my %allowed = map { $_ => 1 } ('%', 'W', 'kW', 'Wh', 'kWh', 'C', '°C', 'V', 'mV', 'A', 'mA', 'hPa', 'bar', 'mm', 'km/h', 'min', 's');
+    return $allowed{$unit} ? $unit : undef;
+}
+
+sub FHEMCMS_ReadingUnit {
+    my ($value) = @_;
+    return undef if (!defined($value) || ref($value)
+        || $value !~ /\A\s*[-+]?[0-9]+(?:\.[0-9]+)?(?:[eE][-+]?[0-9]+)?\s+(.+?)\s*\z/);
+    return FHEMCMS_HistoryUnit($1);
 }
 
 # Liefert die Quelle fuer ein Device/Reading: ('dblog', $hash), ('filelog', $hash) oder (undef, Fehlertext).
@@ -2999,7 +3234,8 @@ sub FHEMCMS_HistoryRows {
                 $rowLimitReached = 1;
                 return;
             }
-            push(@rows, [$_[0], $number]);
+            my $unit = FHEMCMS_ReadingUnit($_[2]);
+            push(@rows, defined($unit) ? [$_[0], $number, $unit] : [$_[0], $number]);
         });
         return (undef, 0, $scanError) if ($scanError);
         $truncated ||= $rowLimitReached;
@@ -3018,7 +3254,8 @@ sub FHEMCMS_HistoryRows {
             $truncated = 1;
             last;
         }
-        push(@rows, [$epoch, $number]);
+        my $unit = FHEMCMS_HistoryUnit($row->{unit} // $row->{UNIT}) // FHEMCMS_ReadingUnit($row->{value});
+        push(@rows, defined($unit) ? [$epoch, $number, $unit] : [$epoch, $number]);
     }
     return (\@rows, $truncated, undef);
 }
@@ -3082,10 +3319,11 @@ sub FHEMCMS_HistoryData {
         $_ = sprintf('%.4f', $_) + 0 for (@{$point}[1 .. 3]);
     }
 
+    my %units = map { $_->[2] => 1 } grep { defined($_->[2]) } @rows;
     return (JSON::PP->new->utf8->canonical->encode({
         source => $kind, from => $from, to => $to, step => $step, rows => scalar(@rows),
         truncated => ($truncated ? JSON::PP::true : JSON::PP::false), points => \@points,
-        summary => $summary,
+        summary => $summary, (keys(%units) == 1 ? (unit => (keys %units)[0]) : ()),
     }), undef);
 }
 
@@ -3424,108 +3662,6 @@ sub FHEMCMS_LegacyWriteGuard {
                 || !($version eq '1' || $version eq '2' || $version eq '3' || $version == 4));
     }
     return undef;
-}
-
-# Rein vorbereitend: Schema 5 wird weder von der bestehenden API angenommen noch gespeichert.
-sub FHEMCMS_PrepareLayoutMigration {
-    my ($source, $positions) = @_;
-    my $error = FHEMCMS_ValidateConfig($source);
-    return (undef, "Ausgangskonfiguration ist ungueltig: $error") if (defined($error));
-    return (undef, 'Ungueltiger Migrationsplan')
-        if (ref($positions) ne 'HASH' || keys(%{$positions}) != 2
-            || !exists($positions->{navigation}) || ref($positions->{pages}) ne 'ARRAY'
-            || @{$positions->{pages}} != @{$source->{pages}});
-
-    my $checkGrid = sub {
-        my ($grid) = @_;
-        return 0 if (ref($grid) ne 'HASH' || keys(%{$grid}) != 4);
-        for my $key (qw(col row w h)) {
-            return 0 if (!exists($grid->{$key}) || !defined($grid->{$key}) || ref($grid->{$key})
-                || $grid->{$key} !~ /\A[0-9]{1,6}\z/ || $grid->{$key} < 1);
-        }
-        return $grid->{col} + $grid->{w} <= 13 && $grid->{row} + $grid->{h} <= 1001;
-    };
-    return (undef, 'Ungueltige Navigationsposition') if (!$checkGrid->($positions->{navigation}));
-
-    my %pages;
-    for my $page (@{$positions->{pages}}) {
-        return (undef, 'Ungueltige Seite im Migrationsplan')
-            if (ref($page) ne 'HASH' || keys(%{$page}) != 2 || !defined($page->{id})
-                || ref($page->{id}) || $page->{id} !~ /\A[A-Za-z0-9_-]{1,64}\z/
-                || ref($page->{widgets}) ne 'ARRAY' || $pages{$page->{id}});
-        $pages{$page->{id}} = $page;
-    }
-
-    my $json = JSON::PP->new->utf8->canonical;
-    my $candidate = $json->decode($json->encode($source));
-    $candidate->{schemaVersion} = 5;
-    $candidate->{settings} //= {};
-    $candidate->{settings}{layoutMode} = 'grid';
-    $candidate->{settings}{gridColumns} = 12;
-    $candidate->{navigation} //= {orientation => 'horizontal'};
-    $candidate->{navigation}{grid} = {%{$positions->{navigation}}};
-
-    for my $page (@{$candidate->{pages}}) {
-        my $plan = $pages{$page->{id}};
-        return (undef, 'Seite im Migrationsplan fehlt')
-            if (!$plan || @{$plan->{widgets}} != @{$page->{widgets}});
-        my %widgets;
-        for my $widget (@{$plan->{widgets}}) {
-            return (undef, 'Ungueltiges Widget im Migrationsplan')
-                if (ref($widget) ne 'HASH' || keys(%{$widget}) != 2
-                    || !defined($widget->{id}) || ref($widget->{id})
-                    || $widget->{id} !~ /\A[A-Za-z0-9_-]{1,64}\z/
-                    || $widgets{$widget->{id}} || !$checkGrid->($widget->{grid}));
-            $widgets{$widget->{id}} = $widget->{grid};
-        }
-        my @grids = ($candidate->{navigation}{grid});
-        for my $widget (@{$page->{widgets}}) {
-            return (undef, 'Widget-ID __nav ist fuer die Navigation reserviert')
-                if ($widget->{id} eq '__nav');
-            return (undef, 'Widget im Migrationsplan fehlt') if (!$widgets{$widget->{id}});
-            my $grid = $widgets{$widget->{id}};
-            for my $other (@grids) {
-                return (undef, 'Ueberschneidung im Migrationsplan')
-                    if ($grid->{col} < $other->{col} + $other->{w}
-                        && $other->{col} < $grid->{col} + $grid->{w}
-                        && $grid->{row} < $other->{row} + $other->{h}
-                        && $other->{row} < $grid->{row} + $grid->{h});
-            }
-            $widget->{grid} = {%{$grid}};
-            push(@grids, $widget->{grid});
-        }
-    }
-    return (undef, 'Konfiguration ist zu gross')
-        if (length(JSON::PP->new->utf8->canonical->pretty->encode($candidate)) > $FHEMCMS_MAX_CONFIG_BYTES);
-    $error = FHEMCMS_ValidateConfig($candidate, 5);
-    return (undef, "Zielkonfiguration ist ungueltig: $error") if (defined($error));
-    return ($candidate, undef);
-}
-
-sub FHEMCMS_ReadMigrationSource {
-    my ($dataDir) = @_;
-    return (undef, undef, FHEMCMS_UpgradePending($dataDir)) if (FHEMCMS_UpgradePending($dataDir));
-    my $draft = File::Spec->catfile($dataDir, 'draft.json');
-    return (undef, undef, 'Entwurf vorhanden: zuerst veroeffentlichen oder verwerfen') if (-e $draft || -l $draft);
-    my $live = File::Spec->catfile($dataDir, 'config.json');
-    return (undef, undef, 'Live-Konfiguration darf kein Symlink sein') if (-l $live);
-    my ($bytes, $error) = FHEMCMS_ReadFile($live);
-    return (undef, undef, $error) if (defined($error));
-    my ($source, $parseError) = FHEMCMS_ParseConfig($bytes);
-    return (undef, undef, "Live-Konfiguration ist ungueltig: $parseError") if (defined($parseError));
-    return ($bytes, $source, undef);
-}
-
-# Nur Vorschau: Ein spaeterer Schreibpfad muss denselben Zustand erneut pruefen.
-sub FHEMCMS_PreviewLayoutMigration {
-    my ($dataDir, $positions) = @_;
-    my ($bytes, $source, $error) = FHEMCMS_ReadMigrationSource($dataDir);
-    return (undef, undef, $error) if (defined($error));
-    my ($candidate, $planError) = FHEMCMS_PrepareLayoutMigration($source, $positions);
-    return (undef, undef, $planError) if (defined($planError));
-    my $target = JSON::PP->new->utf8->canonical->encode($candidate);
-    my $token = sha256_hex(length($bytes) . ':' . $bytes . length($target) . ':' . $target);
-    return ($candidate, $token, undef, $source);
 }
 
 # Der Lesevertrag ist getrennt versioniert.
@@ -3944,7 +4080,7 @@ sub FHEMCMS_SaveFreeformRollback {
         return $failure->("$file: $writeError") if (defined($writeError));
     }
     for my $entry ([$mediaDir, 'media', $FHEMCMS_MEDIA_NAME],
-        [File::Spec->catdir($dataDir, 'assets'), 'assets', qr/\A[0-9a-f]{32}\.bin\z/]) {
+        [File::Spec->catdir($dataDir, 'assets'), 'assets', qr/\A[0-9a-f]{32}\.(?:bin|svg)\z/]) {
         my ($sourceDir, $subdir, $filePattern) = @{$entry};
         return $failure->('Assetverzeichnis darf kein Symlink sein') if (-l $sourceDir);
         next if (!-e $sourceDir);
@@ -4075,7 +4211,7 @@ sub FHEMCMS_PublishVersion5Draft {
         unlink($tmp) or Log3('FHEMCMS', 1, "FHEMCMS: temporaere Datei konnte nicht entfernt werden: $!");
         return (undef, "Veroeffentlichung konnte nicht vorbereitet werden: $reason");
     }
-    my ($backup, $backupError) = FHEMCMS_CreateMigrationBackup($dataDir, $live);
+    my ($backup, $backupError) = FHEMCMS_CreateRollbackBackup($dataDir, $live);
     if (defined($backupError)) {
         unlink($tmp) or Log3('FHEMCMS', 1, "FHEMCMS: temporaere Datei konnte nicht entfernt werden: $!");
         return (undef, $backupError);
@@ -4135,31 +4271,8 @@ sub FHEMCMS_UpgradePending {
     my ($dataDir) = @_;
     my $journal = File::Spec->catfile($dataDir, 'layout-upgrade.json');
     return (-e $journal || -l $journal)
-        ? 'Layoutumstellung unvollstaendig; layoutupgrade erneut ausfuehren oder FHEM neu starten; Sicherungen pruefen'
+        ? 'Historische Layoutumstellung unvollstaendig; CMS-Zugriff gesperrt, Sicherungen pruefen'
         : undef;
-}
-
-sub FHEMCMS_AutomaticLayout {
-    my ($bytes) = @_;
-    my ($source, $error) = FHEMCMS_ParseConfig($bytes);
-    return (undef, $error) if (defined($error));
-    my @pages;
-    for my $page (@{$source->{pages}}) {
-        my @widgets;
-        my $index = 0;
-        for my $widget (@{$page->{widgets}}) {
-            push(@widgets, {id => $widget->{id}, grid => {
-                col => 1 + 4 * ($index % 3), row => 2 + 3 * int($index / 3), w => 4, h => 3,
-            }});
-            $index++;
-        }
-        push(@pages, {id => $page->{id}, widgets => \@widgets});
-    }
-    my ($config, $planError) = FHEMCMS_PrepareLayoutMigration($source, {
-        navigation => {col => 1, row => 1, w => 12, h => 1}, pages => \@pages,
-    });
-    return (undef, $planError) if (defined($planError));
-    return (JSON::PP->new->utf8->canonical->pretty->encode($config), undef);
 }
 
 sub FHEMCMS_WriteUpgradeFile {
@@ -4199,144 +4312,16 @@ sub FHEMCMS_WriteUpgradeFile {
     return $error;
 }
 
-sub FHEMCMS_UpgradeLayout {
-    my ($dataDir) = @_;
-    return FHEMCMS_FinishLayoutUpgrade($dataDir) if (FHEMCMS_UpgradePending($dataDir));
-    my ($format, $formatError) = FHEMCMS_ReadLayoutFormat($dataDir);
-    return (undef, $formatError) if (defined($formatError));
-    if ($format == 5) {
-        my (undef, $stateError) = FHEMCMS_ReadVersion5State($dataDir);
-        return (undef, $stateError) if (defined($stateError));
-        return ({schemaVersion => 5, backup => undef, draftBackup => undef}, undef);
-    }
-    my @originals;
-    for my $file ('config.json', 'draft.json') {
-        my $path = File::Spec->catfile($dataDir, $file);
-        return (undef, "Symlink fuer $file ist nicht erlaubt") if (-l $path);
-        next if ($file eq 'draft.json' && !-e $path);
-        my ($bytes, $readError) = FHEMCMS_ReadFile($path);
-        return (undef, "$file: $readError") if (defined($readError));
-        my (undef, $conversionError) = FHEMCMS_AutomaticLayout($bytes);
-        return (undef, "$file: $conversionError") if (defined($conversionError));
-        push(@originals, $bytes);
-    }
-    my @backups;
-    for my $bytes (@originals) {
-        my ($backup, $backupError) = FHEMCMS_CreateMigrationBackup($dataDir, $bytes);
-        return (undef, $backupError) if (defined($backupError));
-        push(@backups, $backup);
-    }
-    my $journal = {backup => $backups[0], draftBackup => $backups[1]};
-    my $error = FHEMCMS_WriteUpgradeFile(File::Spec->catfile($dataDir, 'layout-upgrade.json'),
-        JSON::PP->new->utf8->canonical->encode($journal), 0);
-    return (undef, $error) if (defined($error));
-    return FHEMCMS_FinishLayoutUpgrade($dataDir);
-}
-
-# Das Journal bindet beide Originale. Nach einem Abbruch wird nur derselbe Auftrag fortgesetzt.
-sub FHEMCMS_FinishLayoutUpgrade {
-    my ($dataDir) = @_;
-    my $journalPath = File::Spec->catfile($dataDir, 'layout-upgrade.json');
-    return (undef, 'Umstellungsjournal darf kein Symlink sein') if (-l $journalPath);
-    my ($bytes, $readError) = FHEMCMS_ReadFile($journalPath);
-    return (undef, $readError) if (defined($readError));
-    my $journal = eval { JSON::PP->new->utf8->decode($bytes) };
-    return (undef, 'Ungueltiges Umstellungsjournal; Sicherungen pruefen')
-        if ($@ || ref($journal) ne 'HASH' || keys(%{$journal}) != 2
-            || !exists($journal->{backup}) || !exists($journal->{draftBackup}));
-    my @entries;
-    for my $pair (['config.json', 'backup'], ['draft.json', 'draftBackup']) {
-        my ($file, $key) = @{$pair};
-        my $path = File::Spec->catfile($dataDir, $file);
-        return (undef, "Symlink fuer $file ist nicht erlaubt") if (-l $path);
-        my $backup = $journal->{$key};
-        if ($file eq 'draft.json' && !defined($backup)) {
-            return (undef, 'Entwurf wurde nach Beginn der Umstellung angelegt; Sicherungen pruefen') if (-e $path);
-            next;
-        }
-        return (undef, 'Ungueltige Sicherung im Umstellungsjournal')
-            if (!defined($backup) || ref($backup)
-                || $backup !~ /\Aconfig\.json\.\d{8}-\d{6}(?:-\d+)?\.bak\z/);
-        my $backupPath = File::Spec->catfile($dataDir, $backup);
-        return (undef, 'Umstellungssicherung darf kein Symlink sein') if (-l $backupPath);
-        my ($original, $backupError) = FHEMCMS_ReadFile($backupPath);
-        return (undef, $backupError) if (defined($backupError));
-        my ($target, $conversionError) = FHEMCMS_AutomaticLayout($original);
-        return (undef, $conversionError) if (defined($conversionError));
-        my ($current, $currentError) = FHEMCMS_ReadFile($path);
-        return (undef, $currentError) if (defined($currentError));
-        return (undef, "$file wurde ausserhalb der Umstellung geaendert; Sicherungen pruefen")
-            if ($current ne $original && $current ne $target);
-        push(@entries, {path => $path, original => $original, target => $target});
-    }
-    for my $entry (@entries) {
-        my ($current, $error) = FHEMCMS_ReadFile($entry->{path});
-        return (undef, $error) if (defined($error));
-        next if ($current eq $entry->{target});
-        return (undef, 'Zustand waehrend der Umstellung geaendert; Sicherungen pruefen')
-            if (-l $entry->{path} || $current ne $entry->{original});
-        $error = FHEMCMS_WriteUpgradeFile($entry->{path}, $entry->{target}, 1);
-        return (undef, "$error; Umstellung unvollstaendig, Sicherungen und Journal erhalten") if (defined($error));
-    }
-    for my $entry (@entries) {
-        my ($current, $error) = FHEMCMS_ReadFile($entry->{path});
-        return (undef, defined($error) ? $error : 'Umstellung konnte nicht verifiziert werden')
-            if (defined($error) || $current ne $entry->{target});
-    }
-    return (undef, "Umstellungsjournal konnte nicht entfernt werden: $!") if (!unlink($journalPath));
-    return ({%{$journal}, schemaVersion => 5}, undef);
-}
-
-# Zustandsgebundener Migrations- und Restore-Vertrag.
-sub FHEMCMS_MigrationCommand {
-    my ($dataDir, $action, @args) = @_;
-    return (undef, 'migrationcommit ist ein interner Befehl; bitte Migration / Restore im CMS verwenden')
-        if (!defined($action) || $action eq '');
-    return (undef, 'Unbekannte Migrationsaktion')
-        if (ref($action) || $action !~ /\A(?:migrate|restore)\z/);
-    return (undef, "Migrationsaktion $action erwartet zwei Parameter") if (@args != 2);
-    my ($token, $payload) = @args;
-    return (undef, 'Ungueltige Vorschau-Bestaetigung')
+# Zustandsgebundener Restore-Vertrag.
+sub FHEMCMS_RestoreCommand {
+    my ($dataDir, $token, $backupName) = @_;
+    return (undef, 'Ungueltige Restore-Bestaetigung')
         if (!defined($token) || ref($token) || $token !~ /\A[0-9a-f]{64}\z/);
-    if ($action eq 'restore') {
-        return FHEMCMS_CommitMigrationRestore($dataDir, $payload, $token);
-    }
-    return (undef, 'Migrationsplan ist nicht Base64-kodiert')
-        if (!defined($payload) || ref($payload));
-    return (undef, 'Migrationsplan ist zu gross') if (length($payload) > 2 * $FHEMCMS_MAX_CONFIG_BYTES);
-    return (undef, 'Migrationsplan ist nicht Base64-kodiert')
-        if ($payload !~ /\A[A-Za-z0-9+\/]+={0,2}\z/);
-    my $bytes = decode_base64($payload);
-    return (undef, 'Migrationsplan ist nicht Base64-kodiert') if (encode_base64($bytes, '') ne $payload);
-    return (undef, 'Migrationsplan ist zu gross') if (length($bytes) > $FHEMCMS_MAX_CONFIG_BYTES);
-    my $plan = eval { JSON::PP->new->utf8->decode($bytes) };
-    return (undef, 'Migrationsplan ist kein gueltiges JSON') if ($@ || !defined($plan));
-    return FHEMCMS_CommitLayoutMigration($dataDir, $plan, $token);
-}
-
-# Zustandsgebundene Migration.
-sub FHEMCMS_CommitLayoutMigration {
-    my ($dataDir, $positions, $expectedToken) = @_;
-    return (undef, 'Ungueltige Vorschau-Bestaetigung')
-        if (!defined($expectedToken) || ref($expectedToken) || $expectedToken !~ /\A[0-9a-f]{64}\z/);
-    my ($candidate, $token, $error) = FHEMCMS_PreviewLayoutMigration($dataDir, $positions);
-    return (undef, $error) if (defined($error));
-    return (undef, 'Vorschau ist veraltet; bitte erneut pruefen')
-        if ($token ne $expectedToken);
-
-    my $live = File::Spec->catfile($dataDir, 'config.json');
-    my ($original, $readError) = FHEMCMS_ReadFile($live);
-    return (undef, $readError) if (defined($readError));
-    my $target = JSON::PP->new->utf8->canonical->encode($candidate);
-    return (undef, 'Vorschau ist veraltet; bitte erneut pruefen')
-        if (sha256_hex(length($original) . ':' . $original . length($target) . ':' . $target) ne $expectedToken);
-    my $encoded = JSON::PP->new->utf8->canonical->pretty->encode($candidate);
-    return (undef, 'Konfiguration ist zu gross') if (length($encoded) > $FHEMCMS_MAX_CONFIG_BYTES);
-    return FHEMCMS_ReplaceMigrationLive($dataDir, $original, $encoded);
+    return FHEMCMS_CommitBackupRestore($dataDir, $backupName, $token);
 }
 
 # Atomarer Austausch nur nach verifiziertem Backup und erneuter Zustandspruefung.
-sub FHEMCMS_ReplaceMigrationLive {
+sub FHEMCMS_ReplaceLiveWithRollback {
     my ($dataDir, $original, $encoded) = @_;
     my $live = File::Spec->catfile($dataDir, 'config.json');
     my $draft = File::Spec->catfile($dataDir, 'draft.json');
@@ -4345,9 +4330,9 @@ sub FHEMCMS_ReplaceMigrationLive {
     my ($current, $currentError) = FHEMCMS_ReadFile($live);
     return (undef, $currentError) if (defined($currentError));
     return (undef, 'Vorschau ist veraltet; bitte erneut pruefen') if ($current ne $original);
-    my $tmp = File::Spec->catfile($dataDir, 'config.json.migration.tmp');
+    my $tmp = File::Spec->catfile($dataDir, 'config.json.restore.tmp');
     my $out;
-    return (undef, "Temporaere Migrationsdatei konnte nicht angelegt werden: $!")
+    return (undef, "Temporaere Restore-Datei konnte nicht angelegt werden: $!")
         if (!sysopen($out, $tmp, O_WRONLY | O_CREAT | O_EXCL, 0640));
     binmode($out, ':raw');
     my $written = print {$out} $encoded;
@@ -4355,13 +4340,13 @@ sub FHEMCMS_ReplaceMigrationLive {
     my $closed = close($out);
     if (!$written || !$synced || !$closed) {
         my $reason = "$!";
-        unlink($tmp) or Log3('FHEMCMS', 1, "FHEMCMS: temporaere Migrationsdatei konnte nicht entfernt werden: $!");
-        return (undef, "Migrationsdatei konnte nicht geschrieben werden: $reason");
+        unlink($tmp) or Log3('FHEMCMS', 1, "FHEMCMS: temporaere Restore-Datei konnte nicht entfernt werden: $!");
+        return (undef, "Restore-Datei konnte nicht geschrieben werden: $reason");
     }
 
-    my ($backup, $backupError) = FHEMCMS_CreateMigrationBackup($dataDir, $original);
+    my ($backup, $backupError) = FHEMCMS_CreateRollbackBackup($dataDir, $original);
     if (defined($backupError)) {
-        unlink($tmp) or Log3('FHEMCMS', 1, "FHEMCMS: temporaere Migrationsdatei konnte nicht entfernt werden: $!");
+        unlink($tmp) or Log3('FHEMCMS', 1, "FHEMCMS: temporaere Restore-Datei konnte nicht entfernt werden: $!");
         return (undef, $backupError);
     }
     my $checkError;
@@ -4375,19 +4360,19 @@ sub FHEMCMS_ReplaceMigrationLive {
             : $check ne $original ? 'Vorschau ist veraltet; bitte erneut pruefen' : undef;
     }
     if (defined($checkError)) {
-        unlink($tmp) or Log3('FHEMCMS', 1, "FHEMCMS: temporaere Migrationsdatei konnte nicht entfernt werden: $!");
+        unlink($tmp) or Log3('FHEMCMS', 1, "FHEMCMS: temporaere Restore-Datei konnte nicht entfernt werden: $!");
         return (undef, $checkError);
     }
     if (!rename($tmp, $live)) {
         my $reason = "$!";
-        unlink($tmp) or Log3('FHEMCMS', 1, "FHEMCMS: temporaere Migrationsdatei konnte nicht entfernt werden: $!");
-        return (undef, "Migration konnte nicht gespeichert werden: $reason");
+        unlink($tmp) or Log3('FHEMCMS', 1, "FHEMCMS: temporaere Restore-Datei konnte nicht entfernt werden: $!");
+        return (undef, "Restore konnte nicht gespeichert werden: $reason");
     }
     return ($backup, undef);
 }
 
 # Die Vorschau ist lesend; der Schreibbefehl prueft sie erneut.
-sub FHEMCMS_PreviewMigrationRestore {
+sub FHEMCMS_PreviewBackupRestore {
     my ($dataDir, $backupName) = @_;
     return (undef, undef, FHEMCMS_UpgradePending($dataDir)) if (FHEMCMS_UpgradePending($dataDir));
     return (undef, undef, 'Ungueltiger Backup-Name')
@@ -4419,21 +4404,21 @@ sub FHEMCMS_PreviewMigrationRestore {
     return ($backupBytes, $token, undef, $liveBytes);
 }
 
-sub FHEMCMS_CommitMigrationRestore {
+sub FHEMCMS_CommitBackupRestore {
     my ($dataDir, $backupName, $expectedToken) = @_;
     return (undef, 'Ungueltige Vorschau-Bestaetigung')
         if (!defined($expectedToken) || ref($expectedToken) || $expectedToken !~ /\A[0-9a-f]{64}\z/);
-    my ($backupBytes, $token, $error) = FHEMCMS_PreviewMigrationRestore($dataDir, $backupName);
+    my ($backupBytes, $token, $error) = FHEMCMS_PreviewBackupRestore($dataDir, $backupName);
     return (undef, $error) if (defined($error));
     return (undef, 'Vorschau ist veraltet; bitte erneut pruefen') if ($token ne $expectedToken);
     my ($liveBytes, $readError) = FHEMCMS_ReadFile(File::Spec->catfile($dataDir, 'config.json'));
     return (undef, $readError) if (defined($readError));
     return (undef, 'Vorschau ist veraltet; bitte erneut pruefen')
         if (sha256_hex(length($liveBytes) . ':' . $liveBytes . length($backupBytes) . ':' . $backupBytes) ne $expectedToken);
-    return FHEMCMS_ReplaceMigrationLive($dataDir, $liveBytes, $backupBytes);
+    return FHEMCMS_ReplaceLiveWithRollback($dataDir, $liveBytes, $backupBytes);
 }
 
-sub FHEMCMS_CreateMigrationBackup {
+sub FHEMCMS_CreateRollbackBackup {
     my ($dataDir, $bytes) = @_;
     my $stamp = strftime('%Y%m%d-%H%M%S', localtime());
     my ($name, $path, $out);
@@ -4445,22 +4430,22 @@ sub FHEMCMS_CreateMigrationBackup {
             $created = 1;
             last;
         }
-        return (undef, "Migrationsbackup konnte nicht angelegt werden: $!") if (!$!{EEXIST});
+        return (undef, "Rollback-Sicherung konnte nicht angelegt werden: $!") if (!$!{EEXIST});
     }
-    return (undef, 'Kein freier Name fuer Migrationsbackup') if (!$created);
+    return (undef, 'Kein freier Name fuer Rollback-Sicherung') if (!$created);
     binmode($out, ':raw');
     my $written = print {$out} $bytes;
     my $synced = $written && $out->sync();
     my $closed = close($out);
     if (!$written || !$synced || !$closed) {
         my $reason = "$!";
-        unlink($path) or Log3('FHEMCMS', 1, "FHEMCMS: unvollstaendiges Migrationsbackup konnte nicht entfernt werden: $!");
-        return (undef, "Migrationsbackup konnte nicht geschrieben werden: $reason");
+        unlink($path) or Log3('FHEMCMS', 1, "FHEMCMS: unvollstaendige Rollback-Sicherung konnte nicht entfernt werden: $!");
+        return (undef, "Rollback-Sicherung konnte nicht geschrieben werden: $reason");
     }
     my ($verify, $error) = FHEMCMS_ReadFile($path);
     if (defined($error) || $verify ne $bytes) {
-        unlink($path) or Log3('FHEMCMS', 1, "FHEMCMS: ungueltiges Migrationsbackup konnte nicht entfernt werden: $!");
-        return (undef, defined($error) ? "Migrationsbackup nicht lesbar: $error" : 'Migrationsbackup stimmt nicht ueberein');
+        unlink($path) or Log3('FHEMCMS', 1, "FHEMCMS: ungueltige Rollback-Sicherung konnte nicht entfernt werden: $!");
+        return (undef, defined($error) ? "Rollback-Sicherung nicht lesbar: $error" : 'Rollback-Sicherung stimmt nicht ueberein');
     }
     return ($name, undef);
 }
@@ -4620,6 +4605,18 @@ Define a device with <code>define &lt;name&gt; fhemcms</code>, then use its
 <a href="https://github.com/stapetz/fhem-cms/blob/main/docs/ANWENDER.md">user guide</a>
 for setup, editing and updates. Editing URLs are not an access-control boundary;
 use FHEMWEB and FHEM permissions.</p>
+<p>FHEM community discussion:
+<a href="https://forum.fhem.de/index.php?topic=145824.0">fhem-cms forum thread</a>.</p>
+<p>The read-only Network Map is available as a page widget. Until network
+inventory data is available, live pages show an empty state; example devices
+appear only in the labelled widget preview. The device dialog can, only after
+an explicit click, probe a few HTTP(S) ports of that single stored private
+IPv4 address in a BlockingCall worker and save the detected web interfaces as
+services of that device. Vendor names come from a bundled list;
+<code>set &lt;name&gt; updateOuiDb</code> additionally downloads the public
+Wireshark manufacturer list (at most once a week). Service logos are only
+downloaded from jsDelivr after
+<code>attr &lt;name&gt; allowExternalLookups 1</code>.</p>
 
 =end html
 
@@ -4632,6 +4629,13 @@ use FHEMWEB and FHEM permissions.</p>
   Navigation. Jedes FHEMCMS-Device verwaltet eigene Inhalte, Entwuerfe und Bilder.
   Der Zugriff erfolgt ueber FHEMWEB; es gibt keine separate CMS-Anmeldung.
   Berechtigungen und Zugriffsschutz werden in FHEM/FHEMWEB eingerichtet.</p>
+    <p>Die Auswahl der Hilfe richtet sich nach FHEMs globalem
+    <code>language</code>-Attribut, nicht nach der Browser-Sprache. Einmalig die
+    deutsche Vollhilfe mit <code>help &lt;name&gt; de</code> oeffnen; global mit
+    <code>attr global language DE</code> auf Deutsch umstellen. Bei
+    <code>autosave 0</code> die Aenderung mit <code>save</code> sichern.</p>
+    <p>Forum und Fragen:
+    <a href="https://forum.fhem.de/index.php?topic=145824.0">FHEM-Forum: fhem-cms</a>.</p>
 
   <a id="FHEMCMSdefine"></a>
   <h4>Define</h4>
@@ -4648,9 +4652,42 @@ use FHEMWEB and FHEM permissions.</p>
   <ul>
     <li><code>set &lt;name&gt; rebuild</code>: erzeugt die Startseite mit aktuellen
     Asset-Verweisen neu. Gespeicherte Seiten und Widgets bleiben erhalten.</li>
-    <li><code>set &lt;name&gt; layoutupgrade</code>: stellt aeltere Layoutdaten auf
-    Schema 5 um. Live und vorhandener Entwurf werden getrennt gesichert;
-    Positionen und Groessen werden neu vergeben. Vorher Daten sichern.</li>
+    <li><code>set &lt;name&gt; scanNetwork live|draft &lt;widget-id&gt;</code>:
+    startet manuell einen einzelnen, begrenzten Nachbarschaftsscan. Das CIDR
+    wird serverseitig aus genau diesem Network-Map-Widget und der angegebenen
+    Live- oder Entwurfskonfiguration gelesen. Es werden nur ausgerichtete
+    private Netze von /24 bis /30 akzeptiert; Ports oder Dienste werden nicht
+    geprueft. Im BlockingCall-Worker wird pro Host
+    eine leere UDP-Nachbarprobe gesendet und anschliessend Linux
+    <code>/proc/net/arp</code> gelesen. Es gibt keine automatische Wiederholung.</li>
+    <li><code>set &lt;name&gt; probeNetworkServices &lt;kodierter-datensatz&gt;</code>:
+    technischer Transportbefehl der Netzwerkkarte fuer &bdquo;Web-UI automatisch
+    erkennen&ldquo;. Nach einem Klick im Geraetedialog prueft ein
+    BlockingCall-Worker fuer genau ein gespeichertes Inventargeraet hoechstens
+    zwoelf HTTP(S)-Ports seiner privaten IPv4-Adresse und optional eine URL auf
+    genau dieser Adresse. Gelesen werden Statuszeile, Antwortkopf und
+    Seitentitel der Startseite; es werden keine Zugangsdaten gesendet. Treffer
+    werden als Dienste des Geraets gespeichert, ohne Name, URL oder Startmodus
+    bestehender Eintraege zu aendern. Es gibt keine automatische Wiederholung
+    und keinen Scan ganzer Netze.</li>
+    <li><code>set &lt;name&gt; updateOuiDb</code>: laedt die oeffentliche
+    Wireshark-Herstellerliste
+    (<code>https://www.wireshark.org/download/automated/data/manuf</code>)
+    nicht-blockierend herunter, speichert die 24-Bit-MAC-Praefixe als
+    <code>oui_cache.txt</code> im CMS-Datenverzeichnis und ergaenzt fehlende
+    Herstellernamen im Netzwerkinventar. Die Liste wird hoechstens einmal pro
+    Woche neu geladen; dazwischen werden nur fehlende Hersteller ergaenzt. Es
+    werden keine Geraetedaten uebertragen. Der Stand steht im Reading
+    <code>ouiDbStatus</code>. Ohne diesen Befehl gilt die mitgelieferte
+    Basisliste fuer Smart-Home- und Heimnetz-Hersteller, die zusaetzlich eine
+    Geraeterolle vorschlaegt.</li>
+    <li><code>set &lt;name&gt; cacheServiceIcons &lt;app[,app...]&gt;</code>:
+    technischer Transportbefehl der Netzwerkkarte. Nur mit
+    <code>attr &lt;name&gt; allowExternalLookups 1</code> laedt FHEM fuer bis
+    zu acht App-Kennungen je ein Logo aus dem Projekt Dashboard Icons ueber
+    jsDelivr und legt es als <code>&lt;app&gt;.svg</code> oder
+    <code>&lt;app&gt;.png</code> im Assetmanager-Ordner
+    <code>device-icons</code> ab.</li>
     <li><code>set &lt;name&gt; purge &lt;name&gt;</code>: loescht die zugehoerigen
     CMS-Daten, Bilder und Startseite dauerhaft. Der wiederholte Device-Name
     bestaetigt die Loeschung. Anschliessend das FHEM-Device loeschen.
@@ -4683,11 +4720,21 @@ use FHEMWEB and FHEM permissions.</p>
   <h4>Get</h4>
   <ul>
     <li><code>get &lt;name&gt; url</code>: URL der CMS-Homepage.</li>
+        <li><code>get &lt;name&gt; networkmap</code>: liest Scanstatus, letztes
+        Ergebnis und Netzbereich fuer das Network-Map-Widget.</li>
+        <li><code>get &lt;name&gt; serviceicons</code>: liest die Dienst-Logos
+        aus dem Assetmanager-Ordner <code>device-icons</code> (Dateiname
+        <code>&lt;app&gt;.svg|png|webp|jpg|gif</code>), die lokale App-Liste
+        und ob externe Abrufe freigegeben sind.</li>
     <li><code>get &lt;name&gt; status</code>: zeigt an, ob ein Entwurf vorhanden ist.</li>
     <li><code>get &lt;name&gt; backups</code>: verfuegbare Konfigurationssicherungen.</li>
     <li><code>get &lt;name&gt; media</code>: gespeicherte Bilder.</li>
     <li><code>get &lt;name&gt; icons</code>: verfuegbare FHEM-Symbole.</li>
     <li><code>get &lt;name&gt; layoutformat</code>: gespeicherte Schema-Version.</li>
+    <li><code>get &lt;name&gt; ftuidevices</code>: zugreifbare HTTPSRV-/FUIP-Einstiege mit Device-Alias anzeigen.</li>
+    <li><code>get &lt;name&gt; fuipmigration &lt;device&gt;</code>: geladene FUIP-Seiten als begrenzte, berechtigungsgepruefte Importstruktur lesen, ohne CFG-Auswertung oder Quellenaenderung.</li>
+    <li><code>get &lt;name&gt; ftuisources [verzeichnis|device &lt;device&gt;]</code>: HTML-Seiten in den FTUI-Standardverzeichnissen,
+        einem benannten Verzeichnis direkt unter <code>www</code> oder dem sicheren Verzeichnis eines HTTPSRV-Devices lesend suchen.</li>
     <li><code>get &lt;name&gt; logreadings &lt;device&gt; [auto|dblog|filelog]</code>:
     verfuegbare protokollierte Readings fuer Diagramme aus dem gemeinsamen
     Log-Cache. Der erste Aufbau und der taegliche Neuaufbau um 03:00 Uhr
@@ -4708,6 +4755,14 @@ use FHEMWEB and FHEM permissions.</p>
   <a id="FHEMCMSattr"></a>
   <h4>Attribute</h4>
   <ul>
+        <li><code>allowExternalLookups 0|1</code>: Standard ist aus. Mit
+        <code>1</code> darf die Netzwerkkarte Logos fuer Dienste mit App-Typ
+        einmalig von <code>cdn.jsdelivr.net</code> (Projekt Dashboard Icons)
+        laden und im Assetmanager-Ordner <code>device-icons</code> ablegen;
+        der Browser darf fuer die App-Suche im
+        Dienstdialog die Icon-Liste von <code>raw.githubusercontent.com</code>
+        und Logo-Vorschauen von <code>cdn.jsdelivr.net</code> abrufen.
+        Uebertragen wird dabei nur der Name der App, keine Geraeteadresse.</li>
     <li><code>historySource auto|dblog|filelog</code>: bevorzugte Quelle fuer
     Diagrammdaten; <code>auto</code> waehlt eine verfuegbare Quelle.</li>
     <li><code>dbLog &lt;DbLog-Device&gt;</code>: DbLog-Quelle fuer historische Werte.</li>
@@ -4733,7 +4788,13 @@ use FHEMWEB and FHEM permissions.</p>
   Bildwechsel werden im Widgetdialog eingestellt. Bebilderte Anleitungen:
   <a href="https://github.com/stapetz/fhem-cms/wiki/Einrichtungsassistent">Einrichtung</a>
   und <a href="https://github.com/stapetz/fhem-cms/wiki/Bild-anzeigen-und-Slideshow">Bildgalerie</a>.</p>
-  <p>Das <b>Anzeigeinstrument</b> zeigt ein numerisches Reading als Balken
+    <p>Die read-only <b>Netzwerkkarte</b> kann als Widget eingefuegt werden.
+    Ohne Inventardaten zeigt sie auf der Live-Seite einen Leerzustand; die
+    gekennzeichnete Vorschau verwendet ausschliesslich Beispieldaten. Im Modal
+    stehen Mausrad und Zoomknopfe, <code>Shift</code> + Ziehen und Pfeiltasten
+    zum Navigieren bereit. Unbekannte Rollen und Verbindungen werden nicht als
+    bestaetigt dargestellt.</p>
+    <p>Das <b>Anzeigeinstrument</b> zeigt ein numerisches Reading als Balken
   oder Halbkreis und sendet keine Geraetebefehle. In <b>Containern</b> lassen
   sich Widgets direkt anordnen und zwischen Container und Seitenflaeche
   verschieben. Device- und Readingfelder oeffnen ihre Auswahl direkt;

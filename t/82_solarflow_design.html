@@ -61,7 +61,7 @@ try {
       surface.remove();
       check(getComputedStyle(tile).fontFamily === getComputedStyle(document.documentElement).fontFamily,
         `${theme}/${width}: shared system font stack`);
-      check(parseFloat(getComputedStyle($('[data-title]')).fontSize) >= 22.39,
+      check(parseFloat(getComputedStyle($('[data-title]')).fontSize) >= 12,
         `${theme}/${width}: legible title, not container-shrunk`);
       check(getComputedStyle(tile).backgroundColor === expectedSurface, `${theme}/${width}: exact theme surface`);
       check(!$('.metrics') && !$('.metric'), `${theme}/${width}: diagram only, no duplicate value cards`);

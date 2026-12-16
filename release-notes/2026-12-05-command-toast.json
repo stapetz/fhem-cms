@@ -1,0 +1,10 @@
+{
+  "date": "2026-12-05",
+  "version": "1.57.4-dev",
+  "title": "Seitenweite Geraetebefehlsmeldungen (Refs #345)",
+  "changes": [
+    "Schreibende Widgets und Floorplan-Pins zeigen gesendete Befehle kurz unten links im sichtbaren Browserbereich.",
+    "Die Meldung kennzeichnet die ausstehende Geraetebestaetigung; Fehler bleiben sichtbar.",
+    "Erkennbare ausstehende Modi erscheinen in Widgets und Pins ohne set_-Praefix."
+  ]
+}

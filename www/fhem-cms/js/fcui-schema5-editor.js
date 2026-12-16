@@ -430,7 +430,7 @@ export class Schema5Editor {
           this.#layoutSavePromise = this.#saveLayout(pageId, items);
           return this.#layoutSavePromise;
         },
-        onEdit: (pageId, id) => id === '__nav' ? this.#openNavigation() : this.#openWidgets(id),
+        onEdit: (pageId, id, options) => id === '__nav' ? this.#openNavigation() : this.#openWidgets(id, false, false, options),
         onTreeMove: (pageId, id, target, selected) => {
           this.#layoutSavePromise = this.#saveTreeMove(pageId, id, target, selected);
           return this.#layoutSavePromise;
@@ -941,7 +941,7 @@ export class Schema5Editor {
     }
   }
 
-  #openWidgets(widgetId, deviceFirst = false, addContainer = false) {
+  #openWidgets(widgetId, deviceFirst = false, addContainer = false, widgetOptions = {}) {
     if (!this.#active || this.#suspended || !this.#view || this.#widgets.disabled) return;
     try {
       const pageId = this.#view.current;
@@ -976,7 +976,7 @@ export class Schema5Editor {
       const container = this.#panelContainer('widgets');
       this.#panel = new Schema5WidgetPanel({
         root: container, controller: this.#controller, services: this.#services, pageId, token: state.token, widgetId, deviceFirst, addContainer,
-        targetContainer:selectedContainer, targetPosition,
+        targetContainer:selectedContainer, targetPosition, widgetOptions,
         onClose: ({ requiresReload }) => {
           this.#panel = null;
           Promise.resolve().then(() => requiresReload

@@ -179,7 +179,35 @@ try {
   check(modal.open && modal.querySelector('[data-modal-content]').scrollTop === 0,
     'Reopening via info after scrolling and closing starts at the top');
   modal.querySelector('[data-modal-close]').click();
+  wide.widgetConfig = { ...wide.widgetConfig, config: { ...wide.widgetConfig.config, enableDetailPopup: false } };
+  wide.render();
+  const alertButton = wide.shadowRoot.querySelector('[data-alert-badge]');
+  check(info.hidden && !alertButton.hidden && !alertButton.disabled && alertButton.tagName === 'BUTTON'
+    && alertButton.getAttribute('aria-haspopup') === 'dialog', 'Warning button remains accessible without the info button');
+  check(alertButton.getBoundingClientRect().width >= 48 && alertButton.getBoundingClientRect().height >= 48,
+    'Warning button meets the touch target size');
+  alertButton.focus();
+  check(wide.shadowRoot.activeElement === alertButton, 'Warning button is keyboard focusable');
+  alertButton.click();
+  check(modal.open && modal.querySelector('[data-modal-title]').textContent.includes('Wetterwarnungen')
+    && modal.textContent.includes('Lose Gegenstände sichern.') && modal.textContent.includes('nicht vollständig verfügbar')
+    && !modal.textContent.includes('Aktuelle Messwerte'), 'Warning button opens warning details only');
+  check(!modal.querySelector('[data-modal-content] img'), 'Warning-only dialog keeps external text inert');
+  modal.querySelector('[data-modal-close]').click();
+  wide.widgetConfig.config.showAlertsBanner = false;
+  wide.render();
+  check(alertButton.hidden, 'Disabled warning banner is hidden');
+  wide.openDetails(true);
+  check(!modal.open, 'Hidden warning banner cannot open warning details');
+  wide.widgetConfig.config.showAlertsBanner = true;
+  wide.weatherData = { ...wide.weatherData, alerts: [] };
+  wide.render();
+  check(alertButton.hidden, 'No warning button is shown without active alerts');
+  wide.widgetConfig.config.enableDetailPopup = true;
+  wide.weatherData = { ...wide.weatherData, alerts: data.alerts };
+  wide.render();
   const editor = document.querySelector('#editor');
+  check(editor.shadowRoot.querySelector('[data-alert-badge]').disabled, 'Editor warning banner is not interactive');
   await editor.openConfig({ isNew: true });
   editor.shadowRoot.querySelector('[name=dataSource][value=fhem_dwd]').click();
   await paint();

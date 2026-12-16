@@ -7,6 +7,16 @@ export const READING_PRESETS = [
   { names: ['state'], label: 'Status', unit: '' },
 ];
 
+export const THERMOSTAT_VALVE_KEYS = Object.freeze(Array.from({length:20}, (_, index) =>
+  index === 0 ? 'valve' : `valve${index + 1}`));
+
+export function thermostatValveOrder(widget) {
+  const configured = THERMOSTAT_VALVE_KEYS.filter(key => widget.readings?.[key]);
+  const selected = Array.isArray(widget.valveOrder)
+    ? [...new Set(widget.valveOrder.filter(key => configured.includes(key)))] : [];
+  return [...selected, ...configured.filter(key => !selected.includes(key))];
+}
+
 const READING_PREFERENCES = {
   'fhem-value': READING_PRESETS.flatMap(({ names }) => names),
   'fhem-chart': READING_PRESETS[0].names,
@@ -19,6 +29,7 @@ const READING_PREFERENCES = {
   'thermostat.valve': ['valveposition', 'ValvePosition', 'VALVE_STATE'],
   'thermostat.mode': ['mode', 'R-controlMode', 'controlMode', 'CONTROL_MODE'],
   'thermostat.battery': ['batteryPercent', 'battery', 'batteryState', 'batteryLevel', 'BATTERY_STATE'],
+  'thermostat.humidity': ['humidity', 'relativeHumidity', 'HUMIDITY'],
 };
 
 export function thermostatTargetCommand(device, target) {
@@ -34,6 +45,15 @@ export function thermostatTargetCommand(device, target) {
     ? 'desired-temp' : '';
 }
 
+export function thermostatReadingDevice(widget, field) {
+  return widget.readingDevices?.[field] || widget.device;
+}
+
+export function thermostatDevices(widget) {
+  return [...new Set([widget.device, ...Object.values(widget.readingDevices || {}), widget.targetDevice, widget.modeDevice]
+    .filter(device => typeof device === 'string' && device))];
+}
+
 export function suggestedReading(readings, role) {
   if (!readings || typeof readings !== 'object') return '';
   const available = new Set(Array.isArray(readings) ? readings : Object.keys(readings));
@@ -44,6 +64,27 @@ export function suggestedReading(readings, role) {
     if (candidates.length === 1) return candidates[0];
   }
   return '';
+}
+
+export function thermostatBatterySources(device, devices) {
+  if (!device?.parent || !Array.isArray(devices)) return [];
+  const parent = devices.find(item => item.name === device.parent);
+  if (!parent) return [];
+  const siblings = [...new Map(devices.filter(item => item.parent === parent.name && item.name !== device.name)
+    .map(item => [item.name, item])).values()];
+  const names = READING_PREFERENCES['thermostat.battery'];
+  const sources = [parent, ...siblings].map(item => ({...item, sets: '', readings: {}}));
+  for (const name of names) {
+    if (Object.hasOwn(parent.readings || {}, name)) {
+      sources[0].readings[name] = parent.readings[name];
+      continue;
+    }
+    const matches = siblings.filter(item => Object.hasOwn(item.readings || {}, name));
+    if (matches.length === 1) {
+      sources.find(item => item.name === matches[0].name).readings[name] = matches[0].readings[name];
+    }
+  }
+  return sources.filter(item => Object.keys(item.readings).length);
 }
 
 export function suggestedChoice(choices, preferred = []) {

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { bindPinGesture, PIN_HOLD_MS, PIN_MOVE_LIMIT } from '../www/fhem-cms/js/pin-gesture.js';
+import { getEventListeners } from 'node:events';
+import { bindCardGesture, bindPinGesture, PIN_HOLD_MS, PIN_MOVE_LIMIT } from '../www/fhem-cms/js/pin-gesture.js';
 import { PIN_BEHAVIOR, pinBehavior, pinCommand } from '../www/fhem-cms/js/pin-behavior.js';
 import { PIN_TYPES } from '../www/fhem-cms/js/pin-presentation.js';
 import { FhemClient } from '../www/fhem-cms/js/fhem-client.js';
@@ -139,4 +140,71 @@ test('Pin registry uses only real configured binary actions and preserves the FH
   assert.deepEqual(calls, ['set Demo close']);
   client.command = async () => 'Not authorized';
   await assert.rejects(client.setCommand(action.device, action.command), /Not authorized/);
+});
+
+test('gestures cancel on scroll, window lifecycle, navigation and other pointers outside the target', t => {
+  t.mock.timers.enable({apis: ['setTimeout']});
+  for (const [scope, type, fields] of [
+    ['document', 'scroll', {}],
+    ['window', 'blur', {}],
+    ['window', 'pagehide', {}],
+    ['window', 'hashchange', {}],
+    ['window', 'popstate', {}],
+    ['document', 'visibilitychange', {hidden: true}],
+    ['document', 'freeze', {}],
+    ['document', 'keydown', {key: 'Escape'}],
+    ['document', 'pointerdown', {pointerId: 2}],
+  ]) {
+    const button = new Button();
+    const document = new EventTarget();
+    document.defaultView = new EventTarget();
+    document.hidden = false;
+    button.ownerDocument = document;
+    let actions = 0;
+    const stop = bindPinGesture(button, {tap: () => actions++, open: () => actions++,
+      direct: () => true, enabled: () => true});
+    button.event('pointerdown');
+    const target = scope === 'window' ? document.defaultView : document;
+    if ('hidden' in fields) document.hidden = fields.hidden;
+    const event = new Event(type);
+    Object.assign(event, fields);
+    target.dispatchEvent(event);
+    t.mock.timers.tick(1000);
+    button.event('pointerup');
+    button.event('click', {detail: 1});
+    assert.equal(actions, 0, `${scope}.${type} aborts without an action`);
+    assert.equal(button.captured, null);
+    stop();
+    for (const [target, events] of [[document, ['pointerdown', 'scroll', 'visibilitychange', 'freeze', 'keydown']],
+      [document.defaultView, ['blur', 'pagehide', 'hashchange', 'popstate']]]) {
+      for (const type of events) assert.equal(getEventListeners(target, type).length, 0,
+        `disposal removes global ${type} listener`);
+    }
+    button.event('pointerdown');
+    t.mock.timers.tick(1000);
+    assert.equal(actions, 0, 'disposal removes listeners');
+  }
+});
+
+test('cards reuse the pin gesture function and do not intercept embedded controls', t => {
+  assert.equal(bindCardGesture, bindPinGesture);
+  t.mock.timers.enable({apis: ['setTimeout']});
+  const card = new Button();
+  let taps = 0, opens = 0;
+  const stop = bindCardGesture(card, {tap: () => taps++, open: () => opens++,
+    direct: () => true, enabled: () => true});
+  for (const type of ['pointerdown', 'pointerup', 'click', 'keydown']) {
+    const event = new Event(type, {cancelable: true});
+    const child = {matches: selector => selector.includes('input')};
+    Object.assign(event, {isPrimary: true, button: 0, pointerId: 1, detail: 0, key: 'Enter',
+      composedPath: () => [child, card]});
+    card.dispatchEvent(event);
+    t.mock.timers.tick(1000);
+    assert.equal(event.defaultPrevented, false, 'native control event remains untouched');
+  }
+  assert.equal(taps + opens, 0);
+  card.event('pointerdown');
+  card.event('pointerup');
+  assert.equal(taps, 1, 'card background still has its configured direct action');
+  stop();
 });

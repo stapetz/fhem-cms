@@ -6,47 +6,32 @@ function requireToken(token) {
   }
 }
 
-function encodePlan(plan) {
-  if (!plan || typeof plan !== 'object' || Array.isArray(plan)) {
-    throw new Error('Ungültiger Migrationsplan');
-  }
-  const bytes = new TextEncoder().encode(JSON.stringify(plan));
-  if (bytes.length > 1048576) throw new Error('Migrationsplan ist zu groß');
-  let binary = '';
-  for (let offset = 0; offset < bytes.length; offset += 0x8000) {
-    binary += String.fromCharCode(...bytes.subarray(offset, offset + 0x8000));
-  }
-  return btoa(binary);
-}
-
-export function createMigrationTransport(client) {
+export function createBackupRestoreTransport(client) {
   if (!client || !isValidName(client.cmsDevice) || typeof client.command !== 'function'
-    || typeof client.previewMigration !== 'function' || typeof client.previewMigrationRestore !== 'function') {
+    || typeof client.previewBackupRestore !== 'function') {
     throw new Error('Gültiger FHEM-Client erforderlich');
   }
-  async function commit(action, token, payload) {
+  async function commit(token, backupName) {
     requireToken(token);
-    const text = await client.command(`set ${client.cmsDevice} migrationcommit ${action} ${token} ${payload}`);
-    if (typeof text !== 'string') throw new Error('Ungültige Antwort auf Migrationsaktion');
+    const text = await client.command(`set ${client.cmsDevice} restorecommit ${token} ${backupName}`);
+    if (typeof text !== 'string') throw new Error('Ungültige Antwort auf Restore');
     let result;
     try {
       result = JSON.parse(text);
     } catch {
-      throw new Error(text || 'Migrationsaktion lieferte keine Bestätigung');
+      throw new Error(text || 'Restore lieferte keine Bestätigung');
     }
     if (!result || typeof result !== 'object' || Array.isArray(result)
       || typeof result.backup !== 'string' || !BACKUP_NAME.test(result.backup)) {
-      throw new Error('Ungültige Bestätigung der Migrationsaktion');
+      throw new Error('Ungültige Restore-Bestätigung');
     }
     return result.backup;
   }
   return {
-    previewMigration: (positions) => client.previewMigration(positions),
-    previewRestore: (name) => client.previewMigrationRestore(name),
-    migrate: async (positions, token) => commit('migrate', token, encodePlan(positions)),
+    previewRestore: (name) => client.previewBackupRestore(name),
     restore: async (name, token) => {
       if (typeof name !== 'string' || !BACKUP_NAME.test(name)) throw new Error('Ungültiger Backup-Name');
-      return commit('restore', token, name);
+      return commit(token, name);
     },
   };
 }

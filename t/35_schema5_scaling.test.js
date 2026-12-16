@@ -412,6 +412,13 @@ async function testServer() {
       response.end(Buffer.from('UklGRiIAAABXRUJQVlA4IBYAAAAwAQCdASoBAAEADsD+JaQAA3AAAAAA', 'base64'));
       return;
     }
+    if (new URL(request.url, 'http://localhost').pathname === `/www/fhemcms-images/CMS/${'c'.repeat(32)}`) {
+      response.setHeader('Content-Type', 'image/svg+xml');
+      response.setHeader('X-Content-Type-Options', 'nosniff');
+      response.setHeader('Content-Security-Policy', 'sandbox');
+      response.end('<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1" viewBox="0 0 1 1"><rect width="1" height="1"/></svg>');
+      return;
+    }
     if (new URL(request.url, 'http://localhost').pathname === '/fhem/icons/temp_temperature') {
       response.setHeader('Content-Type', 'image/svg+xml');
       response.end('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20"><path d="M8 2h4v11a4 4 0 1 1-4 0z"/></svg>');
@@ -517,6 +524,9 @@ for (const [name, fixtures] of [
       ['43_auto_arrange.html', 84],
       ['64_widget_hierarchy.html', 80],
       ['44_placeholder_units.html', 384], ['45_solarflow_sizing.html', 868], ['46_unit_inputs.html', 998]]],
+  ['long titles fit every widget preview', [['162_widget_titles.html', 250]]],
+  ['battery overview and reading groups load graph data on demand',
+    [['163_reading_groups.html', 10], ['163_reading_groups.html?width=390', 10]]],
   ['shared unit suggestions preserve free input and saved values',
     [['46_unit_inputs.html', 998]]],
   ['view and editor retain identical desktop geometry', [['47_view_editor_layout.html', 810]]],
@@ -526,8 +536,11 @@ for (const [name, fixtures] of [
   ['image variants crop, resize and select without changing original',
     [['61_asset_image.html', 75], ['61_asset_image.html?touch=1', 75]]],
   ['WebP renders in slideshow and rich text without changing stored paths', [['143_webp_integration.html', 25]]],
+  ['SVG renders through the sandboxed image route in text, HTML, links, backgrounds and slideshows',
+    [['143_webp_integration.html?format=svg', 25]]],
   ['modal page preserves the main page and closes by keyboard and backdrop', [['62_page_modal.html', 35]]],
-  ['thermostat picker and target commands follow device capabilities', [['34_thermostat_device.html', 18]]],
+  ['thermostat picker and target commands follow device capabilities',
+    [['34_thermostat_device.html', 18], ['34_thermostat_device.html?width=390', 18]]],
   ['themes use and restore page backgrounds', [['55_liquid_glass.html', 63]]],
   ['page settings preview shows the real phone page without saving',
     [['57_settings_preview.html', 139]]],
@@ -548,13 +561,14 @@ for (const [name, fixtures] of [
   ['Widget-Dialoge behalten Drafts, Validierung und responsive Disclosure-Gruppen',
     [['65_widget_dialogs.html', 12]]],
   ['Device-Widgetdialoge schlagen passende Readings und Set-Werte vor',
-    [['66_device_suggestions.html', 27]]],
+    [['66_device_suggestions.html', 27], ['66_device_suggestions.html?width=390', 27]]],
   ['Device-first flow filters capabilities and prefills standard widget dialogs',
-    [['71_device_first.html', 21]]],
+    [['71_device_first.html', 23]]],
   ['All widget configuration dialogs show previews without writes',
     [['134_dialog_previews.html', 330], ['134_dialog_previews.html?width=390', 330]]],
   ['Combined light widget validates offers and preserves live controls',
     [['135_light_widget.html', 25], ['135_light_widget.html?width=390', 25]]],
+  ['Cover card presents validated live data', [['160_cover_card.html', 5], ['160_cover_card.html?width=390', 5]]],
   ['Discrete set lists render configurable safe selection controls',
     [['72_selection.html', 15]]],
   ['Table labels follow actual device sources and preserve manual overrides',
@@ -576,6 +590,8 @@ for (const [name, fixtures] of [
     [['114_widget_previews.html', 100]]],
   ['widget selection sorts and previews every widget without live services at 390 px',
     [['114_widget_previews.html?width=390', 100]]],
+  ['network map uses one responsive view with inline zoom and pan',
+    [['166_network_map.html', 8], ['166_network_map.html?width=390', 8]]],
   ['Gauge displays readings and previews safe configuration',
     [['159_gauge.html', 84], ['159_gauge.html?width=390', 84]]],
   ['graph supports multiple log series and previews every chart type',
@@ -586,13 +602,24 @@ for (const [name, fixtures] of [
     [['122_freeform_groups.html', 74], ['122_freeform_groups.html?width=390', 74]]],
   ['Floorplan groups support mixed selection and shared Pin placement',
     [['123_floorplan_groups.html', 31], ['123_floorplan_groups.html?width=390', 31]]],
+  ['FTUI import parser preserves bindings and keeps source documents inert',
+    [['124_ftui_import_parser.html', 44]]],
   ['Navigation deletes populated pages only after confirmation and draft save',
-    [['125_page_delete.html', 18], ['125_page_delete.html?width=390', 18]]],
+    [['125_page_delete.html', 18], ['125_page_delete.html?width=1115', 18],
+      ['125_page_delete.html?width=834', 18], ['125_page_delete.html?width=390', 18]]],
+  ['FTUI3 parser keeps directional bindings and transformations inert',
+    [['126_ftui3_import_parser.html', 56]]],
+  ['FTUI migration imports reviewed HTML pages as an append-only draft',
+    [['127_ftui_import_panel.html', 108], ['127_ftui_import_panel.html?width=390', 108]]],
+  ['FTUI source page preview keeps original static layout isolated from actions and network',
+    [['130_ftui_source_preview.html', 20]]],
   ['conditions integrate with widgets and text and HTML editors',
     [['118_condition_integration.html', 39], ['118_condition_integration.html?touch=1', 38]]],
   ['All widget dialogs use consistent desktop and responsive widths with full-width table units',
     [['75_dialog_layout.html?width=1440', 51], ['75_dialog_layout.html?width=390', 51],
       ['75_dialog_layout.html?width=852', 51]]],
+  ['Chart configuration distinguishes absent logging from an empty history interval',
+    [['76_chart_empty.html', 11]]],
   ['Chart controls remain compact with accessible targets', [['160_chart_controls.html', 3]]],
   ['Free HTML permits passive layouts and SVG with validated live image sources',
     [['78_freehtml.html', 180]]],
@@ -1074,6 +1101,28 @@ for (const [name, fixtures] of [
           await escape();
           assert.equal(await evaluate("document.querySelector('#wide').shadowRoot.querySelector('[data-modal]').open"), false,
             'Escape closes the actual weather details');
+          await evaluate(`(() => {
+            const widget = document.querySelector('#wide');
+            widget.widgetConfig.config.enableDetailPopup = false;
+            widget.render();
+            widget.shadowRoot.querySelector('[data-alert-badge]').focus();
+          })()`);
+          const warningState = await evaluate(`(() => {
+            const widget = document.querySelector('#wide');
+            const button = widget.shadowRoot.querySelector('[data-alert-badge]');
+            return {hidden:button.hidden, disabled:button.disabled, focused:widget.shadowRoot.activeElement === button,
+              alerts:widget.weatherData?.alerts?.length, banner:widget.widgetConfig.config.showAlertsBanner};
+          })()`);
+          assert.equal(warningState.focused, true, `Warning button accepts focus: ${JSON.stringify(warningState)}`);
+          await command('Input.dispatchKeyEvent',{type:'keyDown',key:'Enter',code:'Enter',text:'\r',windowsVirtualKeyCode:13});
+          await command('Input.dispatchKeyEvent',{type:'keyUp',key:'Enter',code:'Enter',windowsVirtualKeyCode:13});
+          assert.equal(await evaluate("document.querySelector('#wide').shadowRoot.querySelector('[data-modal]').open"), true,
+            'Enter opens warnings with the info button disabled');
+          await escape();
+          assert.equal(await evaluate("document.querySelector('#wide').shadowRoot.querySelector('[data-modal]').open"), false,
+            'Escape closes weather warnings');
+          assert.equal(await evaluate("document.querySelector('#wide').shadowRoot.activeElement?.hasAttribute('data-alert-badge')"), true,
+            'Closing weather warnings returns focus to the warning button');
           await evaluate("document.querySelector('#editor').openConfig()");
           await evaluate(`document.querySelector('#editor').shadowRoot.querySelector('[name=customTitle]').value='Unsaved'`);
           await escape();
@@ -1958,6 +2007,9 @@ for (const [name, fixtures] of [
             width:fixture.includes('width=390') ? 390 : 1440,height:1000,deviceScaleFactor:1,mobile:false,
           })
           : fixture.startsWith('53_schema5_setup_wizard.html') || fixture.startsWith('57_settings_preview.html')
+            || fixture.startsWith('34_thermostat_device.html')
+            || fixture.startsWith('66_device_suggestions.html')
+            || fixture.startsWith('125_page_delete.html')
             || fixture.startsWith('120_system_monitor.html') || fixture.startsWith('140_asset_multiple.html')
             || fixture.startsWith('142_slideshow_widget.html')
           ? async command => {
@@ -2033,7 +2085,7 @@ for (const [name, fixtures] of [
           }
           : fixture.startsWith('114_widget_previews.html') || fixture.startsWith('134_dialog_previews.html')
             || fixture.startsWith('159_gauge.html')
-            || fixture.startsWith('135_light_widget.html')
+            || fixture.startsWith('135_light_widget.html') || fixture.startsWith('160_cover_card.html')
           ? command => command('Emulation.setDeviceMetricsOverride', {
             width:Number(new URLSearchParams(fixture.split('?')[1]).get('width') || 1440),
             height:1000,deviceScaleFactor:1,mobile:false,

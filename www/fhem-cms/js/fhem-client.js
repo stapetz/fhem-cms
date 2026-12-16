@@ -1,4 +1,4 @@
-import { validateAssetState } from './asset-contract.js';
+import { ASSET_IMAGE, ASSET_ROUTED, validateAssetState } from './asset-contract.js';
 import { isValidSetCommand } from './set-command.js';
 import { validFtuiPath } from './ftui-import-parser.js';
 import { validateFuipMigration } from './fuip-import-parser.js';
@@ -10,6 +10,103 @@ export const ICON_NAME = /^(?!.*\.\.)[A-Za-z0-9_][A-Za-z0-9_./-]{0,79}$/;
 
 export function isValidName(value) {
   return typeof value === 'string' && NAME_PATTERN.test(value) && value !== '.' && value !== '..';
+}
+
+function normalizedNetworkIdentity(item) {
+  const internals = item.Internals || {};
+  const attributes = item.Attributes || {};
+  const readings = item.Readings || {};
+  const values = {mac:[],ip:[],hostname:[]};
+  const add = (kind, value) => {
+    if (typeof value !== 'string' || value.length > 253 || /[\x00-\x20\x7f]/.test(value)) return;
+    const trimmed = value.trim();
+    if (kind === 'mac') {
+      const compact = trimmed.replace(/[:-]/g,'').toUpperCase();
+      if (/^[0-9A-F]{12}$/.test(compact)) values.mac.push(compact.match(/.{2}/g).join(':'));
+    } else if (kind === 'ip') {
+      const octets = trimmed.split('.');
+      if (octets.length === 4 && octets.every(part => /^(0|[1-9][0-9]{0,2})$/.test(part)
+        && Number(part) <= 255)) values.ip.push(trimmed);
+    } else if (/^(?:[0-9]{1,3}\.){3}[0-9]{1,3}$/.test(trimmed)) {
+      const octets = trimmed.split('.');
+      if (octets.every(part => /^(0|[1-9][0-9]{0,2})$/.test(part) && Number(part) <= 255)) {
+        values.ip.push(trimmed);
+      }
+    } else if (/^[A-Za-z0-9](?:[A-Za-z0-9_.-]{0,251}[A-Za-z0-9])?$/.test(trimmed)
+      && !/^\d+(?:\.\d+){3}$/.test(trimmed)) {
+      values.hostname.push(trimmed.replace(/\.$/,'').toLowerCase());
+    }
+  };
+  for (const key of ['MAC','MACADDR','MACAddress']) add('mac',internals[key]);
+  for (const key of ['IP','IPADDR']) add('ip',internals[key]);
+  for (const key of ['HOST','HOSTNAME']) add('hostname',internals[key]);
+  for (const key of ['mac','macaddr','macAddress']) add('mac',attributes[key]);
+  for (const key of ['ip','ipAddress']) add('ip',attributes[key]);
+  for (const key of ['host','hostname']) add('hostname',attributes[key]);
+  for (const key of ['mac','MAC','macAddress','params_sys_mac']) add('mac',readings[key]?.Value);
+  for (const key of ['ip','IP','ipAddress','INFO2_Info2_IPAddress']) add('ip',readings[key]?.Value);
+  for (const key of ['hostname','INFO2_Info2_Hostname']) add('hostname',readings[key]?.Value);
+  return Object.fromEntries(Object.entries(values).flatMap(([kind,entries]) => {
+    const unique = [...new Set(entries)];
+    return unique.length ? [[kind,unique]] : [];
+  }));
+}
+
+const SERVICE_ICON_SLUG = /^[a-z0-9](?:[a-z0-9-]{0,30}[a-z0-9])?$/;
+
+function validManualNetworkService(service) {
+  if (!service || typeof service !== 'object' || Array.isArray(service)
+    || typeof service.id !== 'string' || !/^[A-Za-z0-9_-]{1,64}$/.test(service.id)
+    || typeof service.name !== 'string' || !service.name.trim() || service.name.length > 64
+    || /[\x00-\x1f\x7f]/.test(service.name) || typeof service.url !== 'string' || service.url.length > 512
+    || service.confirmed !== true || !['tab','modal','smart'].includes(service.openMode)
+    || (service.appType !== undefined && (typeof service.appType !== 'string'
+      || !/^[a-z0-9_-]{1,32}$/.test(service.appType)))
+    || (service.serverSoftware !== undefined && (typeof service.serverSoftware !== 'string'
+      || !service.serverSoftware.trim() || service.serverSoftware.length > 40
+      || /[\x00-\x1f\x7f]/.test(service.serverSoftware)))
+    || (service.embeddable !== undefined && typeof service.embeddable !== 'boolean')
+    || (service.faviconUrl !== undefined && (typeof service.faviconUrl !== 'string'
+      || service.faviconUrl.length > 512 || /["'<>\\`#]/.test(service.faviconUrl)
+      || !/^https?:\/\/[A-Za-z0-9.-]+(?::[0-9]{1,5})?\/[\x21-\x7e]*$/i.test(service.faviconUrl)))) return false;
+  try {
+    const url = new URL(service.url);
+    return ['http:','https:'].includes(url.protocol) && Boolean(url.hostname)
+      && !url.username && !url.password && !url.search && !url.hash;
+  } catch { return false; }
+}
+
+export function parseFritzSmartLanInfo(source, expectedUid) {
+  if (typeof source !== 'string' || source.length > 4096
+    || !/^landevice[0-9]{1,10}$/.test(expectedUid || '')) return null;
+  const fields = {};
+  const allowed = new Set(['MAC','IPv4','UID','NAME','DEVTYPE','STATE','ONLINE']);
+  const markers = [...source.matchAll(/(?:^|\s)([A-Za-z][A-Za-z0-9_]*):/g)];
+  for (const [index,marker] of markers.entries()) {
+    const start = marker.index + marker[0].length;
+    const end = markers[index + 1]?.index ?? source.length;
+    const key = marker[1].toUpperCase();
+    if (allowed.has(key === 'IPV4' ? 'IPv4' : key)) {
+      fields[key === 'IPV4' ? 'IPv4' : key] = source.slice(start,end).trim();
+    }
+  }
+  const mac = fields.MAC?.toUpperCase() || '';
+  if (fields.UID !== expectedUid || !/^(?:[0-9A-F]{2}:){5}[0-9A-F]{2}$/.test(mac)) return null;
+  const ip = fields.IPv4 || '';
+  if (ip) {
+    const octets = ip.split('.');
+    if (octets.length !== 4 || !octets.every(part => /^(0|[1-9][0-9]{0,2})$/.test(part)
+      && Number(part) <= 255)) return null;
+  }
+  const name = fields.NAME || '';
+  if (name.length > 128 || /[\x00-\x1f\x7f]/.test(name)) return null;
+  const deviceType = ['lan','wlan','plc'].includes((fields.DEVTYPE || '').toLowerCase())
+    ? fields.DEVTYPE.toLowerCase() : 'unknown';
+  const state = [fields.STATE,fields.ONLINE].filter(value => value && /^[A-Za-z0-9_-]{1,32}$/.test(value));
+  const onlineState = `${fields.STATE || ''} ${fields.ONLINE || ''}`.toUpperCase();
+  const online = /\b(?:CONNECTED|ACTIVE|ONLINE)\b/.test(onlineState) ? true
+    : /\b(?:DISCONNECTED|INACTIVE|OFFLINE)\b/.test(onlineState) ? false : null;
+  return {uid:expectedUid,mac,ip,name,deviceType,state:[...new Set(state)],online};
 }
 
 export function customHistoryRange(value) {
@@ -56,8 +153,9 @@ export class FhemClient {
     this.reconnectTimer = null;
     this.subscription = null;
     this.widgetTreeSupported = false;
-    this.demoMode = new URLSearchParams(window.location.search).get('demo') === 'true'
-      || window.location.hostname === 'stapetz.github.io';
+    const location = globalThis.window?.location;
+    this.demoMode = Boolean(location && (new URLSearchParams(location.search).get('demo') === 'true'
+      || location.hostname === 'stapetz.github.io'));
     this.demoDataUrl = new URL('../../../demo-data/demo-devices.json', import.meta.url);
     this.demoConfigUrl = new URL('../../../demo-data/demo-config.json', import.meta.url);
     this.demoLogsUrl = new URL('../../../demo-data/demo-logs.json', import.meta.url);
@@ -192,8 +290,14 @@ export class FhemClient {
             battery_soc:[62,64,68,71,74,76,75,73],
             battery_power:[300,420,680,920,1100,980,760,520],
           };
-          const values = profiles[reading] || profiles.temperature;
-          const points = values.map((value,index) => [now-(values.length-index)*900,value]);
+          const yields = {
+            PV_Dach:[12.3,15.1,14.4,17.2,16.3,19.1,18.64,17.8],
+            PV_Garten:[1.8,2.1,2.4,2.5,2.2,3.0,2.94,2.7],
+            PV_Garage:[4.2,4.7,5.1,5.6,5.0,6.4,6.18,5.8],
+          };
+          const values = (reading === 'day' && yields[device]) || profiles[reading] || profiles.temperature;
+          const interval = reading === 'day' && yields[device] ? 86400 : 900;
+          const points = values.map((value,index) => [now-(values.length-index-(interval === 86400 ? 1 : 0))*interval,value]);
           return JSON.stringify({status:'done',points,summary:{last:values.at(-1),average:values.reduce((sum,value)=>sum+value,0)/values.length},truncated:false});
         }
       }
@@ -450,8 +554,40 @@ export class FhemClient {
             genericDeviceType = attributes.genericDeviceType;
           }
         }
+        let genericDisplayType;
+        if (attributes.genericDisplayType !== undefined) {
+          if (typeof attributes.genericDisplayType !== 'string'
+            || !['switch','outlet','light','blind','speaker','thermostat'].includes(attributes.genericDisplayType)) {
+            metadataWarnings.push('genericDisplayType');
+          } else {
+            genericDisplayType = attributes.genericDisplayType;
+          }
+        }
+        let fmTypes;
+        if (attributes.fm_type !== undefined) {
+          if (typeof attributes.fm_type !== 'string' || attributes.fm_type.length > 512
+            || /[\x00-\x1f\x7f]/.test(attributes.fm_type)) {
+            metadataWarnings.push('fm_type');
+          } else {
+            const values = attributes.fm_type.split(',').map(value => value.trim()).filter(Boolean);
+            if (values.length > 20 || values.some(value => !/^[A-Za-z0-9_-]{1,64}$/.test(value))) {
+              metadataWarnings.push('fm_type');
+            } else if (values.length) {
+              fmTypes = [...new Set(values)];
+            }
+          }
+        }
+        const networkIdentity = normalizedNetworkIdentity(item);
+        const state = [item.Internals?.STATE, readings.state].find(value => typeof value === 'string'
+          || value && typeof value.Value === 'string');
+        const networkState = typeof state === 'string' ? state : state?.Value;
         return { name: item.Name, alias, type, room, rooms, parent, readings, sets,
+          ...(Object.keys(networkIdentity).length ? {networkIdentity} : {}),
+          ...(typeof networkState === 'string' && networkState.length <= 128
+            && !/[\x00-\x1f\x7f]/.test(networkState) ? {networkState} : {}),
           ...(groups ? { groups } : {}), ...(genericDeviceType ? { genericDeviceType } : {}),
+          ...(genericDisplayType ? { genericDisplayType } : {}),
+          ...(fmTypes ? { fmTypes } : {}),
           ...(metadataWarnings.length ? { metadataWarnings } : {}),
           ...(Object.keys(readingTimes).length ? { readingTimes } : {}) };
       });
@@ -469,8 +605,11 @@ export class FhemClient {
   async getLayoutFormat() {
     const text = await this.command(`get ${this.cmsDevice} layoutformat`);
     const result = await this.parseJsonResult(text, 'Das Layoutformat konnte nicht gelesen werden');
+    if (result?.schemaVersion === 4) {
+      throw new Error('Layoutformat 4 wird nicht mehr unterstützt');
+    }
     if (!result || typeof result !== 'object' || Array.isArray(result)
-      || ![4, 5, 6, 7].includes(result.schemaVersion)
+      || ![5, 6, 7].includes(result.schemaVersion)
       || (result.schemaVersion >= 6 && result.freeform !== true)
       || (result.schemaVersion === 7 && result.widgetTree !== true)
       || (result.widgetTree !== undefined && typeof result.widgetTree !== 'boolean')) {
@@ -480,42 +619,6 @@ export class FhemClient {
     this.freeformSupported = result.freeform === true || result.schemaVersion >= 6;
     this.widgetTreeSupported = result.widgetTree === true;
     return result.schemaVersion;
-  }
-
-  async upgradeLayout() {
-    const text = await this.command(`set ${this.cmsDevice} layoutupgrade`);
-    const result = await this.parseJsonResult(text, 'Die Umstellung wurde nicht bestätigt');
-    if (!result || typeof result !== 'object' || Array.isArray(result) || result.schemaVersion !== 5
-      || ![result.backup, result.draftBackup].every((name) => name === null
-        || (typeof name === 'string' && BACKUP_NAME.test(name)))) {
-      throw new Error('Ungültige Bestätigung der Umstellung; Zustand und Sicherungen prüfen');
-    }
-    await this.getVersion5State();
-    return result;
-  }
-
-  async getMigrationSource() {
-    const text = await this.command(`get ${this.cmsDevice} migrationstate`);
-    const source = await this.parseJsonResult(text, 'Die Migrationsquelle konnte nicht gelesen werden');
-    if (!source || typeof source !== 'object' || Array.isArray(source)
-      || !/^[0-9]{1,6}$/.test(String(source.schemaVersion)) || Number(source.schemaVersion) !== 4
-      || !Array.isArray(source.pages)) {
-      throw new Error('Unerwartete Antwort für die Migrationsquelle');
-    }
-    return source;
-  }
-
-  async previewMigration(positions) {
-    const text = await this.command(
-      `get ${this.cmsDevice} migrationpreview ${toBase64(JSON.stringify(positions))}`);
-    const result = await this.parseJsonResult(text, 'Die Migrationsvorschau konnte nicht geprüft werden');
-    if (!result || typeof result !== 'object' || !result.config || !result.source
-      || result.config.schemaVersion !== 5 || Number(result.source.schemaVersion) !== 4
-      || typeof result.token !== 'string'
-      || !STATE_TOKEN.test(result.token)) {
-      throw new Error('Unerwartete Antwort für die Migrationsvorschau');
-    }
-    return result;
   }
 
   async getVersion5State() {
@@ -534,6 +637,187 @@ export class FhemClient {
       throw new Error('Unerwartete Antwort für den versionierten Zustand');
     }
     return state;
+  }
+
+  async getNetworkMap() {
+    if (this.demoMode) return {
+      status:'done',scanConfigured:false,meta:{version:1,lastScan:'2026-12-16 18:20:00',subnet:'192.168.178.0/24',gatewayIp:'192.168.178.1',gatewayMac:'A0:6E:50:12:34:56'},
+      devices:{
+        'A0:6E:50:12:34:56':{mac:'A0:6E:50:12:34:56',ip:'192.168.178.1',hostname:'fritzbox',customName:'FRITZ!Box 5590',vendor:'AVM',role:'gateway',state:'online',services:[{id:'fritzbox-web',name:'FRITZ!Box',url:'http://192.168.178.1',openMode:'tab',confirmed:true,appType:'fritzbox'}]},
+        '5C:49:79:11:22:33':{mac:'5C:49:79:11:22:33',ip:'192.168.178.2',hostname:'switch',customName:'LAN-Switch',vendor:'TP-Link',role:'switch',state:'online',parentMac:'A0:6E:50:12:34:56',connectionType:'lan'},
+        'B8:27:EB:22:33:44':{mac:'B8:27:EB:22:33:44',ip:'192.168.178.10',hostname:'pi-tech',customName:'PI-Tech',vendor:'Raspberry Pi',role:'server',state:'online',parentMac:'A0:6E:50:12:34:56',connectionType:'lan',services:[{id:'pi-fhem',name:'FHEM',url:'http://192.168.178.10:8083/fhem',openMode:'tab',confirmed:true,appType:'fhem'}]},
+        'DC:A6:32:33:44:55':{mac:'DC:A6:32:33:44:55',ip:'192.168.178.11',hostname:'openwb',customName:'openWB',vendor:'openWB',role:'iot',state:'online',parentMac:'A0:6E:50:12:34:56',connectionType:'lan',services:[{id:'openwb-web',name:'openWB',url:'http://192.168.178.11',openMode:'tab',confirmed:true,appType:'openwb'}]},
+        '00:1A:4B:44:55:66':{mac:'00:1A:4B:44:55:66',ip:'192.168.178.20',hostname:'iphone-stefan',customName:'iPhone Stefan',vendor:'Apple',role:'phone',state:'online',parentMac:'A0:6E:50:12:34:56',connectionType:'wlan'},
+        'AC:DE:48:55:66:77':{mac:'AC:DE:48:55:66:77',ip:'192.168.178.21',hostname:'ipad-pro',customName:'iPad Stefan',vendor:'Apple',role:'tablet',state:'online',parentMac:'A0:6E:50:12:34:56',connectionType:'wlan'},
+        'D8:BB:C1:66:77:88':{mac:'D8:BB:C1:66:77:88',ip:'192.168.178.30',hostname:'repeater-keller',customName:'FRITZ!Repeater Keller',vendor:'AVM',role:'ap',state:'online',parentMac:'A0:6E:50:12:34:56',connectionType:'wlan'},
+        '00:18:4D:77:88:99':{mac:'00:18:4D:77:88:99',ip:'192.168.178.31',hostname:'buro',customName:'PC Büro',vendor:'Intel',role:'computer',state:'online',parentMac:'D8:BB:C1:66:77:88',connectionType:'wlan'},
+        'F0:2A:61:88:99:AA':{mac:'F0:2A:61:88:99:AA',ip:'192.168.178.40',hostname:'nginxproxymaster',customName:'Nginx Proxy Manager',vendor:'Docker',role:'server',state:'online',parentMac:'B8:27:EB:22:33:44',connectionType:'lan',services:[{id:'npm-web',name:'Nginx Proxy Manager',url:'http://192.168.178.40:81',openMode:'tab',confirmed:true,appType:'npm'}]}
+      }
+    };
+    const result = await this.parseJsonResult(
+      await this.command(`get ${this.cmsDevice} networkmap`), 'Die Netzwerkkarte konnte nicht geladen werden');
+    if (!result || typeof result !== 'object' || Array.isArray(result)
+      || !['idle','running','done','error'].includes(result.status)
+      || typeof result.scanConfigured !== 'boolean'
+      || !result.meta || typeof result.meta !== 'object' || Array.isArray(result.meta)
+      || !result.devices || typeof result.devices !== 'object' || Array.isArray(result.devices)
+      || Object.keys(result.devices).length > 1024
+      || (result.scanToken !== undefined && (typeof result.scanToken !== 'string'
+        || !(result.scanToken === '' && ['idle','done'].includes(result.status))
+          && !/^[0-9a-f]{64}$/.test(result.scanToken)))
+      || (result.probe !== undefined && (!result.probe || typeof result.probe !== 'object'
+        || Array.isArray(result.probe) || !['running','done','error'].includes(result.probe.status)
+        || typeof result.probe.token !== 'string' || !/^[0-9a-f]{64}$/.test(result.probe.token)))
+      || (result.oui !== undefined && (!result.oui || typeof result.oui !== 'object' || Array.isArray(result.oui)
+        || !['idle','updating','ok','error'].includes(result.oui.status)
+        || !Number.isInteger(result.oui.entries) || result.oui.entries < 0
+        || !Number.isInteger(result.oui.curated) || result.oui.curated < 0
+        || (result.oui.updated !== undefined
+          && !/^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d$/.test(result.oui.updated))))) {
+      throw new Error('FHEM lieferte einen ungültigen Netzwerkinventar-Zustand');
+    }
+    return result;
+  }
+
+  async updateNetworkDevice(device) {
+    if (this.demoMode) throw new Error('Netzwerkgeräte können in der Demo nicht bearbeitet werden');
+    const roles = ['gateway','switch','ap','server','nas','iot','media','camera','printer','client','unknown'];
+    if (!device || typeof device !== 'object' || Array.isArray(device)
+      || typeof device.mac !== 'string' || !/^(?:[0-9a-f]{2}:){5}[0-9a-f]{2}$/i.test(device.mac)
+      || typeof device.customName !== 'string' || device.customName.length > 64
+      || /[\x00-\x1f\x7f]/.test(device.customName)
+      || !roles.includes(device.role) || !['lan','wlan','unknown'].includes(device.connectionType)
+      || (device.parentMac !== '' && (typeof device.parentMac !== 'string'
+        || !/^(?:[0-9a-f]{2}:){5}[0-9a-f]{2}$/i.test(device.parentMac)
+        || device.parentMac.toUpperCase() === device.mac.toUpperCase()))
+      || (!device.parentMac && device.connectionType !== 'unknown')
+      || (device.services !== undefined && (!Array.isArray(device.services) || device.services.length > 32
+        || device.services.some(service => !validManualNetworkService(service))))) {
+      throw new Error('Ungültige Gerätezuordnung');
+    }
+    const payload = {
+      mac:device.mac.toUpperCase(),customName:device.customName,role:device.role,
+      connectionType:device.connectionType,parentMac:device.parentMac?.toUpperCase?.() || '',
+      ...(device.services !== undefined ? {services:device.services} : {}),
+    };
+    const result = await this.command(`set ${this.cmsDevice} updateNetworkDevice ${toBase64(JSON.stringify(payload))}`);
+    if (result) throw new Error(result);
+    return this.getNetworkMap();
+  }
+
+  async scanNetwork(widgetId, source) {
+    if (this.demoMode) throw new Error('Netzwerkscans sind in der Demo deaktiviert');
+    if (!isValidName(widgetId) || !['live','draft'].includes(source)) throw new Error('Ungueltiges Network-Map-Widget');
+    const before = await this.getNetworkMap();
+    const startResult = await this.command(`set ${this.cmsDevice} scanNetwork ${source} ${widgetId}`);
+    if (startResult) throw new Error(startResult);
+    const deadline = Date.now() + 60000;
+    while (Date.now() < deadline) {
+      await new Promise(resolve => setTimeout(resolve, 500));
+      const current = await this.getNetworkMap();
+      if (current.status === 'error') throw new Error(current.error || 'Netzwerkscan fehlgeschlagen');
+      const newResult = current.status === 'done'
+        && (current.status !== before.status || current.scanToken !== before.scanToken);
+      if (newResult) return current;
+    }
+    throw new Error('Zeitüberschreitung beim Netzwerkscan');
+  }
+
+  async probeNetworkServices(mac, options = {}) {
+    if (this.demoMode) throw new Error('Die Web-UI-Erkennung ist in der Demo deaktiviert');
+    const {ports, url} = options || {};
+    if (typeof mac !== 'string' || !/^(?:[0-9a-f]{2}:){5}[0-9a-f]{2}$/i.test(mac)
+      || (ports !== undefined && (!Array.isArray(ports) || !ports.length || ports.length > 12
+        || new Set(ports).size !== ports.length
+        || ports.some(port => !Number.isInteger(port) || port < 1 || port > 65535)))
+      || (url !== undefined && (typeof url !== 'string' || url.length > 512
+        || !/^https?:\/\/(?:[0-9]{1,3}\.){3}[0-9]{1,3}(?::[1-9][0-9]{0,4})?(?:\/[\x21-\x7e]*)?$/i.test(url)
+        || /[?#]/.test(url)))) {
+      throw new Error('Ungültige Angaben für die Web-UI-Erkennung');
+    }
+    const before = await this.getNetworkMap();
+    const payload = {mac:mac.toUpperCase(),...(ports ? {ports} : {}),...(url ? {url} : {})};
+    const startResult = await this.command(
+      `set ${this.cmsDevice} probeNetworkServices ${toBase64(JSON.stringify(payload))}`);
+    if (startResult) throw new Error(startResult);
+    const deadline = Date.now() + 100000;
+    while (Date.now() < deadline) {
+      await new Promise(resolve => setTimeout(resolve, 500));
+      const current = await this.getNetworkMap();
+      if (!current.probe || current.probe.token === before.probe?.token) continue;
+      if (current.probe.status === 'error') throw new Error(current.probe.error || 'Web-UI-Erkennung fehlgeschlagen');
+      if (current.probe.status === 'done') return current;
+    }
+    throw new Error('Zeitüberschreitung bei der Web-UI-Erkennung');
+  }
+
+  async updateOuiDb() {
+    if (this.demoMode) throw new Error('Die Hersteller-Datenbank kann in der Demo nicht aktualisiert werden');
+    const startResult = await this.command(`set ${this.cmsDevice} updateOuiDb`);
+    if (startResult) throw new Error(startResult);
+    const deadline = Date.now() + 110000;
+    while (Date.now() < deadline) {
+      await new Promise(resolve => setTimeout(resolve, 500));
+      const current = await this.getNetworkMap();
+      if (current.oui?.status === 'updating') continue;
+      if (current.oui?.status === 'error') {
+        throw new Error(current.oui.error || 'Hersteller-Datenbank konnte nicht aktualisiert werden');
+      }
+      return current;
+    }
+    throw new Error('Zeitüberschreitung beim Aktualisieren der Hersteller-Datenbank');
+  }
+
+  async getServiceIcons() {
+    if (this.demoMode) return {external:false,folder:'device-icons',icons:{},pending:[],missing:[],catalog:[]};
+    const result = await this.parseJsonResult(
+      await this.command(`get ${this.cmsDevice} serviceicons`), 'Die Dienst-Icons konnten nicht gelesen werden');
+    const slugList = list => Array.isArray(list) && list.length <= 500
+      && list.every(slug => typeof slug === 'string' && SERVICE_ICON_SLUG.test(slug));
+    if (!result || typeof result !== 'object' || Array.isArray(result) || typeof result.external !== 'boolean'
+      || typeof result.folder !== 'string' || !result.folder.trim() || result.folder.length > 128
+      || !result.icons || typeof result.icons !== 'object' || Array.isArray(result.icons)
+      || Object.keys(result.icons).length > 2000
+      || Object.entries(result.icons).some(([slug, href]) => !SERVICE_ICON_SLUG.test(slug)
+        || typeof href !== 'string' || !ASSET_IMAGE.test(href))
+      || !slugList(result.pending) || !slugList(result.missing)
+      || !Array.isArray(result.catalog) || result.catalog.length > 500
+      || result.catalog.some(entry => !entry || typeof entry !== 'object' || Array.isArray(entry)
+        || typeof entry.appType !== 'string' || !/^[a-z0-9_-]{1,32}$/.test(entry.appType)
+        || typeof entry.name !== 'string' || !entry.name.trim() || entry.name.length > 64
+        || /[\x00-\x1f\x7f]/.test(entry.name)
+        || (entry.icon !== undefined && (typeof entry.icon !== 'string' || !/^[a-z0-9-]{1,48}$/.test(entry.icon))))) {
+      throw new Error('FHEM lieferte einen ungültigen Icon-Zustand');
+    }
+    return result;
+  }
+
+  async cacheServiceIcons(slugs) {
+    if (this.demoMode) throw new Error('Dienst-Icons werden in der Demo nicht geladen');
+    if (!Array.isArray(slugs) || !slugs.length || slugs.length > 8 || new Set(slugs).size !== slugs.length
+      || slugs.some(slug => typeof slug !== 'string' || !SERVICE_ICON_SLUG.test(slug))) {
+      throw new Error('Ungültige Icon-Kennung');
+    }
+    const startResult = await this.command(`set ${this.cmsDevice} cacheServiceIcons ${slugs.join(',')}`);
+    if (startResult) throw new Error(startResult);
+    const deadline = Date.now() + 30000;
+    let current = await this.getServiceIcons();
+    while (current.pending.some(slug => slugs.includes(slug)) && Date.now() < deadline) {
+      await new Promise(resolve => setTimeout(resolve, 500));
+      current = await this.getServiceIcons();
+    }
+    return current;
+  }
+
+  // Bildreferenz aus dem Assetkatalog (media/<id>.<endung>) als Adresse; WebP und SVG nur über die Sandbox-Route.
+  serviceIconUrl(href) {
+    if (typeof href !== 'string' || !ASSET_IMAGE.test(href)) throw new Error('Ungültiger Bildpfad');
+    const url = new URL(this.endpoint);
+    url.search = ''; url.hash = '';
+    const device = encodeURIComponent(this.cmsDevice);
+    url.pathname = ASSET_ROUTED.test(href) ? `${url.pathname}/fhemcms-images/${device}/${href.slice(6, 38)}`
+      : `${url.pathname}/fhem-cms/${device}/${href}`;
+    return url.href;
   }
 
   async getBlueprints() {
@@ -616,15 +900,18 @@ export class FhemClient {
     return list.filter((name) => typeof name === 'string' && BACKUP_NAME.test(name));
   }
 
-  async previewMigrationRestore(name) {
+  async previewBackupRestore(name) {
     if (typeof name !== 'string' || !BACKUP_NAME.test(name)) {
       throw new Error('Ungültiger Backup-Name');
     }
-    const text = await this.command(`get ${this.cmsDevice} migrationrestorepreview ${name}`);
+    const text = await this.command(`get ${this.cmsDevice} restorereview ${name}`);
     const result = await this.parseJsonResult(text, 'Die Wiederherstellungsvorschau konnte nicht gelesen werden');
+    if (Number(result?.backup?.schemaVersion) < 5) {
+      throw new Error('Dieses Backup verwendet ein nicht mehr unterstütztes Layoutformat');
+    }
     const isSupported = (config) => config && typeof config === 'object' && !Array.isArray(config)
       && /^[0-9]{1,6}$/.test(String(config.schemaVersion))
-      && Number(config.schemaVersion) >= 1
+      && Number(config.schemaVersion) >= 5
       && Number(config.schemaVersion) <= (this.widgetTreeSupported ? 7 : this.freeformSupported ? 6 : 5);
     if (!result || typeof result !== 'object' || Array.isArray(result)
       || !isSupported(result.live) || !isSupported(result.backup)
@@ -634,8 +921,8 @@ export class FhemClient {
     return result;
   }
 
-  async getMigrationBackups() {
-    const text = await this.command(`get ${this.cmsDevice} migrationbackups`);
+  async getRestoreBackups() {
+    const text = await this.command(`get ${this.cmsDevice} restorebackups`);
     const list = await this.parseJsonResult(text, 'Die Backup-Liste konnte nicht gelesen werden');
     if (!Array.isArray(list) || list.some((name) => typeof name !== 'string' || !BACKUP_NAME.test(name))) {
       throw new Error('Unerwartete Antwort für die Backup-Liste');
@@ -784,6 +1071,47 @@ export class FhemClient {
     }
   }
 
+  async getFritzSmartDevices() {
+      const text = await this.command('jsonlist2 TYPE=FritzSmart');
+      let result;
+      try { result = JSON.parse(text); } catch { throw new Error('FHEM lieferte keine gültige FritzSmart-Geräteliste'); }
+      if (!result || typeof result !== 'object' || !Array.isArray(result.Results) || result.Results.length > 32) {
+        throw new Error('FHEM lieferte eine ungültige FritzSmart-Geräteliste');
+      }
+      return result.Results.flatMap(item => {
+        if (!item || !isValidName(item.Name) || item.Internals?.TYPE !== 'FritzSmart') return [];
+        const def = typeof item.Internals.DEF === 'string' ? item.Internals.DEF : '';
+        const host = typeof item.Internals.HOST === 'string' ? item.Internals.HOST
+          : /^[A-Za-z0-9.-]{1,253}$/.test(def) ? def : '';
+        const model = typeof item.Internals.MODEL === 'string' && item.Internals.MODEL.length <= 128
+          ? item.Internals.MODEL : '';
+        return [{name:item.Name,host,model}];
+      });
+    }
+
+  async getFritzSmartMesh(deviceName) {
+      if (!isValidName(deviceName)) throw new Error('Ungültiges FritzSmart-Device');
+      const devices = await this.getFritzSmartDevices();
+      if (!devices.some(device => device.name === deviceName)) throw new Error('FritzSmart-Device nicht gefunden');
+      const html = await this.command(`get ${deviceName} meshInfo`);
+      if (typeof html !== 'string' || html.length > 131072 || !/<table\b/i.test(html)) {
+        throw new Error('FRITZ!Box lieferte keine gültige Mesh-Übersicht');
+      }
+      return {sourceDevice:deviceName,sourceHost:devices.find(device => device.name === deviceName)?.host || '',html};
+  }
+
+  async getFritzSmartLanDeviceInfo(deviceName, uid) {
+    if (!isValidName(deviceName) || !/^landevice[0-9]{1,10}$/.test(uid || '')) {
+      throw new Error('Ungültiges FritzSmart-Device oder Mesh-UID');
+    }
+    const devices = await this.getFritzSmartDevices();
+    if (!devices.some(device => device.name === deviceName)) throw new Error('FritzSmart-Device nicht gefunden');
+    const response = await this.command(`get ${deviceName} lanDeviceInfo ${uid}`);
+    const info = parseFritzSmartLanInfo(response,uid);
+    if (!info) throw new Error('FritzSmart lieferte keine gültigen LAN-Gerätedaten');
+    return info;
+  }
+
   async logReadings(device, source = 'auto') {
     if (!isValidName(device) || !/^(?:auto|dblog|filelog)$/.test(source)) {
       throw new Error('Ungültiges Device');
@@ -863,9 +1191,10 @@ export class FhemClient {
   }
 
   iconUrl(name) {
-    return ICON_NAME.test(name)
-      ? `${this.endpoint.pathname.replace(/\/+$/, '')}/icons/${name.split('/').map(encodeURIComponent).join('/')}`
-      : '';
+    if (!ICON_NAME.test(name)) return '';
+    const path = name.split('/').map(encodeURIComponent).join('/');
+    return this.demoMode ? new URL(`./icons/${path.endsWith('.svg') ? path : `${path}.svg`}`, window.location.href).pathname
+      : `${this.endpoint.pathname.replace(/\/+$/, '')}/icons/${path}`;
   }
 
   async listMedia() {

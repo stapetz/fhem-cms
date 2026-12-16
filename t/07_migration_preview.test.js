@@ -10,8 +10,8 @@ class Element {
   fire(type) { return this.listeners[type]({ preventDefault() {} }); }
 }
 
-test('one-button upgrade preserves separate draft and retains verified restore', async () => {
-  const ids = ['device-form', 'device', 'upgrade', 'status', 'open-cms', 'load-backups',
+test('backup manager retains verified restore without schema upgrade controls', async () => {
+  const ids = ['device', 'load-backups',
     'backup', 'preview-backup', 'backup-status', 'backup-result', 'backup-live', 'backup-data',
     'external-backup', 'commit-restore'];
   const elements = Object.fromEntries(ids.map((id) => [id, new Element()]));
@@ -29,26 +29,16 @@ test('one-button upgrade preserves separate draft and retains verified restore',
   };
   const commands = [];
   const config = { schemaVersion: 5, pages: [] };
-  const state = { live: config, draft: config, token: 'a'.repeat(64) };
   const backupName = 'config.json.20000101-000000.bak';
-  let fail = false;
-  let pending;
   globalThis.fetch = async (url, options) => {
     if (!options.method) return new Response('', { headers: { 'X-FHEM-csrfToken': 'test' } });
     const cmd = options.body.get('cmd');
     commands.push(cmd);
-    if (cmd === 'set CMS layoutupgrade') {
-      if (pending) await pending;
-      return new Response(fail ? 'Sicherung fehlgeschlagen' : JSON.stringify({
-        schemaVersion: 5, backup: backupName, draftBackup: 'config.json.20000101-000001.bak',
-      }));
-    }
-    if (cmd === 'get CMS version5state') return new Response(JSON.stringify(state));
-    if (cmd === 'get CMS migrationbackups') return new Response(JSON.stringify([backupName]));
-    if (cmd.startsWith('get CMS migrationrestorepreview ')) {
+    if (cmd === 'get CMS restorebackups') return new Response(JSON.stringify([backupName]));
+    if (cmd.startsWith('get CMS restorereview ')) {
       return new Response(JSON.stringify({ live: config, backup: config, token: 'b'.repeat(64) }));
     }
-    if (cmd.startsWith('set CMS migrationcommit restore ')) {
+    if (cmd.startsWith('set CMS restorecommit ')) {
       restores += 1;
       return new Response(JSON.stringify({ backup: backupName }));
     }
@@ -57,19 +47,7 @@ test('one-button upgrade preserves separate draft and retains verified restore',
   try {
     await import('../fcui/migration-preview.js');
     assert.equal(elements.device.value, 'CMS');
-    assert.deepEqual(commands, [], 'loading the page does not migrate');
-    let release;
-    pending = new Promise((resolve) => { release = resolve; });
-    const upgrade = elements['device-form'].fire('submit');
-    await new Promise((resolve) => setTimeout(resolve, 0));
-    assert.equal(elements.upgrade.disabled, true);
-    await elements['device-form'].fire('submit');
-    release();
-    await upgrade;
-    pending = undefined;
-    assert.deepEqual(commands, ['set CMS layoutupgrade', 'get CMS version5state'], 'one click uses only upgrade and verification');
-    assert.match(elements.status.textContent, /Live-Sicherung.*Entwurfssicherung/);
-    assert.match(elements['open-cms'].href, /CMS\/index\.html\?mode=edit/);
+    assert.deepEqual(commands, [], 'loading the page does not read or change CMS data');
     await elements['load-backups'].fire('click');
     assert.equal(elements.backup.children.length, 1);
     await elements['preview-backup'].fire('click');
@@ -85,18 +63,11 @@ test('one-button upgrade preserves separate draft and retains verified restore',
     await elements['commit-restore'].fire('click');
     assert.equal(restores, 1);
     assert.match(elements['backup-status'].textContent, /Wiederherstellung abgeschlossen/);
-    fail = true;
-    await elements['device-form'].fire('submit');
-    assert.match(elements.status.textContent, /Sicherung fehlgeschlagen.*neu laden/);
-    assert.equal(elements.upgrade.disabled, true, 'uncertain response locks further actions');
-    const count = commands.length;
-    await elements['device-form'].fire('submit');
-    await elements['load-backups'].fire('click');
-    assert.equal(commands.length, count, 'failed action never retried silently');
+    assert.ok(commands.every((command) => !command.includes('layoutupgrade')
+      && !command.includes('migrationpreview')), 'backup workflow never invokes schema conversion');
     const html = await readFile(new URL('../www/fhem-cms/examples/migration-preview.html', import.meta.url), 'utf8');
-    assert.match(html, /id="upgrade" type="submit">Jetzt umstellen/);
-    assert.doesNotMatch(html, /id="validate"|id="file"|id="forms"|id="commit-migration"/,
-      'old migration workflow has been removed');
+    assert.doesNotMatch(html, /Jetzt umstellen|layoutupgrade/);
+    assert.match(html, /id="commit-restore"/);
   } finally {
     Object.assign(globalThis, original);
   }

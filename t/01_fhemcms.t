@@ -151,6 +151,10 @@ for my $case (
 }
 $restored->{navigation}{items} = [{page => $restored->{pages}[0]{id}, label => 'Daheim', width => 120, height => 40}, ];
 is(FHEMCMS_ValidateConfig($restored), undef, 'accepts navigation items with label and size');
+{
+    local $restored->{navigation}{items} = [{page => $restored->{pages}[0]{id}, icon => 'light_light', display => 'both'}];
+    is(FHEMCMS_ValidateConfig($restored), undef, 'schema 4 accepts navigation icons');
+}
 for my $case (
     ['unknown page', [{page => 'nope'}], qr/unbekannte Seite/],
     ['duplicate item', [{page => $restored->{pages}[0]{id}}, {page => $restored->{pages}[0]{id}}], qr/Doppelter/],
@@ -229,8 +233,8 @@ my ($latest) = FHEMCMS_ListBackups($dataDir);
 is(FHEMCMS_Set($hash, $name, 'restore', $latest), undef, 'set restore restores a backup');
 like(FHEMCMS_Set($hash, $name, 'restore', '../x'), qr/Ungueltiger Backup-Name/, 'set restore rejects bad names');
 like(FHEMCMS_Set($hash, $name, 'bogus'), qr/Unknown argument/, 'set rejects unknown commands');
-like(FHEMCMS_Set($hash, $name, 'migrationcommit'), qr/interner Befehl.*Migration \/ Restore/,
-    'direct migration command explains the required interface');
+like(FHEMCMS_Set($hash, $name, 'restorecommit'), qr/restorecommit erwartet/,
+    'internal restore command validates its arguments');
 
 unlink(File::Spec->catfile($dataDir, 'config.json'));
 remove_tree($dataDir);
@@ -465,7 +469,7 @@ my @badHtml = (
     ['<a>x</a>', 'link without href'],
     ['<img src="https://evil.example/x.png">', 'external image'],
     ['<img src="media/../../x.png">', 'image path traversal'],
-    ['<img src="media/' . $md5 . '.svg">', 'svg image'],
+    ['<img src="media/' . $md5 . '.svgz">', 'compressed svg image'],
     ['<p>a</div>', 'mismatched close'],
     ['<p>a', 'unclosed element'],
     ['<p>a < b</p>', 'raw less-than'],
@@ -505,6 +509,7 @@ is(read_file($mediaFile), $png, 'media content is unchanged');
 is(FHEMCMS_Set($pHash, $pName, 'media', $mediaB64), $mediaRes, 'same upload returns the same name');
 is(FHEMCMS_Get($pHash, $pName, 'media'), '["' . substr($mediaRes, 6) . '"]', 'get media lists the file');
 is(FHEMCMS_ValidateHtml("<p><img src=\"$mediaRes\"></p>"), undef, 'uploaded media path is valid html');
+is(FHEMCMS_ValidateHtml('<p><img src="media/' . $md5 . '.svg"></p>'), undef, 'an SVG image asset reference is valid html');
 like(FHEMCMS_Set($pHash, $pName, 'media', MIME::Base64::encode_base64("<svg xmlns='x'><script/></svg>" . ('a' x 20), '')),
     qr/Nur PNG/, 'media rejects svg');
 like(FHEMCMS_Set($pHash, $pName, 'media', MIME::Base64::encode_base64("GIF89a" . ("\0" x 20), '')) , qr{\.gif\z}, 'media accepts gif');
@@ -682,6 +687,15 @@ FHEMCMS_Define($pHash, "$pName FHEMCMS");
         isnt(FHEMCMS_ValidateConfig($scfg), undef, "fhem-slider rejects invalid $field");
         $w->{$field} = $old;
     }
+    $w->{range} = {min => 0, max => 5000, step => 1};
+    is(FHEMCMS_ValidateConfig($scfg), undef, 'fhem-slider accepts an explicit numeric range');
+    for my $range ({min => 0, max => 5000, step => 0}, {min => 1, max => 1, step => 1},
+        {min => 0, max => 5000, step => 0.1}, {min => '0', max => 5000, step => 1},
+        {min => 0, max => 5000, step => 1, extra => 1}, {min => 0, max => 5000}) {
+        $w->{range} = $range;
+        isnt(FHEMCMS_ValidateConfig($scfg), undef, 'fhem-slider rejects invalid manual range');
+    }
+    delete $w->{range};
     delete $w->{command};
     isnt(FHEMCMS_ValidateConfig($scfg), undef, 'fhem-slider requires a set command');
 }
@@ -1158,7 +1172,19 @@ like(FHEMCMS_Get({NAME => $name}, $name, 'icons'), qr/\["lamp","sub\/door"\]/, '
     my $dbHistory = JSON::PP::decode_json(FHEMCMS_Get({NAME => $name}, $name, 'history', 'Meter', 'power', '24h'));
     is($dbHistory->{source}, 'dblog', 'history prefers DbLog');
     is($dbHistory->{points}[0][1], 12.5, 'history parses numeric DbLog values');
+    is($dbHistory->{unit}, 'W', 'history preserves units returned with DbLog values');
     is(scalar(@{$dbHistory->{points}}), 1, 'history ignores unusable DbLog rows');
+
+    my $unitLogPath = File::Spec->catfile($logDir, 'unit.log');
+    open(my $unitLogFile, '>', $unitLogPath) or die "open unit log: $!";
+    my $unitTimestamp = POSIX::strftime('%Y-%m-%d_%H:%M:%S', localtime($now - 60));
+    print {$unitLogFile} "$unitTimestamp Meter power: 12.5 W\n";
+    close($unitLogFile) or die "close unit log: $!";
+    my $unitFileLog = {NAME => 'UnitLog', TYPE => 'FileLog', logfile => $unitLogPath};
+    my ($unitRows, undef, $unitError) = FHEMCMS_HistoryRows($name, 'filelog', $unitFileLog,
+        'Meter', 'power', $now - 3600, $now);
+    is($unitError, undef, 'FileLog history with a unit parses successfully');
+    is_deeply($unitRows, [[$now - 60, 12.5, 'W']], 'FileLog value and unit are retained together');
 
     my $timeoutPending = JSON::PP::decode_json(FHEMCMS_Get({NAME => $name}, $name, 'history', 'Meter', 'voltage', '24h'));
     is($timeoutPending->{status}, 'pending', 'a second chart query can be scheduled independently');

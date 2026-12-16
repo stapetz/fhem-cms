@@ -1,0 +1,10 @@
+{
+  "date": "2026-12-06",
+  "version": "1.57.4-dev",
+  "title": "Numerische MAX-Setlisten im Schieberegler (Refs #351)",
+  "changes": [
+    "Gleichmaessige numerische Setlisten werden als Sliderbereich angeboten.",
+    "Unregelmaessige Setlisten bleiben ohne Slider.",
+    "Speichern schliesst den Dialog ohne Geraetebefehl."
+  ]
+}

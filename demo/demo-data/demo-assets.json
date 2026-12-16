@@ -19,8 +19,10 @@
     {"id":"eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee","name":"BMW V1.jpg","folder":"cccccccccccccccccccccccccccccccc","image":true,"bytes":1,"href":"media/eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee.jpg"},
     {"id":"ffffffffffffffffffffffffffffffff","name":"Museumspalast.jpg","folder":"cccccccccccccccccccccccccccccccc","image":true,"bytes":1,"href":"media/ffffffffffffffffffffffffffffffff.jpg"},
     {"id":"12121212121212121212121212121212","name":"Klassiker.jpg","folder":"cccccccccccccccccccccccccccccccc","image":true,"bytes":1,"href":"media/12121212121212121212121212121212.jpg"},
-    {"id":"13131313131313131313131313131313","name":"Grundriss Wohnung.jpg","folder":"root","image":true,"bytes":1,"href":"media/13131313131313131313131313131313.jpg"}
+    {"id":"13131313131313131313131313131313","name":"Grundriss Wohnung.jpg","folder":"root","image":true,"bytes":1,"href":"media/13131313131313131313131313131313.jpg"},
+    {"id":"14141414141414141414141414141414","name":"Demohaus.png","folder":"root","image":true,"bytes":21490,"href":"media/14141414141414141414141414141414.png"},
+    {"id":"15151515151515151515151515151515","name":"Grundriss Demo.png","folder":"root","image":true,"bytes":393717,"href":"media/15151515151515151515151515151515.png"}
   ],
-  "totalBytes":14,
+  "totalBytes":415221,
   "policy":{"types":{"jpg":true,"jpeg":true,"png":true,"webp":true},"imageBytes":52428800,"documentBytes":52428800,"totalBytes":2147483648}
 }

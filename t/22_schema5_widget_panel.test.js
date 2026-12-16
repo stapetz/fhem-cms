@@ -146,6 +146,8 @@ test('widget panel binds real draft controller, cancellation, failures and lifec
         new Schema5WidgetPanel({ root, controller, services: {}, pageId: 'one', token: state.token,
           createElement, onClose: (value) => { closed = value; } });
         assert.equal(root.children[0].textContent, 'Widget hinzufügen');
+        assert.ok(!root.children[4].children.some(card => card.children[0]?.textContent === 'Reading Group'),
+          'Reading Group remains renderable but is not offered for insertion');
         const search = root.children[3].children[0];
         search.value = 'freies';
         search.fire('input');

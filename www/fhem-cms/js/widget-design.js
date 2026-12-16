@@ -18,14 +18,14 @@ export const widgetInteractionCss = `
 `;
 
 export const widgetTypographyCss = `
-  :host(:not(cms-html):not(cms-text)) { container-type: inline-size; }
+  :host { container-type: inline-size; }
   :host(:not(cms-html):not(cms-text)) .tile {
     /* The host supplies the inline axis; a tile cannot query its own width. */
     font-size: clamp(1rem, 4.5cqi, 1.5rem); line-height: 1.35;
   }
   :host(:not(cms-html):not(cms-text)) .tile header { font-size: 1em; }
-  :host(:not(cms-html):not(cms-text)) .tile header h3[data-title] {
-    font-size: clamp(1.4rem, 1.4em, 2rem); line-height: 1.2;
+  :host .tile header h3[data-title] {
+    font-size: clamp(.75rem, 5cqi, 2rem); line-height: 1.2;
   }
   :host(:not(cms-html):not(cms-text)) .tile > :is(.status, .range, .msg) { font-size: 1em; }
 `;
@@ -49,7 +49,7 @@ export const widgetDesignCss = `
   .tile header[hidden] { display: none; }
   :host([view-only]) .tile header:has(> [data-title][hidden]):not(:has(.controls, .badge:not([hidden]))) { display: none; }
   .tile header h3[data-title] {
-    margin: 0; min-width: 0; font-size: clamp(1.4rem, 4cqw, 2rem);
+    margin: 0; min-width: 0; font-size: clamp(.75rem, 5cqi, 2rem);
     font-weight: 700; line-height: 1.2; font-family: inherit;
     color: inherit; white-space: normal; overflow-wrap: anywhere;
     overflow: visible; text-overflow: clip; text-align: var(--cms-widget-title-align, left);

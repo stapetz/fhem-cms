@@ -2,6 +2,11 @@
 
 Frontend zur Erstellung grafischer Oberflächen für FHEM, einschließlich freier Seiten und Inhalte wie in einem klassischen Content-Management-System.
 
+**Interaktive Live-Demo:** [stapetz.github.io/fhem-cms](https://stapetz.github.io/fhem-cms/?demo=true)
+zeigt Liquid-Glass-Freeform-Seiten, Bilder-Slideshow, Container, Licht-/Jalousie-/Klima-Kacheln,
+Drei-Tage-Wetter für Oldenburg und ein vollständiges SolarFlow mit mehreren Ertragskarten.
+Alle Demo-Änderungen bleiben lokal im Browser.
+
 **Aktuelle stabile Version: 1.19.0**
 
 ## Neu in 1.19.0
@@ -183,6 +188,18 @@ aus `stapetz/fhem-modules`, nicht als eigenständige Volvo-Anbindung.**
 · [Installations- und Betriebsanleitung des Moduls](https://github.com/stapetz/fhem-modules/blob/main/docs/volvo/DOKUMENTATION.md)
 · [FHEM-Wiki: VolvoConnect](https://wiki.fhem.de/wiki/VolvoConnect)
 
+## VolvoConnect-Widget
+
+Das native Fahrzeugwidget bietet eine Kompaktkachel mit Info-Popup oder eine
+eingebettete Vollansicht mit anpassbaren Detailkarten und Fahrzeugaktionen.
+**Es funktioniert ausschließlich zusammen mit dem
+[VolvoConnect-Modul](https://github.com/stapetz/fhem-modules/tree/main/docs/volvo)
+aus `stapetz/fhem-modules`, nicht als eigenständige Volvo-Anbindung.**
+
+[Bebilderte Widgetanleitung, Modulinstallation und Bedienung im GitHub-Wiki](https://github.com/stapetz/fhem-cms/wiki/VolvoConnect-Widget)
+· [Installations- und Betriebsanleitung des Moduls](https://github.com/stapetz/fhem-modules/blob/main/docs/volvo/DOKUMENTATION.md)
+· [FHEM-Wiki: VolvoConnect](https://wiki.fhem.de/wiki/VolvoConnect)
+
 ## Neu in 1.10.0
 
 - Widgets und Seiten duplizieren, Widgets als Vorlagen mit neuem Zielgerät
@@ -253,6 +270,9 @@ Automatische Temperaturverläufe sind nicht Teil dieses Releases.
 Die Assetsuche und eine vollständige englische Gerätehilfe bleiben
 separaten Weiterentwicklungen vorbehalten. Die deutsche Gerätehilfe ist seit
 1.10.0 eingebettet; der englische Einstieg verweist auf diese Referenz.
+
+**Entwicklungsstand auf `dev`: 1.8.1-dev** – basiert auf Release 1.8.0;
+die vollständige DE/EN-Gerätehilfe bleibt als offene Arbeit auf `dev`.
 
 ## Neu in 1.2.0
 
@@ -326,9 +346,11 @@ update all https://raw.githubusercontent.com/stapetz/fhem-cms/dev/controls_fhem-
 shutdown restart
 ```
 
-Nach dem Update steht das Modul `FHEMCMS` zur Verfügung. Ein Testgerät lässt sich beispielsweise mit `define CMS fhemcms` anlegen. Der Gerätetyp wird unabhängig von Groß-/Kleinschreibung erkannt. Neue Devices werden standardmäßig dem Raum `FHEM CMS` zugeordnet; in der FHEM-Raumansicht erscheint ein Link `CMS starten`, der direkt die Device-Startseite öffnet. Die Startseite und ihr URL-Pfad können auch mit `get CMS url` ermittelt werden, beispielsweise `/fhem/fhem-cms/CMS/index.html`. Jedes Device bildet eine eigene CMS-Inhaltsstruktur mit genau einer `index.html` als Einstiegspunkt ab; weitere Inhaltsseiten wie `urlaub.html` werden später darin angelegt und über die Navigation verlinkt.
+Nach dem Update steht das Modul `FHEMCMS` zur Verfügung. fhem-cms läuft direkt in der vorhandenen FHEM-/FHEMWEB-Installation und braucht keine zusätzliche Datenbank, keinen eigenen Webserver und keinen weiteren Node-/Backend-Server. Ein Testgerät lässt sich beispielsweise mit `define CMS fhemcms` anlegen. Der Gerätetyp wird unabhängig von Groß-/Kleinschreibung erkannt. Neue Devices werden standardmäßig dem Raum `FHEM CMS` zugeordnet; in der FHEM-Raumansicht erscheint ein Link `CMS starten`, der direkt die Device-Startseite öffnet. Die Startseite und ihr URL-Pfad können auch mit `get CMS url` ermittelt werden, beispielsweise `/fhem/fhem-cms/CMS/index.html`. Jedes Device bildet eine eigene CMS-Inhaltsstruktur mit genau einer `index.html` als Einstiegspunkt ab; weitere Inhaltsseiten wie `urlaub.html` werden später darin angelegt und über die Navigation verlinkt.
 
 Die `controls_fhem-cms.txt` wird aus den installierbaren Dateien unter `FHEM/` und `www/fhem-cms/` erzeugt. Der repositorybezogene Dateiname vermeidet Kollisionen mit Controls-Dateien anderer Update-Quellen auf demselben FHEM-Server. GitHub Actions aktualisiert sie nach Änderungen auf `dev` oder `main`; sie nicht manuell bearbeiten. Die `CHANGED`-Datei im Repository-Root enthält das Änderungsprotokoll für FHEM und wird bei funktionalen Änderungen gepflegt. Eine FHEM-Installation erhält Modul, Komponenten, Styles, Skripte und weitere Frontend-Dateien gemeinsam.
+
+Künftige stabile GitHub-Releases erhalten zusätzlich ein ZIP-Installationsarchiv. Updates über FHEMs `update all .../controls_fhem-cms.txt` laden das ZIP-Archiv nicht herunter.
 
 Beim Löschen einer FHEMCMS-Definition mit `delete CMS` bleiben ihr Geräteordner und dessen Dateien erhalten. Zum endgültigen Entfernen dient `set CMS purge CMS` vor dem `delete`.
 
