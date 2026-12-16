@@ -127,8 +127,8 @@ class FHEMCMSLink extends HTMLElement {
         <form data-form novalidate>
           <h3 id="link-dialog-title">LinkWidget konfigurieren</h3>
           <div class="settings" data-edit-content>
-            <details class="config-group"><summary>Widgettitel</summary>
-              <div class="config-group-fields">
+            <details class="config-group" open><summary>Allgemein</summary>
+                <div class="config-group-fields">
                 <label>Widgettitel (optional)<input name="title" maxlength="64"></label>
                 ${titleVisibilityField}
               </div>

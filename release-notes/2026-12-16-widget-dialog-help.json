@@ -1,0 +1,10 @@
+{
+  "date": "2026-12-16",
+  "version": "1.57.4-dev",
+  "title": "Widgetdialoge: Vorschauhilfe und SolarFlow-Quellen",
+  "changes": [
+    "Alle Widgetdialoge zeigen die echte inaktive Vorschau mit ihrer registrierten Hilfe.",
+    "LinkWidget-Titel steht in der offenen Allgemeingruppe statt in einer eigenen Disclosure-Gruppe.",
+    "SolarFlow waehlt Device und Reading im Mehrgeraete-Modus gemeinsam."
+  ]
+}

@@ -7,6 +7,7 @@ import '../www/fhem-cms/components/cms-button.js';
 import '../www/fhem-cms/components/cms-chart.js';
 import '../www/fhem-cms/components/cms-icon.js';
 import '../www/fhem-cms/components/cms-select.js';
+import '../www/fhem-cms/components/cms-solarflow.js';
 import '../www/fhem-cms/components/cms-slider.js';
 import '../www/fhem-cms/components/cms-switch.js';
 import '../www/fhem-cms/components/cms-table.js';
@@ -186,6 +187,30 @@ try {
   'Discrete selection applies Device, command and the unambiguous Reading together');
   selection.closeConfig(false);
   selection.remove();
+
+  const solarFlow = document.createElement('cms-solarflow');
+  solarFlow.services = services;
+  solarFlow.config = {id:'solar-picker',type:'fhem-solarflow',readings:{pv:{device:'Climate',reading:'temperature'}},grid};
+  document.body.append(solarFlow);
+  await solarFlow.openConfig({isNew:true});
+  const solarForm = solarFlow.shadowRoot.querySelector('[data-form]');
+  const solarSelection = solarFlow.pickDevice('home');
+  await new Promise(resolve => setTimeout(resolve,0));
+  const solarPicker = document.querySelector('dialog.cms-dp-dialog[open]');
+  [...solarPicker.querySelectorAll('[data-rows] tr')]
+    .find(row => row.cells[0].textContent === 'Lamp').click();
+  const solarReadings = [...solarPicker.querySelectorAll('[data-source-values] [role=option]')]
+    .map(option => option.textContent);
+  check(solarReadings.some(reading => reading.startsWith('power')),
+    'SolarFlow multi-source picker offers Readings for the selected Device');
+  [...solarPicker.querySelectorAll('[data-source-values] [role=option]')]
+    .find(option => option.textContent.startsWith('power')).click();
+  solarPicker.querySelector('[data-source-confirm]').click();
+  await solarSelection;
+  check(solarForm.elements['device-home'].value === 'Lamp' && solarForm.elements['reading-home'].value === 'power',
+    'SolarFlow applies Device and Reading together for a multi-source field');
+  solarFlow.closeConfig(false);
+  solarFlow.remove();
 
   const slider = document.createElement('cms-slider');
   slider.services = services;

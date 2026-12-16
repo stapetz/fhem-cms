@@ -1,5 +1,6 @@
 import { createWidgetElement, dataFor, groupSnapshots, isLiveWidget } from './widget-factory.js';
 import { attachThermostatBatterySources } from './condition-snapshots.js';
+import { WIDGET_PREVIEWS } from './widget-preview.js';
 
 export function mountWidgetDialogPreview(item, widget, services, subtitleInput) {
   const dialog = item.shadowRoot.querySelector('[data-dialog]');
@@ -15,21 +16,31 @@ export function mountWidgetDialogPreview(item, widget, services, subtitleInput) 
   const stage = doc.createElement('div');
   stage.className = 'cms-dialog-widget-preview-stage';
   section.append(title, status, stage);
-  if (widget.type === 'thermostat') {
+  const previewType = widget.type === 'smart-card'
+    ? ({contact:'contact-card',battery:'battery-card','device-status':'device-status-card',
+      climate:'climate-card',cover:'cover-card'}[widget.variant] || 'smart-card')
+    : widget.type === 'fhem-switch' && widget.variant === 'light' ? 'light-card' : widget.type;
+  const variantPreview = widget.type === 'smart-card'
+    ? Object.values(WIDGET_PREVIEWS).find(([,config]) => config?.variant === widget.variant) : null;
+  const description = WIDGET_PREVIEWS[previewType]?.[0] || variantPreview?.[0] || WIDGET_PREVIEWS[widget.type]?.[0];
+  if (description) {
     const help = doc.createElement('div');
-    help.className = 'cms-thermostat-preview-help';
+    help.className = 'cms-widget-dialog-help';
     const heading = doc.createElement('strong');
-    heading.textContent = 'Thermostat';
-    const description = doc.createElement('p');
-    description.textContent = 'Das Thermostat zeigt Ist- und Solltemperatur sowie optional Luftfeuchtigkeit, Batterie, Betriebsart und mehrere beschriftete Ventile. Die Anzeige aktualisiert sich mit den gewählten Readings.';
-    const sources = doc.createElement('p');
-    sources.textContent = 'Standard verwendet erkannte Quellen. Unter Erweitert können Sensoren, Ventile und Set-Befehle getrennten Devices zugeordnet und Ventile sortiert werden. Nur angebotene, passende Befehle werden zur Steuerung verwendet.';
-    const documentation = doc.createElement('a');
-    documentation.href = 'https://github.com/stapetz/fhem-cms/wiki/Thermostat-und-Steuerung#thermostat';
-    documentation.target = '_blank';
-    documentation.rel = 'noopener noreferrer';
-    documentation.textContent = 'Dokumentation zum Thermostat';
-    help.append(heading, description, sources, documentation);
+    heading.textContent = widget.type === 'thermostat' ? 'Thermostat' : 'Hinweise';
+    const descriptionText = doc.createElement('p');
+    descriptionText.textContent = description;
+    help.append(heading,descriptionText);
+    if (widget.type === 'thermostat') {
+      const sources = doc.createElement('p');
+      sources.textContent = 'Standard verwendet erkannte Quellen. Unter Erweitert können Sensoren, Ventile und Set-Befehle getrennten Devices zugeordnet und Ventile sortiert werden. Nur angebotene, passende Befehle werden zur Steuerung verwendet.';
+      const documentation = doc.createElement('a');
+      documentation.href = 'https://github.com/stapetz/fhem-cms/wiki/Thermostat-und-Steuerung#thermostat';
+      documentation.target = '_blank';
+      documentation.rel = 'noopener noreferrer';
+      documentation.textContent = 'Dokumentation zum Thermostat';
+      help.append(sources,documentation);
+    }
     section.append(help);
   }
   const style = doc.createElement('style');
@@ -45,9 +56,9 @@ export function mountWidgetDialogPreview(item, widget, services, subtitleInput) 
     dialog[data-thermostat-layout] .cms-dialog-widget-preview { position:sticky; top:0; bottom:auto;
       grid-template-columns:minmax(0, 1fr); gap:.5rem; align-items:start; padding:3.75rem 0 0; z-index:1; }
     dialog[data-thermostat-layout] .cms-dialog-widget-preview-stage { width:min(100%, 440px); }
-    .cms-thermostat-preview-help { min-width:0; display:grid; gap:.5rem; }
-    .cms-thermostat-preview-help p { margin:0; line-height:1.4; }
-    .cms-thermostat-preview-help a { color:var(--cms-accent, #8fd0a8); overflow-wrap:anywhere; }
+    .cms-widget-dialog-help { min-width:0; display:grid; gap:.5rem; }
+    .cms-widget-dialog-help p { margin:0; line-height:1.4; }
+    .cms-widget-dialog-help a { color:var(--cms-accent, #8fd0a8); overflow-wrap:anywhere; }
     @media (max-width: 800px) {
       dialog[data-thermostat-layout][open] { grid-template-columns:minmax(0, 1fr); }
       dialog[data-thermostat-layout] .cms-dialog-widget-preview { position:static; padding:0; }

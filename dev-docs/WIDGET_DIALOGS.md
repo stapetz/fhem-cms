@@ -27,7 +27,7 @@ Formulare bleiben kompakt.
 | FHEM-Tabelle | Titel, ein oder mehrere Devices/Readings, Überschrift und Summe | Allgemein, Datenquelle und Readings, Tabellenanzeige |
 | FHEM-Thermostat | Titel, Device und Temperatur-/Steuerungs-Readings | Allgemein, Datenquelle und Temperaturwerte |
 | FHEM-Wert | Titel, Device/Reading, Einheit und Icon | Allgemein, Datenquelle, Darstellung |
-| LinkWidget | Widgettitel, Linkraster, Linkeinstellungen und Asset-Auswahl | Widgettitel, Links und Layout |
+| LinkWidget | Titel, Linkraster, Linkeinstellungen und Asset-Auswahl | Allgemein, Links und Layout |
 | SolarFlow | Titel, ein oder mehrere Devices/Readings, Einheiten und Berechnung | Allgemein, Datenquelle und Readings, Darstellung und Berechnung |
 | Solar und Energiefluss | Titel, Leistungs-/Ertragseinheiten, einzelne Device-/Reading-Quellen, benannte Ertragskarten und Summen | Allgemein, Datenquellen, Ertragskarten je Anlagenteil |
 | Status-Symbol | Titel, Device/Reading, Zuordnung der Reading-Werte zu Icon und Farbe | Allgemein, Datenquelle, Wertzuordnung und Darstellung |
@@ -65,6 +65,12 @@ manuelle Bereiche behalten ihre Validierung. Reine Readings, Einheiten, Titel,
 Icons und Beschriftung bleiben eigene Widgeteinstellungen. Widgets mit mehreren
 oder fachlich eingeschränkten Quellen verwenden weiterhin ihre passende
 Auswahl, statt in einen generischen Ablauf gezwungen zu werden.
+SolarFlow verwendet im Mehrgeräte-Modus den kombinierten Picker pro Feld; im
+Ein-Device-Modus wird das gemeinsame Device separat gewählt, weil mehrere
+Readings aus derselben Quelle gebraucht werden.
+SolarFlow verwendet im Mehrgeräte-Modus den kombinierten Picker pro Feld; im
+Ein-Device-Modus wird das gemeinsame Device separat gewählt, weil mehrere
+Readings aus derselben Quelle gebraucht werden.
 
 Diagramme und Graph-Datenreihen verwenden den gemeinsamen Picker ebenfalls für
 Device und geloggtes Reading. Die Readings werden dabei aus der ausgewählten
@@ -80,6 +86,17 @@ Ergebnisdatensatz wird direkt angewendet, ohne eine zweite Log-Abfrage.
   von der Gruppierung abhängig gemacht.
 - Die Device-/Reading-Auswahl bleibt ein eigener Ablauf und wird nicht in
   zusätzliche Dialog-Tabs verschoben.
+- LinkWidget-Titel und Titeloption stehen in seiner offenen Gruppe „Allgemein“;
+  der Titel hat keine eigene geschlossene Disclosure-Gruppe.
+
+## Vorschau und Hilfe
+
+Jeder Widgetdialog zeigt die echte, inaktive Komponentenvorschau mit dem
+aktuellen Entwurf. Die zugehörige Beschreibung stammt aus dem registrierten
+Widget-Vorschau-Eintrag und bleibt über alle Dialoge direkt an der Vorschau
+sichtbar. Varianten nutzen ihre eigene Beschreibung, wenn vorhanden; andernfalls
+gilt die Beschreibung ihres Basistyps. Vorschau und Hilfe dürfen keine
+Gerätebefehle senden oder Konfigurationen speichern.
 
 ## Device-bezogene Vorschläge (Refs #130)
 

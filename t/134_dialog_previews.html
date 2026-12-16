@@ -93,9 +93,18 @@ try {
         && Math.abs((checkbox.top + checkbox.bottom - caption.top - caption.bottom) / 2) <= 2,
       `${name}: title checkbox and caption share a line`);
     }
-    const section = dialog.querySelector('.cms-dialog-widget-preview, .sensor-preview, .light-preview');
+    const section = dialog.querySelector('.cms-dialog-widget-preview');
     check(Boolean(section), `${name}: configuration has a preview`);
-    const stage = section.querySelector('.cms-dialog-widget-preview-stage, .sensor-preview-stage, .light-preview-stage');
+    const help = section.querySelector('.cms-widget-dialog-help');
+    check(help && help.querySelector('p')?.textContent.trim().length > 60,
+      `${name}: preview includes its registered widget guidance (${host.localName}/${host.widgetConfig?.type}/${host.widgetConfig?.variant}: ${help?.textContent || 'missing'})`);
+    if (name === 'LinkWidget') {
+      const titleGroup = [...dialog.querySelectorAll('details.config-group')]
+        .find(group => group.querySelector('[name=title]'));
+      check(titleGroup?.open && titleGroup.querySelector('summary')?.textContent.trim() === 'Allgemein',
+        'LinkWidget title fields share the open General group');
+    }
+    const stage = section.querySelector('.cms-dialog-widget-preview-stage');
     const maxPreviewWidth = name === 'Thermostat' ? 441 : 221;
     const maxPreviewHeight = name === 'Thermostat' ? 341 : 111;
     await until(() => {

@@ -517,15 +517,12 @@ export class Schema5WidgetPanel {
         }
         else (form.querySelector('.config-group-fields') || form).prepend(label);
       }
-      if ((widget.type !== 'smart-card' || widget.variant === 'cover')
-        && !(widget.type === 'fhem-switch' && widget.variant === 'light')) {
-        try {
-          disposePreview = mountWidgetDialogPreview(item, widget, services, subtitleInput);
-        } catch (error) {
-          const warning = element('p', `Vorschau konnte nicht geöffnet werden: ${error.message || String(error)}`);
-          warning.setAttribute('role', 'alert');
-          dialog.append(warning);
-        }
+      try {
+        disposePreview = mountWidgetDialogPreview(item, widget, services, subtitleInput);
+      } catch (error) {
+        const warning = element('p', `Vorschau konnte nicht geöffnet werden: ${error.message || String(error)}`);
+        warning.setAttribute('role', 'alert');
+        dialog.append(warning);
       }
       const conditionRow = element('div');
       conditionRow.style.display = 'flex';
