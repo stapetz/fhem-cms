@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-16",
+  "version": "1.57.4-dev",
+  "title": "Netzwerkkarte: Dienstsymbole und Verbindungsmuster",
+  "changes": [
+    "Bestaetigte Dienste zeigen auch ohne Logo einen lokalen Typmarker auf der Geraetekachel.",
+    "Verbindungstypen haben sichtbare Muster in der Legende; unbestaetigte Beziehungen bleiben unverbunden."
+  ]
+}

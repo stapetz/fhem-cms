@@ -187,6 +187,12 @@ try {
   check(map.shadowRoot.querySelector('.edge[data-wlan]'), 'renders WLAN parent links as dashed connections');
   check(map.shadowRoot.querySelector('.edge[data-unknown]')
     && map.shadowRoot.querySelector('.node-card.state-unknown'), 'unknown relationships and states remain neutral');
+  const connectionSamples = [...map.shadowRoot.querySelectorAll('.legend .link-sample[data-connection]')];
+  check(connectionSamples.map(sample => sample.dataset.connection).join(',') === 'lan,wlan,plc,unknown'
+    && connectionSamples.every(sample => getComputedStyle(sample).width === '28px'
+      && getComputedStyle(sample).height === '2px')
+    && map.shadowRoot.querySelector('.legend-note')?.textContent.includes('nur bestätigte'),
+  'shows each connection pattern in the legend without implying unconfirmed relationships');
   const treeSvg = map.shadowRoot.querySelector('.map-preview [data-map-svg]');
   const treeRouter = treeSvg.querySelector('.device-node[aria-label*="Router"] .node-card');
   const treeServer = treeSvg.querySelector('.device-node[aria-label*="FHEM-Server"] .node-card');
@@ -214,6 +220,9 @@ try {
   }));
   map.data = {example:true,status:'done',devices:manyDevices};
   await map.updateComplete;
+  check(!map.shadowRoot.querySelector('.edge')
+    && map.shadowRoot.querySelector('.legend-note')?.textContent.includes('nur bestätigte'),
+  'leaves devices without confirmed parents unconnected');
   const mapPreview = map.shadowRoot.querySelector('.map-preview');
   const mapPreviewSvg = mapPreview.querySelector('[data-map-svg]');
   const widgetBounds = map.getBoundingClientRect();
@@ -684,6 +693,18 @@ try {
   const nodeLogos = [...editorMap.shadowRoot.querySelectorAll('[data-node-logo]')];
   check(nodeLogos.length === 1 && nodeLogos[0].getAttribute('href') === localIcon('fhem'),
     'shows cached service logos on the map node and drops a logo that fails to load');
+  const homeServerNode = [...editorMap.shadowRoot.querySelectorAll('.device-node')]
+    .find(node => node.querySelector('.node-name')?.textContent === 'Home server');
+  const loadedIcons = editorMap.serviceIcons;
+  editorMap.serviceIcons = {...loadedIcons,external:false,icons:{},missing:[],pending:[],catalog:[]};
+  await editorMap.updateComplete;
+  check(homeServerNode?.querySelectorAll('[data-node-service-icon]').length === 2
+    && homeServerNode.querySelectorAll('[data-service-fallback]').length === 2
+    && [...homeServerNode.querySelectorAll('.node-service-fallback-text')].map(text => text.textContent).sort().join(',') === 'FH,SH'
+    && [...homeServerNode.querySelectorAll('[data-node-service-icon]')].some(icon => icon.getAttribute('aria-label') === 'Shelly Küche'),
+  'shows a service-specific local marker and accessible name when no logo asset is available');
+  editorMap.serviceIcons = loadedIcons;
+  await editorMap.updateComplete;
   const ouiButton = editorMap.shadowRoot.querySelector('[data-update-oui]');
   check(ouiButton && !ouiButton.disabled && ouiButton.getAttribute('aria-label') === 'Hersteller-DB aktualisieren'
     && ouiButton.title.includes('Wireshark') && ouiButton.getBoundingClientRect().height >= 47.5

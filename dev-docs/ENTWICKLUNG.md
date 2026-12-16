@@ -77,9 +77,12 @@ dieselbe Datei; Live-/Entwurfskonfigurationen liefern nur den jeweiligen CIDR.
 Manuelle Anzeigenamen, Rollen, Parent-MACs und Verbindungstypen ueberstehen
 Folgescans. Bestaetigte Parent-Beziehungen bilden eingerueckte Baumgruppen mit
 orthogonalen Zweigen; Geraete ohne bestaetigten Parent bleiben in einem
-separaten Raster. LAN/WLAN bleibt durchgezogen/gestrichelt markiert; unbekannte
-Verbindungstypen bleiben gepunktet. DNS oder eine IP-Endung werden nicht als
-Mesh-Beweis behandelt. Der Browser
+separaten Raster und erhalten keine erfundenen Kanten. Die Legende zeigt die
+Muster fuer LAN, WLAN, Powerline und unbekannte Verbindungstypen sichtbar.
+Dienstlogos erscheinen auf den Kacheln, wenn ein lokales Asset vorhanden ist;
+ohne Asset bleibt ein lokaler Typmarker aus bestätigtem App-Typ oder Dienstname
+sichtbar, ohne externe Abrufe.
+DNS oder eine IP-Endung werden nicht als Mesh-Beweis behandelt. Der Browser
 fragt beim Laden nur diesen lokalen Status ab; aktive Probes erfolgen nach
 manuellem Klick in Live oder Edit. Preview und Demo bleiben gesperrt.
 

@@ -676,6 +676,11 @@ export class FHEMCMSNetworkMap extends LitElement {
     .legend { display:flex; flex-wrap:wrap; gap:8px 16px; color:var(--cms-muted,#a5c9b2); font-size:.8rem; }
     .legend span { display:inline-flex; align-items:center; gap:6px; }
     .legend i { width:10px; height:10px; border-radius:50%; background:var(--cms-muted,#a5c9b2); }
+    .legend .link-sample { width:28px; height:2px; border-radius:0; background:var(--cms-frame,#7f8c84); }
+    .legend [data-connection="wlan"] { background:repeating-linear-gradient(90deg,var(--cms-frame,#7f8c84) 0 6px,transparent 6px 10px); }
+    .legend [data-connection="plc"] { background:repeating-linear-gradient(90deg,var(--cms-frame,#7f8c84) 0 6px,transparent 6px 9px,var(--cms-frame,#7f8c84) 9px 11px,transparent 11px 15px); }
+    .legend [data-connection="unknown"] { background:radial-gradient(circle,var(--cms-frame,#7f8c84) 1px,transparent 1.5px) left center / 5px 2px repeat-x; }
+    .legend .legend-note { width:100%; color:var(--cms-muted,#a5c9b2); }
     .legend [data-online] { background:var(--cms-success,#30d158); }
     .legend [data-offline] { background:var(--cms-danger,#ff453a); }
     .node-card { fill:var(--cms-surface-raised,#2a3b32); stroke:var(--cms-frame,#43564a); stroke-width:2; }
@@ -695,6 +700,8 @@ export class FHEMCMSNetworkMap extends LitElement {
     .section-label { fill:var(--cms-muted,#a5c9b2); font-size:14px; font-weight:600; }
     .node-name { fill:var(--cms-text,#edf4ef); font-size:18px; font-weight:600; }
     .node-meta { fill:var(--cms-muted,#a5c9b2); font-size:13px; }
+    .node-service-icon { pointer-events:none; }
+    .node-service-fallback-text { fill:var(--cms-text,#edf4ef); font-size:8px; font-weight:700; text-anchor:middle; }
     .status { min-height:1.2em; margin:0; color:var(--cms-danger,#ff6961); }
     form { display:grid; gap:12px; }
     form label { display:grid; gap:.25rem; min-width:0; font-size:.9rem; }
@@ -1579,10 +1586,10 @@ export class FHEMCMSNetworkMap extends LitElement {
           || (device.mac ? `${typeLabel ? `${typeLabel} · ` : ''}MAC …${device.mac.slice(-8)}`
             : typeLabel || 'IP unbekannt');
         const nameLength = Math.max(12,Math.floor((point.width - 58) / 9));
-        const logos = [...new Set((device.services || []).map(service => this.#iconUrl(service.appType)).filter(Boolean))]
-          .slice(0,point.width >= 220 ? 3 : 2);
+        const serviceIcons = [...new Map((device.services || []).map(service => [service.appType || service.id || service.name,service])).values()]
+          .slice(0,point.width >= 220 ? 3 : 2).map(service => ({service,url:this.#iconUrl(service.appType)}));
         const stateLabel = STATE_LABELS[device.state];
-        const vendorRoom = Math.floor((point.width - 58 - (logos.length ? logos.length * 24 + 8 : 0)) / 7.2)
+        const vendorRoom = Math.floor((point.width - 58 - (serviceIcons.length ? serviceIcons.length * 24 + 8 : 0)) / 7.2)
           - stateLabel.length - 3;
         const vendor = device.vendor && vendorRoom >= 4 ? device.vendor.length > vendorRoom
           ? `${device.vendor.slice(0,vendorRoom - 1).trimEnd()}…` : device.vendor : '';
@@ -1607,9 +1614,22 @@ export class FHEMCMSNetworkMap extends LitElement {
           <text class="node-meta" x=${point.x + 42} y=${point.y + 16}>${detail}</text>
           <circle class="node-dot state-${device.state}" cx=${point.x + 24} cy=${point.y + 35} r="5"></circle>
           <text class="node-meta" data-node-state x=${point.x + 42} y=${point.y + 40}>${stateLabel}${vendor ? ` · ${vendor}` : ''}</text>
-          ${logos.map((url,index) => svg`<image class="node-logo" data-node-logo href=${url} aria-hidden="true"
-            x=${point.x + point.width - 14 - 24 * (index + 1)} y=${point.y + 20} width="20" height="20"
-            @error=${() => {this.brokenIcons = new Set([...this.brokenIcons,url]);}}></image>`)}
+          ${serviceIcons.map(({service,url},index) => {
+            const x = point.x + point.width - 14 - 24 * (index + 1);
+            const y = point.y + 20;
+            const abbreviation = (service.appType || service.name).replace(/[^A-Za-z0-9]/g,'').slice(0,2).toUpperCase() || '·';
+            return svg`<g class="node-service-icon" data-node-service-icon aria-label=${service.name}>
+              <title>${service.name}</title>
+              ${url ? svg`<image class="node-logo" data-node-logo href=${url} aria-hidden="true"
+                x=${x} y=${y} width="20" height="20"
+                @error=${() => {this.brokenIcons = new Set([...this.brokenIcons,url]);}}></image>`
+                : svg`<g data-service-fallback transform=${`translate(${x} ${y})`}>
+                  <rect x="0.5" y="0.5" width="19" height="19" rx="5" fill="var(--cms-surface-raised,#2a3b32)"
+                    stroke="var(--cms-frame,#43564a)"/>
+                  <text class="node-service-fallback-text" x="10" y="13">${abbreviation}</text>
+                </g>`}
+            </g>`;
+          })}
         </g>`;
       })}
     </svg>`;
@@ -1682,8 +1702,11 @@ export class FHEMCMSNetworkMap extends LitElement {
           </div>
           ${devices.length ? html`<div class="legend"><span><i data-online></i>Online</span>
             <span><i data-offline></i>Offline</span><span><i></i>Unbekannt</span>
-            <span>Durchgezogen: LAN</span><span>Gestrichelt: WLAN</span>
-            <span>Strich-Punkt: Powerline</span><span>Gepunktet: unbekannt</span></div>` : ''}
+            <span><i class="link-sample" data-connection="lan" aria-hidden="true"></i>LAN</span>
+            <span><i class="link-sample" data-connection="wlan" aria-hidden="true"></i>WLAN</span>
+            <span><i class="link-sample" data-connection="plc" aria-hidden="true"></i>Powerline</span>
+            <span><i class="link-sample" data-connection="unknown" aria-hidden="true"></i>Unbekannt</span>
+            <span class="legend-note">Kanten zeigen nur bestätigte Gerätebeziehungen.</span></div>` : ''}
           ${ouiText && this.services?.networkMapEditAllowed === true
             ? html`<div class="legend" data-oui-status>${ouiText}</div>` : ''}
           ${statusText ? html`<p class="status" role="status" ?data-error=${Boolean(scanError)}>${statusText}</p>` : ''}
