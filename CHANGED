@@ -48,6 +48,7 @@
   Logquelle.
 - Wertlisten und parameterlose Tasterbefehle bleiben auf die vorhandenen
   FHEM-Angebote begrenzt.
+- Offene Quellenpicker werden beim Schliessen des Widgetdialogs abgebrochen.
 
 2026-12-15 - 1.57.4-dev: Thermostat: flexible Quellen und Dialoghilfe
 - Thermostate unterstuetzen getrennte Sensoren und Set-Devices.
