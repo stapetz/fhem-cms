@@ -49,6 +49,20 @@ Fokusmarkierung bleibt sichtbar. Geschlossene Gruppen reduzieren die anfänglich
 Dialoglänge; gruppierte Formulare behalten ihre vorhandene responsive Breite und
 dürfen auf schmalen Ansichten keinen horizontalen Dialog-Scroll benötigen.
 
+## Gemeinsame Device- und Quellenwahl
+
+Wenn ein Widget genau ein Device und ein dazugehöriges Reading oder einen
+angebotenen Set-Befehl benötigt, kann der gemeinsame Picker beide Angaben in
+einem Dialog wählen. Set-Auswahlen müssen zusätzlich auf die vom Widget bereits
+erlaubten Befehle begrenzt bleiben. Übernehmen aktualisiert nur den offenen
+Entwurf; es speichert nicht und sendet keine FHEM-Befehle.
+
+Der FHEM-Taster nutzt dieses Muster für Device und parameterlosen Set-Befehl.
+Readings, Einheiten, Titel, Icons und Beschriftung bleiben eigene
+Widgeteinstellungen. Widgets mit mehreren oder fachlich eingeschränkten Quellen
+verwenden weiterhin ihre passende Auswahl, statt in einen generischen Ablauf
+gezwungen zu werden.
+
 ## Umsetzungshinweise
 
 - Die gemeinsamen Gruppenstile liegen in `www/fhem-cms/js/dialog-groups.js`.

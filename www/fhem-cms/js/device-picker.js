@@ -49,7 +49,8 @@ const STYLE = `
     .cms-dp-dialog .list, .cms-dp-dialog .source-values { max-height:25vh; } }
 `;
 
-export function openDevicePicker({ services, title = 'Device auswählen', accept = () => true, signal, classify, loadCandidates, source = null }) {
+export function openDevicePicker({ services, title = 'Device auswählen', accept = () => true, signal, classify, loadCandidates,
+  source = null, acceptValue = () => true }) {
   if (signal?.aborted) return Promise.resolve(null);
   return new Promise((resolve) => {
     const dialog = document.createElement('dialog');
@@ -113,7 +114,8 @@ export function openDevicePicker({ services, title = 'Device auswählen', accept
       const entries = [];
       const pattern = /(?:^|\s)([A-Za-z0-9_.-]{1,128})(?::([^\s]+)|\s+\(([^)]*)\))?(?=\s|$)/g;
       for (const match of String(selectedDevice.sets || '').matchAll(pattern)) {
-        if (isValidName(match[1]) && !entries.some(entry => entry.name === match[1])) {
+        if (isValidName(match[1]) && acceptValue(match[1], selectedDevice)
+          && !entries.some(entry => entry.name === match[1])) {
           entries.push({name:match[1],detail:(match[2] || match[3] || '').slice(0, 160)});
         }
       }
@@ -237,7 +239,8 @@ export function openDevicePicker({ services, title = 'Device auswählen', accept
     $('form').addEventListener('submit', (event) => {
       event.preventDefault();
       if (!source || $('[data-source-confirm]').disabled) return;
-      finish({device:selectedDevice.name, [source.kind === 'command' ? 'command' : 'reading']:selectedValue});
+      finish({device:selectedDevice.name, deviceInfo:selectedDevice,
+        [source.kind === 'command' ? 'command' : 'reading']:selectedValue});
     });
     dialog.addEventListener('keydown', (event) => {
       if (event.key === 'Escape') {

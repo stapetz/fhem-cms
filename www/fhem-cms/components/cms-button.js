@@ -277,7 +277,7 @@ class FHEMCMSButton extends HTMLElement {
     }
   }
 
-  fillCommands(wanted) {
+  fillCommands(wanted, preferWanted = false) {
     const form = this.shadowRoot.querySelector('[data-form]');
     const name = form.elements.device.value.trim();
     const device = this.devices.find((item) => item.name === name);
@@ -286,7 +286,7 @@ class FHEMCMSButton extends HTMLElement {
     if (wanted) {
       names.add(wanted);
     }
-    const selected = this.suggestionTracker.isEdited(form.elements.command)
+    const selected = !preferWanted && this.suggestionTracker.isEdited(form.elements.command)
       ? form.elements.command.value
       : (wanted || suggestedChoice([...names]));
     if (selected) {
@@ -306,20 +306,21 @@ class FHEMCMSButton extends HTMLElement {
   }
 
   async pickDevice() {
-    const device = await openDevicePicker({
+    const form = this.shadowRoot.querySelector('[data-form]');
+    const selection = await openDevicePicker({
       services: this.services,
-      title: 'Device für den Taster wählen',
-      accept: (item) => switchCommands(item.sets).length > 0
+      title: 'Device und Set-Befehl für den Taster wählen',
+      accept: (item) => switchCommands(item.sets).length > 0,
+      source:{kind:'command',device:form.elements.device.value,value:form.elements.command.value},
+      acceptValue:(name,item) => switchCommands(item.sets).includes(name)
     });
-    if (!device) {
-      return;
-    }
-    this.shadowRoot.querySelector('[data-form]').elements.device.value = device.name;
-    if (!this.devices.some((item) => item.name === device.name)) {
-      this.devices.push(device);
+    if (!selection) return;
+    form.elements.device.value = selection.device;
+    if (!this.devices.some((item) => item.name === selection.device)) {
+      this.devices.push(selection.deviceInfo);
     }
     this.setDialogError('');
-    this.fillCommands(null);
+    this.fillCommands(selection.command,true);
   }
 
   setIcon(name) {

@@ -6,6 +6,7 @@
 import '../www/fhem-cms/components/cms-button.js';
 import '../www/fhem-cms/components/cms-chart.js';
 import '../www/fhem-cms/components/cms-icon.js';
+import '../www/fhem-cms/components/cms-select.js';
 import '../www/fhem-cms/components/cms-slider.js';
 import '../www/fhem-cms/components/cms-switch.js';
 import '../www/fhem-cms/components/cms-table.js';
@@ -34,6 +35,8 @@ const devices = [
     readings: {}, sets: 'press:noArg' },
   { name: 'MultiButton', parent: '', alias: '', type: 'FSD', room: 'Test',
     readings: {}, sets: 'on:noArg off:noArg' },
+  { name: 'Discrete', parent: '', alias: '', type: 'FSD', room: 'Test',
+    readings: { mode: 'eco' }, sets: 'mode:eco,comfort toggle:noArg' },
   { name: 'SolaxWR', parent: '', alias: '', type: 'SolaxModbus', room: 'Solar',
     readings: { gridExportLimit: '4300 W' }, sets: 'gridExportLimitWrite stop:noArg mode:auto,off' },
   { name: 'Climate', parent: '', alias: '', type: 'FSD', room: 'Test',
@@ -136,11 +139,53 @@ try {
   buttonForm.elements.device.value = 'OneButton';
   button.fillCommands(null);
   check(buttonForm.elements.command.value === 'press', 'Button suggests a unique available command');
+  buttonForm.elements.device.value = '';
+  const buttonSelection = button.pickDevice();
+  await new Promise(resolve => setTimeout(resolve, 0));
+  const buttonPicker = document.querySelector('dialog.cms-dp-dialog[open]');
+  const lampRow = [...buttonPicker.querySelectorAll('[data-rows] tr')]
+    .find(row => row.cells[0].textContent === 'Lamp');
+  lampRow.click();
+  const availableCommands = [...buttonPicker.querySelectorAll('[data-source-values] [role=option]')]
+    .map(option => option.textContent);
+  check(availableCommands.some(command => command.startsWith('press'))
+    && !availableCommands.some(command => command.startsWith('dim') || command.startsWith('pct')),
+  'Combined button picker offers only safe no-argument commands');
+  buttonPicker.querySelector('[data-source-values] [role=option]').click();
+  buttonPicker.querySelector('[data-source-confirm]').click();
+  await buttonSelection;
+  check(buttonForm.elements.device.value === 'Lamp' && buttonForm.elements.command.value === 'off',
+    'Button selection applies its Device and chosen Set command together');
   buttonForm.elements.device.value = 'MultiButton';
   button.fillCommands(null);
   check(buttonForm.elements.command.value === '', 'Button leaves multiple commands unselected');
   button.closeDialog(true);
   button.remove();
+
+  const selection = document.createElement('cms-select');
+  selection.services = services;
+  selection.config = { id: 'selection', type: 'fhem-select', device: '', command: '', reading: '', grid };
+  document.body.append(selection);
+  await selection.openConfig({ isNew: true });
+  const selectionForm = selection.shadowRoot.querySelector('[data-form]');
+  const selectionPromise = selection.pickDevice();
+  await new Promise(resolve => setTimeout(resolve, 0));
+  const selectionPicker = document.querySelector('dialog.cms-dp-dialog[open]');
+  [...selectionPicker.querySelectorAll('[data-rows] tr')]
+    .find(row => row.cells[0].textContent === 'Discrete').click();
+  const selectedValues = [...selectionPicker.querySelectorAll('[data-source-values] [role=option]')]
+    .map(option => option.textContent);
+  check(selectedValues.some(value => value.startsWith('mode') && value.includes('eco'))
+    && !selectedValues.some(value => value.startsWith('toggle')),
+    'Discrete selection uses only offered value-list commands');
+  selectionPicker.querySelector('[data-source-values] [role=option]').click();
+  selectionPicker.querySelector('[data-source-confirm]').click();
+  await selectionPromise;
+  check(selectionForm.elements.device.value === 'Discrete' && selectionForm.elements.command.value === 'mode'
+    && selectionForm.elements.reading.value === 'mode',
+  'Discrete selection applies Device, command and the unambiguous Reading together');
+  selection.closeConfig(false);
+  selection.remove();
 
   const slider = document.createElement('cms-slider');
   slider.services = services;

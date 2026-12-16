@@ -4,7 +4,7 @@ import { formatDateDisplay } from '../js/date-display.js';
 import { pendingModeReading } from '../js/thermostat-mode.js';
 import { widgetDesignCss } from '../js/widget-design.js';
 import { updateWidgetDom } from '../js/widget-dom.js';
-import { openPlaceholderPicker } from '../js/placeholder-picker.js';
+import { openDevicePicker } from '../js/device-picker.js';
 import { dialogGroupStyles, titleVisibilityField } from '../js/dialog-groups.js';
 import { createManualFieldTracker } from '../js/device-suggestions.js';
 import { parseDiscreteSetCommands } from '../js/select-commands.js';
@@ -358,14 +358,17 @@ class FHEMCMSSelect extends HTMLElement {
       this.sourcePicker?.abort();
       this.sourcePicker = new AbortController();
       const form = this.shadowRoot.querySelector('[data-form]');
-      const source = await openPlaceholderPicker({services:this.services, signal:this.sourcePicker.signal, ownerDialog:form.closest('dialog'),
-        widgetSource:true, sourceUnit:false, accept:item => parseDiscreteSetCommands(item.sets).length > 0,
-        initial:{device:form.elements.device.value, reading:form.elements.reading.value}});
+      const source = await openDevicePicker({services:this.services, signal:this.sourcePicker.signal,
+        title:'Device und Set-Befehl für die Wertauswahl wählen',
+        accept:item => parseDiscreteSetCommands(item.sets).length > 0,
+        acceptValue:(name,item) => parseDiscreteSetCommands(item.sets).some(entry => entry.command === name),
+        source:{kind:'command',device:form.elements.device.value,value:form.elements.command.value}});
       if (source && this.isConnected && this.shadowRoot.querySelector('[data-dialog]').open) {
+        if (!this.devices.some(item => item.name === source.device)) this.devices.push(source.deviceInfo);
         this.setDevice(
-          source.selectedDevice,
-          this.suggestionTracker.isEdited(form.elements.command) ? form.elements.command.value : undefined,
-          source.reading
+          source.deviceInfo,
+          source.command,
+          this.suggestionTracker.isEdited(form.elements.reading) ? form.elements.reading.value : undefined
         );
         form.dispatchEvent(new Event('change', {bubbles:true}));
       }
