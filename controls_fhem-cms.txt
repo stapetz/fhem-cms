@@ -168,7 +168,7 @@ UPD 2026-11-14_21:47:32 20384 www/fhem-cms/js/volvoconnect.js
 UPD 2026-12-06_08:49:53 2972 www/fhem-cms/js/widget-command-toast.js
 UPD 2026-12-01_09:25:21 4031 www/fhem-cms/js/widget-content-fit.js
 UPD 2026-12-06_08:54:49 5839 www/fhem-cms/js/widget-design.js
-UPD 2026-12-16_16:29:06 14582 www/fhem-cms/js/widget-dialog-preview.js
+UPD 2026-12-16_16:48:55 15341 www/fhem-cms/js/widget-dialog-preview.js
 UPD 2026-11-14_13:48:46 1914 www/fhem-cms/js/widget-dom.js
 UPD 2026-12-15_23:11:39 9710 www/fhem-cms/js/widget-factory.js
 UPD 2026-12-03_15:28:59 1012 www/fhem-cms/js/widget-ids.js
