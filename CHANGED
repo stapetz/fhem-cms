@@ -6,6 +6,7 @@
 - Alle Widgetdialoge zeigen die echte inaktive Vorschau mit ihrer registrierten
   Hilfe.
 - Die Vorschau steht rechts neben dem Formular; auf Phones folgt sie darunter.
+  Das Schliessen-X bleibt von Vorschau und Hilfe getrennt.
 - LinkWidget-Titel steht in der offenen Allgemeingruppe statt in einer eigenen
   Disclosure-Gruppe.
 - SolarFlow waehlt Device und Reading im Mehrgeraete-Modus gemeinsam.
@@ -23,6 +24,9 @@
 2026-12-16 - 1.57.4-dev: Netzwerkkarte: Dienstsymbole und Verbindungsmuster
 - Bestaetigte Dienste zeigen auch ohne Logo einen lokalen Typmarker auf der
   Geraetekachel.
+- Absprunglinks bieten auf Kacheln eine 48-px-Touchflaeche mit 32-px-Symbol.
+- OpenWB, Apple-Geraete und Raspberry-Pi erhalten lokale
+  Hersteller-/Geraetesymbole.
 - Verbindungstypen haben sichtbare Muster in der Legende; unbestaetigte
   Beziehungen bleiben unverbunden.
 
