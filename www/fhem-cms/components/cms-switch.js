@@ -602,6 +602,7 @@ class FHEMCMSSwitch extends HTMLElement {
   }
 
   closeDialog(cancelled) {
+    this.sourcePicker?.abort();
     const dialog = this.shadowRoot.querySelector('[data-dialog]');
     if (dialog.open) {
       dialog.close();

@@ -352,6 +352,7 @@ class FHEMCMSIcon extends HTMLElement {
   }
 
   closeConfig(saved) {
+    this.sourcePicker?.abort();
     const dialog = this.shadowRoot.querySelector('[data-dialog]');
     if (dialog.open) {
       dialog.close();

@@ -5,6 +5,7 @@
   "changes": [
     "Taster, Schieberegler und Wertauswahl waehlen Device und erlaubten Set-Befehl gemeinsam.",
     "Diagramme waehlen Device und geloggtes Reading gemeinsam aus der gewaehlten Logquelle.",
-    "Wertlisten und parameterlose Tasterbefehle bleiben auf die vorhandenen FHEM-Angebote begrenzt."
+    "Wertlisten und parameterlose Tasterbefehle bleiben auf die vorhandenen FHEM-Angebote begrenzt.",
+    "Offene Quellenpicker werden beim Schliessen des Widgetdialogs abgebrochen."
   ]
 }

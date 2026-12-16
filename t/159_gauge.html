@@ -227,28 +227,51 @@ try {
     await host.openConfig();
     const dialog = host.shadowRoot.querySelector('[data-dialog]');
     const form = dialog.querySelector('form');
+    const usesSetPicker = ['fhem-slider','fhem-select'].includes(type);
     form.elements.device.click();
-    for (let i=0; i<100 && !document.querySelector('.cms-ph-dialog[open] [data-device-list] [role=option]'); i++) await wait(10);
-    const picker = document.querySelector('.cms-ph-dialog[open]');
-    const deviceSearch = picker.querySelector('[data-device]');
-    deviceSearch.value = '';
-    deviceSearch.dispatchEvent(new Event('input',{bubbles:true}));
-    check(picker.querySelectorAll('[data-device-list] [role=option]').length === (type === 'fhem-icon' || type === 'fhem-slider' || (type === 'fhem-switch' && !variant) ? 2 : 1),
-      `${type}: combined picker preserves device capability filtering`);
-    check(picker.querySelector('[data-unit]').closest('label').hidden && picker.querySelector('.filter').hidden,
-      `${type}: unsupported unit and filter controls are hidden`);
-    picker.querySelector('[data-device-list] [role=option]').click();
-    const readingSearch = picker.querySelector('[data-reading]');
-    readingSearch.value = 'other';
-    readingSearch.dispatchEvent(new Event('input',{bubbles:true}));
-    picker.querySelector('[data-reading-list] [role=option]').click();
-    picker.querySelector('[data-ok]').click();
-    await wait(20);
-    check(form.elements.reading.value === 'other', `${type}: combined picker applies selected reading`);
+    if (usesSetPicker) {
+      await wait(30);
+      const picker = document.querySelector('.cms-dp-dialog[open]');
+      check(Boolean(picker), `${type}: combined Device/Set picker opens`);
+      const values = [...picker.querySelectorAll('[data-source-values] [role=option]')].map(option => option.textContent);
+      const command = type === 'fhem-slider' ? 'pct' : 'mode';
+      check(values.some(value => value.startsWith(command))
+        && !values.some(value => value.startsWith('on') || value.startsWith('off')),
+      `${type}: picker filters set offers to its supported command type`);
+      [...picker.querySelectorAll('[data-source-values] [role=option]')]
+        .find(option => option.textContent.startsWith(command)).click();
+      picker.querySelector('[data-source-confirm]').click();
+      await wait(20);
+      check(form.elements.device.value === 'Sample' && form.elements.command.value === command,
+        `${type}: combined picker applies Device and allowed Set command`);
+      form.elements.reading.value = 'other';
+      check(form.elements.reading.value === 'other', `${type}: its separate Reading remains editable`);
+    } else {
+      await wait(30);
+      const picker = document.querySelector('.cms-ph-dialog[open]');
+      check(Boolean(picker), `${type}${variant ? `/${variant}` : ''}: combined source picker opens`);
+      const deviceSearch = picker.querySelector('[data-device]');
+      deviceSearch.value = '';
+      deviceSearch.dispatchEvent(new Event('input',{bubbles:true}));
+      check(picker.querySelectorAll('[data-device-list] [role=option]').length === (type === 'fhem-icon' || (type === 'fhem-switch' && !variant) ? 2 : 1),
+        `${type}: combined picker preserves device capability filtering`);
+      check(picker.querySelector('[data-unit]').closest('label').hidden && picker.querySelector('.filter').hidden,
+        `${type}: unsupported unit and filter controls are hidden`);
+      picker.querySelector('[data-device-list] [role=option]').click();
+      const readingSearch = picker.querySelector('[data-reading]');
+      readingSearch.value = 'other';
+      readingSearch.dispatchEvent(new Event('input',{bubbles:true}));
+      picker.querySelector('[data-reading-list] [role=option]').click();
+      picker.querySelector('[data-ok]').click();
+      await wait(20);
+      check(form.elements.reading.value === 'other', `${type}: combined picker applies selected reading`);
+    }
     form.elements.device.click();
     await wait(20);
-    const pendingPicker = document.querySelector('.cms-ph-dialog[open]');
-    dialog.close();
+    const pendingPicker = document.querySelector(usesSetPicker ? '.cms-dp-dialog[open]' : '.cms-ph-dialog[open]');
+    if (usesSetPicker) host.closeConfig(false);
+    else if (type === 'fhem-switch') host.closeDialog(false);
+    else host.closeConfig(false);
     await wait(20);
     check(pendingPicker && !pendingPicker.isConnected, `${type}: closing the widget dismisses the source picker`);
     host.remove();
@@ -261,15 +284,26 @@ try {
     await host.openConfig();
     const dialog = host.shadowRoot.querySelector('[data-dialog]');
     const form = dialog.querySelector('form');
+    const usesSetPicker = ['fhem-slider','fhem-select'].includes(type);
     form.elements.device.click();
     await wait(30);
-    const picker = document.querySelector('.cms-ph-dialog[open]');
-    check(picker.querySelector('[data-reading]').value === 'removed' && !picker.querySelector('[data-ok]').disabled,
-      `${type}: unavailable saved reading remains selected in source picker`);
-    picker.querySelector('[data-ok]').click();
-    await wait(20);
-    check(form.elements.reading.value === 'removed', `${type}: unavailable saved reading is retained on acceptance`);
-    dialog.close();
+    if (usesSetPicker) {
+      const picker = document.querySelector('.cms-dp-dialog[open]');
+      check(form.elements.reading.value === 'removed', `${type}: unavailable saved Reading remains selected beside Set picker`);
+      picker.querySelector('[data-cancel]').click();
+      await wait(20);
+      check(form.elements.reading.value === 'removed', `${type}: cancelling Set picker preserves the unavailable Reading`);
+      host.closeConfig(false);
+    } else {
+      const picker = document.querySelector('.cms-ph-dialog[open]');
+      check(picker.querySelector('[data-reading]').value === 'removed' && !picker.querySelector('[data-ok]').disabled,
+        `${type}: unavailable saved reading remains selected in source picker`);
+      picker.querySelector('[data-ok]').click();
+      await wait(20);
+      check(form.elements.reading.value === 'removed', `${type}: unavailable saved reading is retained on acceptance`);
+      if (type === 'fhem-switch') host.closeDialog(false);
+      else host.closeConfig(false);
+    }
     host.remove();
   }
   const longName = 'a'.repeat(80);
