@@ -116,7 +116,7 @@ UPD 2026-12-16_20:21:59 84280 www/fhem-cms/js/fhem-cms.js
 UPD 2026-11-22_12:39:45 10205 www/fhem-cms/js/freehtml-css.js
 UPD 2026-11-22_12:39:45 18238 www/fhem-cms/js/freehtml-diagnostics.js
 UPD 2026-11-29_01:00:01 28632 www/fhem-cms/js/freehtml.js
-UPD 2026-12-05_23:23:33 46 www/fhem-cms/js/frontend-version.js
+UPD 2026-12-16_21:08:31 42 www/fhem-cms/js/frontend-version.js
 UPD 2026-12-05_23:23:33 4262 www/fhem-cms/js/ftui-html-mapping.js
 UPD 2026-12-05_23:23:33 18075 www/fhem-cms/js/ftui-import-mapping.js
 UPD 2026-12-05_23:23:33 53416 www/fhem-cms/js/ftui-import-panel.js
