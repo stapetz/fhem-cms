@@ -1,6 +1,6 @@
 {
   "date": "2026-12-05",
-  "version": "1.57.4-dev",
+  "version": "1.57.4",
   "title": "Icons fuer Navigationseintraege (Refs #344)",
   "changes": [
     "Jeder Navigationspunkt kann ein Icon sowie Text, Icon oder beides anzeigen.",

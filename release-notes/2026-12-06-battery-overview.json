@@ -1,6 +1,6 @@
 {
   "date": "2026-12-06",
-  "version": "1.57.4-dev",
+  "version": "1.57.4",
   "title": "Batterieuebersicht kompakter (Refs #349)",
   "changes": [
     "Kompakte Kacheln und Liste per Symbol; Batterien einzeln ausblendbar.",

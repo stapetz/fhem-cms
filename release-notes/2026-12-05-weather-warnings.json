@@ -1,6 +1,6 @@
 {
   "date": "2026-12-05",
-  "version": "1.57.4-dev",
+  "version": "1.57.4",
   "title": "Wetterwarnungen direkt oeffnen (Refs #343)",
   "changes": [
     "Das Warnfeld oeffnet die ausformulierten Wetterwarnungen auch ohne Info-Symbol.",

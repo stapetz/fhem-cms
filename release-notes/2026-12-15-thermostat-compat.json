@@ -1,6 +1,6 @@
 {
   "date": "2026-12-15",
-  "version": "1.57.4-dev",
+  "version": "1.57.4",
   "title": "Thermostat: Kompatibilitaet erhalten",
   "changes": [
     "Bestehende Snapshot- und Ventilanzeige-Vertraege bleiben erhalten."

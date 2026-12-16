@@ -1,6 +1,6 @@
 {
   "date": "2026-12-13",
-  "version": "1.57.4-dev",
+  "version": "1.57.4",
   "title": "Netzwerkkarte: Hersteller und Dienst-Logos",
   "changes": [
     "Hersteller aus der MAC-Adresse: Basisliste mit Rollenvorschlag, neue Rolle Medien.",

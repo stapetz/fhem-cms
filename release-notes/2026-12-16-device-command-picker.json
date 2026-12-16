@@ -1,6 +1,6 @@
 {
   "date": "2026-12-16",
-  "version": "1.57.4-dev",
+  "version": "1.57.4",
   "title": "Device- und Befehlsauswahl in Widgetdialogen",
   "changes": [
     "Taster, Schieberegler und Wertauswahl waehlen Device und erlaubten Set-Befehl gemeinsam.",

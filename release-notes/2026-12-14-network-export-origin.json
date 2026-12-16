@@ -1,6 +1,6 @@
 {
   "date": "2026-12-14",
-  "version": "1.57.4-dev",
+  "version": "1.57.4",
   "title": "Netzwerkdokumentation: Herkunft und Formelschutz",
   "changes": [
     "Der Markdown-Export nennt je Dienst Startmodus und Herkunft.",

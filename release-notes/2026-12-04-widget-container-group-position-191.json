@@ -1,6 +1,6 @@
 {
   "date": "2026-12-04",
-  "version": "1.57.4-dev",
+  "version": "1.57.4",
   "title": "Widget-Positionen und direktes Ziehen ueber Containergrenzen",
   "changes": [
     "Containerkinder lassen sich auch mit bestehender Gruppenzuordnung innerhalb ihrer Inhaltsflaeche positionieren.",

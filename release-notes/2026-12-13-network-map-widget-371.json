@@ -1,6 +1,6 @@
 {
   "date": "2026-12-13",
-  "version": "1.57.4-dev",
+  "version": "1.57.4",
   "title": "Netzwerkkarte als Widget (Refs #371)",
   "changes": [
     "Die read-only Netzwerkkarte nutzt eine Ansicht mit responsiven Spalten, Inline-Zoom und Shift-Ziehen.",

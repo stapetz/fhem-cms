@@ -1,6 +1,6 @@
 {
   "date": "2026-12-05",
-  "version": "1.57.4-dev",
+  "version": "1.57.4",
   "title": "Sichere Wiederverbindung (Refs #284)",
   "changes": [
     "Nach WebSocket-Wiederverbindung bleiben Werte bis zum frischen Abruf als veraltet gekennzeichnet.",

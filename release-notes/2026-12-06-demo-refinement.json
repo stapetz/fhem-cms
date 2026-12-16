@@ -1,6 +1,6 @@
 {
   "date": "2026-12-06",
-  "version": "1.57.4-dev",
+  "version": "1.57.4",
   "title": "Demo-Darstellung",
   "changes": [
     "Die Demo verbessert Startseite, Grundriss und Widget-Schau und ergaenzt Beispiele fuer Batterieuebersicht und Reading Group."

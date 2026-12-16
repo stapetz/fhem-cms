@@ -1,6 +1,6 @@
 {
   "date": "2026-12-14",
-  "version": "1.57.4-dev",
+  "version": "1.57.4",
   "title": "Netzwerkkarte: Detaildialog und Kartenbedienung",
   "changes": [
     "Geraetedetails im Aufbau der anderen Detaildialoge: Kopf, Karten, fester Fuss.",

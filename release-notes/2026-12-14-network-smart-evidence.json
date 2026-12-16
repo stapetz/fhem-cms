@@ -1,6 +1,6 @@
 {
   "date": "2026-12-14",
-  "version": "1.57.4-dev",
+  "version": "1.57.4",
   "title": "Netzwerkkarte: Smart nur mit Einbettungsbeleg",
   "changes": [
     "Startmodus Smart oeffnet den Dialog nur bei bestaetigter Einbettbarkeit, sonst Tab.",

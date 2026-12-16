@@ -1,6 +1,6 @@
 {
   "date": "2026-12-04",
-  "version": "1.57.4-dev",
+  "version": "1.57.4",
   "title": "Lesendes Anzeigeinstrument",
   "changes": [
     "Numerische Readings als Balken oder Halbkreis mit konfigurierbarem Bereich und Farbverlauf anzeigen.",

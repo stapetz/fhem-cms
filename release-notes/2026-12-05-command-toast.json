@@ -1,6 +1,6 @@
 {
   "date": "2026-12-05",
-  "version": "1.57.4-dev",
+  "version": "1.57.4",
   "title": "Seitenweite Geraetebefehlsmeldungen (Refs #345)",
   "changes": [
     "Schreibende Widgets und Floorplan-Pins zeigen gesendete Befehle kurz unten links im sichtbaren Browserbereich.",
