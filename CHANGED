@@ -2,6 +2,13 @@
 2026-12-16 - 1.57.4-dev: Widgetdialoge: Titeloption und Untertitel
 - Titeloption steht in Widgetdialogen vor dem Untertitelfeld.
 
+2026-12-16 - 1.57.4-dev: Widgetdialoge: Vorschauhilfe und SolarFlow-Quellen
+- Alle Widgetdialoge zeigen die echte inaktive Vorschau mit ihrer registrierten
+  Hilfe.
+- LinkWidget-Titel steht in der offenen Allgemeingruppe statt in einer eigenen
+  Disclosure-Gruppe.
+- SolarFlow waehlt Device und Reading im Mehrgeraete-Modus gemeinsam.
+
 2026-12-16 - 1.57.4-dev: Widgetauswahl: ausfuehrlichere Beschreibungen
 - Widgetvorschauen beschreiben Quellen, Anzeige und Steuerung genauer.
 
@@ -17,6 +24,15 @@
   Geraetekachel.
 - Verbindungstypen haben sichtbare Muster in der Legende; unbestaetigte
   Beziehungen bleiben unverbunden.
+
+2026-12-16 - 1.57.4-dev: Netzwerkkarte: Status, Routerdetails und Dienstlinks
+- Meshdetails werden beim Oeffnen jedes Geraets mit bestaetigter Mesh-UID
+  gezielt nachgeladen.
+- Bestaetigte Dienstsymbole oeffnen die URL im konfigurierten Startmodus; ohne
+  Logo bleibt ein lokales Symbol sichtbar.
+- Status sitzt oben rechts; Karten sind hoeher und lange Namen laufen nicht
+  aus.
+- Die nutzerinitiierte Diensterkennung zeigt einen zentrierten Spinner.
 
 2026-12-16 - 1.57.4-dev: Netzwerkkarte: Anfangszustand und FRITZ-Info
 - Leere Scan-Tokens vor dem ersten Scan werden korrekt erkannt.
