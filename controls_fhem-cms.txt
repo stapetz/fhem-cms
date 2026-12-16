@@ -89,7 +89,7 @@ UPD 2026-12-02_22:20:19 8298 www/fhem-cms/js/fcui-freeform-layout.js
 UPD 2026-12-04_22:07:33 16258 www/fhem-cms/js/fcui-freeform-view.js
 UPD 2026-11-14_22:54:57 150460 www/fhem-cms/js/fcui-map-runtime.js
 UPD 2026-12-13_20:37:11 2553 www/fhem-cms/js/fcui-migration-controller.js
-UPD 2026-12-16_20:22:07 63906 www/fhem-cms/js/fcui-migration-preview.js
+UPD 2026-12-16_21:24:53 63906 www/fhem-cms/js/fcui-migration-preview.js
 UPD 2026-12-13_20:37:11 1431 www/fhem-cms/js/fcui-migration-transport.js
 UPD 2026-12-13_17:29:03 112027 www/fhem-cms/js/fcui-runtime.js
 UPD 2026-12-02_22:20:19 2116 www/fhem-cms/js/fcui-schema5-appearance.js
@@ -111,7 +111,7 @@ UPD 2026-12-16_11:51:35 15090 www/fhem-cms/js/fcui-schema5-view.js
 UPD 2026-12-16_16:29:06 32529 www/fhem-cms/js/fcui-schema5-widget-panel.js
 UPD 2026-12-04_22:04:27 6178 www/fhem-cms/js/fcui-schema5-widget-session.js
 UPD 2026-12-16_11:51:35 33394 www/fhem-cms/js/fcui-schema5-widgets.js
-UPD 2026-12-16_20:22:07 71636 www/fhem-cms/js/fhem-client.js
+UPD 2026-12-16_21:24:53 71636 www/fhem-cms/js/fhem-client.js
 UPD 2026-12-16_20:21:59 84280 www/fhem-cms/js/fhem-cms.js
 UPD 2026-11-22_12:39:45 10205 www/fhem-cms/js/freehtml-css.js
 UPD 2026-11-22_12:39:45 18238 www/fhem-cms/js/freehtml-diagnostics.js
