@@ -57,11 +57,14 @@ einem Dialog wählen. Set-Auswahlen müssen zusätzlich auf die vom Widget berei
 erlaubten Befehle begrenzt bleiben. Übernehmen aktualisiert nur den offenen
 Entwurf; es speichert nicht und sendet keine FHEM-Befehle.
 
-Der FHEM-Taster nutzt dieses Muster für Device und parameterlosen Set-Befehl.
-Readings, Einheiten, Titel, Icons und Beschriftung bleiben eigene
-Widgeteinstellungen. Widgets mit mehreren oder fachlich eingeschränkten Quellen
-verwenden weiterhin ihre passende Auswahl, statt in einen generischen Ablauf
-gezwungen zu werden.
+Der FHEM-Taster nutzt dieses Muster für Device und parameterlosen Set-Befehl,
+der Schieberegler für Device und bestätigten Slider-Set-Befehl, die diskrete
+Wertauswahl für Device und angebotenen Wertlisten-Befehl. Beim Schieberegler
+bleibt das Reading separat und wird nach den bestehenden Regeln vorgeschlagen;
+manuelle Bereiche behalten ihre Validierung. Reine Readings, Einheiten, Titel,
+Icons und Beschriftung bleiben eigene Widgeteinstellungen. Widgets mit mehreren
+oder fachlich eingeschränkten Quellen verwenden weiterhin ihre passende
+Auswahl, statt in einen generischen Ablauf gezwungen zu werden.
 
 ## Umsetzungshinweise
 

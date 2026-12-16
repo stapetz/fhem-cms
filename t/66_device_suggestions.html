@@ -207,20 +207,23 @@ try {
   check(sliderForm.elements.command.value === 'dim' && sliderForm.elements.reading.value === 'humidity',
     'Slider keeps manually selected command and Reading on device change');
   await slider.openConfig({ isNew: true });
-  sliderForm.elements.device.click();
-  for (let attempt = 0; attempt < 100 && !document.querySelector('.cms-ph-dialog[open] [data-device-list] [role=option]'); attempt++) {
-    await new Promise(resolve => setTimeout(resolve, 10));
-  }
-  const picker = document.querySelector('.cms-ph-dialog[open]');
-  const deviceInput = picker.querySelector('[data-device]');
-  deviceInput.value = 'SolaxWR';
-  deviceInput.dispatchEvent(new Event('input', { bubbles: true }));
-  picker.querySelector('[data-device-list] [role=option]').click();
-  picker.querySelector('[data-reading-list] [role=option]').click();
-  picker.querySelector('[data-ok]').click();
-  await new Promise(resolve => setTimeout(resolve, 20));
-  check(sliderForm.elements.device.value === 'SolaxWR' && sliderForm.elements.reading.value === 'gridExportLimit',
-    'Slider picker accepts a device without slider metadata');
+  const sliderSelection = slider.pickDevice();
+  await new Promise(resolve => setTimeout(resolve, 0));
+  const sliderPicker = document.querySelector('dialog.cms-dp-dialog[open]');
+  [...sliderPicker.querySelectorAll('[data-rows] tr')]
+    .find(row => row.cells[0].textContent === 'SolaxWR').click();
+  const sliderCommandsInPicker = [...sliderPicker.querySelectorAll('[data-source-values] [role=option]')]
+    .map(option => option.textContent);
+  check(sliderCommandsInPicker.some(value => value.startsWith('gridExportLimitWrite'))
+    && !sliderCommandsInPicker.some(value => value.startsWith('stop') || value.startsWith('mode')),
+  'Slider picker includes manual numeric commands and excludes no-argument and discrete commands');
+  [...sliderPicker.querySelectorAll('[data-source-values] [role=option]')]
+    .find(option => option.textContent.startsWith('gridExportLimitWrite')).click();
+  sliderPicker.querySelector('[data-source-confirm]').click();
+  await sliderSelection;
+  sliderForm.elements.reading.value = 'gridExportLimit';
+  check(sliderForm.elements.device.value === 'SolaxWR',
+    'Slider picker selects the Device together with its Set command');
   check([...sliderForm.elements.command.options].some(option => option.value === 'gridExportLimitWrite')
     && ![...sliderForm.elements.command.options].some(option => ['stop', 'mode'].includes(option.value)),
     'Slider offers free set commands but excludes no-argument and discrete commands');

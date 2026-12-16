@@ -3,7 +3,7 @@
   "version": "1.57.4-dev",
   "title": "Device- und Befehlsauswahl in Widgetdialogen",
   "changes": [
-    "Taster und diskrete Wertauswahl waehlen Device und erlaubten Set-Befehl gemeinsam.",
+    "Taster, Schieberegler und diskrete Wertauswahl waehlen Device und erlaubten Set-Befehl gemeinsam.",
     "Wertlisten und parameterlose Tasterbefehle bleiben auf die vorhandenen FHEM-Angebote begrenzt."
   ]
 }
