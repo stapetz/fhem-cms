@@ -58,6 +58,12 @@
   FHEM-Angebote begrenzt.
 - Offene Quellenpicker werden beim Schliessen des Widgetdialogs abgebrochen.
 
+2026-12-16 - 1.57.4-dev: Demo: Netzwerkkarte und Systemstatus
+- Die Demo zeigt Router, Switch, Raspberry Pi, openWB und Apple-Geraete.
+- Das SYSMON-Beispiel zeigt FHEM- und Systemwerte.
+- Neue Screenshots zeigen Karte, Status und Widgetdialoge.
+- Die Demo bleibt schreibgeschuetzt und gesperrt fuer Netzwerkscans.
+
 2026-12-15 - 1.57.4-dev: Thermostat: flexible Quellen und Dialoghilfe
 - Thermostate unterstuetzen getrennte Sensoren und Set-Devices.
 - Feuchte, bis zu 20 benannte Ventile und Sollwertbereiche sind moeglich.
@@ -114,13 +120,6 @@
 2026-12-14 - 1.57.4-dev: Netzwerkdokumentation: Herkunft und Formelschutz
 - Der Markdown-Export nennt je Dienst Startmodus und Herkunft.
 - Zellen beginnen nie mit =, -, + oder @ (Schutz vor Formelausfuehrung).
-
-2026-12-13 - 1.57.4-dev: Optionale Installationsstatistik (Refs #376, #377)
-- CMS-Devices zeigen beim ersten Aufruf eine ungepruefte Opt-in-Abfrage; die
-  Entscheidung laesst sich ueber statisticsConsent aendern.
-- Aktivierte Devices rufen taeglich ein statisches GitHub-Asset ohne
-  Installationskennung ab; der Zaehlwert misst Abrufe statt eindeutige
-  Installationen.
 
 2026-12-13 - 1.57.4-dev: Netzwerkkarte: Hersteller und Dienst-Logos
 - Hersteller aus der MAC-Adresse: Basisliste mit Rollenvorschlag, neue Rolle

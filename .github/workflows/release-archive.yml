@@ -30,10 +30,9 @@ jobs:
             --output="fhem-cms-${RELEASE_TAG}.zip" \
             "$RELEASE_TAG" README.md CHANGED controls_fhem-cms.txt \
             FHEM/01_FHEMCMS.pm docs www/fhem-cms
-          printf '{"schemaVersion":1}\n' > fhem-cms-statistics.json
 
       - name: Upload release asset
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ github.event.release.tag_name }}
-        run: gh release upload "$RELEASE_TAG" "fhem-cms-${RELEASE_TAG}.zip" fhem-cms-statistics.json
+        run: gh release upload "$RELEASE_TAG" "fhem-cms-${RELEASE_TAG}.zip"

@@ -1,5 +1,4 @@
 import { showCmsModal } from './modal-dialog.js';
-import { showStatisticsConsent } from './statistics-consent.js';
 import { createWidgetElement, dataFor, devicesOf, groupSnapshots, isLiveWidget } from './widget-factory.js';
 import { loadThermostatBatterySources } from './condition-snapshots.js';
 import { thermostatReadingDevice } from './device-suggestions.js';
@@ -2090,7 +2089,7 @@ async function startSchema5Device(client, shell, card, isSuspended) {
   const services = {...createSchema5WidgetServices(client), actionsAllowed:VIEW_MODE && !PREVIEW_MODE,
     networkMapScanAllowed:!PREVIEW_MODE && !SETTINGS_PREVIEW && !client.demoMode,
     networkMapEditAllowed:!PREVIEW_MODE && !SETTINGS_PREVIEW && !client.demoMode};
-  if (!PREVIEW_MODE && !SETTINGS_PREVIEW && !client.demoMode) {
+  if (!PREVIEW_MODE && !SETTINGS_PREVIEW) {
     services.getNetworkMap = () => client.getNetworkMap();
     services.scanNetwork = widgetId => client.scanNetwork(widgetId, VIEW_MODE ? 'live' : 'draft');
     services.updateNetworkDevice = device => client.updateNetworkDevice(device);
@@ -2174,7 +2173,6 @@ async function initializeCms() {
       await startSchema5Device(client, shell, card, () => suspended);
       if (!suspended) removeStartupListeners();
     });
-    if (!client.demoMode && !PREVIEW_MODE && !SETTINGS_PREVIEW) await showStatisticsConsent(client);
   } catch (error) {
     if (suspended) return;
     removeStartupListeners();

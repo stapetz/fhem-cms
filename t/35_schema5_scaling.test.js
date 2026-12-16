@@ -592,8 +592,6 @@ for (const [name, fixtures] of [
     [['114_widget_previews.html?width=390', 100]]],
   ['network map uses one responsive view with inline zoom and pan',
     [['166_network_map.html', 8], ['166_network_map.html?width=390', 8]]],
-  ['statistics consent remains opt-in on desktop and at 390 px',
-    [['165_statistics_consent.html', 8], ['165_statistics_consent.html?width=390', 8]]],
   ['Gauge displays readings and previews safe configuration',
     [['159_gauge.html', 84], ['159_gauge.html?width=390', 84]]],
   ['graph supports multiple log series and previews every chart type',

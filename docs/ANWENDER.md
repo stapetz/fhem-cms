@@ -60,29 +60,6 @@ Fehlt die Live-Konfiguration in einem bereits vorhandenen Datenverzeichnis oder
 fehlt bei einer vorhandenen Startseite das ganze Datenverzeichnis, werden die
 Daten nicht neu angelegt: In diesem Fall die Sicherung prüfen und wiederherstellen.
 
-## Optionale Installationsstatistik
-
-Die Statistik ist standardmäßig ausgeschaltet. Beim ersten CMS-Aufruf erscheint
-eine ungeprüfte Zustimmung; erst nach aktivem Anhaken und Bestätigen sendet das
-Device einmal täglich einen Abruf an ein kleines GitHub-Release-Asset. Dabei
-werden keine Geräte, Readings, Konfigurationen oder eindeutigen
-Installationskennungen übertragen. GitHub kann die abrufende IP-Adresse
-technisch sehen. Der Asset-Zähler misst Abrufe, nicht eindeutige Installationen;
-mehrere CMS-Devices können daher mehrere Abrufe erzeugen. Die freiwillige
-Zustimmung hilft, die Nutzung des CMS besser einzuschätzen, Wartungsaufwand zu
-planen und die Weiterentwicklung an den Bedürfnissen der FHEM-Community
-auszurichten.
-
-Bei bestehenden Installationen lässt sich die Zustimmung am CMS-Device setzen:
-
-```text
-attr CMS statisticsConsent 1
-```
-
-Mit `attr CMS statisticsConsent 0` wird sie widerrufen. Mit
-`deleteattr CMS statisticsConsent` wird die Einstellung entfernt; die Statistik
-bleibt aus und die Abfrage erscheint beim nächsten CMS-Aufruf erneut.
-
 ## Erster Network-Map-Testscan
 
 Der erste Scan ist eine manuelle, begrenzte Bestandsaufnahme fuer die
@@ -136,6 +113,10 @@ verschieben die Pfeiltasten, `+`/`-` zoomen und `0` zeigt wieder alles.
 verschieben; Auseinander- und Zusammenziehen der Finger vergrößert und
 verkleinert. Ein Finger scrollt wie gewohnt, Antippen öffnet die
 Gerätedetails. **Gesamtansicht** zeigt wieder alles.
+
+**Demo und Screenshot:** Die öffentliche Demo zeigt auf der Seite **Netzwerk & System** eine repräsentative Karte mit FRITZ!Box, Repeater, Switch, openWB, Apple-Geräten und NPM:
+
+![Netzwerkkarte und Systemstatus in der fhem-cms-Demo](images/handbuch/netzwerk-system.png)
 
 **Gerätedetails:** Der Dialog ist wie die übrigen Detaildialoge aufgebaut:
 Im Kopf stehen Name, Hersteller, IP-Adresse und DNS-Name sowie das
@@ -857,6 +838,8 @@ werden erst beim Öffnen geladen. Beide Widgets aktualisieren ihre Geräteliste
 alle 60 Sekunden; bei Fehlern werden vorhandene Werte als veraltet markiert.
 
 ### FHEM- und Systemstatus
+
+![FHEM- und Systemstatus in der fhem-cms-Demo](images/handbuch/netzwerk-system.png)
 
 Das Widget erstellt **niemals automatisch ein SYSMON-Device**. Wenn kein
 zugängliches SYSMON-Device vorhanden ist, zeigt es statt leerer Kennzahlen
@@ -2339,7 +2322,11 @@ Das CMS speichert keine Zugangsdaten und erlaubt keine fremden Origins (kein COR
 ### Dialoge schließen
 
 Das X oben rechts schließt Dialoge, Widgetkarten und Vorschauen. Bei
-verschachtelten Dialogen wird nur der vorderste geschlossen. Vorhandene
+verschachtelten Dialogen wird nur der vorderste geschlossen.
+
+![Widgetdialog mit Vorschau und getrenntem Close-X](images/handbuch/widgetdialog-thermostat.png)
+
+Vorhandene
 Rückfragen zu ungespeicherten Änderungen bleiben bestehen; das X veröffentlicht
 und verwirft keinen Entwurf automatisch. „Abbrechen“ und „Speichern“ behalten
 ihre bisherige Bedeutung.

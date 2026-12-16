@@ -25,7 +25,6 @@ require File::Spec->catfile(File::Basename::dirname(File::Spec->rel2abs(__FILE__
 require File::Spec->catfile(File::Basename::dirname(File::Spec->rel2abs(__FILE__)), 'lib', 'FHEMCMS', 'Weather.pm');
 require File::Spec->catfile(File::Basename::dirname(File::Spec->rel2abs(__FILE__)), 'lib', 'FHEMCMS', 'LogIndex.pm');
 require File::Spec->catfile(File::Basename::dirname(File::Spec->rel2abs(__FILE__)), 'lib', 'FHEMCMS', 'LogIndexJobs.pm');
-require File::Spec->catfile(File::Basename::dirname(File::Spec->rel2abs(__FILE__)), 'lib', 'FHEMCMS', 'Statistics.pm');
 require File::Spec->catfile(File::Basename::dirname(File::Spec->rel2abs(__FILE__)), 'lib', 'FHEMCMS', 'NetworkScan.pm');
 require File::Spec->catfile(File::Basename::dirname(File::Spec->rel2abs(__FILE__)), 'lib', 'FHEMCMS', 'NetworkOui.pm');
 require File::Spec->catfile(File::Basename::dirname(File::Spec->rel2abs(__FILE__)), 'lib', 'FHEMCMS', 'ServiceIcons.pm');
@@ -64,7 +63,7 @@ sub FHEMCMS_Initialize {
     $modHash->{SetFn} = 'FHEMCMS_Set';
     $modHash->{AttrFn} = 'FHEMCMS_Attr';
     $modHash->{FW_summaryFn} = 'FHEMCMS_Summary';
-    $modHash->{AttrList} = 'adminMenu:0,1 statisticsConsent:0,1 allowExternalLookups:0,1 dbLog fileLog historySource:auto,dblog,filelog ' . ($readingFnAttributes // '');
+    $modHash->{AttrList} = 'adminMenu:0,1 allowExternalLookups:0,1 dbLog fileLog historySource:auto,dblog,filelog ' . ($readingFnAttributes // '');
     $data{FWEXT}{'/fhemcms-assets'}{FUNC} = 'FHEMCMS_AssetDownload';
     $data{FWEXT}{'/fhemcms-images'}{FUNC} = 'FHEMCMS_AssetImage';
     $data{FWEXT}{'/fhemcms-admin'}{FUNC} = 'FHEMCMS_AdminEndpoint';
@@ -75,14 +74,9 @@ sub FHEMCMS_Attr {
     return 'adminMenu erwartet 0 oder 1'
         if ($command eq 'set' && $attribute eq 'adminMenu'
             && (!defined($value) || $value !~ /\A[01]\z/));
-    return 'statisticsConsent erwartet 0 oder 1'
-        if ($command eq 'set' && $attribute eq 'statisticsConsent'
-            && (!defined($value) || $value !~ /\A[01]\z/));
     return 'allowExternalLookups erwartet 0 oder 1'
         if ($command eq 'set' && $attribute eq 'allowExternalLookups'
             && (!defined($value) || $value !~ /\A[01]\z/));
-    FHEMCMS_StatisticsConfigure($main::defs{$name}, $command eq 'set' && $value eq '1')
-        if ($attribute eq 'statisticsConsent' && ref($main::defs{$name}) eq 'HASH');
     return undef;
 }
 
@@ -121,14 +115,12 @@ sub FHEMCMS_Define {
     }
 
     $hash->{STATE} = 'defined';
-    FHEMCMS_StatisticsConfigure($hash, ($main::attr{$name}{statisticsConsent} // '') eq '1');
     FHEMCMS_LogIndexSchedule();
     return undef;
 }
 
 sub FHEMCMS_Undef {
     my ($hash) = @_;
-    FHEMCMS_StatisticsConfigure($hash, 0);
     FHEMCMS_NetworkScanCancel($hash);
     FHEMCMS_NetworkOuiCancel($hash);
     FHEMCMS_ServiceIconCancel($hash);
@@ -203,13 +195,6 @@ sub FHEMCMS_Get {
         my $basePath = $main::FW_ME || '/fhem';
         $basePath =~ s{/$}{};
         return $basePath . '/fhem-cms/' . $name . '/index.html';
-    }
-
-    if ($cmd eq 'statisticsconsent') {
-        return 'statisticsconsent erwartet keine Parameter' if (@args);
-        return 'Ungueltiges Device' if (!FHEMCMS_ValidName($name));
-        return 'unset' if (!exists($main::attr{$name}{statisticsConsent}));
-        return $main::attr{$name}{statisticsConsent};
     }
 
     if ($cmd eq 'networkmap') {
@@ -326,7 +311,7 @@ sub FHEMCMS_Get {
         return JSON::PP->new->utf8->encode([FHEMCMS_ListIcons()]);
     }
 
-    return 'Unknown argument ' . $cmd . ', choose one of url:noArg statisticsconsent:noArg networkmap:noArg serviceicons:noArg config:noArg draft:noArg status:noArg backups:noArg media:noArg assets:noArg icons:noArg logreadings logdevices systemlogs:noArg ftuisources ftuidevices:noArg fuipmigration history weather weathergeocode weatherdevices:noArg weatherstations weathertemperature layoutformat:noArg restorebackups:noArg restorereview version5state:noArg version6state:noArg version5blueprints:noArg';
+    return 'Unknown argument ' . $cmd . ', choose one of url:noArg networkmap:noArg serviceicons:noArg config:noArg draft:noArg status:noArg backups:noArg media:noArg assets:noArg icons:noArg logreadings logdevices systemlogs:noArg ftuisources ftuidevices:noArg fuipmigration history weather weathergeocode weatherdevices:noArg weatherstations weathertemperature layoutformat:noArg restorebackups:noArg restorereview version5state:noArg version6state:noArg version5blueprints:noArg';
 }
 
 # Abgelehnte Schreibbefehle werden mit Befehl und Fehlertext protokolliert, nie mit den uebergebenen Inhalten.
@@ -346,16 +331,6 @@ sub FHEMCMS_Set {
 sub FHEMCMS_SetCommand {
     my ($hash, $name, $cmd, @args) = @_;
     $cmd //= '';
-
-    if ($cmd eq 'statisticsconsent') {
-        return 'statisticsconsent erwartet 0 oder 1' if (@args != 1);
-        return 'Ungueltiger Wert fuer statisticsConsent' if ($args[0] !~ /\A[01]\z/);
-        return 'Ungueltiges Device' if (!FHEMCMS_ValidName($name));
-        my $error = CommandAttr(undef, "$name statisticsConsent $args[0]");
-        return $error if (defined($error));
-        FHEMCMS_StatisticsConfigure($hash, $args[0] eq '1');
-        return undef;
-    }
 
     if ($cmd eq 'scanNetwork') {
         return 'scanNetwork erwartet live|draft und eine Widget-ID' if (@args != 2);
@@ -547,7 +522,7 @@ sub FHEMCMS_SetUsage {
         splice(@backups, $FHEMCMS_USAGE_BACKUPS) if (@backups > $FHEMCMS_USAGE_BACKUPS);
     }
     my $restore = @backups ? 'restore:' . join(',', @backups) : 'restore';
-    return "config draft publish:noArg discard:noArg $restore rebuild:noArg media purge statisticsconsent:0,1 scanNetwork:live,draft updateNetworkDevice probeNetworkServices updateOuiDb:noArg cacheServiceIcons version5blueprints";
+    return "config draft publish:noArg discard:noArg $restore rebuild:noArg media purge scanNetwork:live,draft updateNetworkDevice probeNetworkServices updateOuiDb:noArg cacheServiceIcons version5blueprints";
 }
 
 sub FHEMCMS_Summary {
@@ -4632,14 +4607,6 @@ for setup, editing and updates. Editing URLs are not an access-control boundary;
 use FHEMWEB and FHEM permissions.</p>
 <p>FHEM community discussion:
 <a href="https://forum.fhem.de/index.php?topic=145824.0">fhem-cms forum thread</a>.</p>
-<p>Optional usage statistics are disabled by default and require explicit consent
-in the CMS. The daily request contains no device, reading, configuration or
-installation identifier; GitHub can see the requesting IP address. Its counter
-measures requests, not unique installations. These anonymous request counts help
-plan maintenance and prioritize improvements that benefit the FHEM community.
-Existing devices can use
-<code>attr &lt;name&gt; statisticsConsent 1</code> to opt in or
-<code>attr &lt;name&gt; statisticsConsent 0</code> to opt out.</p>
 <p>The read-only Network Map is available as a page widget. Until network
 inventory data is available, live pages show an empty state; example devices
 appear only in the labelled widget preview. The device dialog can, only after
@@ -4685,9 +4652,6 @@ downloaded from jsDelivr after
   <ul>
     <li><code>set &lt;name&gt; rebuild</code>: erzeugt die Startseite mit aktuellen
     Asset-Verweisen neu. Gespeicherte Seiten und Widgets bleiben erhalten.</li>
-    <li><code>set &lt;name&gt; statisticsconsent 1|0</code>: speichert die
-    freiwillige Zustimmung zur taeglichen Statistikabfrage. Standard ist aus;
-    <code>0</code> widerruft sie und stoppt geplante Abrufe.</li>
     <li><code>set &lt;name&gt; scanNetwork live|draft &lt;widget-id&gt;</code>:
     startet manuell einen einzelnen, begrenzten Nachbarschaftsscan. Das CIDR
     wird serverseitig aus genau diesem Network-Map-Widget und der angegebenen
@@ -4756,9 +4720,6 @@ downloaded from jsDelivr after
   <h4>Get</h4>
   <ul>
     <li><code>get &lt;name&gt; url</code>: URL der CMS-Homepage.</li>
-        <li><code>get &lt;name&gt; statisticsconsent</code>: liefert
-        <code>unset</code>, <code>0</code> oder <code>1</code> fuer die
-        Statistikzustimmung.</li>
         <li><code>get &lt;name&gt; networkmap</code>: liest Scanstatus, letztes
         Ergebnis und Netzbereich fuer das Network-Map-Widget.</li>
         <li><code>get &lt;name&gt; serviceicons</code>: liest die Dienst-Logos
@@ -4802,11 +4763,6 @@ downloaded from jsDelivr after
         Dienstdialog die Icon-Liste von <code>raw.githubusercontent.com</code>
         und Logo-Vorschauen von <code>cdn.jsdelivr.net</code> abrufen.
         Uebertragen wird dabei nur der Name der App, keine Geraeteadresse.</li>
-        <li><code>statisticsConsent 0|1</code>: freiwillige taegliche Statistik;
-        fehlt das Attribut oder steht es auf <code>0</code>, werden keine Abrufe
-        gesendet. <code>1</code> aktiviert sie. <code>deleteattr &lt;name&gt;
-        statisticsConsent</code> setzt auf nicht entschieden zurueck; beim naechsten
-        CMS-Aufruf erscheint die ungepruefte Zustimmungsabfrage erneut.</li>
     <li><code>historySource auto|dblog|filelog</code>: bevorzugte Quelle fuer
     Diagrammdaten; <code>auto</code> waehlt eine verfuegbare Quelle.</li>
     <li><code>dbLog &lt;DbLog-Device&gt;</code>: DbLog-Quelle fuer historische Werte.</li>
