@@ -93,6 +93,16 @@ try {
   'All configured valve rows remain inside the valve area');
   check(parseFloat(getComputedStyle(layoutWidget.shadowRoot.querySelector('[data-mode-select]')).fontSize) <= 16,
     'Mode selector text remains compact');
+  for (const [width, height] of [[180, 300], [400, 320], [557, 398]]) {
+    layoutWidget.style.width = `${width}px`;
+    layoutWidget.style.height = `${height}px`;
+    check([...layoutWidget.shadowRoot.querySelectorAll('.box .num')].every(value => {
+      const bounds = value.getBoundingClientRect();
+      const box = value.parentElement.getBoundingClientRect();
+      return value.scrollWidth <= value.clientWidth + 1 && bounds.bottom <= box.bottom + 1;
+    }), `Temperature values fit their boxes at ${width}x${height}`);
+  }
+  layoutWidget.style.cssText = 'width:557px;height:398px;font-size:24px';
   for (let index = 9; index <= 20; index++) manyReadings[`valve${index}`] = 'position';
   layoutWidget.config = {...original, readings:manyReadings};
   const valveItems = [...valveViewport.querySelectorAll('.valve-item:not([hidden])')];

@@ -5,6 +5,7 @@
   "changes": [
     "Quellen und Set-Befehle gemeinsam mit Geraetefiltern auswaehlen.",
     "Ventile sortieren; Vorschau und Feuchteanzeige passen sich an.",
+    "Temperaturwerte bleiben bei ausreichendem Platz gut sichtbar.",
     "Griffe fuer Dialoggroesse und -position wurden entfernt."
   ]
 }

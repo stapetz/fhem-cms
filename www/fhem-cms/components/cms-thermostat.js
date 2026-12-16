@@ -325,9 +325,9 @@ class FHEMCMSThermostat extends HTMLElement {
           grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
           flex:1 1 auto; min-height:0; align-content:stretch; }
         .tile .box { ${detailCardCss} gap:clamp(2px, 1cqh, 8px); min-height:0; overflow:hidden; }
-        .tile .label { font-size:clamp(.65rem, 6cqh, 1.125rem); color: inherit; opacity: .85;
+        .tile .label { font-size:clamp(.65rem, 6cqh, 1.125em); color: inherit; opacity: .85;
           letter-spacing: normal; text-transform: none; white-space: normal; }
-        .tile .num { font-size:clamp(1rem, min(9cqh, 9cqw), 3rem); font-weight:800; white-space:nowrap; }
+        .tile .num { font-size:clamp(1rem, min(9cqh, 22cqw), 3em); font-weight:800; white-space:nowrap; }
         .tile .ist .num { color: #3b82f6; }
         .tile .soll .num { color: #f59e0b; }
         .tile .unit { color: inherit; }
