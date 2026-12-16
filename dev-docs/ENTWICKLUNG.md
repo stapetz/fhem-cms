@@ -98,7 +98,10 @@ separaten Raster und erhalten keine erfundenen Kanten. Die Legende zeigt die
 Muster fuer LAN, WLAN, Powerline und unbekannte Verbindungstypen sichtbar.
 Dienstlogos erscheinen auf den Kacheln, wenn ein lokales Asset vorhanden ist;
 ohne Asset bleibt ein lokaler Typmarker aus bestätigtem App-Typ oder Dienstname
-sichtbar, ohne externe Abrufe.
+sichtbar, ohne externe Abrufe. Kartenlinks reservieren eine 48-px-Touchflaeche
+mit einem 32-px-Symbol. OpenWB, Apple-Geräte und Raspberry-Pi erhalten lokale
+Hersteller-/Geraeteglyphen; externe App-Logos werden weiterhin nur bei freigegebenen
+Abrufen geladen.
 DNS oder eine IP-Endung werden nicht als Mesh-Beweis behandelt. Der Browser
 fragt beim Laden nur diesen lokalen Status ab; aktive Probes erfolgen nach
 manuellem Klick in Live oder Edit. Preview und Demo bleiben gesperrt.

@@ -192,6 +192,16 @@ function normalizedMeshName(value) {
   return value.trim().toLowerCase().replace(/\.$/,'').replace(/\.fritz\.box$/,'');
 }
 
+function vendorGlyph(vendor, name) {
+  const text = `${vendor || ''} ${name || ''}`.toLowerCase();
+  if (/openwb/.test(text)) return svg`<path d="M12 3 6.5 12h4L9 21l8.5-11h-4.5z"/>`;
+  if (/iphone|ipad|apple/.test(text)) return /ipad/.test(text)
+    ? svg`<rect x="6" y="3" width="12" height="18" rx="1.5"/><circle cx="12" cy="18.5" r=".6"/><path d="M9 5h6"/>`
+    : svg`<rect x="8" y="2.5" width="8" height="19" rx="1.5"/><circle cx="12" cy="18.5" r=".6"/><path d="M10.5 4.5h3"/>`;
+  if (/raspberry|rpi/.test(text)) return svg`<rect x="5" y="5" width="14" height="14" rx="2"/><rect x="8" y="8" width="8" height="8" rx="1"/><path d="M7 5V2M12 5V2M17 5V2M7 19v3M12 19v3M17 19v3M5 7H2M5 12H2M5 17H2M19 7h3M19 12h3M19 17h3"/>`;
+  return null;
+}
+
 function roleGlyph(role) {
   if (role === 'gateway') return svg`<path d="M-9 -2 0 -9l9 7v9h-5V2h-8v5h-5z"/><path d="M-12 8h24"/>`;
   if (role === 'switch') return svg`<rect x="-10" y="-6" width="20" height="12" rx="2"/><circle cx="-6" cy="0" r="1"/><circle cx="-2" cy="0" r="1"/><circle cx="2" cy="0" r="1"/><circle cx="6" cy="0" r="1"/>`;
@@ -713,7 +723,8 @@ export class FHEMCMSNetworkMap extends LitElement {
     .node-service-link { pointer-events:auto; cursor:pointer; }
     .node-service-link:focus-visible > g > rect { stroke:var(--cms-accent,#64d2ff); stroke-width:2; }
     .node-service-link:hover [data-service-fallback] rect { stroke:var(--cms-accent,#64d2ff); }
-    .node-service-fallback-text { fill:var(--cms-text,#edf4ef); font-size:8px; font-weight:700; text-anchor:middle; }
+    .node-service-fallback-text { fill:var(--cms-text,#edf4ef); font-size:9px; font-weight:700; text-anchor:middle; }
+    .node-manufacturer-glyph { fill:none; stroke:var(--cms-muted,#a5c9b2); stroke-width:1.4; stroke-linecap:round; stroke-linejoin:round; }
     .status { min-height:1.2em; margin:0; color:var(--cms-danger,#ff6961); }
     form { display:grid; gap:12px; }
     form label { display:grid; gap:.25rem; min-width:0; font-size:.9rem; }
@@ -1655,9 +1666,14 @@ export class FHEMCMSNetworkMap extends LitElement {
           <text class="node-state" data-node-state x=${point.x + point.width - 24} y=${point.y - 27}>${stateLabel}</text>
           <circle class="node-dot state-${device.state}" cx=${point.x + point.width - 12} cy=${point.y - 31} r="5"></circle>
         </g>
+          ${!device.services?.length ? (vendorGlyph(device.vendor,device.name)
+            ? svg`<g class="node-manufacturer-glyph" transform=${`translate(${point.x + point.width - 52} ${point.y + 10})`} aria-hidden="true">
+              <rect x="0" y="0" width="32" height="32" rx="8" fill="var(--cms-surface-raised,#2a3b32)" stroke="var(--cms-frame,#43564a)"/>
+              <g transform="translate(4 4)">${vendorGlyph(device.vendor,device.name)}</g>
+            </g>` : '') : ''}
           ${serviceIcons.map(({service,url},index) => {
-            const x = point.x + point.width - 16 - 28 * (index + 1);
-            const y = point.y + 18;
+            const x = point.x + point.width - 12 - 48 * (index + 1);
+            const y = point.y + 6;
             const abbreviation = (service.appType || service.name).replace(/[^A-Za-z0-9]/g,'').slice(0,2).toUpperCase() || '·';
             const externalOnly = !service.appType || service.appType === 'web';
             return svg`<g class="node-service-icon node-service-link" data-node-service-icon data-device-id=${device.id}
@@ -1668,19 +1684,22 @@ export class FHEMCMSNetworkMap extends LitElement {
                 event.preventDefault(); event.stopPropagation(); void this.#launchManualService(service);
               }}}>
               <title>${service.name} öffnen</title>
+              <rect x=${x} y=${y} width="48" height="48" rx="10" fill="transparent" stroke="transparent" data-service-target=""></rect>
               ${url ? svg`<image class="node-logo" data-node-logo href=${url} aria-hidden="true"
-                x=${x} y=${y} width="24" height="24"
+                x=${x + 8} y=${y + 8} width="32" height="32"
                 @error=${() => {this.brokenIcons = new Set([...this.brokenIcons,url]);}}></image>`
-                : svg`<g data-service-fallback transform=${`translate(${x} ${y})`}>
-                  <rect x="0.5" y="0.5" width="23" height="23" rx="6" fill="var(--cms-surface-raised,#2a3b32)"
+                : svg`<g data-service-fallback transform=${`translate(${x + 8} ${y + 8})`}>
+                  <rect x="0.5" y="0.5" width="31" height="31" rx="8" fill="var(--cms-surface-raised,#2a3b32)"
                     stroke="var(--cms-frame,#43564a)"/>
                   ${service.appType === 'omv' || service.appType === 'openmediavault' ? svg`<g class="node-service-fallback-glyph"
                     fill="none" stroke="var(--cms-text,#edf4ef)" stroke-width="1.5" stroke-linecap="round">
-                    <rect x="5" y="5" width="14" height="5" rx="1"/><rect x="5" y="14" width="14" height="5" rx="1"/>
+                    <rect x="7" y="7" width="18" height="7" rx="1"/><rect x="7" y="18" width="18" height="7" rx="1"/>
                     <path d="M8 7.5h.1M8 16.5h.1M11 7.5h5M11 16.5h5"/></g>`
                     : externalOnly ? svg`<path class="node-service-fallback-text" d="M6 18 18 6M9 6h9v9" fill="none"
                     stroke="var(--cms-text,#edf4ef)" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>`
-                    : svg`<text class="node-service-fallback-text" x="12" y="15">${abbreviation}</text>`}
+                    : service.appType === 'openwb' ? svg`<path d="M15 5 8 17h7l-2 10 11-14h-8z" fill="none"
+                      stroke="var(--cms-text,#edf4ef)" stroke-width="2" stroke-linejoin="round"/>`
+                    : svg`<text class="node-service-fallback-text" x="16" y="20">${abbreviation}</text>`}
                 </g>`}
             </g>`;
           })}

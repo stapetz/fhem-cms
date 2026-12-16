@@ -243,9 +243,14 @@ try {
     'does not repeat an IP when it is already used as the device name');
   const serviceIconMap = document.createElement('cms-network-map');
   serviceIconMap.config = {id:'service-icons',type:'network-map'};
-  serviceIconMap.data = {status:'done',devices:{'AA:02:00:00:00:01':{mac:'AA:02:00:00:00:01',
-    ip:'192.168.1.50',hostname:'omv.fritz.box',role:'server',state:'online',services:[
-      {id:'omv-web',name:'OpenMediaVault',url:'http://192.168.1.50/',appType:'omv',confirmed:true,openMode:'tab'}]}}};
+  serviceIconMap.data = {status:'done',devices:{
+    'AA:02:00:00:00:01':{mac:'AA:02:00:00:00:01',ip:'192.168.1.50',hostname:'omv.fritz.box',role:'server',state:'online',services:[
+      {id:'omv-web',name:'OpenMediaVault',url:'http://192.168.1.50/',appType:'omv',confirmed:true,openMode:'tab'}]},
+    'AA:02:00:00:00:02':{mac:'AA:02:00:00:00:02',ip:'192.168.1.51',hostname:'openwb',vendor:'openWB',role:'iot',state:'online',services:[
+      {id:'openwb-web',name:'openWB',url:'http://192.168.1.51/',appType:'openwb',confirmed:true,openMode:'tab'}]},
+    'AA:02:00:00:00:03':{mac:'AA:02:00:00:00:03',ip:'192.168.1.52',hostname:'Stefans-iPhone',vendor:'Apple',name:'Stefans-iPhone',role:'device',state:'online',services:[]},
+    'AA:02:00:00:00:04':{mac:'AA:02:00:00:00:04',ip:'192.168.1.53',hostname:'RaspberryPi',vendor:'Raspberry Pi',name:'Raspberry Pi',role:'server',state:'online',services:[]}
+  }};
   let serviceIconOpen;
   serviceIconMap.services = {getServiceIcons:async()=>({external:false,folder:'device-icons',icons:{},missing:[],pending:[],catalog:[]}),
     serviceIconUrl:()=>{throw new Error('No external icon');}};
@@ -256,6 +261,16 @@ try {
   check(omvMarker?.querySelector('[data-service-fallback] .node-service-fallback-glyph')
     && omvMarker.getAttribute('aria-label') === 'OpenMediaVault öffnen',
   'shows a local NAS symbol and accessible name for OpenMediaVault without a downloaded logo');
+  const openwbMarker = [...serviceIconMap.shadowRoot.querySelectorAll('[data-node-service-icon]')]
+    .find(marker => marker.getAttribute('aria-label') === 'openWB öffnen');
+  const openwbTarget = openwbMarker?.querySelector('[data-service-target]');
+  check(openwbMarker?.querySelector('[data-service-fallback]')
+    && openwbTarget?.getAttribute('width') === '48' && openwbTarget?.getAttribute('height') === '48',
+  'shows openWB locally and gives its card link a 48-pixel touch target');
+  const manufacturerGlyphs = [...serviceIconMap.shadowRoot.querySelectorAll('.node-manufacturer-glyph')];
+  check(manufacturerGlyphs.length === 2
+    && manufacturerGlyphs.every(glyph => glyph.querySelector('rect')?.getAttribute('width') === '32'),
+  'shows local Apple and Raspberry Pi device symbols on cards without service links');
   const previousServiceOpen = window.open;
   window.open = (url,target,features) => {serviceIconOpen = {url,target,features}; return null;};
   omvMarker.dispatchEvent(new MouseEvent('click',{bubbles:true,composed:true}));

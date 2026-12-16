@@ -4,6 +4,8 @@
   "title": "Netzwerkkarte: Dienstsymbole und Verbindungsmuster",
   "changes": [
     "Bestaetigte Dienste zeigen auch ohne Logo einen lokalen Typmarker auf der Geraetekachel.",
+    "Absprunglinks bieten auf Kacheln eine 48-px-Touchflaeche mit 32-px-Symbol.",
+    "OpenWB, Apple-Geraete und Raspberry-Pi erhalten lokale Hersteller-/Geraetesymbole.",
     "Verbindungstypen haben sichtbare Muster in der Legende; unbestaetigte Beziehungen bleiben unverbunden."
   ]
 }
