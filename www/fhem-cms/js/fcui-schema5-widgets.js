@@ -48,7 +48,9 @@ export function mountSchema5Widgets(GridStack, root, config, pageId, navigation,
           ?? root.getBoundingClientRect().width / Number(config.settings.gridColumns)})} : widgetServices;
     const elementServices = widget.type === 'network-map' && typeof editing?.onEdit === 'function' ? {...vehicleServices,
       openNetworkSettings: routerDevice => { if (!root.inert) editing.onEdit(id, {routerDevice}); }} : vehicleServices;
-    const element = createWidgetElement(widget, elementServices, currentSnapshots, true);
+    const activeServices = widget.type === 'sat-receiver' && (editing || preview)
+      ? {...elementServices, editing:true} : elementServices;
+    const element = createWidgetElement(widget, activeServices, currentSnapshots, true);
     if (widget.type === 'fhem-slideshow' && editing) element.setAttribute('editing', '');
     if (isLiveWidget(widget)) element.stale = currentStale;
     if (widget.type === 'fhem-volvoconnect' && editing) {

@@ -12,6 +12,9 @@ require './FHEM/01_FHEMCMS.pm';
 my @assets = (
     'www/fhem-cms/js/fcui-runtime.js',
     'www/fhem-cms/css/fcui-gridstack.css',
+    'www/fhem-cms/js/fcui-sat-runtime.js',
+    'www/fhem-cms/js/sat-receiver.js',
+    'www/fhem-cms/components/cms-sat-receiver.js',
     'www/fhem-cms/FCUI-LICENSES.txt',
     'www/fhem-cms/examples/fcui-check.html',
     'www/fhem-cms/examples/migration-preview.html',
@@ -38,6 +41,7 @@ my @assets = (
     'www/fhem-cms/js/asset-exif.js',
     'www/fhem-cms/js/frontend-version.js',
     'FHEM/lib/FHEMCMS/Assets.pm',
+    'FHEM/lib/FHEMCMS/SatStream.pm',
 );
 for my $asset (@assets) {
     ok(-s $asset, "$asset exists and is not empty");

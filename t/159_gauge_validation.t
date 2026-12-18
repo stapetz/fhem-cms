@@ -5,9 +5,25 @@ use Test::More;
 use File::Temp qw(tempdir);
 use File::Path qw(make_path);
 
-our %attr;
+our (%attr, %defs);
 sub Log3 { return; }
 require './FHEM/01_FHEMCMS.pm';
+
+local $defs{Receiver} = {TYPE => 'ENIGMA2', URL => 'http://user:secret@receiver.local:81/',
+    READINGS => {servicereference => {VAL => '1:0:19:283D:3FB:1:C00000:0:0:0:'}}};
+is_deeply(FHEMCMS_SatStreamSource('Receiver'), {host => 'receiver.local', port => 8002,
+    reference => '1:0:19:283D:3FB:1:C00000:0:0:0:'}, 'stream target comes only from receiver internals');
+is(FHEMCMS_SatStreamSource('Receiver', 'original')->{port}, 8001, 'original mode uses original stream port');
+ok(!defined(FHEMCMS_SatStreamSource('Receiver', 'custom')), 'rejects arbitrary stream mode');
+for my $reference ('', '1:0:19:../../other:', "1:0:19:\r\nHost:bad", 'http://other/') {
+    local $defs{Receiver}{READINGS}{servicereference}{VAL} = $reference;
+    ok(!defined(FHEMCMS_SatStreamSource('Receiver')), 'rejects invalid receiver reference');
+}
+for my $url ('http://receiver.local/extra', 'http://receiver.local@other.local/path', "http://receiver.local\n/") {
+    local $defs{Receiver}{URL} = $url;
+    ok(!defined(FHEMCMS_SatStreamSource('Receiver')), 'rejects invalid receiver URL');
+}
+ok(!defined(FHEMCMS_SatStreamSource('bad;device')), 'rejects invalid receiver name');
 
 my $json = JSON::PP->new->canonical;
 my $widget = {id => 'gauge', type => 'fhem-gauge', device => 'Sensor', reading => 'temperature',
@@ -19,6 +35,8 @@ for my $schema (5, 6, 7) {
         pages => [{id => 'start', title => 'Start', widgets => [$json->decode($json->encode($widget))]}]};
     is(FHEMCMS_ValidateConfig($config, $schema), undef, "schema $schema accepts gauge");
     for my $newWidget (
+        {id => 'receiver', type => 'sat-receiver', device => 'LR_SAT',
+            grid => {col => 1, row => 2, w => 6, h => 6}},
         {id => 'batteries', type => 'battery-overview', layout => 'tiles', decimals => 1,
             hiddenItems => [{device => 'Window', reading => ''}], grid => {col => 1, row => 2, w => 4, h => 4}},
         {id => 'groups', type => 'reading-group', topic => 'temperature', layout => 'tiles',
@@ -35,6 +53,21 @@ for my $schema (5, 6, 7) {
         my $groupConfig = $json->decode($json->encode($config));
         $groupConfig->{pages}[0]{widgets} = [$newWidget];
         is(FHEMCMS_ValidateConfig($groupConfig, $schema), undef, "schema $schema accepts $newWidget->{type}");
+        if ($newWidget->{type} eq 'sat-receiver') {
+            for my $device ('', 'bad;device', "bad\ndevice") {
+                my $bad = $json->decode($json->encode($groupConfig));
+                $bad->{pages}[0]{widgets}[0]{device} = $device;
+                ok(defined(FHEMCMS_ValidateConfig($bad, $schema)), "schema $schema rejects invalid receiver device");
+            }
+            for my $mode ('transcoded', 'original') {
+                my $withMode = $json->decode($json->encode($groupConfig));
+                $withMode->{pages}[0]{widgets}[0]{streamMode} = $mode;
+                is(FHEMCMS_ValidateConfig($withMode, $schema), undef, "schema $schema accepts $mode stream mode");
+            }
+            my $badMode = $json->decode($json->encode($groupConfig));
+            $badMode->{pages}[0]{widgets}[0]{streamMode} = 'other';
+            ok(defined(FHEMCMS_ValidateConfig($badMode, $schema)), "schema $schema rejects invalid stream mode");
+        }
         if ($newWidget->{type} eq 'battery-overview') {
             for my $field ([layout => 'cards'], [decimals => 4],
                 [hiddenItems => [{device => 'Window', reading => 'battery'}]]) {

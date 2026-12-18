@@ -621,6 +621,10 @@ for (const [name, fixtures] of [
   ['Chart configuration distinguishes absent logging from an empty history interval',
     [['76_chart_empty.html', 11]]],
   ['Chart controls remain compact with accessible targets', [['160_chart_controls.html', 3]]],
+  ['Sat receiver keeps controls and previews safe and responsive', [
+    ['168_sat_receiver.html?width=390', 20], ['168_sat_receiver.html?width=768', 20],
+    ['168_sat_receiver.html?width=1280', 20],
+  ]],
   ['Free HTML permits passive layouts and SVG with validated live image sources',
     [['78_freehtml.html', 180]]],
   ['Local vehicle map preserves zoom and follows live coordinates',
@@ -2085,6 +2089,7 @@ for (const [name, fixtures] of [
           }
           : fixture.startsWith('114_widget_previews.html') || fixture.startsWith('134_dialog_previews.html')
             || fixture.startsWith('159_gauge.html')
+            || fixture.startsWith('168_sat_receiver.html')
             || fixture.startsWith('135_light_widget.html') || fixture.startsWith('160_cover_card.html')
           ? command => command('Emulation.setDeviceMetricsOverride', {
             width:Number(new URLSearchParams(fixture.split('?')[1]).get('width') || 1440),

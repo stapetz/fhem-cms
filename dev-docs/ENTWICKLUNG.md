@@ -6,6 +6,35 @@ Die bekannten, nach Abhängigkeiten geordneten Umsetzungsstories stehen in der [
 Die Bestandsaufnahme und Gruppierung der Widget-Konfigurationsdialoge steht in
 [WIDGET_DIALOGS.md](./WIDGET_DIALOGS.md) (Refs #165).
 
+## Sat-Receiver-Widget (dev, Geräteabnahme offen; Refs #386)
+
+Das Widget `sat-receiver` verwendet ein explizit gewähltes `ENIGMA2`-Device,
+dessen Readings und angebotene Set-Befehle. Es startet keine Wiedergabe und
+sendet keine Befehle im Editor oder in Vorschauen. Der Streamendpunkt akzeptiert
+nur veröffentlichte Widget-IDs und prüft FHEMWEB-`get`- und Device-Rechte für
+CMS und Receiver. Zielhost und DVB-Service-Referenz stammen ausschließlich aus
+validierten Receiver-Internals. Der Modus `transcoded` ist Standard und nutzt
+Port 8002; `original` nutzt Port 8001. Ein gesetzter globaler HTTP-Proxy sperrt
+den Streamzugriff. Höchstens zwei Streams laufen gleichzeitig.
+
+DNS-Auflösung erfolgt in einem zeitlich begrenzten `BlockingCall`. Für den
+unbegrenzten Stream verwendet der Proxy ausnahmsweise `HttpUtils_Connect` mit
+nicht blockierenden Lese-/Schreibcallbacks statt `HttpUtils_NonblockingGet`,
+das die Antwort puffern würde. Pro Verbindung wird nur ein Block bis 64 KiB
+weitergereicht, bevor die Gegenseite den Schreibpuffer geleert hat. Abbruch,
+Zeitüberschreitung und Entfernen des CMS schließen beide Verbindungen. Der
+Player `mpegts.js` wird lokal gebündelt; ein begrenzter Startpuffer sammelt
+höchstens 1 MiB, damit spät beginnende Audio- und Videospuren initialisiert
+werden können. Die Vorschau startet keinen Stream.
+
+Lokal geprüft: FHEMWEB-Proxy mit Mock und einem ENIGMA2-Receiver, Chrome mit
+sichtbarem Bild und messbarem AAC-Ton bei Desktop-, Tablet- und Mobilgröße,
+WebKit-Bildwiedergabe sowie Bedienregressionen bei denselben Breiten. Die
+WebKit-Testumgebung lieferte auch beim synthetischen Testton kein messbares
+Audiosignal; echter Safari-/iPad-Ton und längerer Gerätebetrieb bleiben offen.
+Der Originalstream des getesteten Senders enthält MPEG-2-Audio, das im
+getesteten Chrome nicht zuverlässig abgespielt wird.
+
 ## Network-Map: erster Testscan (Refs #365, #367, #371)
 
 ### Leerer Inventarzustand und FRITZ!Box-Hinweis (lokal, Refs #383)

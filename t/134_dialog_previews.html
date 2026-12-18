@@ -39,9 +39,9 @@ try {
   const openPanel = () => new Schema5WidgetPanel({root,controller,services,pageId:'start',token:'test',onClose() {}});
   panel = openPanel();
   const names = [...root.querySelectorAll('.cms-widget-choice')].map(button => button.textContent);
-  check(names.length === 32 && names.includes('Anzeigeinstrument') && names.includes('Bild anzeigen / Slideshow')
+  check(names.length === 33 && names.includes('Anzeigeinstrument') && names.includes('Bild anzeigen / Slideshow')
     && names.includes('Batterieübersicht') && names.includes('Netzwerkkarte')
-    && names.includes('Beschattungskarte'), 'All 32 widget choices, including the network map, are covered');
+    && names.includes('Beschattungskarte') && names.includes('Sat-Receiver'), 'All 33 widget choices are covered');
   check(!names.includes('Reading Group'), 'Reading Group stays renderable but is not offered for insertion');
   panel.close();
   for (const name of names) {

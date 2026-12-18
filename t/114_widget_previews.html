@@ -55,7 +55,7 @@ try {
   await settle();
   const cards = [...root.querySelectorAll('.cms-widget-choice-card')];
   const names = cards.map(card => card.querySelector('.cms-widget-choice').textContent);
-  check(cards.length === 32 && names.includes('Netzwerkkarte') && !names.includes('Widget-Container'),
+  check(cards.length === 33 && names.includes('Netzwerkkarte') && names.includes('Sat-Receiver') && !names.includes('Widget-Container'),
     'every offered type has a preview; the network map is available and containers use their own action');
   check(JSON.stringify(names) === JSON.stringify([...names].sort((a,b) => a.localeCompare(b,'de'))),
     'widget names are sorted alphabetically');

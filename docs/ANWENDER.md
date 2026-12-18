@@ -838,6 +838,25 @@ mit Zeitraum, Granularität und Messwert-Hover in einem großen Dialog; Logdaten
 werden erst beim Öffnen geladen. Beide Widgets aktualisieren ihre Geräteliste
 alle 60 Sekunden; bei Fehlern werden vorhandene Werte als veraltet markiert.
 
+### Sat-Receiver
+
+Das Widget **Sat-Receiver** verbindet sich mit einem vorhandenen FHEM-Device
+vom Typ `ENIGMA2`. Nach dem Veröffentlichen startet die Wiedergabe auf Wunsch
+im Widget; sie beginnt stumm und kann über die Videosteuerung eingeschaltet
+werden. Das Steuerungssymbol blendet Senderauswahl, Kanal- und Lautstärketasten,
+Stummschaltung und Ein/Aus ein. Nur vom Device angebotene und sicher über FHEM
+übertragbare Befehle und Sendernamen sind verfügbar. Im Editor und in
+Vorschauen werden weder Streams gestartet noch Gerätebefehle gesendet.
+
+Der voreingestellte Modus **Umgewandelt** verwendet den Transcoding-Stream des
+Receivers auf Port 8002. Der Receiver muss diese Funktion bereitstellen; Format
+und Auflösung bestimmt seine eigene Konfiguration. **Original** nutzt Port 8001
+und kann bei nicht vom Browser unterstützten Audio- oder Videoformaten, etwa
+MPEG-2-Audio, scheitern. Die Wiedergabe benötigt einen Browser mit MediaSource
+und passenden Codecs. Für den Stream gelten die FHEMWEB-Berechtigungen für CMS
+und Receiver; gleichzeitig sind höchstens zwei Streams möglich. Ist in FHEM
+ein globaler HTTP-Proxy gesetzt, steht der Stream nicht zur Verfügung.
+
 ### FHEM- und Systemstatus
 
 ![FHEM- und Systemstatus in der fhem-cms-Demo](images/handbuch/netzwerk-system.png)

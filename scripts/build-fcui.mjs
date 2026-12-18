@@ -57,6 +57,12 @@ const builds = [
   },
   {
     ...common,
+    entryPoints: ['fcui/sat-runtime.js'],
+    format: 'esm',
+    outfile: 'www/fhem-cms/js/fcui-sat-runtime.js',
+  },
+  {
+    ...common,
     entryPoints: ['node_modules/leaflet/dist/leaflet.css'],
     loader: { '.png': 'dataurl' },
     plugins: [{
@@ -100,10 +106,14 @@ for (const options of builds) {
 }
 
 const notices = [];
+if (packages.has('mpegts.js')) {
+  packages.add('es6-promise');
+  packages.add('events');
+}
 for (const name of [...packages].sort()) {
   const dir = resolve('node_modules', name);
   const manifest = JSON.parse(await readFile(resolve(dir, 'package.json'), 'utf8'));
-  if (!['MIT', 'BSD-2-Clause', 'BSD-3-Clause'].includes(manifest.license)) {
+  if (!['MIT', 'BSD-2-Clause', 'BSD-3-Clause', 'Apache-2.0'].includes(manifest.license)) {
     throw new Error(`Review unsupported license for ${name}: ${manifest.license}`);
   }
   const license = await readFile(resolve(dir, 'LICENSE'), 'utf8');

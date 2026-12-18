@@ -1,0 +1,10 @@
+{
+  "date": "2026-12-18",
+  "version": "1.57.4-dev",
+  "title": "Sat-Receiver mit Livebild und Steuerung (Refs #386)",
+  "changes": [
+    "ENIGMA2-Receiver zeigen Livestream, Sendung und einblendbare Steuerung.",
+    "Receiver-Transcoding ist Standard; der Originalstream bleibt auswaehlbar.",
+    "Ein begrenzter FHEMWEB-Proxy beachtet CMS- und Receiverberechtigungen."
+  ]
+}

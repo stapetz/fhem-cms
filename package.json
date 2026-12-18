@@ -10,7 +10,8 @@
   "dependencies": {
     "gridstack": "14.1.0",
     "leaflet": "1.9.4",
-    "lit": "3.3.3"
+    "lit": "3.3.3",
+    "mpegts.js": "1.8.2"
   },
   "devDependencies": {
     "esbuild": "0.28.2"

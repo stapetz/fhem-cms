@@ -71,6 +71,8 @@ export const WIDGET_PREVIEWS = {
     {config:{dataSource:'fhem_dwd',device:'Vorschau',forecastDays:3,showCurrentDetails:true}}],
   'system-monitor': ['Zeigt FHEM-Erreichbarkeit, Systemwerte und Status-Readings von Log-Devices. Fehlende Quellen werden nicht automatisch angelegt.',
     {systemDevice:'Vorschau'}],
+  'sat-receiver': ['Zeigt einen ENIGMA2-Livestream mit aktueller Sendung und einblendbarer Receiversteuerung. Die Wiedergabe benötigt einen unterstützten Browser.',
+    {device:'Vorschau'}],
   'battery-overview': ['Zeigt erkannte Batterie-Readings mit Status und belegtem Ladestand. Einzelne Geräte und Readings lassen sich ausblenden.', {}],
   'reading-group': ['Gruppiert Klima, Solar/Energie, bestätigte Schalter, markierte Lampen oder eine FHEM-Gruppe nach Gerät. Readings lassen sich gezielt auswählen.',
     {topic:'temperature',layout:'tiles',showGraphs:false}],
@@ -132,6 +134,9 @@ export function createWidgetPreview(type, title) {
     ? 'smart-card' : type === 'light-card' ? 'fhem-switch' : type;
   const config = {id:'preview',type:storedType,title,...structuredClone(fields)};
   const element = createWidgetElement(config, services, snapshots, true);
+  if (type === 'sat-receiver') element.data = [{name:'Vorschau',type:'ENIGMA2',
+    readings:{servicename:'Das Erste HD',eventtitle:'Aktuelle Sendung',eventtitle_next:'Nächste Sendung'},
+    sets:'channelUp:noArg channelDown:noArg volumeUp:noArg volumeDown:noArg mute:on,off toggle:noArg'}];
   if (type === 'network-map') element.data = {example:true,devices:[
     {id:'router',name:'Router',ip:'192.168.1.1',role:'gateway',state:'online'},
     {id:'access-point',name:'Access Point',ip:'192.168.1.2',role:'ap',state:'online',parentId:'router'},

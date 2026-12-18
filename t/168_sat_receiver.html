@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="de"><meta charset="utf-8"><title>Sat Receiver</title>
+<pre id="result">RUNNING</pre>
+<script type="module">
+import '../www/fhem-cms/components/cms-sat-receiver.js';
+import { createWidgetPreview } from '../www/fhem-cms/js/widget-preview.js';
+
+const output = document.querySelector('#result');
+let checks = 0;
+const check = (condition, message) => { if (!condition) throw new Error(message); checks++; };
+const width = Number(new URLSearchParams(location.search).get('width') || 640);
+const calls = [];
+const device = {name:'Receiver',type:'ENIGMA2',sets:'channel:Das_Erste_HD,ZDF_HD channelUp:noArg channelDown:noArg volumeUp:noArg volumeDown:noArg mute:on,off toggle:noArg',
+  readings:{servicename:'Das Erste HD',eventtitle:'Aktuelle Sendung',eventtitle_next:'Nächste Sendung',
+    channel:'Das_Erste_HD',channelList:'Das_Erste_HD,ZDF_HD',servicereference:'1:0:19:283D:3FB:1:C00000:0:0:0:'}};
+const widget = document.createElement('cms-sat-receiver');
+widget.config = {id:'receiver',type:'sat-receiver',device:'Receiver',title:'Fernsehen',showTitle:true};
+widget.data = [device];
+widget.services = {satStreamUrl:() => '/never-loaded', listAllDevices:async () => [device],
+  setCommand:async (...args) => calls.push(args), saveWidget:async value => calls.push(value), deleteWidget:async () => {}};
+widget.setAttribute('view-only','');
+widget.style.cssText = `width:${Math.min(width - 32, 640)}px;height:420px;`;
+document.body.append(widget);
+
+try {
+  await widget.updateComplete;
+  const root = widget.shadowRoot;
+  check(root.querySelector('[data-title]').textContent === 'Fernsehen', 'configured title shown');
+  check(root.querySelector('.program').textContent.includes('Das Erste HD'), 'station displayed');
+  check(root.querySelector('.program').textContent.includes('Aktuelle Sendung'), 'current programme displayed');
+  check(root.querySelector('.program').textContent.includes('Nächste Sendung'), 'next programme displayed');
+  check(root.querySelector('.remote').hidden, 'remote initially hidden');
+  check(!root.querySelector('.start button').disabled, 'live stream can be started');
+  widget.loading = true;
+  await widget.updateComplete;
+  check(root.querySelector('.status').textContent.includes('geladen'), 'loading state is visible');
+  check(root.querySelector('.start button').disabled, 'repeated starts are disabled while loading');
+  widget.loading = false;
+  await widget.updateComplete;
+  widget.activeReference = widget.reference;
+  widget.loading = true;
+  widget.services = {...widget.services, editing:true};
+  await widget.updateComplete;
+  await widget.updateComplete;
+  check(!widget.loading, 'entering edit mode cancels an in-progress stream start');
+  widget.services = {...widget.services, editing:false};
+  await widget.updateComplete;
+  const video = root.querySelector('video');
+  root.querySelector('.remote-toggle').click();
+  await widget.updateComplete;
+  check(!root.querySelector('.remote').hidden, 'remote opens');
+  check(root.querySelector('.remote-toggle').getAttribute('aria-expanded') === 'true', 'remote state exposed');
+  const select = root.querySelector('select');
+  check(select.options.length === 3 && select.value === 'Das_Erste_HD', 'offered channels and current value shown');
+  select.value = 'ZDF_HD';
+  select.dispatchEvent(new Event('change', {bubbles:true}));
+  await widget.updateComplete;
+  await Promise.resolve();
+  check(calls.some(args => Array.isArray(args) && args[1] === 'channel' && args[2] === 'ZDF_HD'), 'channel selection sends safe command');
+  const up = [...root.querySelectorAll('.remote-controls button')].find(button => button.textContent.trim() === 'CH +');
+  up.click();
+  await widget.updateComplete;
+  await Promise.resolve();
+  check(calls.some(args => Array.isArray(args) && args[1] === 'channelUp'), 'channel up sends offered command');
+  const tile = root.querySelector('.tile').getBoundingClientRect();
+  const remote = root.querySelector('.remote').getBoundingClientRect();
+  check(remote.left >= tile.left && remote.right <= tile.right && remote.top >= tile.top && remote.bottom <= tile.bottom,
+    'remote stays inside the widget');
+  check([...root.querySelectorAll('.remote-controls button')].every(button => button.getBoundingClientRect().height >= 48),
+    'remote actions have touch targets');
+  check(root.querySelector('video') === video, 'live updates keep the video element mounted');
+  widget.inert = true;
+  const before = calls.length;
+  await widget.send('channelUp');
+  check(calls.length === before, 'inert preview never sends commands');
+  widget.inert = false;
+  widget.playing = true;
+  widget.activeReference = widget.reference;
+  let destroyed = 0;
+  widget.player = {pause(){}, unload(){}, detachMediaElement(){}, destroy(){destroyed++;}};
+  await widget.updateComplete;
+  check(getComputedStyle(root.querySelector('.start')).display === 'none', 'start overlay is hidden during playback');
+  check(Boolean(root.querySelector('[aria-label="Stream stoppen"]')), 'stream has a stop control');
+  widget.services = {...widget.services, editing:true};
+  await widget.updateComplete;
+  await widget.updateComplete;
+  check(!widget.playing && destroyed === 1, 'editor mode stops the stream');
+  check(root.querySelector('.start button').disabled, 'editor mode cannot start a stream');
+  await widget.openConfig();
+  const form = root.querySelector('form');
+  check(form.elements.device.value === 'Receiver', 'dialog preserves device');
+  check(form.elements.showTitle.checked, 'dialog preserves title visibility');
+  form.elements.showTitle.checked = false;
+  form.elements.showTitle.dispatchEvent(new Event('change', {bubbles:true}));
+  await widget.updateComplete;
+  check(widget.collectWidget().showTitle === false, 'title visibility is saved');
+  check(widget.collectWidget().streamMode === 'transcoded', 'receiver transcoding is the default');
+  const original = form.querySelector('[name="streamMode"][value="original"]');
+  original.checked = true;
+  original.dispatchEvent(new Event('change', {bubbles:true}));
+  await widget.updateComplete;
+  check(widget.collectWidget().streamMode === 'original', 'original stream can be selected');
+  root.querySelector('[data-dialog]').close();
+  widget.services = {...widget.services, editing:false};
+  widget.playing = true;
+  widget.activeReference = widget.reference;
+  widget.player = {pause(){}, unload(){}, detachMediaElement(){}, destroy(){destroyed++;}};
+  await widget.updateComplete;
+  widget.config = {...widget.config, streamMode:'original'};
+  await widget.updateComplete;
+  await widget.updateComplete;
+  check(!widget.playing && destroyed === 2, 'changing stream mode stops the old stream');
+  const preview = createWidgetPreview('sat-receiver', 'Sat-Receiver');
+  document.body.append(preview.element);
+  await preview.element.updateComplete;
+  check(preview.element.inert && !preview.element.canOperate, 'catalog preview is inactive');
+  check(preview.description.length > 60, 'catalog preview has a meaningful description');
+  widget.remove();
+  preview.element.remove();
+  output.dataset.result = 'pass';
+  output.textContent = JSON.stringify({checks});
+} catch (error) {
+  output.dataset.result = 'fail';
+  output.textContent = error.stack || String(error);
+}
+</script>

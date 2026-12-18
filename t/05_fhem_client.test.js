@@ -16,6 +16,16 @@ afterEach(() => {
   globalThis.WebSocket = original.WebSocket;
 });
 
+test('receiver stream URL is limited to a widget ID on the configured FHEMWEB', () => {
+  const client = new FhemClient('cms', 'https://fhem.example/fhem/');
+  assert.equal(client.satStreamUrl('receiver-1'), 'https://fhem.example/fhem/fhemcms-sat-stream/cms/receiver-1');
+  for (const id of ['', '../other', 'receiver?host=other', 'x'.repeat(65)]) {
+    assert.throws(() => client.satStreamUrl(id), /Stream nicht verfügbar/);
+  }
+  client.demoMode = true;
+  assert.throws(() => client.satStreamUrl('receiver'), /Stream nicht verfügbar/);
+});
+
 test('Magic background loads the bundled JPEG and uploads exact bytes through the media contract', async () => {
   const image = await readFile(new URL('../www/fhem-cms/images/sunnybeach.jpg', import.meta.url));
   assert.equal(image.readUInt16BE(0), 0xffd8);

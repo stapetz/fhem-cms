@@ -245,7 +245,14 @@ is($hash->{VERSION}, $FHEMCMS_VERSION, 'failed initialization still reports the 
 ok(!-e $dataDir, 'does not recreate missing data for an existing device');
 make_path($dataDir);
 is(FHEMCMS_WriteConfig($name, $dataDir, FHEMCMS_DefaultConfig()), undef, 'restores legacy test data');
-is(FHEMCMS_Undef($hash), undef, 'allows deleting the device definition');
+{
+    no warnings qw(redefine once);
+    local %main::FHEMCMS_SAT_STREAMS = (7 => {cms => $name}, 8 => {cms => 'other'});
+    my @closed;
+    local *main::FHEMCMS_SatStreamClose = sub { push(@closed, $_[0]); };
+    is(FHEMCMS_Undef($hash), undef, 'allows deleting the device definition');
+    is_deeply(\@closed, [7], 'deleting CMS closes only its own receiver streams');
+}
 ok(-d $dataDir, 'keeps the device data directory when the definition is deleted');
 ok(-f $pagePath, 'keeps the device files when the definition is deleted');
 

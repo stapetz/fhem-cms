@@ -820,6 +820,15 @@ export class FhemClient {
     return url.href;
   }
 
+  satStreamUrl(widgetId) {
+    if (this.demoMode || typeof widgetId !== 'string' || !/^[A-Za-z0-9_-]{1,64}$/.test(widgetId)) {
+      throw new Error('Stream nicht verfügbar');
+    }
+    const url = new URL(this.endpoint);
+    url.pathname += `/fhemcms-sat-stream/${encodeURIComponent(this.cmsDevice)}/${widgetId}`;
+    return url.href;
+  }
+
   async getBlueprints() {
     const text = await this.command(`get ${this.cmsDevice} version5blueprints`);
     const result = await this.parseJsonResult(text, 'Die Widget-Vorlagen konnten nicht gelesen werden');
