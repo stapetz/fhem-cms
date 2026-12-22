@@ -1,0 +1,19 @@
+# Verbindliche Regeln für Cline (fhem-cms)
+Lies vor jeder Aufgabe zusätzlich `.github/copilot-instructions.md` vollständig ein.
+
+## Harte Verbote (NIEMALS brechen!)
+1. **KEIN `git push` ohne ausdrückliche Ja/Nein-Freigabe von Stefan im Chat!**
+2. **KEIN `import ... from 'lit'`!** Importiere Lit (`LitElement`, `html`, `css`, `unsafeCSS`) AUSSCHLIESSLICH aus `../js/fcui-runtime.js` (bzw. `./fcui-runtime.js`). Jede CSS-Variable in `css\`...\`` muss in `unsafeCSS(...)` gewrappt werden.
+3. **KEINE Änderung an `controls_fhem-cms.txt` oder `CHANGED` von Hand** (macht GitHub Actions).
+4. **KEINE Sammel-Edits an unbeteiligten Widgets** und keine `.bak`-Dateien im Repo.
+
+## Pflichtstellen bei neuen Widgets
+1. `FHEM/01_FHEMCMS.pm` (`FHEMCMS_ValidateConfig` Allowlist)
+2. `www/fhem-cms/js/widget-factory.js` (`tags`, `isLiveWidget`, `devicesOf`)
+3. `www/fhem-cms/js/fcui-schema5-widget-panel.js` (Einfügen-/Konfigurationsmenü)
+
+## Pflicht-Preflight vor jedem Abschluss
+- `fi- `fi- `fi- `f*.js- `fi- `fi- `fi- `f*.js- `
+- `! grep -rnE "from ['\"]lit['\"]" www/`
+- `perl -Ilib -c FHEM/01_FHEMCMS.pm`
+- Playwright-Check (`browser_console_messages`) auf 0 Fehler.
