@@ -20,6 +20,7 @@ import '../components/cms-network-map.js';
 import '../components/cms-calllist.js';
 import '../components/cms-weather.js';
 import '../components/cms-system-monitor.js';
+import '../components/cms-sat-receiver.js';
 import '../components/cms-reading-groups.js';
 import { devicesOfSolarFlow } from '../components/cms-solarflow.js';
 import '../components/cms-solar-energy.js';
@@ -53,6 +54,7 @@ const tags = new Map([
   ['fhem-calllist', 'cms-calllist'],
   ['weather', 'cms-weather'],
   ['system-monitor', 'cms-system-monitor'],
+  ['sat-receiver', 'cms-sat-receiver'],
   ['battery-overview', 'cms-battery-overview'],
   ['reading-group', 'cms-reading-group'],
   ['fhem-slider', 'cms-slider'],
@@ -89,7 +91,7 @@ const devicePickerTypes = new Set([
   'thermostat', 'fhem-value', 'smart-card', 'fhem-switch', 'fhem-button', 'fhem-light',
   'fhem-icon', 'fhem-table', 'fhem-slider', 'fhem-gauge', 'fhem-select', 'fhem-chart',
   'fhem-graph', 'fhem-solarflow', 'fhem-solar-energy', 'system-monitor', 'weather',
-  'fhem-calllist', 'fhem-volvoconnect',
+  'fhem-calllist', 'fhem-volvoconnect', 'sat-receiver',
 ]);
 const deviceFields = 'input[readonly][name="device"],input[readonly][name="deviceSingle"],'
   + 'input[readonly][name^="device-"],input[readonly][name="systemDevice"],'
@@ -156,7 +158,7 @@ export function dataFor(widget, snapshots) {
 }
 
 export function isLiveWidget(widget) {
-  return ['thermostat', 'fhem-value', 'smart-card', 'fhem-switch', 'fhem-light', 'fhem-html', 'fhem-icon', 'fhem-table', 'fhem-slider', 'fhem-gauge', 'fhem-select', 'fhem-solarflow', 'fhem-solar-energy', 'fhem-calllist', 'fhem-volvoconnect'].includes(widget.type)
+  return ['thermostat', 'fhem-value', 'smart-card', 'fhem-switch', 'fhem-light', 'fhem-html', 'fhem-icon', 'fhem-table', 'fhem-slider', 'fhem-gauge', 'fhem-select', 'fhem-solarflow', 'fhem-solar-energy', 'fhem-calllist', 'fhem-volvoconnect', 'sat-receiver'].includes(widget.type)
     || (widget.type === 'text' && devicesOf(widget).length > 0);
 }
 

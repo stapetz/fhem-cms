@@ -31,8 +31,9 @@ require File::Spec->catfile(File::Basename::dirname(File::Spec->rel2abs(__FILE__
 require File::Spec->catfile(File::Basename::dirname(File::Spec->rel2abs(__FILE__)), 'lib', 'FHEMCMS', 'FTUI.pm');
 require File::Spec->catfile(File::Basename::dirname(File::Spec->rel2abs(__FILE__)), 'lib', 'FHEMCMS', 'FUIPImport.pm');
 require File::Spec->catfile(File::Basename::dirname(File::Spec->rel2abs(__FILE__)), 'lib', 'FHEMCMS', 'WidgetTree.pm');
+require File::Spec->catfile(File::Basename::dirname(File::Spec->rel2abs(__FILE__)), 'lib', 'FHEMCMS', 'SatStream.pm');
 
-our $FHEMCMS_VERSION = '1.57.4';
+our $FHEMCMS_VERSION = '1.57.4-dev';
 our ($readingFnAttributes, $FW_ME);
 our (%attr, %data);
 our $FHEMCMS_MAX_CONFIG_BYTES = 1048576;
@@ -67,6 +68,7 @@ sub FHEMCMS_Initialize {
     $data{FWEXT}{'/fhemcms-assets'}{FUNC} = 'FHEMCMS_AssetDownload';
     $data{FWEXT}{'/fhemcms-images'}{FUNC} = 'FHEMCMS_AssetImage';
     $data{FWEXT}{'/fhemcms-admin'}{FUNC} = 'FHEMCMS_AdminEndpoint';
+    $data{FWEXT}{'/fhemcms-sat-stream'}{FUNC} = 'FHEMCMS_SatStreamEndpoint';
 }
 
 sub FHEMCMS_Attr {
@@ -124,6 +126,9 @@ sub FHEMCMS_Undef {
     FHEMCMS_NetworkScanCancel($hash);
     FHEMCMS_NetworkOuiCancel($hash);
     FHEMCMS_ServiceIconCancel($hash);
+    for my $id (keys %main::FHEMCMS_SAT_STREAMS) {
+        FHEMCMS_SatStreamClose($id) if (($main::FHEMCMS_SAT_STREAMS{$id}{cms} // '') eq ($hash->{NAME} // ''));
+    }
     if (defined(&RemoveInternalTimer) && !grep {
         $_ ne ($hash->{NAME} // '') && ref($main::defs{$_}) eq 'HASH'
             && ($main::defs{$_}{TYPE} // '') eq 'FHEMCMS'
@@ -1250,11 +1255,17 @@ sub FHEMCMS_ValidateConfig {
                             || $widget->{type} eq 'system-monitor' || $widget->{type} eq 'smart-card' || $widget->{type} eq 'fhem-gauge'
                             || $widget->{type} eq 'battery-overview' || $widget->{type} eq 'reading-group'
                             || $widget->{type} eq 'fhem-light' || $widget->{type} eq 'fhem-slideshow'
-                            || $widget->{type} eq 'network-map'
+                            || $widget->{type} eq 'network-map' || $widget->{type} eq 'sat-receiver'
                             || ($widgetTree && $widget->{type} eq 'fhem-container')))));
 
             if ($widget->{type} eq 'fhem-container') {
                 $err = $widgetExact->($widget, 'Widget', ['id', 'type', 'grid'], ['title', 'showTitle']);
+            } elsif ($widget->{type} eq 'sat-receiver') {
+                $err = $widgetExact->($widget, 'Widget', ['id', 'type', 'device', 'grid'], ['title', 'showTitle', 'streamMode']);
+                return 'Ungueltiges Receiver-Device' if (!$isName->($widget->{device}));
+                return 'Ungueltiger Receiver-Streammodus' if (exists($widget->{streamMode})
+                    && (!defined($widget->{streamMode}) || ref($widget->{streamMode})
+                        || $widget->{streamMode} !~ /\A(?:transcoded|original)\z/));
             } elsif ($widget->{type} eq 'network-map') {
                 $err = $widgetExact->($widget, 'Widget', ['id', 'type', 'grid'],
                     ['title', 'showTitle', 'subnet', 'routerDevice', 'routerRefreshMinutes']);
@@ -1545,7 +1556,7 @@ sub FHEMCMS_ValidateConfig {
             if ($widget->{type} eq 'text' || $widget->{type} eq 'fhem-html' || $widget->{type} eq 'fhem-link'
                 || $widget->{type} eq 'weather' || $widget->{type} eq 'system-monitor'
                 || $widget->{type} eq 'battery-overview' || $widget->{type} eq 'reading-group'
-                || $widget->{type} eq 'network-map') {
+                || $widget->{type} eq 'network-map' || $widget->{type} eq 'sat-receiver') {
                 # keine weiteren Felder
             } elsif ($widget->{type} eq 'fhem-button') {
                 return 'Ungueltiger Wert fuer command' if (!$isName->($widget->{command}));
