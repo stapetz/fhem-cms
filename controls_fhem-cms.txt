@@ -1,4 +1,4 @@
-UPD 2026-12-16_21:06:39 267209 FHEM/01_FHEMCMS.pm
+UPD 2026-12-22_23:55:36 268192 FHEM/01_FHEMCMS.pm
 UPD 2026-11-29_01:00:01 12916 FHEM/lib/FHEMCMS/Admin.pm
 UPD 2026-12-14_09:44:53 41703 FHEM/lib/FHEMCMS/Assets.pm
 UPD 2026-11-29_12:57:27 8156 FHEM/lib/FHEMCMS/FTUI.pm
@@ -94,6 +94,7 @@ UPD 2026-12-13_20:37:11 2553 www/fhem-cms/js/fcui-migration-controller.js
 UPD 2026-12-16_21:24:53 63906 www/fhem-cms/js/fcui-migration-preview.js
 UPD 2026-12-13_20:37:11 1431 www/fhem-cms/js/fcui-migration-transport.js
 UPD 2026-12-13_17:29:03 112027 www/fhem-cms/js/fcui-runtime.js
+UPD 2026-12-22_23:55:36 277803 www/fhem-cms/js/fcui-sat-runtime.js
 UPD 2026-12-02_22:20:19 2116 www/fhem-cms/js/fcui-schema5-appearance.js
 UPD 2026-12-13_20:37:11 8184 www/fhem-cms/js/fcui-schema5-backup-panel.js
 UPD 2026-12-15_22:48:49 11612 www/fhem-cms/js/fcui-schema5-blueprints.js
@@ -110,7 +111,7 @@ UPD 2026-12-02_22:20:51 10153 www/fhem-cms/js/fcui-schema5-settings-preview.js
 UPD 2026-12-04_22:04:27 117236 www/fhem-cms/js/fcui-schema5-setup-wizard.js
 UPD 2026-12-04_22:04:27 2065 www/fhem-cms/js/fcui-schema5-transport.js
 UPD 2026-12-16_11:51:35 15090 www/fhem-cms/js/fcui-schema5-view.js
-UPD 2026-12-16_16:29:06 32529 www/fhem-cms/js/fcui-schema5-widget-panel.js
+UPD 2026-12-22_23:55:36 32594 www/fhem-cms/js/fcui-schema5-widget-panel.js
 UPD 2026-12-04_22:04:27 6178 www/fhem-cms/js/fcui-schema5-widget-session.js
 UPD 2026-12-16_11:51:35 33394 www/fhem-cms/js/fcui-schema5-widgets.js
 UPD 2026-12-22_23:47:13 72128 www/fhem-cms/js/fhem-client.js
@@ -171,7 +172,7 @@ UPD 2026-12-01_12:00:57 4031 www/fhem-cms/js/widget-content-fit.js
 UPD 2026-12-06_08:54:49 5839 www/fhem-cms/js/widget-design.js
 UPD 2026-12-16_18:01:47 15488 www/fhem-cms/js/widget-dialog-preview.js
 UPD 2026-11-14_22:55:19 1914 www/fhem-cms/js/widget-dom.js
-UPD 2026-12-15_23:11:39 9710 www/fhem-cms/js/widget-factory.js
+UPD 2026-12-22_23:55:36 9826 www/fhem-cms/js/widget-factory.js
 UPD 2026-12-04_22:02:55 1012 www/fhem-cms/js/widget-ids.js
 UPD 2026-12-01_11:56:33 1460 www/fhem-cms/js/widget-placement.js
 UPD 2026-12-16_11:51:35 12668 www/fhem-cms/js/widget-preview.js
