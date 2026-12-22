@@ -159,7 +159,7 @@ export class FhemClient {
     this.demoDataUrl = new URL('../../../demo-data/demo-devices.json', import.meta.url);
     this.demoConfigUrl = new URL('../../../demo-data/demo-config.json', import.meta.url);
     this.demoLogsUrl = new URL('../../../demo-data/demo-logs.json', import.meta.url);
-    this.demoStorageKey = 'fhem_cms_demo_state_v2';
+    this.demoStorageKey = 'fhem_cms_demo_state_v1';
     this.demoDevices = null;
     this.demoState = null;
     this.demoSubscriptions = new Set();
@@ -817,6 +817,18 @@ export class FhemClient {
     const device = encodeURIComponent(this.cmsDevice);
     url.pathname = ASSET_ROUTED.test(href) ? `${url.pathname}/fhemcms-images/${device}/${href.slice(6, 38)}`
       : `${url.pathname}/fhem-cms/${device}/${href}`;
+    return url.href;
+  }
+
+  satStreamUrl(widgetId, channel = '') {
+    if (this.demoMode || typeof widgetId !== 'string' || !/^[A-Za-z0-9_-]{1,64}$/.test(widgetId)) {
+      throw new Error('Stream nicht verfügbar');
+    }
+    const url = new URL(this.endpoint);
+    url.pathname += `/fhemcms-sat-stream/${encodeURIComponent(this.cmsDevice)}/${widgetId}`;
+    if (typeof channel === 'string' && /^[A-Za-z0-9_.+-]{1,32}$/.test(channel)) {
+      url.searchParams.set('channel', channel);
+    }
     return url.href;
   }
 
