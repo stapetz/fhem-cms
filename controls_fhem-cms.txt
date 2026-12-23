@@ -43,7 +43,7 @@ UPD 2026-12-01_19:27:33 42410 www/fhem-cms/components/cms-system-monitor.js
 UPD 2026-12-05_23:23:33 31661 www/fhem-cms/components/cms-table.js
 UPD 2026-11-29_01:00:01 10813 www/fhem-cms/components/cms-text.js
 UPD 2026-12-16_13:13:20 77626 www/fhem-cms/components/cms-thermostat.js
-UPD 2026-12-23_23:07:48 49801 www/fhem-cms/components/cms-value.js
+UPD 2026-12-23_23:45:48 49789 www/fhem-cms/components/cms-value.js
 UPD 2026-12-05_23:23:33 70211 www/fhem-cms/components/cms-volvoconnect.js
 UPD 2026-12-05_23:23:33 65859 www/fhem-cms/components/cms-weather.js
 UPD 2026-12-06_08:54:49 6655 www/fhem-cms/components/cms-widget-container.js
