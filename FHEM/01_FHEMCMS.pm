@@ -1287,7 +1287,8 @@ sub FHEMCMS_ValidateConfig {
             } elsif ($widget->{type} eq 'fhem-link') {
                 $err = $widgetExact->($widget, 'Widget', ['id', 'type', 'links', 'grid'], ['title', 'showTitle']);
             } elsif ($widget->{type} eq 'fhem-value') {
-                $err = $widgetExact->($widget, 'Widget', ['id', 'type', 'device', 'reading', 'grid'], ['title', 'showTitle', 'unit', 'icon']);
+                $err = $widgetExact->($widget, 'Widget', ['id', 'type', 'device', 'reading', 'grid'],
+                    ['title', 'showTitle', 'unit', 'icon', 'showSparkline', 'range']);
             } elsif ($widget->{type} eq 'fhem-gauge') {
                 $err = $widgetExact->($widget, 'Widget',
                     [qw(id type device reading style min max colorStart colorEnd grid)], ['title', 'showTitle', 'unit']);
@@ -1638,6 +1639,12 @@ sub FHEMCMS_ValidateConfig {
                         && (ref($widget->{unit}) || !defined($widget->{unit})
                             || length($widget->{unit}) < 1 || length($widget->{unit}) > 16
                             || $widget->{unit} =~ /[\x00-\x1f\x7f]/));
+                return 'Ungueltiger Wert fuer showSparkline'
+                    if ($widget->{type} eq 'fhem-value' && exists($widget->{showSparkline})
+                        && !$isBool->($widget->{showSparkline}));
+                return 'Ungueltiger Wert fuer range'
+                    if ($widget->{type} eq 'fhem-value' && exists($widget->{range})
+                        && !scalar(FHEMCMS_HistoryBounds($widget->{range}, time())));
                 return 'Ungueltiges Icon'
                     if (exists($widget->{icon})
                         && (ref($widget->{icon}) || !defined($widget->{icon})

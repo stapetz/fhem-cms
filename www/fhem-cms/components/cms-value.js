@@ -68,6 +68,10 @@ class FHEMCMSValue extends HTMLElement {
         .glyph[hidden] { display: none; }
         .icon { height: 1.1em; width: 1.1em; flex: none; }
         .tile .icon { width: var(--cms-card-status-icon-size); height: var(--cms-card-status-icon-size); }
+        .tile[data-has-sparkline] .main { flex: 1 1 0; min-height: 0; }
+        .sparkline-slot { flex: none; width: 100%; height: clamp(32px, 30cqh, 52px); padding: 0.1rem 0.75rem 0.45rem; }
+        .sparkline-slot[hidden] { display: none; }
+        .sparkline-slot cms-sparkline { display: block; width: 100%; height: 100%; }
         .icon-row .icon { width: 2rem; height: 2rem; }
         .value { font-size: inherit; line-height: 1.1; font-weight: 500; color: var(--cms-muted, #a5c9b2); white-space: nowrap; }
         .unit { margin-left: 0.12em; font-size: 0.6em; font-weight: 400; color: var(--cms-muted, #a5c9b2); }
@@ -105,6 +109,7 @@ class FHEMCMSValue extends HTMLElement {
         label { display: grid; gap: 0.25rem; font-size: 0.9rem; }
         input { font: inherit; color: inherit; background: var(--cms-bg, #17211d); border: 1px solid var(--cms-border, #43564a);
           border-radius: 0.5rem; padding: 0.4rem 0.5rem; width: 100%; }
+        input[type="checkbox"] { width: auto; }
         .chips { display: flex; flex-wrap: wrap; gap: 0.3rem; }
         .chips button { padding: 0.15rem 0.55rem; font-size: 0.85rem; }
         .hint { margin: 0; color: var(--cms-muted, #a5c9b2); font-size: 0.8rem; }
@@ -138,6 +143,7 @@ class FHEMCMSValue extends HTMLElement {
             <div class="value"><span data-value>–</span><span class="unit" data-unit></span></div>
           </div>
         </div>
+        <div class="sparkline-slot" data-sparkline-slot hidden></div>
       </article>
       <dialog data-dialog aria-labelledby="value-dialog-title">
         <form method="dialog" data-form novalidate>
@@ -180,6 +186,20 @@ class FHEMCMSValue extends HTMLElement {
                 <div class="icon-grid" data-icon-grid role="listbox" aria-label="Icons"></div>
                 <p class="hint" data-icon-hint></p>
               </div>
+            </div>
+          </details>
+          <details class="config-group"><summary>Verlauf</summary>
+            <div class="config-group-fields">
+              <label><input type="checkbox" name="showSparkline">Verlauf anzeigen</label>
+              <label>Zeitraum
+                <select name="range">
+                  <option value="24h">24 Stunden</option>
+                  <option value="7d">7 Tage</option>
+                  <option value="30d">30 Tage</option>
+                  <option value="365d">365 Tage</option>
+                </select>
+              </label>
+              <p class="hint">Benötigt ein in FHEM geloggtes Reading.</p>
             </div>
           </details>
           <p class="error" role="alert" data-dialog-error></p>
@@ -300,6 +320,28 @@ class FHEMCMSValue extends HTMLElement {
         name => this.services?.iconUrl?.(name) || '');
     icon.hidden = !url;
     this.setIconSrc(icon, url);
+    const sparklineSlot = tile.querySelector('[data-sparkline-slot]');
+    const showSparkline = this.widgetConfig.type === 'fhem-value' && this.widgetConfig.showSparkline !== false;
+    sparklineSlot.hidden = !showSparkline;
+    tile.toggleAttribute('data-has-sparkline', showSparkline);
+    if (showSparkline) {
+      let sparkline = sparklineSlot.querySelector('cms-sparkline');
+      if (!sparkline) {
+        sparkline = document.createElement('cms-sparkline');
+        sparkline.services = this.services;
+        sparkline.device = this.widgetConfig.device || '';
+        sparkline.reading = this.widgetConfig.reading || '';
+        sparkline.range = this.widgetConfig.range || '24h';
+        sparklineSlot.append(sparkline);
+      } else {
+        sparkline.services = this.services;
+        sparkline.device = this.widgetConfig.device || '';
+        sparkline.reading = this.widgetConfig.reading || '';
+        sparkline.range = this.widgetConfig.range || '24h';
+      }
+    } else {
+      sparklineSlot.replaceChildren();
+    }
   }
 
   // Das Icon dient als Maske und erbt die Farbe (--cms-icon-color) aus dem CSS; so sind auch schwarze Icons lesbar.
@@ -330,6 +372,8 @@ class FHEMCMSValue extends HTMLElement {
     form.elements.showTitle.checked = this.widgetConfig.showTitle !== false;
     this.showAlias();
     form.elements.unit.value = this.widgetConfig.unit || '';
+    form.elements.showSparkline.checked = this.widgetConfig.showSparkline !== false;
+    form.elements.range.value = this.widgetConfig.range || '24h';
     this.setIcon(this.widgetConfig.icon || '');
     this.shadowRoot.querySelector('[data-icon-picker]').hidden = true;
     this.shadowRoot.querySelector('[data-delete]').hidden = this.isNew;
@@ -577,6 +621,8 @@ class FHEMCMSValue extends HTMLElement {
     if (this.icon) {
       widget.icon = this.icon;
     }
+    widget.showSparkline = form.elements.showSparkline.checked;
+    widget.range = form.elements.range.value;
     return widget;
   }
 

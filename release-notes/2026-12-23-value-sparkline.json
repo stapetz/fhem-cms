@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-23",
+  "version": "1.57.4-dev",
+  "title": "Wert-Anzeige mit Verlauf",
+  "changes": [
+    "Die Wert-Anzeige kann geloggte Readings als konfigurierbare Sparkline darstellen.",
+    "Die Wetter-Vorschau ist registriert, damit die Widget-Auswahl vollstaendig rendert."
+  ]
+}

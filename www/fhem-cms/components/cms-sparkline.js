@@ -7,7 +7,6 @@ export class FHEMCMSSparkline extends LitElement {
     reading: { type: String },
     range: { type: String },
     services: { attribute: false },
-    data: { attribute: false },
     loading: { state: true },
     points: { state: true },
     error: { state: true },
@@ -16,7 +15,7 @@ export class FHEMCMSSparkline extends LitElement {
 
   static styles = css`
     ${unsafeCSS(widgetDesignCss)}
-    :host { display: block; width: 100%; height: 100%; min-height: 40px; box-sizing: border-box; }
+    :host { display: block; width: 100%; height: 100%; min-height: 32px; box-sizing: border-box; }
     .sparkline-container { position: relative; width: 100%; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; }
     svg { width: 100%; height: 100%; display: block; overflow: visible; }
     polyline { fill: none; stroke: var(--cms-accent, #8fd0a8); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
@@ -31,16 +30,25 @@ export class FHEMCMSSparkline extends LitElement {
     this.reading = '';
     this.range = '24h';
     this.services = null;
-    this.data = null;
     this.loading = false;
     this.points = [];
     this.error = '';
     this.hoverPoint = null;
+    this.requestId = 0;
+    this.activeRequest = null;
   }
 
-  async connectedCallback() {
+  connectedCallback() {
     super.connectedCallback();
-    await this.fetchHistory();
+    this.fetchHistory();
+    this.refreshTimer = window.setInterval(() => this.fetchHistory(), 300000);
+  }
+
+  disconnectedCallback() {
+    window.clearInterval(this.refreshTimer);
+    this.requestId += 1;
+    this.activeRequest = null;
+    super.disconnectedCallback();
   }
 
   async updated(changed) {
@@ -50,24 +58,50 @@ export class FHEMCMSSparkline extends LitElement {
   }
 
   async fetchHistory() {
-    if (!this.services || typeof this.services.history !== 'function' || !this.device || !this.reading) {
+    const device = this.device;
+    const reading = this.reading;
+    const range = this.range || '24h';
+    const services = this.services;
+    if (!device || !reading) {
+      this.requestId += 1;
+      this.activeRequest = null;
       this.points = [];
+      this.error = '';
+      this.loading = false;
       return;
     }
+    if (!services || typeof services.history !== 'function') {
+      this.requestId += 1;
+      this.activeRequest = null;
+      this.points = [];
+      this.error = 'Historie nicht verfügbar';
+      this.loading = false;
+      return;
+    }
+    if (this.activeRequest?.device === device && this.activeRequest.reading === reading
+      && this.activeRequest.range === range && this.activeRequest.services === services) return;
+    const requestId = ++this.requestId;
+    this.activeRequest = {device, reading, range, services};
     this.loading = true;
     this.error = '';
+    this.points = [];
     try {
-      const result = await this.services.history(this.device, this.reading, this.range);
-      if (Array.isArray(result)) {
-        this.points = result.map(p => ({ time: p.time || p[0], value: Number(p.value !== undefined ? p.value : p[1]) })).filter(p => !isNaN(p.value));
-      } else {
-        this.points = [];
-      }
-    } catch (err) {
+      const result = await services.history(device, reading, range, 'auto', 'auto');
+      if (requestId !== this.requestId) return;
+      const rows = Array.isArray(result?.points) ? result.points : Array.isArray(result) ? result : [];
+      this.points = rows.flatMap(point => {
+        const time = Array.isArray(point) ? point[0] : point?.time;
+        const value = Array.isArray(point) ? point[1] : point?.value;
+        return Number.isFinite(time) && Number.isFinite(value) ? [{time, value}] : [];
+      });
+    } catch {
+      if (requestId !== this.requestId) return;
       this.error = 'Historie nicht verfügbar';
-      this.points = [];
     } finally {
-      this.loading = false;
+      if (requestId === this.requestId) {
+        this.activeRequest = null;
+        this.loading = false;
+      }
     }
   }
 
@@ -100,8 +134,9 @@ export class FHEMCMSSparkline extends LitElement {
 
     return html`
       <div class="sparkline-container">
-        ${this.hoverPoint ? html`<div class="tooltip">${this.hoverPoint.value} (${new Date(this.hoverPoint.time).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})})</div>` : ''}
-        <svg viewBox="0 0 ${width} ${height}" preserveAspectRatio="none" @mouseleave="${() => this.hoverPoint = null}">
+        ${this.hoverPoint ? html`<div class="tooltip">${this.hoverPoint.value} (${new Date(this.hoverPoint.time * 1000).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})})</div>` : ''}
+        <svg viewBox="0 0 ${width} ${height}" preserveAspectRatio="none" role="img"
+          aria-label="Verlauf von ${this.reading}" @mouseleave="${() => this.hoverPoint = null}">
           <polygon points="${polygonPoints}"></polygon>
           <polyline points="${polylinePoints}"></polyline>
           ${coords.map((c, i) => html`

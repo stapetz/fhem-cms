@@ -254,8 +254,12 @@ export class Schema5WidgetPanel {
     const close = element('button', 'Schließen');
     close.type = 'button';
     close.className = 'cms-button';
-    close.addEventListener('click', () => dialog.close());
+    close.addEventListener('click', () => {
+      dialog.close();
+      dialog.remove();
+    });
     dialog.addEventListener('close', () => dialog.remove(), {once:true});
+    dialog.addEventListener('cancel', () => dialog.remove(), {once:true});
     dialog.append(title, preview, element('p', description), close);
     this.#root.append(dialog);
     showCmsModal(dialog);

@@ -1661,9 +1661,10 @@ export class FHEMCMSNetworkMap extends LitElement {
           <rect class="node-card state-${device.state}" x=${point.x} y=${point.y - point.height / 2}
             width=${point.width} height=${point.height} rx="16"></rect>
           <g class="role-icon" transform=${`translate(${point.x + 24} ${point.y - 13})`} aria-hidden="true">${roleGlyph(device.role)}</g>
-          <text class="node-name" x=${point.x + 42} y=${point.y - 10}
-            textLength=${device.name.length > nameLength ? point.width - 100 : null}
-            lengthAdjust=${device.name.length > nameLength ? 'spacingAndGlyphs' : null}>${nodeName}</text>
+          ${device.name.length > nameLength
+            ? svg`<text class="node-name" x=${point.x + 42} y=${point.y - 10}
+                textLength=${point.width - 100} lengthAdjust="spacingAndGlyphs">${nodeName}</text>`
+            : svg`<text class="node-name" x=${point.x + 42} y=${point.y - 10}>${nodeName}</text>`}
           <text class="node-meta" x=${point.x + 42} y=${point.y + 16}>${detail}</text>
           <text class="node-meta" data-node-vendor x=${point.x + 42} y=${point.y + 42}>${vendor}</text>
           <text class="node-state" data-node-state x=${point.x + point.width - 24} y=${point.y - 27}>${stateLabel}</text>
