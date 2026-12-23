@@ -1,5 +1,7 @@
 import { showCmsModal } from '../js/modal-dialog.js';
 import { openPlaceholderPicker } from '../js/placeholder-picker.js';
+import './cms-sparkline.js';
+
 import { fittedContentCss, fitWidgetContent } from '../js/widget-content-fit.js';
 import { formatDateDisplay } from '../js/date-display.js';
 import { pendingModeReading } from '../js/thermostat-mode.js';
