@@ -92,7 +92,7 @@ UPD 2026-12-02_22:20:19 8298 www/fhem-cms/js/fcui-freeform-layout.js
 UPD 2026-12-04_22:07:33 16258 www/fhem-cms/js/fcui-freeform-view.js
 UPD 2026-11-14_22:54:57 150460 www/fhem-cms/js/fcui-map-runtime.js
 UPD 2026-12-13_20:37:11 2553 www/fhem-cms/js/fcui-migration-controller.js
-UPD 2026-12-16_21:24:53 63906 www/fhem-cms/js/fcui-migration-preview.js
+UPD 2026-12-23_10:14:13 64250 www/fhem-cms/js/fcui-migration-preview.js
 UPD 2026-12-13_20:37:11 1431 www/fhem-cms/js/fcui-migration-transport.js
 UPD 2026-12-13_17:29:03 112027 www/fhem-cms/js/fcui-runtime.js
 UPD 2026-12-22_23:55:36 277803 www/fhem-cms/js/fcui-sat-runtime.js
