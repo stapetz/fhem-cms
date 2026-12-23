@@ -65,7 +65,6 @@ export class FHEMCMSSatReceiver extends LitElement {
 
   constructor() {
     super();
-    this.attachShadow({mode:'open'});
     this.config = {};
     this.data = null;
     this.services = null;
@@ -373,4 +372,4 @@ export class FHEMCMSSatReceiver extends LitElement {
   }
 }
 
-customElements.define('cms-sat-receiver', FHEMCMSSatReceiver);
+if (!customElements.get('cms-sat-receiver')) customElements.define('cms-sat-receiver', FHEMCMSSatReceiver);
