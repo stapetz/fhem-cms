@@ -4,6 +4,11 @@
 - Eindeutige FritzSmart-PC-MAC-Namen werden mit Scan-Geraeten verknuepft.
 - Der Pfeil zum Oeffnen einer Weboberflaeche ist mittig ausgerichtet.
 
+2026-12-24 - 1.57.4-dev: Netzwerkkarte: Hauptbox und kompakte Breite
+- Geraetezeilen bleiben auf breiten Ansichten uebersichtlich begrenzt.
+- Die Hauptbox fuer den Internetzugang laesst sich manuell markieren.
+- Die Markierung erzeugt keine unbelegten Verbindungen.
+
 2026-12-23 - 1.57.4-dev: Wert-Anzeige mit Verlauf
 - Die Wert-Anzeige kann geloggte Readings als konfigurierbare Sparkline
   darstellen.
