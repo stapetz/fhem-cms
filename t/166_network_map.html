@@ -79,6 +79,67 @@ try {
     {uid:'landevice4',name:'PC-00-1A-22-03-FB-05-extra',section:'client',meshUids:['4'],remoteUid:'1'}];
   check(identityMap.devices.length === 3 && !identityMap.devices.find(device => device.mac === '00:1A:22:03:FB:05').meshUid,
     'a device name merely containing a MAC is not treated as an exact identity');
+  const primaryMap = document.createElement('cms-network-map');
+  primaryMap.style.cssText = 'display:block;width:1200px;height:400px';
+  primaryMap.config = {id:'primary',type:'network-map'};
+  primaryMap.data = {devices:{
+    first:{id:'first',hostname:'Erstes Gerät'},
+    main:{id:'main',hostname:'Hauptbox'},
+  }};
+  let savedPrimary;
+  primaryMap.services = {saveWidget:async config => {savedPrimary = structuredClone(config);}};
+  document.body.append(primaryMap);
+  await primaryMap.updateComplete;
+  await primaryMap.openConfig();
+  const primarySelect = primaryMap.shadowRoot.querySelector('[name=primaryDevice]');
+  primarySelect.value = 'id:main';
+  primarySelect.dispatchEvent(new Event('change',{bubbles:true}));
+  primaryMap.shadowRoot.querySelector('[data-config-dialog] button[type=submit]').click();
+  await settle();
+  await primaryMap.updateComplete;
+  const primaryNode = primaryMap.shadowRoot.querySelector('.device-node[data-device-id=main]');
+  check(savedPrimary?.primaryDevice === 'id:main' && primaryNode?.textContent.includes('Hauptbox / Internetzugang')
+    && primaryNode.getAttribute('aria-label').includes('manuell festgelegt')
+    && !primaryMap.shadowRoot.querySelector('.edge'),
+  'saves and marks the chosen primary device without inventing connections');
+  const primaryCards = [...primaryMap.shadowRoot.querySelectorAll('.node-card')];
+  check(primaryCards.every(card => Number(card.getAttribute('width')) <= 720
+      && card.getBoundingClientRect().width <= 721)
+    && Number(primaryCards[1].getAttribute('y')) < Number(primaryCards[0].getAttribute('y')),
+  'limits wide cards to 720 pixels and places the unconnected primary device first');
+  primaryMap.style.width = '390px';
+  await until(() => primaryMap.mapWidth < 390);
+  const narrowStage = primaryMap.shadowRoot.querySelector('[data-map-stage]');
+  check(primaryMap.mapWidth < 390 && narrowStage.scrollWidth <= narrowStage.clientWidth + 1,
+    'resizes an existing wide map to a narrow widget without unnecessary horizontal overflow');
+  primaryMap.config = {...primaryMap.config,primaryDevice:'id:missing'};
+  await primaryMap.updateComplete;
+  await primaryMap.openConfig();
+  check(primaryMap.shadowRoot.querySelector('[name=primaryDevice]').value === 'id:missing'
+    && primaryMap.shadowRoot.querySelector('[name=primaryDevice] option:checked').textContent.includes('nicht verfügbar')
+    && primaryMap.shadowRoot.querySelector('[data-primary-warning]')?.textContent.includes('nicht eindeutig verfügbar')
+    && ![...primaryMap.shadowRoot.querySelectorAll('.device-node')].some(node => node.textContent.includes('Hauptbox / Internetzugang')),
+  'preserves an unavailable selection without marking a different device');
+  primaryMap.shadowRoot.querySelector('[data-config-dialog]').close();
+  primaryMap.config = {...primaryMap.config,routerDevice:'Fritz_A',primaryDevice:'mesh:Fritz_A:landevice10'};
+  await primaryMap.updateComplete;
+  primaryMap.routerMesh = [{uid:'landevice10',name:'Mesh-Box',section:'server',meshUids:['10'],remoteUid:''}];
+  await primaryMap.updateComplete;
+  check(primaryMap.shadowRoot.querySelector('.device-node[data-device-id="fritz:landevice10"]')
+    ?.textContent.includes('Hauptbox / Internetzugang'), 'marks a router-only mesh device without an IP');
+  primaryMap.data = {devices:{main:{id:'main',hostname:'Mesh-Box'}}};
+  await primaryMap.updateComplete;
+  check(primaryMap.shadowRoot.querySelector('.device-node[data-device-id=main]')
+    ?.textContent.includes('Hauptbox / Internetzugang'),
+  'retains a mesh selection when the device is later matched to inventory');
+  primaryMap.config = {...primaryMap.config,routerDevice:'Fritz_B'};
+  await primaryMap.updateComplete;
+  primaryMap.routerMesh = [{uid:'landevice10',name:'Andere Box',section:'server',meshUids:['10'],remoteUid:''}];
+  await primaryMap.updateComplete;
+  check(![...primaryMap.shadowRoot.querySelectorAll('.device-node')]
+    .some(node => node.textContent.includes('Hauptbox / Internetzugang')),
+  'does not reuse a mesh selection with another FritzSmart source');
+  primaryMap.remove();
   const identityMatches = matchFhemNetworkDevices([
     {id:'AA:00:00:00:00:02',mac:'AA:00:00:00:00:02',ip:'192.168.1.10',hostname:'server.local'},
     {id:'AA:00:00:00:00:03',mac:'AA:00:00:00:00:03',ip:'192.168.1.30',hostname:'camera.local'},

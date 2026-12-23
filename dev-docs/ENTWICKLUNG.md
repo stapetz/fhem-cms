@@ -47,6 +47,15 @@ Livekarten zeigen ohne Inventardaten einen Leerzustand. Karte, Zoom und Status
 bleiben in einer Ansicht; eine separate Vergrößerungsansicht gibt es nicht.
 Bestätigte Verbindungen stehen als kompakter, eingerückter Baum in einzelnen
 Gerätezeilen; nicht zugeordnete Geräte folgen in einem getrennten Abschnitt.
+Die Gerätezeilen sind bei üblicher Baumtiefe höchstens 720 px breit; nur sehr
+tiefe Bäume benötigen zusätzliche Breite, um die Bedienflächen zu erhalten.
+Eine Hauptbox für den Internetzugang kann in den Widgeteinstellungen manuell
+ausgewählt werden. Die Auswahl ist als manuelle Angabe gekennzeichnet und
+erzeugt keine Verbindungen. Ein alleinstehendes ausgewähltes Gerät erscheint
+vor den übrigen Gruppen; bestätigte Parent-Beziehungen bleiben unverändert.
+Mesh-Referenzen sind an die gewählte FritzSmart-Datenquelle gebunden. Ist die
+Auswahl nicht verfügbar oder mehrdeutig, bleibt sie gespeichert, aber es wird
+kein anderes Gerät als Hauptbox dargestellt.
 Ein Gateway ohne bestätigte Kinder wird nicht allein wegen seiner Rolle als
 Baumwurzel dargestellt. Die Karte scrollt vertikal und bei tiefen Bäumen oder
 schmalen Ansichten bei Bedarf horizontal, damit die Bedienziele lesbar bleiben. Zoomknöpfe,

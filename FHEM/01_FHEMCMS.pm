@@ -1268,7 +1268,7 @@ sub FHEMCMS_ValidateConfig {
                         || $widget->{streamMode} !~ /\A(?:transcoded|original)\z/));
             } elsif ($widget->{type} eq 'network-map') {
                 $err = $widgetExact->($widget, 'Widget', ['id', 'type', 'grid'],
-                    ['title', 'showTitle', 'subnet', 'routerDevice', 'routerRefreshMinutes']);
+                    ['title', 'showTitle', 'subnet', 'routerDevice', 'routerRefreshMinutes', 'primaryDevice']);
                 return 'Ungueltiger Netzwerk-Scanbereich'
                     if (exists($widget->{subnet}) && (!defined($widget->{subnet}) || ref($widget->{subnet})
                         || ($widget->{subnet} ne '' && defined(FHEMCMS_NetworkSubnetError($widget->{subnet})))));
@@ -1279,6 +1279,10 @@ sub FHEMCMS_ValidateConfig {
                 return 'Ungueltiges Mesh-Aktualisierungsintervall'
                     if (exists($widget->{routerRefreshMinutes}) && (ref($widget->{routerRefreshMinutes})
                         || $widget->{routerRefreshMinutes} !~ /\A(?:5|15|30|60)\z/));
+                return 'Ungueltige Hauptbox'
+                    if (exists($widget->{primaryDevice}) && (!defined($widget->{primaryDevice})
+                        || ref($widget->{primaryDevice}) || length($widget->{primaryDevice}) > 200
+                        || $widget->{primaryDevice} !~ /\A(?:id:[A-Za-z0-9._:-]{1,64}|mac:(?:[0-9A-F]{2}:){5}[0-9A-F]{2}|mesh:[A-Za-z0-9._-]{1,128}:landevice[0-9]{1,10})\z/));
             } elsif ($widget->{type} eq 'text') {
                 my $body = exists($widget->{html}) ? 'html' : 'markdown';
                 $err = $widgetExact->($widget, 'Widget', ['id', 'type', $body, 'grid'], ['title', 'showTitle']);

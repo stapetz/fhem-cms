@@ -26,6 +26,15 @@ for my $schema (5, 6, 7) {
     my $extra = config_for($schema, {%{$widget}, scanSubnet => '192.168.1.0/24'});
     like(FHEMCMS_ValidateConfig($extra, $schema), qr/Unbekanntes Feld 'scanSubnet'/,
         "schema $schema rejects scanner settings on the map widget");
+    for my $primary ('id:AA:00:00:00:00:01', 'mesh:FritzBox_Smart:landevice123', 'mac:AA:00:00:00:00:01') {
+        $config = config_for($schema, {%{$widget}, primaryDevice => $primary});
+        is(FHEMCMS_ValidateConfig($config, $schema), undef, "schema $schema accepts primary device $primary");
+    }
+    for my $primary ('', 'mesh:bad device:landevice1', "id:bad\nname", 'id:' . ('a' x 65), []) {
+        $config = config_for($schema, {%{$widget}, primaryDevice => $primary});
+        like(FHEMCMS_ValidateConfig($config, $schema), qr/Ungueltige Hauptbox/,
+            "schema $schema rejects an invalid primary device");
+    }
 }
 
 my $legacy = config_for(4, {%{$widget}});

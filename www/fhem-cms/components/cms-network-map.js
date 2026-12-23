@@ -431,7 +431,23 @@ export function matchFhemNetworkDevices(devices, fhemDevices) {
   }));
 }
 
-function nodePositions(devices, availableWidth = BASE_VIEW.width) {
+function primaryDeviceKey(device, routerDevice) {
+  if (device.meshOnly && device.meshUid && routerDevice) return `mesh:${routerDevice}:${device.meshUid}`;
+  return `id:${device.id}`;
+}
+
+function matchesPrimaryDevice(device, key, routerDevice) {
+  if (!key) return false;
+  return key === `id:${device.id}` || (device.mac && key === `mac:${device.mac}`)
+    || (device.meshUid && routerDevice && key === `mesh:${routerDevice}:${device.meshUid}`);
+}
+
+function findPrimaryDevice(devices, key, routerDevice) {
+  const matches = devices.filter(device => matchesPrimaryDevice(device,key,routerDevice));
+  return matches.length === 1 ? matches[0] : undefined;
+}
+
+function nodePositions(devices, availableWidth = BASE_VIEW.width, primaryId = '') {
   const width = Math.max(320, Math.round(availableWidth));
   const cardWidth = 280;
   const cardHeight = 64;
@@ -446,7 +462,8 @@ function nodePositions(devices, availableWidth = BASE_VIEW.width) {
   }
   const roots = devices.filter(device => !byId.has(device.parentId || device.meshParentId)
     && children.get(device.id)?.length)
-    .sort((left,right) => Number(right.role === 'gateway') - Number(left.role === 'gateway'));
+    .sort((left,right) => Number(right.id === primaryId) - Number(left.id === primaryId)
+      || Number(right.role === 'gateway') - Number(left.role === 'gateway'));
   const visited = new Set();
   const clusters = roots.map(root => {
     const items = [];
@@ -459,15 +476,24 @@ function nodePositions(devices, availableWidth = BASE_VIEW.width) {
     visit(root,0);
     return {root,items};
   });
-  const unassigned = devices.filter(device => !visited.has(device.id));
+  const standalonePrimary = devices.find(device => device.id === primaryId && !visited.has(device.id));
+  const unassigned = devices.filter(device => !visited.has(device.id) && device !== standalonePrimary);
   const maxDepth = Math.max(0,...clusters.flatMap(cluster => cluster.items.map(item => item.depth)));
   const minColumnWidth = cardWidth + maxDepth * indent;
   const layoutWidth = Math.max(width, minColumnWidth + 48);
-  const columnWidth = layoutWidth - 48;
+  const columnWidth = Math.min(Math.max(720,minColumnWidth),layoutWidth - 48);
   const positions = new Map();
   const sections = [], trunks = [], branches = [];
-  let treeEnd = clusters.length ? 64 : 24;
-  if (clusters.length) sections.push({x:24,y:32,label:'Bestätigte Verbindungen'});
+  let treeEnd = 24;
+  if (standalonePrimary) {
+    sections.push({x:24,y:32,label:'Hauptbox / Internetzugang'});
+    positions.set(standalonePrimary.id,{x:24,y:96,width:columnWidth,height:cardHeight,depth:0});
+    treeEnd = 160;
+  }
+  if (clusters.length) {
+    sections.push({x:24,y:treeEnd + 8,label:'Bestätigte Verbindungen'});
+    treeEnd += 40;
+  }
   clusters.forEach(cluster => {
     const clusterTop = treeEnd;
     cluster.items.forEach((item,itemIndex) => {
@@ -498,7 +524,7 @@ function nodePositions(devices, availableWidth = BASE_VIEW.width) {
     treeEnd += cluster.items.length * rowPitch + 24;
   });
 
-  let height = clusters.length ? treeEnd : 24;
+  let height = treeEnd;
   if (unassigned.length) {
     const labelY = height + 24;
     sections.push({x:24,y:labelY,label:`Weitere Geräte ohne bestätigten Parent (${unassigned.length})`});
@@ -568,7 +594,7 @@ export class FHEMCMSNetworkMap extends LitElement {
     routerDeviceInfo:{state:true},
     fhemLookupStatus:{state:true}, fhemLookupError:{state:true}, fhemMatches:{state:true},
     exportingDocumentation:{state:true}, exportStatus:{state:true}, exportError:{state:true},
-    editRouterDevice:{state:true}, editRouterRefreshMinutes:{state:true},
+    editRouterDevice:{state:true}, editRouterRefreshMinutes:{state:true}, editPrimaryDevice:{state:true},
     infoRouterDevice:{state:true},
     viewOnly:{type:Boolean,attribute:'view-only'}, view:{state:true}, mapWidth:{state:true},
     selectedDeviceId:{state:true}, editCustomName:{state:true}, editRole:{state:true},
@@ -808,6 +834,7 @@ export class FHEMCMSNetworkMap extends LitElement {
     this.exportError = '';
     this.editRouterDevice = '';
     this.editRouterRefreshMinutes = 15;
+    this.editPrimaryDevice = '';
     this.viewOnly = false;
     this.view = null;
     this.mapWidth = BASE_VIEW.width;
@@ -992,6 +1019,7 @@ export class FHEMCMSNetworkMap extends LitElement {
     this.editTitle = this.config.title || '';
     this.editShowTitle = this.config.showTitle !== false;
     this.editSubnet = this.config.subnet || '';
+    this.editPrimaryDevice = this.config.primaryDevice || '';
     this.error = '';
     this.routerCandidates = await this.#loadRouterCandidates();
     this.editRouterDevice = this.routerCandidates.some(device => device.name === options.routerDevice)
@@ -1057,6 +1085,8 @@ export class FHEMCMSNetworkMap extends LitElement {
       delete next.routerDevice;
       delete next.routerRefreshMinutes;
     }
+    if (this.editPrimaryDevice) next.primaryDevice = this.editPrimaryDevice;
+    else delete next.primaryDevice;
     try {
       if (typeof this.services?.saveWidget !== 'function') throw new Error('Speicherdienst fehlt.');
       await this.services.saveWidget(next);
@@ -1604,12 +1634,14 @@ export class FHEMCMSNetworkMap extends LitElement {
   }
 
   #fitView(devices = this.devices) {
-    const layout = nodePositions(devices,this.mapWidth);
+    const primary = findPrimaryDevice(devices,this.config.primaryDevice,this.config.routerDevice);
+    const layout = nodePositions(devices,this.mapWidth,primary?.id);
     return {x:0,y:0,width:layout.width,height:layout.height};
   }
 
   #renderSvg(devices, view) {
-    const layout = nodePositions(devices,this.mapWidth);
+    const primary = findPrimaryDevice(devices,this.config.primaryDevice,this.config.routerDevice);
+    const layout = nodePositions(devices,this.mapWidth,primary?.id);
     const positions = layout.positions;
     return html`<svg data-map-svg viewBox=${formatView(view)} style=${`min-width:${layout.width}px`} role="img" aria-label="Netzwerkkarte"
       tabindex="0" preserveAspectRatio="xMidYMin meet" @wheel=${event => this.#wheel(event)}
@@ -1628,7 +1660,8 @@ export class FHEMCMSNetworkMap extends LitElement {
         const role = ROLE_LABELS[device.role];
         const typeLabel = device.meshDeviceType === 'plc' ? 'Powerline'
           : device.meshDeviceType === 'lan' ? 'LAN' : device.meshDeviceType === 'wlan' ? 'WLAN' : '';
-        const detail = device.name === device.ip ? role : device.ip
+        const detail = device.id === primary?.id ? 'Hauptbox / Internetzugang · manuell festgelegt'
+          : device.name === device.ip ? role : device.ip
           || (device.mac ? `${typeLabel ? `${typeLabel} · ` : ''}MAC …${device.mac.slice(-8)}`
             : typeLabel || 'IP unbekannt');
         const serviceIcons = [...new Map((device.services || []).map(service => [service.appType || service.id || service.name,service])).values()]
@@ -1655,7 +1688,7 @@ export class FHEMCMSNetworkMap extends LitElement {
         <clipPath id=${vendorClipId}><rect x=${vendorX} y=${point.y}
           width=${Math.max(0,point.x + point.width - trailingWidth - 8 - vendorX)} height="24"></rect></clipPath>
         <g class="device-node" data-device-id=${device.id} role="button" tabindex="0"
-          aria-label="Details für ${device.name}, ${STATE_LABELS[device.state]}${device.vendor ? `, Hersteller ${device.vendor}` : ''} öffnen"
+          aria-label="Details für ${device.name}${device.id === primary?.id ? ', Hauptbox / Internetzugang, manuell festgelegt' : ''}, ${STATE_LABELS[device.state]}${device.vendor ? `, Hersteller ${device.vendor}` : ''} öffnen"
           @click=${() => { if (!this.#panClickGuard && !this.#panController?.active) this.openDevice(device.id); }}
           @keydown=${event => {
             if (event.key === 'Enter') {event.preventDefault(); this.openDevice(device.id);}
@@ -1773,7 +1806,11 @@ export class FHEMCMSNetworkMap extends LitElement {
           </div>
           <div class="summary"><div class="summary-text"><span>${devices.length} Geräte · ${online} online</span>
             ${devices.length && this.data && !this.data.example ? html`<span data-scan-age
-              ?data-stale=${scanAge.includes(' · vor ')} title=${scanAge}>${scanAge}</span>` : ''}</div>
+              ?data-stale=${scanAge.includes(' · vor ')} title=${scanAge}>${scanAge}</span>` : ''}
+            ${this.config.primaryDevice && this.data !== null && !this.routerLoading
+              && !findPrimaryDevice(devices,this.config.primaryDevice,this.config.routerDevice)
+              ? html`<span data-primary-warning role="status" title="Hauptbox nicht eindeutig verfügbar; Einstellung prüfen">
+                Hauptbox nicht eindeutig verfügbar</span>` : ''}</div>
             <div class="summary-actions">
             ${this.services?.networkMapEditAllowed === true && typeof this.services?.updateOuiDb === 'function'
               ? html`<button type="button" data-update-oui aria-label="Hersteller-DB aktualisieren"
@@ -2032,6 +2069,22 @@ export class FHEMCMSNetworkMap extends LitElement {
               <option value="30">Alle 30 Minuten</option><option value="60">Alle 60 Minuten</option>
             </select>
             <small>Aktualisiert nur die verknüpfte Mesh-Liste. Der aktive CIDR-Scan bleibt manuell.</small>
+          </label>
+          <label>Hauptbox / Internetzugang
+            <select name="primaryDevice" .value=${this.editPrimaryDevice}
+              @change=${event => {this.editPrimaryDevice = event.currentTarget.value;}}>
+              <option value="" .selected=${!this.editPrimaryDevice}>Nicht festgelegt</option>
+              ${this.editPrimaryDevice && !findPrimaryDevice(this.devices,this.editPrimaryDevice,
+                this.editRouterDevice === this.config.routerDevice ? this.editRouterDevice : '')
+                ? html`<option value=${this.editPrimaryDevice} selected>Gespeicherte Auswahl nicht verfügbar</option>` : ''}
+              ${this.devices.filter(device => !device.meshOnly || (this.config.routerDevice
+                  && this.editRouterDevice === this.config.routerDevice))
+                .map(device => html`<option value=${primaryDeviceKey(device,this.config.routerDevice)}
+                .selected=${matchesPrimaryDevice(device,this.editPrimaryDevice,
+                  this.editRouterDevice === this.config.routerDevice ? this.editRouterDevice : '')}>${device.name}${
+                  device.ip ? ` · ${device.ip}` : device.mac ? ` · ${device.mac}` : ''}</option>`)}
+            </select>
+            <small>Manuelle Kennzeichnung; sie erzeugt keine Verbindungen. Bei Wechsel der FritzSmart-Datenquelle die Auswahl prüfen.</small>
           </label>
           <label class="check"><input type="checkbox" .checked=${this.editShowTitle}
             @change=${event => {this.editShowTitle = event.currentTarget.checked;}}> Titel anzeigen</label>
