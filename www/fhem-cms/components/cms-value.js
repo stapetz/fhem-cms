@@ -68,7 +68,7 @@ class FHEMCMSValue extends HTMLElement {
         .glyph[hidden] { display: none; }
         .icon { height: 1.1em; width: 1.1em; flex: none; }
         .tile .icon { width: var(--cms-card-status-icon-size); height: var(--cms-card-status-icon-size); }
-        .tile[data-has-sparkline] .main { flex: 1 1 0; min-height: 0; }
+        .tile[data-has-sparkline] .main { flex: 1 1 auto; }
         .sparkline-slot { flex: none; width: 100%; height: clamp(32px, 30cqh, 52px); padding: 0.1rem 0.75rem 0.45rem; }
         .sparkline-slot[hidden] { display: none; }
         .sparkline-slot cms-sparkline { display: block; width: 100%; height: 100%; }

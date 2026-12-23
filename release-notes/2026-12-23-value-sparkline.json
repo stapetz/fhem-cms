@@ -4,6 +4,7 @@
   "title": "Wert-Anzeige mit Verlauf",
   "changes": [
     "Die Wert-Anzeige kann geloggte Readings als konfigurierbare Sparkline darstellen.",
-    "Die Wetter-Vorschau ist registriert, damit die Widget-Auswahl vollstaendig rendert."
+    "Die Wetter-Vorschau ist registriert, damit die Widget-Auswahl vollstaendig rendert.",
+    "Sparkline-Wertekacheln wachsen auch in mobilen automatischen Layouts natuerlich."
   ]
 }
