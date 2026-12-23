@@ -45,8 +45,11 @@ Die Netzwerkkarte ist ein FCUI-Widget ohne FHEM-Geraetebefehle. Sie nimmt das ve
 `network.json`-Geräteobjekt an; die Vorschau markiert ihre Beispieldaten, echte
 Livekarten zeigen ohne Inventardaten einen Leerzustand. Karte, Zoom und Status
 bleiben in einer Ansicht; eine separate Vergrößerungsansicht gibt es nicht.
-Die Spaltenzahl folgt der Kachelbreite. Auf schmalen Ansichten scrollt der
-Kartenbereich vertikal, damit Gerätekarten lesbar bleiben. Zoomknöpfe,
+Bestätigte Verbindungen stehen als kompakter, eingerückter Baum in einzelnen
+Gerätezeilen; nicht zugeordnete Geräte folgen in einem getrennten Abschnitt.
+Ein Gateway ohne bestätigte Kinder wird nicht allein wegen seiner Rolle als
+Baumwurzel dargestellt. Die Karte scrollt vertikal und bei tiefen Bäumen oder
+schmalen Ansichten bei Bedarf horizontal, damit die Bedienziele lesbar bleiben. Zoomknöpfe,
 Strg/Cmd+Mausrad, Ziehen mit gehaltener Leertaste oder Shift und
 Tastaturnavigation ändern nur den sichtbaren Ausschnitt, nicht gespeicherte
 Gerätedaten.
@@ -95,8 +98,11 @@ Manuelle Anzeigenamen, Rollen, Parent-MACs und Verbindungstypen ueberstehen
 Folgescans. Bestaetigte Parent-Beziehungen bilden eingerueckte Baumgruppen mit
 orthogonalen Zweigen. FRITZ!Mesh-Eltern werden nur bei eindeutigen UID-, MAC- oder
 IP-Belegen verbunden; direkte Mesh-UID-Beziehungen haben Vorrang und Zyklen werden
-nicht gerendert. Geraete ohne bestaetigten Parent bleiben in einem separaten
-Raster und erhalten keine erfundenen Kanten. Die Legende zeigt die
+nicht gerendert. Ein FritzSmart-Name der exakten Form `PC-<MAC>` kann mit
+einem Scan-Eintrag derselben MAC zusammengeführt werden, sofern die Zuordnung
+auf beiden Seiten eindeutig ist und keine abweichende Router-MAC vorliegt.
+Mehrdeutige oder nur teilweise passende Namen bleiben getrennt. Geraete ohne bestaetigten Parent bleiben in einem separaten
+Abschnitt und erhalten keine erfundenen Kanten. Die Legende zeigt die
 Muster fuer LAN, WLAN, Powerline und unbekannte Verbindungstypen sichtbar.
 Dienstlogos erscheinen auf den Kacheln, wenn ein lokales Asset vorhanden ist;
 ohne Asset bleibt ein lokaler Typmarker aus bestätigtem App-Typ oder Dienstname

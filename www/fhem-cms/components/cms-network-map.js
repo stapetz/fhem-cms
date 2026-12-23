@@ -232,14 +232,29 @@ function addFritzSmartMesh(devices, mesh, sourceHost, detailsByUid = {}) {
     }
   }
   const meshToDevice = new Map();
+  const meshCandidates = new Map();
+  const claims = new Map();
+  const conflictingMacs = new Set();
   for (const entry of mesh) {
     const info = detailsByUid[entry.uid];
     const ids = new Set([entry.name,entry.friendlyName].flatMap(value => aliases.get(normalizedMeshName(value)) || []));
-    for (const [kind,value,map] of [['mac',info?.mac,macOwners],['ip',info?.ip,ipOwners]]) {
+    const encodedMac = /^PC-((?:[0-9a-f]{2}-){5}[0-9a-f]{2})$/i.exec(entry.name || '')?.[1];
+    const encodedMacKey = normalizedMatchValue('mac',encodedMac);
+    const detailMacKey = normalizedMatchValue('mac',info?.mac);
+    if (encodedMacKey && detailMacKey && encodedMacKey !== detailMacKey) conflictingMacs.add(entry.uid);
+    for (const [kind,value,map] of [['mac',info?.mac,macOwners],['mac',encodedMac,macOwners],['ip',info?.ip,ipOwners]]) {
       const key = normalizedMatchValue(kind,value);
       if (key) (map.get(key) || []).forEach(id => ids.add(id));
     }
-    if (ids.size === 1) meshToDevice.set(entry.uid,[...ids][0]);
+    meshCandidates.set(entry.uid,ids);
+    for (const id of ids) claims.set(id,(claims.get(id) || 0) + 1);
+  }
+  for (const entry of mesh) {
+    const ids = meshCandidates.get(entry.uid);
+    if (ids.size === 1 && !conflictingMacs.has(entry.uid)) {
+      const id = [...ids][0];
+      if (claims.get(id) === 1) meshToDevice.set(entry.uid,id);
+    }
   }
   const meshUidOwners = new Map();
   for (const entry of mesh) {
@@ -418,9 +433,9 @@ export function matchFhemNetworkDevices(devices, fhemDevices) {
 
 function nodePositions(devices, availableWidth = BASE_VIEW.width) {
   const width = Math.max(320, Math.round(availableWidth));
-  const cardWidth = 220;
-  const cardHeight = 108;
-  const horizontalGap = 24, rowPitch = 128, indent = 28;
+  const cardWidth = 280;
+  const cardHeight = 64;
+  const rowPitch = 76, indent = 28;
   const byId = new Map(devices.map(device => [device.id,device]));
   const children = new Map();
   for (const device of devices) {
@@ -430,7 +445,7 @@ function nodePositions(devices, availableWidth = BASE_VIEW.width) {
     children.get(parentId).push(device);
   }
   const roots = devices.filter(device => !byId.has(device.parentId || device.meshParentId)
-    && (children.get(device.id)?.length || (device.role === 'gateway' && !device.roleSuggested)))
+    && children.get(device.id)?.length)
     .sort((left,right) => Number(right.role === 'gateway') - Number(left.role === 'gateway'));
   const visited = new Set();
   const clusters = roots.map(root => {
@@ -447,33 +462,18 @@ function nodePositions(devices, availableWidth = BASE_VIEW.width) {
   const unassigned = devices.filter(device => !visited.has(device.id));
   const maxDepth = Math.max(0,...clusters.flatMap(cluster => cluster.items.map(item => item.depth)));
   const minColumnWidth = cardWidth + maxDepth * indent;
-  const columns = clusters.length
-    ? Math.max(1,Math.min(4,Math.floor((width - 48 + horizontalGap) / (minColumnWidth + horizontalGap)))) : 0;
-  const columnWidth = columns ? Math.max(minColumnWidth,Math.min(420,
-    Math.floor((width - 48 - horizontalGap * (columns - 1)) / columns))) : cardWidth;
-  const treeContentWidth = columns ? 48 + columns * columnWidth + horizontalGap * (columns - 1) : width;
-  const layoutWidth = Math.max(width,treeContentWidth);
-  const treeLeft = columns ? Math.max(24,Math.round((layoutWidth - treeContentWidth) / 2)) : 24;
+  const layoutWidth = Math.max(width, minColumnWidth + 48);
+  const columnWidth = layoutWidth - 48;
   const positions = new Map();
   const sections = [], trunks = [], branches = [];
-  const clusterRows = Math.ceil(clusters.length / (columns || 1));
-  const rowHeights = Array.from({length:clusterRows},(_,row) => Math.max(0,
-    ...clusters.slice(row * columns,(row + 1) * columns).map(cluster => cluster.items.length * rowPitch)));
-  let treeTop = clusters.length ? 64 : 24;
+  let treeEnd = clusters.length ? 64 : 24;
   if (clusters.length) sections.push({x:24,y:32,label:'Bestätigte Verbindungen'});
-  const rowOffsets = [];
-  let treeEnd = treeTop;
-  for (const rowHeight of rowHeights) {
-    rowOffsets.push(treeEnd);
-    treeEnd += rowHeight + 24;
-  }
-  clusters.forEach((cluster,index) => {
-    const column = index % columns, row = Math.floor(index / columns);
-    const columnX = treeLeft + column * (columnWidth + horizontalGap);
+  clusters.forEach(cluster => {
+    const clusterTop = treeEnd;
     cluster.items.forEach((item,itemIndex) => {
-      const x = columnX + item.depth * indent;
+      const x = 24 + item.depth * indent;
       const nodeWidth = columnWidth - item.depth * indent;
-      const y = rowOffsets[row] + itemIndex * rowPitch + cardHeight / 2;
+      const y = clusterTop + itemIndex * rowPitch + cardHeight / 2;
       positions.set(item.device.id,{x,y,width:nodeWidth,height:cardHeight,depth:item.depth});
     });
     const childrenByParent = new Map();
@@ -491,26 +491,22 @@ function nodePositions(devices, availableWidth = BASE_VIEW.width) {
       for (const item of items) {
         const child = positions.get(item.device.id);
         const device = item.device;
-          const connectionType = device.parentId ? device.connectionType : device.meshConnectionType;
+        const connectionType = device.parentId ? device.connectionType : device.meshConnectionType;
         branches.push({x1:railX,x2:child.x,y:child.y,connectionType});
       }
     }
+    treeEnd += cluster.items.length * rowPitch + 24;
   });
 
   let height = clusters.length ? treeEnd : 24;
   if (unassigned.length) {
-    const columnsForUnassigned = Math.max(1,Math.min(9,
-      Math.floor((layoutWidth - 48 + horizontalGap) / (cardWidth + horizontalGap))));
-    const rows = Math.ceil(unassigned.length / columnsForUnassigned);
     const labelY = height + 24;
     sections.push({x:24,y:labelY,label:`Weitere Geräte ohne bestätigten Parent (${unassigned.length})`});
     const startY = labelY + 46 + cardHeight / 2;
     unassigned.forEach((device,index) => {
-      const column = index % columnsForUnassigned, row = Math.floor(index / columnsForUnassigned);
-      positions.set(device.id,{x:24 + column * (cardWidth + horizontalGap),
-        y:startY + row * rowPitch,width:cardWidth,height:cardHeight,depth:0});
+      positions.set(device.id,{x:24,y:startY + index * rowPitch,width:columnWidth,height:cardHeight,depth:0});
     });
-    height = startY + Math.max(0,rows - 1) * rowPitch + cardHeight / 2 + 24;
+    height = startY + Math.max(0,unassigned.length - 1) * rowPitch + cardHeight / 2 + 24;
   }
   return {positions,width:layoutWidth,height:Math.max(BASE_VIEW.height,height),trunks,branches,sections};
 }
@@ -703,7 +699,7 @@ export class FHEMCMSNetworkMap extends LitElement {
     .legend .legend-note { width:100%; color:var(--cms-muted,#a5c9b2); }
     .legend [data-online] { background:var(--cms-success,#30d158); }
     .legend [data-offline] { background:var(--cms-danger,#ff453a); }
-    .node-card { fill:var(--cms-surface-raised,#2a3b32); stroke:var(--cms-frame,#43564a); stroke-width:2; }
+    .node-card { fill:var(--cms-surface,#202e27); stroke:var(--cms-border-subtle,#43564a); stroke-width:1; }
     .role-icon { fill:none; stroke:var(--cms-muted,#a5c9b2); stroke-width:1.6; stroke-linecap:round; stroke-linejoin:round; }
     .device-node { cursor:pointer; }
     .device-node:focus-visible { outline:2px solid var(--cms-accent,#64d2ff); outline-offset:4px; }
@@ -720,7 +716,7 @@ export class FHEMCMSNetworkMap extends LitElement {
     .edge[data-plc] { stroke-dasharray:10 4 2 4; }
     .edge[data-unknown] { stroke-dasharray:2 7; opacity:.65; }
     .section-label { fill:var(--cms-muted,#a5c9b2); font-size:14px; font-weight:600; }
-    .node-name { fill:var(--cms-text,#edf4ef); font-size:18px; font-weight:600; }
+    .node-name { fill:var(--cms-text,#edf4ef); font-size:16px; font-weight:600; }
     .node-meta { fill:var(--cms-muted,#a5c9b2); font-size:13px; }
     .node-service-icon { pointer-events:none; }
     .node-service-link { pointer-events:auto; cursor:pointer; }
@@ -904,7 +900,8 @@ export class FHEMCMSNetworkMap extends LitElement {
   }
 
   #setMapWidth(hostWidth) {
-    const width = Math.max(320, Math.round(hostWidth - 24));
+    const stage = this.renderRoot?.querySelector('[data-map-stage]');
+    const width = Math.max(320, Math.floor(stage?.clientWidth ? stage.clientWidth - 1 : hostWidth - 24));
     if (width !== this.mapWidth) {
       this.mapWidth = width;
       this.view = null;
@@ -1614,7 +1611,7 @@ export class FHEMCMSNetworkMap extends LitElement {
   #renderSvg(devices, view) {
     const layout = nodePositions(devices,this.mapWidth);
     const positions = layout.positions;
-    return html`<svg data-map-svg viewBox=${formatView(view)} role="img" aria-label="Netzwerkkarte"
+    return html`<svg data-map-svg viewBox=${formatView(view)} style=${`min-width:${layout.width}px`} role="img" aria-label="Netzwerkkarte"
       tabindex="0" preserveAspectRatio="xMidYMin meet" @wheel=${event => this.#wheel(event)}
       @keydown=${event => this.#navigateKey(event)} @pointerdown=${event => this.#startPan(event)}
       @pointermove=${event => this.#movePan(event)} @pointerup=${event => this.#endPan(event)}
@@ -1626,7 +1623,7 @@ export class FHEMCMSNetworkMap extends LitElement {
         ?data-plc=${branch.connectionType === 'plc'}
         ?data-unknown=${branch.connectionType === 'unknown'}
         d=${`M ${branch.x1} ${branch.y} H ${branch.x2}`}></path>`)}
-      ${devices.map(device => {
+      ${devices.map((device,index) => {
         const point = positions.get(device.id);
         const role = ROLE_LABELS[device.role];
         const typeLabel = device.meshDeviceType === 'plc' ? 'Powerline'
@@ -1634,16 +1631,30 @@ export class FHEMCMSNetworkMap extends LitElement {
         const detail = device.name === device.ip ? role : device.ip
           || (device.mac ? `${typeLabel ? `${typeLabel} · ` : ''}MAC …${device.mac.slice(-8)}`
             : typeLabel || 'IP unbekannt');
-        const nameLength = Math.max(8,Math.floor((point.width - 100) / 10));
-        const nodeName = device.name.length > nameLength ? `${device.name.slice(0,nameLength - 1)}…` : device.name;
         const serviceIcons = [...new Map((device.services || []).map(service => [service.appType || service.id || service.name,service])).values()]
-          .slice(0,point.width >= 220 ? 3 : 2).map(service => ({service,url:this.#iconUrl(service.appType)}));
+          .slice(0,Math.max(1,Math.min(3,Math.floor((point.width - 190) / 48))))
+          .map(service => ({service,url:this.#iconUrl(service.appType)}));
         const stateLabel = STATE_LABELS[device.state];
-        const vendorRoom = Math.floor((point.width - 58 - (serviceIcons.length ? serviceIcons.length * 48 + 8 : 0)) / 7.2)
-          ;
+        const trailingWidth = serviceIcons.length ? serviceIcons.length * 48 : vendorGlyph(device.vendor,device.name) ? 40 : 0;
+        const textWidth = Math.max(48,point.width - 42 - trailingWidth - 80);
+        const nameLength = Math.max(4,Math.floor(textWidth / 9));
+        const nodeName = device.name.length > nameLength ? `${device.name.slice(0,nameLength - 1)}…` : device.name;
+        const detailLength = Math.max(4,Math.floor((point.width - 50 - trailingWidth) / 7));
+        const shownDetail = detail.length > detailLength ? `${detail.slice(0,detailLength - 1)}…` : detail;
+        const vendorX = point.x + 42 + Math.min(shownDetail.length * 7 + 12,point.width - 42 - trailingWidth);
+        const vendorRoom = Math.floor((point.x + point.width - trailingWidth - 8 - vendorX) / 7.2);
         const vendor = device.vendor && vendorRoom >= 4 ? device.vendor.length > vendorRoom
           ? `${device.vendor.slice(0,vendorRoom - 1).trimEnd()}…` : device.vendor : '';
-        return svg`<g class="device-node" data-device-id=${device.id} role="button" tabindex="0"
+        const clipId = `network-node-text-${index}`;
+        const detailClipId = `network-node-detail-${index}`;
+        const vendorClipId = `network-node-vendor-${index}`;
+        return svg`<clipPath id=${clipId}><rect x=${point.x + 42} y=${point.y - 28}
+          width=${textWidth} height="24"></rect></clipPath>
+        <clipPath id=${detailClipId}><rect x=${point.x + 42} y=${point.y}
+          width=${Math.max(0,vendorX - point.x - 50)} height="24"></rect></clipPath>
+        <clipPath id=${vendorClipId}><rect x=${vendorX} y=${point.y}
+          width=${Math.max(0,point.x + point.width - trailingWidth - 8 - vendorX)} height="24"></rect></clipPath>
+        <g class="device-node" data-device-id=${device.id} role="button" tabindex="0"
           aria-label="Details für ${device.name}, ${STATE_LABELS[device.state]}${device.vendor ? `, Hersteller ${device.vendor}` : ''} öffnen"
           @click=${() => { if (!this.#panClickGuard && !this.#panController?.active) this.openDevice(device.id); }}
           @keydown=${event => {
@@ -1659,25 +1670,25 @@ export class FHEMCMSNetworkMap extends LitElement {
           }}
           @blur=${() => {this.#spaceNode = '';}}>
           <rect class="node-card state-${device.state}" x=${point.x} y=${point.y - point.height / 2}
-            width=${point.width} height=${point.height} rx="16"></rect>
+            width=${point.width} height=${point.height} rx="10"></rect>
           <g class="role-icon" transform=${`translate(${point.x + 24} ${point.y - 13})`} aria-hidden="true">${roleGlyph(device.role)}</g>
           ${device.name.length > nameLength
-            ? svg`<text class="node-name" x=${point.x + 42} y=${point.y - 10}
-                textLength=${point.width - 100} lengthAdjust="spacingAndGlyphs">${nodeName}</text>`
-            : svg`<text class="node-name" x=${point.x + 42} y=${point.y - 10}>${nodeName}</text>`}
-          <text class="node-meta" x=${point.x + 42} y=${point.y + 16}>${detail}</text>
-          <text class="node-meta" data-node-vendor x=${point.x + 42} y=${point.y + 42}>${vendor}</text>
-          <text class="node-state" data-node-state x=${point.x + point.width - 24} y=${point.y - 27}>${stateLabel}</text>
-          <circle class="node-dot state-${device.state}" cx=${point.x + point.width - 12} cy=${point.y - 31} r="5"></circle>
+            ? svg`<text class="node-name" x=${point.x + 42} y=${point.y - 10} clip-path=${`url(#${clipId})`}
+                textLength=${textWidth} lengthAdjust="spacingAndGlyphs">${nodeName}</text>`
+            : svg`<text class="node-name" x=${point.x + 42} y=${point.y - 10} clip-path=${`url(#${clipId})`}>${nodeName}</text>`}
+          <text class="node-meta" x=${point.x + 42} y=${point.y + 16} clip-path=${`url(#${detailClipId})`}>${shownDetail}</text>
+          <text class="node-meta" data-node-vendor x=${vendorX} y=${point.y + 16} clip-path=${`url(#${vendorClipId})`}>${vendor}</text>
+          <text class="node-state" data-node-state x=${point.x + point.width - trailingWidth - 24} y=${point.y - 10}>${stateLabel}</text>
+          <circle class="node-dot state-${device.state}" cx=${point.x + point.width - trailingWidth - 12} cy=${point.y - 14} r="5"></circle>
         </g>
           ${!device.services?.length ? (vendorGlyph(device.vendor,device.name)
-            ? svg`<g class="node-manufacturer-glyph" transform=${`translate(${point.x + point.width - 52} ${point.y + 10})`} aria-hidden="true">
+            ? svg`<g class="node-manufacturer-glyph" transform=${`translate(${point.x + point.width - 36} ${point.y - 16})`} aria-hidden="true">
               <rect x="0" y="0" width="32" height="32" rx="8" fill="var(--cms-surface-raised,#2a3b32)" stroke="var(--cms-frame,#43564a)"/>
               <g transform="translate(4 4)">${vendorGlyph(device.vendor,device.name)}</g>
             </g>` : '') : ''}
           ${serviceIcons.map(({service,url},index) => {
-            const x = point.x + point.width - 12 - 48 * (index + 1);
-            const y = point.y + 6;
+            const x = point.x + point.width - 48 * (index + 1);
+            const y = point.y - 24;
             const abbreviation = (service.appType || service.name).replace(/[^A-Za-z0-9]/g,'').slice(0,2).toUpperCase() || '·';
             const externalOnly = !service.appType || service.appType === 'web';
             return svg`<g class="node-service-icon node-service-link" data-node-service-icon data-device-id=${device.id}
@@ -1699,7 +1710,7 @@ export class FHEMCMSNetworkMap extends LitElement {
                     fill="none" stroke="var(--cms-text,#edf4ef)" stroke-width="1.5" stroke-linecap="round">
                     <rect x="7" y="7" width="18" height="7" rx="1"/><rect x="7" y="18" width="18" height="7" rx="1"/>
                     <path d="M8 7.5h.1M8 16.5h.1M11 7.5h5M11 16.5h5"/></g>`
-                    : externalOnly ? svg`<path class="node-service-fallback-text" d="M6 18 18 6M9 6h9v9" fill="none"
+                    : externalOnly ? svg`<path class="node-service-arrow" d="M14 26 26 14M17 14h9v9" fill="none"
                     stroke="var(--cms-text,#edf4ef)" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>`
                     : service.appType === 'openwb' ? svg`<path d="M15 5 8 17h7l-2 10 11-14h-8z" fill="none"
                       stroke="var(--cms-text,#edf4ef)" stroke-width="2" stroke-linejoin="round"/>`
