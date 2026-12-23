@@ -176,7 +176,7 @@ UPD 2026-11-14_22:55:19 1914 www/fhem-cms/js/widget-dom.js
 UPD 2026-12-22_23:55:36 9826 www/fhem-cms/js/widget-factory.js
 UPD 2026-12-04_22:02:55 1012 www/fhem-cms/js/widget-ids.js
 UPD 2026-12-01_11:56:33 1460 www/fhem-cms/js/widget-placement.js
-UPD 2026-12-16_11:51:35 12668 www/fhem-cms/js/widget-preview.js
+UPD 2026-12-23_10:55:47 12579 www/fhem-cms/js/widget-preview.js
 UPD 2026-12-22_23:47:13 4621 www/fhem-cms/js/widget-services.js
 UPD 2026-11-13_10:18:22 1026 www/fhem-cms/js/widget-status.js
 UPD 2026-12-13_14:16:51 2142 www/fhem-cms/js/widget-subtitle.js
