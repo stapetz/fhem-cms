@@ -37,12 +37,13 @@ UPD 2026-12-16_17:36:23 23182 www/fhem-cms/components/cms-slider.js
 UPD 2026-12-06_08:54:49 22675 www/fhem-cms/components/cms-slideshow.js
 UPD 2026-12-02_22:20:18 35143 www/fhem-cms/components/cms-solar-energy.js
 UPD 2026-12-16_16:29:06 36986 www/fhem-cms/components/cms-solarflow.js
+UPD 2026-12-23_01:42:12 4549 www/fhem-cms/components/cms-sparkline.js
 UPD 2026-12-16_17:36:23 37056 www/fhem-cms/components/cms-switch.js
 UPD 2026-12-01_19:27:33 42410 www/fhem-cms/components/cms-system-monitor.js
 UPD 2026-12-05_23:23:33 31661 www/fhem-cms/components/cms-table.js
 UPD 2026-11-29_01:00:01 10813 www/fhem-cms/components/cms-text.js
 UPD 2026-12-16_13:13:20 77626 www/fhem-cms/components/cms-thermostat.js
-UPD 2026-12-16_11:51:35 47369 www/fhem-cms/components/cms-value.js
+UPD 2026-12-23_01:42:12 47399 www/fhem-cms/components/cms-value.js
 UPD 2026-12-05_23:23:33 70211 www/fhem-cms/components/cms-volvoconnect.js
 UPD 2026-12-05_23:23:33 65859 www/fhem-cms/components/cms-weather.js
 UPD 2026-12-06_08:54:49 6655 www/fhem-cms/components/cms-widget-container.js
