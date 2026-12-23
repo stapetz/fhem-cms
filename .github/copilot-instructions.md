@@ -31,6 +31,8 @@ Vor Änderungen prüfen:
 4. **Goal-Driven Execution:**
    - Vor der Implementierung klare Erfolgskriterien definieren. Aufgaben in prüfbare Ziele übersetzen (z. B. erst Test/Reproduktion, dann Fix) und iterieren, bis alle Prüfungen bestehen.
 5. **Kontext- und Kostensteuerung:**
+   - **Große Dateien (`FHEM/01_FHEMCMS.pm`, `fcui-runtime.js`) niemals komplett einlesen:** Erst `search_files` (oder `search_codebase`) nutzen und mit `read_file` nur gezielte Zeilenbereiche (max. 120 Zeilen) einlesen.
+
    - Unabhängige Issues oder Featurestränge getrennt bearbeiten und ihre Tests/Commits nicht vermischen.
    - Nach einem abgeschlossenen Meilenstein und bei langem, thematisch gewachsenem Chat kurz einschätzen, ob ein neuer Chat den Kontext schlanker und fokussierter hält. Stefan proaktiv darauf hinweisen, aber den laufenden Auftrag nicht ohne seine Entscheidung abbrechen.
    - Bei gewünschtem Chatwechsel eine knappe Übergabe mit Ziel, erledigten Änderungen, offenen Entscheidungen, Branch/Commit, relevanten Dateien und bestandenen/ausstehenden Tests vorbereiten. Keinen neuen Chat als bereits erstellt oder gestartet darstellen; der Agent kann die VS-Code-Chatoberfläche nicht selbst wechseln.
@@ -105,6 +107,6 @@ Vor jeder Abschlussmeldung und vor jeder Push-Freigabe-Anfrage **müssen** diese
 | **Push-Freigabe** | Nach bestandener lokaler Prüfung Ergebnis & Umfang melden und vor Push/Deployment nach `dev` ausdrücklich **Ja/Nein-Freigabe** von Stefan einholen (gilt auch bei notwendigen Zielsystemtests nach Build-Änderungen; dort zuerst Grund, Commits und Zielbranch nennen). |
 
 | Release (main) | Bestehenden Branch main niemals neu anlegen, löschen oder per Force-Push überschreiben. Nur nach ausdrücklichem „Go“ (gibt Umfang aus Ready to publish frei) integrieren. Diese Instructions verbleiben auf dev, sofern nicht anders beauftragt. |
-| Commits & CHANGED | Kurze, aussagekräftige Commit-Messages inkl. vereinbartem Co-authored-by-Trailer und genau einem Refs #<Nr>. Funktionale Änderungen als datierte JSON-Datei unter release-notes/ dokumentieren und mit python3 scripts/generate_changed.py --validate prüfen. CHANGED und controls_fhem-cms.txt erzeugt der Workflow; nicht von Hand ändern. |
+| Commits & CHANGED | Kurze, aussagekräftige Commit-Messages inkl. genau einem Refs #<Nr>. Funktionale Änderungen als datierte JSON-Datei unter release-notes/ dokumentieren und mit python3 scripts/generate_changed.py --validate prüfen. CHANGED und controls_fhem-cms.txt erzeugt der Workflow; nicht von Hand ändern. |
 | Kanban-Workflow | Start: Ready -> In Progress. Nach Implementierung, lokaler Prüfung und Doku sofort auf In Review setzen (bereit zur Abnahme; eine ausstehende Geräte-/FHEM-Prüfung durch Stefan hält das Issue nicht in In Progress). |
 | Post-Release (Wiki) | Nach jedem erfolgreichen main-Deployment Stefan ausdrücklich an die Aktualisierung von fhem.de erinnern. Vorab docs/fhem-cms-fhem-wiki.mediawiki mit dem veröffentlichten Stand abgleichen und automatisch im VS-Code-Workspace öffnen (nicht nur verlinken). |
