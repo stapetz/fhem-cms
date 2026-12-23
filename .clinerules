@@ -12,6 +12,8 @@ Lies vor jeder Aufgabe zusätzlich `.github/copilot-instructions.md` vollständi
 2. `www/fhem-cms/js/widget-factory.js` (`tags`, `isLiveWidget`, `devicesOf`)
 3. `www/fhem-cms/js/fcui-schema5-widget-panel.js` (Einfügen-/Konfigurationsmenü)
 
+4. `www/fhem-cms/js/widget-preview.js` (`WIDGET_PREVIEWS` Vorschaukarte)
+
 ## Pflicht-Preflight vor jedem Abschluss
 - `fi- `fi- `fi- `f*.js- `fi- `fi- `fi- `f*.js- `
 - `! grep -rnE "from ['\"]lit['\"]" www/`

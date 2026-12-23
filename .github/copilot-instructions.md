@@ -56,6 +56,8 @@ Vor Abschluss jeder Frontend-, UI-, CSS-, Lit- oder Widget-Aufgabe prüfen:
      1. Backend-Validierung & Allowlist in `FHEM/01_FHEMCMS.pm` (`FHEMCMS_ValidateConfig`, sonst lehnt FHEM die Konfiguration als „Unbekannter Widget-Typ“ ab).
      2. Frontend-Mapping in `www/fhem-cms/js/widget-factory.js` (`tags`, `isLiveWidget`, `devicesOf` / `withoutSnapshots`).
      3. Einfügen-/Konfigurationsmenü in `www/fhem-cms/js/fcui-schema5-widget-panel.js` bzw. `fcui-schema5-widgets.js`.
+     4. Vorschau-Eintrag in `www/fhem-cms/js/widget-preview.js` (`WIDGET_PREVIEWS`).
+
 4. **Tokens & Themes:**
    - Bestehende CSS Custom Properties (`--cms-*`, `--fcui-*`) wiederverwenden; `--fhem-*` nur nutzen, wenn im Projekt definiert. Neue gemeinsame Tokens zentral anlegen. Gespeicherte Nutzergestaltung, Themes und Lesbarkeit erhalten.
 5. **Apple-Home-Ästhetik (`fhem-cms-ui`):**
