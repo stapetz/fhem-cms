@@ -31,6 +31,45 @@ sub read_request {
     }
     return $request;
 }
+{
+    my ($rtp, $rtcp, $error) = FHEMCMS::SatRtsp::_udp_pair();
+    is($error, undef, 'opens a real UDP port pair');
+    is($rtp->sockport % 2, 0, 'real RTP port is even');
+    is($rtcp->sockport, $rtp->sockport + 1, 'real RTCP port follows RTP');
+    close($rtp); close($rtcp);
+}
+for my $firstOdd (0, 1) {
+    my ($even, $odd);
+    for (1 .. 100) {
+        my $candidate = IO::Socket::INET->new(Proto => 'udp', LocalAddr => '127.0.0.1', LocalPort => 0) or die $!;
+        my $port = $candidate->sockport;
+        my $neighbor = IO::Socket::INET->new(Proto => 'udp', LocalAddr => '127.0.0.1',
+            LocalPort => $port % 2 ? $port - 1 : $port + 1);
+        if ($neighbor) {
+            ($even, $odd) = $port % 2 ? ($neighbor, $candidate) : ($candidate, $neighbor);
+            last;
+        }
+        close($candidate);
+    }
+    die 'No free UDP port pair' if (!$even || !$odd);
+    my @sockets = $firstOdd ? ($odd, $even) : ($even, $odd);
+    my @ports;
+    {
+        no warnings qw(redefine);
+        local *IO::Socket::INET::new = sub {
+            my ($class, %options) = @_;
+            push @ports, $options{LocalPort};
+            return shift @sockets;
+        };
+        my ($rtp, $rtcp, $error) = FHEMCMS::SatRtsp::_udp_pair();
+        is($error, undef, 'opens port pair when initial port is ' . ($firstOdd ? 'odd' : 'even'));
+        is($rtp->sockport % 2, 0, 'RTP port is even');
+        is($rtcp->sockport, $rtp->sockport + 1, 'RTCP port directly follows RTP');
+        is($ports[1], $firstOdd ? $rtp->sockport : $rtcp->sockport,
+            'requests the corresponding adjacent port');
+        close($rtp); close($rtcp);
+    }
+}
 my $pat = section(0, 123, pack('nn', 42, 0xe064));
 my $pmt = section(2, 42, pack('nn', 0xe065, 0xf000)
     . pack('Cnn', 0x1b, 0xe065, 0xf000) . pack('Cnn', 0x0f, 0xe066, 0xf000));

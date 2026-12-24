@@ -47,13 +47,14 @@ sub _request {
 
 sub _udp_pair {
     for (1 .. 32) {
-        my $rtp = IO::Socket::INET->new(Proto => 'udp', LocalAddr => '0.0.0.0', LocalPort => 0);
-        return (undef, undef, 'RTP-Socket konnte nicht geoeffnet werden') if (!$rtp);
-        my $port = $rtp->sockport;
-        if ($port % 2 || $port == 65535) { close($rtp); next; }
-        my $rtcp = IO::Socket::INET->new(Proto => 'udp', LocalAddr => '0.0.0.0', LocalPort => $port + 1);
-        return ($rtp, $rtcp, undef) if ($rtcp);
-        close($rtp);
+        my $first = IO::Socket::INET->new(Proto => 'udp', LocalAddr => '0.0.0.0', LocalPort => 0);
+        return (undef, undef, 'RTP-Socket konnte nicht geoeffnet werden') if (!$first);
+        my $port = $first->sockport;
+        my $otherPort = $port % 2 ? $port - 1 : $port + 1;
+        if (!$otherPort) { close($first); next; }
+        my $second = IO::Socket::INET->new(Proto => 'udp', LocalAddr => '0.0.0.0', LocalPort => $otherPort);
+        return $port % 2 ? ($second, $first, undef) : ($first, $second, undef) if ($second);
+        close($first);
     }
     return (undef, undef, 'RTP-Portpaar konnte nicht geoeffnet werden');
 }

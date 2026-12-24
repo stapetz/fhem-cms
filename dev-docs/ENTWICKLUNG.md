@@ -68,7 +68,12 @@ Sendernamen werden noch nicht übernommen. Der Baustein ist mit synthetischen
 Daten getestet. Ein separater, im BlockingCall-Worker vorgesehener RTSP/RTP-
 Baustein prüft SETUP, PLAY und TEARDOWN sowie die empfangenen SI-Daten; ein
 simulierter SAT>IP-Server bestätigt den Ablauf einschließlich Tunerfreigabe.
-NIT-Deskriptoren liefern getestete Transponderparameter. Der EyeTV beantwortete seine
+NIT-Deskriptoren liefern getestete Transponderparameter. Ein echter Suchlauf auf
+der FHEM-Instanz scheiterte vor dem RTSP-Verbindungsaufbau an der Reservierung
+des UDP-Portpaars. Der Suchlauf akzeptiert nun auch ungerade automatisch
+vergebene Ports als RTCP-Port und reserviert den direkt vorhergehenden geraden
+Port für RTP. Ein erneuter echter Suchlauf nach dieser Korrektur steht aus.
+Der EyeTV beantwortete seine
 Gerätebeschreibung, setzte aber RTSP-Verbindungen an Port 554 bei SETUP und
 OPTIONS zurück. Die Ursache ist nicht geklärt; ein echter Suchlauf wurde nicht
 bestätigt.
