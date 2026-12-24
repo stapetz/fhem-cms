@@ -1,0 +1,351 @@
+package main;
+
+use strict;
+use warnings;
+use File::Basename ();
+use File::Spec ();
+use File::Temp ();
+use JSON::PP ();
+use MIME::Base64 qw(encode_base64 decode_base64);
+use POSIX ();
+use Time::HiRes ();
+
+my $moduleDir = File::Basename::dirname(File::Spec->rel2abs(__FILE__));
+require File::Spec->catfile($moduleDir, 'SatScan.pm');
+require File::Spec->catfile($moduleDir, 'SatRtsp.pm');
+
+our (%defs, %attr, %FW_webArgs, @FW_httpheader, $FW_chash, $FW_wname, %FHEMCMS_SAT_SCAN_JOBS);
+our $FHEMCMS_SAT_SCAN_SEQUENCE;
+$FHEMCMS_SAT_SCAN_SEQUENCE //= 0;
+
+sub FHEMCMS_SatScanStart {
+    my ($cms, $widget, $host, $positions, $persist) = @_;
+    return 'Ungueltiges CMS-Device' if (!FHEMCMS_ValidName($cms)
+        || ref($defs{$cms}) ne 'HASH' || ($defs{$cms}{TYPE} // '') ne 'FHEMCMS');
+    return 'Ungueltige Widget-ID' if (!defined($widget) || ref($widget)
+        || $widget !~ /\A[A-Za-z0-9_-]{1,64}\z/);
+    return 'Ungueltige private SAT>IP-Adresse' if (!FHEMCMS_NetworkProbePrivateIp($host));
+    return 'Asynchroner SAT>IP-Suchlauf ist nicht verfuegbar' if (!defined(&BlockingCall));
+    my ($scan, $error) = FHEMCMS::SatScan::new($positions);
+    return $error if (defined($error));
+    for my $name (keys %FHEMCMS_SAT_SCAN_JOBS) {
+        my $existing = $FHEMCMS_SAT_SCAN_JOBS{$name};
+        next if (($existing->{status} // '') =~ /\A(?:running|cancelling)\z/
+            || Time::HiRes::time() - $existing->{started} <= 600);
+        delete($FHEMCMS_SAT_SCAN_JOBS{$name});
+    }
+    my $old = $FHEMCMS_SAT_SCAN_JOBS{$cms};
+    return 'SAT>IP-Suchlauf laeuft bereits'
+        if ($old && ($old->{status} // '') =~ /\A(?:running|cancelling)\z/);
+    return 'Zu viele SAT>IP-Suchlaufauftraege'
+        if (!$old && keys(%FHEMCMS_SAT_SCAN_JOBS) >= 16);
+    my $token = sha256_hex(join("\0", $cms, $widget, $$,
+        ++$FHEMCMS_SAT_SCAN_SEQUENCE, Time::HiRes::time()));
+    my ($cancelHandle, $cancelPath) = eval { File::Temp::tempfile('fhemcms-sat-XXXXXXXX',
+        TMPDIR => 1, UNLINK => 0) };
+    return 'SAT>IP-Abbruchdatei konnte nicht angelegt werden'
+        if ($@ || !$cancelHandle || !defined($cancelPath));
+    binmode($cancelHandle, ':raw');
+    my $job = {cms => $cms, widget => $widget, host => $host, token => $token,
+        status => 'running', started => Time::HiRes::time(), scan => $scan,
+        cancelHandle => $cancelHandle, cancelPath => $cancelPath, persist => $persist};
+    $FHEMCMS_SAT_SCAN_JOBS{$cms} = $job;
+    FHEMCMS_SatScanNext($job);
+    return ($job->{status} eq 'error' ? $job->{error} : undef);
+}
+
+sub FHEMCMS_SatScanWidget {
+    my ($cms, $widgetId) = @_;
+    return (undef, undef, 'Ungueltige Widget-ID') if (!defined($widgetId) || ref($widgetId)
+        || $widgetId !~ /\A[A-Za-z0-9_-]{1,64}\z/);
+    my ($dirError, $dir) = FHEMCMS_CreateDataDir($cms, 1);
+    return (undef, undef, $dirError) if (defined($dirError));
+    my ($state, $error) = FHEMCMS_ReadVersion5State($dir, 1);
+    return (undef, undef, $error) if (defined($error));
+    my $config = $state->{draft} // $state->{live};
+    my @matches = grep { ref($_) eq 'HASH' && ($_->{id} // '') eq $widgetId
+        && ($_->{type} // '') eq 'sat-receiver' && ($_->{sourceType} // '') eq 'satip' }
+        map { ref($_->{widgets}) eq 'ARRAY' ? @{$_->{widgets}} : () } @{$config->{pages}};
+    return (undef, undef, 'Gespeichertes SAT>IP-Widget nicht gefunden') if (@matches != 1);
+    return ($matches[0], $dir, undef);
+}
+
+sub FHEMCMS_SatScanSave {
+    my ($job) = @_;
+    my ($widget, $dir, $error) = FHEMCMS_SatScanWidget($job->{cms}, $job->{widget});
+    return $error if (defined($error));
+    return 'Receiver wurde waehrend des Suchlaufs geaendert' if ($widget->{satipHost} ne $job->{host});
+    my @channels = map { $job->{scan}{channels}{$_} } sort keys %{$job->{scan}{channels}};
+    my $result = {scannedAt => POSIX::strftime('%Y-%m-%dT%H:%M:%SZ', gmtime()),
+        source => {type => 'satip', host => $job->{host}},
+        satellites => [sort { $a <=> $b } keys %{$job->{scan}{positions}}],
+        tvCount => scalar(grep { $_->{kind} eq 'tv' } @channels),
+        radioCount => scalar(grep { $_->{kind} eq 'radio' } @channels),
+        channels => \@channels};
+    my $json = JSON::PP->new->utf8->canonical->encode($result);
+    return 'SAT>IP-Senderliste ist zu gross' if (length($json) > 1048576);
+    my $path = File::Spec->catfile($dir, "sat-channels-$job->{widget}-$job->{token}.json");
+    return 'SAT>IP-Senderliste existiert bereits' if (-e $path || -l $path);
+    $error = FHEMCMS_WizardAtomicWrite($path, $json);
+    return $error if (defined($error));
+    $job->{result} = {map { $_ => $result->{$_} } qw(scannedAt tvCount radioCount)};
+    $job->{result}{scanRef} = $job->{token};
+    return undef;
+}
+
+sub FHEMCMS_SatScanSavedSummary {
+    my ($dir, $widget) = @_;
+    my $ref = $widget->{satipScan};
+    return (undef, undef) if (!defined($ref));
+    return (undef, 'Ungueltige SAT>IP-Suchlaufkennung') if (ref($ref) || $ref !~ /\A[0-9a-f]{64}\z/);
+    my $path = File::Spec->catfile($dir, "sat-channels-$widget->{id}-$ref.json");
+    return (undef, 'SAT>IP-Senderliste darf kein Symlink sein') if (-l $path);
+    my ($text, $error) = FHEMCMS_ReadFile($path);
+    return (undef, $error) if (defined($error));
+    my $data = eval { JSON::PP->new->utf8->decode($text) };
+    return (undef, 'Ungueltige SAT>IP-Senderliste') if ($@ || ref($data) ne 'HASH'
+        || ref($data->{source}) ne 'HASH' || ($data->{source}{type} // '') ne 'satip'
+        || ($data->{source}{host} // '') ne $widget->{satipHost}
+        || !defined($data->{scannedAt}) || ref($data->{scannedAt})
+        || $data->{scannedAt} !~ /\A[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z\z/
+        || ref($data->{channels}) ne 'ARRAY'
+        || grep { !defined($data->{$_}) || ref($data->{$_}) || $data->{$_} !~ /\A[0-9]{1,6}\z/ }
+            qw(tvCount radioCount));
+    return ({scanRef => $ref, map { $_ => $data->{$_} } qw(scannedAt tvCount radioCount)}, undef);
+}
+
+sub FHEMCMS_SatScanEndpoint {
+    my ($path) = @_;
+    my ($rawPath) = defined($path) && !ref($path) ? split(/\?/, $path, 2) : ('');
+    my ($method) = split(/\s+/, $FW_httpheader[0] // '');
+    my ($cms, $widgetId, $op) = @FW_webArgs{qw(cms widget op)};
+    my $result;
+    if ($rawPath ne '/fhemcms-sat-scan' || !FHEMCMS_ValidName($cms)
+        || ref($defs{$cms}) ne 'HASH' || ($defs{$cms}{TYPE} // '') ne 'FHEMCMS'
+        || !Authorized($FW_chash, 'cmd', 'get') || !Authorized($FW_chash, 'devicename', $cms)) {
+        $result = {error => 'Zugriff verweigert oder ungueltiger SAT>IP-Pfad'};
+    } else {
+        my ($widget, $dir, $error) = FHEMCMS_SatScanWidget($cms, $widgetId);
+        if (defined($error)) {
+            $result = {error => $error};
+        } elsif ($method eq 'POST' && defined($op) && ($op eq 'start' || $op eq 'cancel')) {
+            my $expected = $defs{$FW_wname}{CSRFTOKEN};
+            my $disabled = ($attr{$FW_wname}{csrfToken} // '') eq 'none';
+            if (!Authorized($FW_chash, 'cmd', 'set') || (!$disabled
+                && (!defined($expected) || $expected eq '' || ($FW_webArgs{fwcsrf} // '') ne $expected))) {
+                $result = {error => 'POST mit gueltigem FHEMWEB-CSRF-Token und set-Berechtigung erforderlich'};
+            } elsif ($op eq 'start') {
+                my $positions = $FW_webArgs{positions};
+                my @positions = defined($positions) && !ref($positions) ? split(/,/, $positions, -1) : ();
+                my (undef, $capError) = FHEMCMS_SatCapabilities($widget->{satipCap});
+                $error = defined($capError) ? $capError : $widget->{satipCap} !~ /(?:^|,)\s*DVBS2?-[1-9]/
+                    ? 'Nur DVB-S/S2-Suchlaeufe werden unterstuetzt'
+                    : FHEMCMS_SatScanStart($cms, $widgetId, $widget->{satipHost}, \@positions, 1);
+                $result = defined($error) ? {error => $error}
+                    : {status => 'running', job => $FHEMCMS_SAT_SCAN_JOBS{$cms}{token}};
+            } else {
+                my $job = $FHEMCMS_SAT_SCAN_JOBS{$cms};
+                $error = !$job || $job->{widget} ne $widgetId
+                    || !defined($FW_webArgs{job}) || ref($FW_webArgs{job})
+                    || $FW_webArgs{job} ne $job->{token} ? 'Kein passender SAT>IP-Suchlauf aktiv'
+                    : FHEMCMS_SatScanCancel($cms);
+                $result = defined($error) ? {error => $error} : {status => 'cancelling'};
+            }
+        } elsif ($method eq 'GET' && defined($op) && $op eq 'summary') {
+            my ($summary, $readError) = FHEMCMS_SatScanSavedSummary($dir, $widget);
+            $result = defined($readError) ? {error => $readError}
+                : {status => 'idle', (defined($summary) ? (result => $summary) : ())};
+        } elsif ($method eq 'GET' && defined($op) && $op eq 'status') {
+            my $job = $FHEMCMS_SAT_SCAN_JOBS{$cms};
+            if ($job && $job->{widget} eq $widgetId && $job->{host} eq $widget->{satipHost}
+                && defined($FW_webArgs{job}) && !ref($FW_webArgs{job}) && $FW_webArgs{job} eq $job->{token}) {
+                my $scan = $job->{scan};
+                my @channels = values %{$scan->{channels}};
+                $result = {status => $job->{status}, completed => $scan->{completed},
+                    total => scalar(keys %{$scan->{known}}),
+                    tvCount => scalar(grep { $_->{kind} eq 'tv' } @channels),
+                    radioCount => scalar(grep { $_->{kind} eq 'radio' } @channels),
+                    warnings => [map { $_->{error} } @{$scan->{warnings}}[
+                        @{$scan->{warnings}} > 5 ? @{$scan->{warnings}} - 5 : 0 .. $#{$scan->{warnings}}]],
+                    (defined($job->{error}) ? (error => $job->{error}) : ()),
+                    (defined($job->{result}) ? (result => $job->{result}) : ())};
+            } else {
+                $result = {error => 'Kein passender SAT>IP-Suchlauf aktiv'};
+            }
+        } else {
+            $result = {error => 'Ungueltige SAT>IP-Suchlaufaktion'};
+        }
+    }
+    return ('application/json; charset=utf-8', JSON::PP->new->utf8->canonical->encode($result));
+}
+
+sub FHEMCMS_SatScanNext {
+    my ($job) = @_;
+    return if (!$job || ($job->{status} // '') ne 'running');
+    if ($job->{persist}) {
+        my ($widget, undef, $error) = FHEMCMS_SatScanWidget($job->{cms}, $job->{widget});
+        if (defined($error) || $widget->{satipHost} ne $job->{host}) {
+            $job->{status} = 'error';
+            $job->{error} = 'Receiver wurde waehrend des Suchlaufs geaendert';
+            FHEMCMS_SatScanCleanup($job);
+            return;
+        }
+    }
+    my ($transponder, $error) = FHEMCMS::SatScan::next_transponder($job->{scan});
+    if (defined($error)) {
+        $job->{status} = 'error';
+        $job->{error} = $error;
+        FHEMCMS_SatScanCleanup($job);
+        return;
+    }
+    if (!defined($transponder)) {
+        if ($job->{scan}{successful}) {
+            my $saveError = $job->{persist} ? FHEMCMS_SatScanSave($job) : undef;
+            $job->{status} = defined($saveError) ? 'error' : 'done';
+            $job->{error} = $saveError if (defined($saveError));
+        } else {
+            $job->{status} = 'error';
+            my $last = $job->{scan}{warnings}[-1]{error};
+            $job->{error} = 'Kein Transponder konnte erfolgreich durchsucht werden'
+                . (defined($last) ? ": $last" : '');
+        }
+        FHEMCMS_SatScanCleanup($job);
+        return;
+    }
+    my $request = {cms => $job->{cms}, token => $job->{token}, host => $job->{host},
+        transponder => $transponder, cancelPath => $job->{cancelPath}};
+    my $argument = encode_base64(JSON::PP->new->utf8->canonical->encode($request), '');
+    my $worker = eval {
+        BlockingCall('FHEMCMS_SatScanWorker', $argument, 'FHEMCMS_SatScanDone',
+            35, 'FHEMCMS_SatScanAbort', $argument);
+    };
+    if ($@ || ref($worker) ne 'HASH' || !defined($worker->{pid})
+        || $worker->{pid} !~ /\A(?:WAITING:|-?[1-9][0-9]*)\z/) {
+        $job->{status} = 'error';
+        $job->{error} = 'SAT>IP-Transpondersuchlauf konnte nicht gestartet werden';
+        FHEMCMS_SatScanCleanup($job);
+        return;
+    }
+    $job->{worker} = $worker if (($job->{status} // '') eq 'running');
+    return;
+}
+
+sub FHEMCMS_SatScanWorker {
+    my ($argument) = @_;
+    my $request = eval { JSON::PP->new->utf8->decode(decode_base64($argument // '')) };
+    return '' if ($@ || ref($request) ne 'HASH' || !FHEMCMS_ValidName($request->{cms})
+        || !defined($request->{token}) || ref($request->{token})
+        || $request->{token} !~ /\A[0-9a-f]{64}\z/
+        || !defined($request->{cancelPath}) || ref($request->{cancelPath}));
+    my $cancelError;
+    my $cancelled = sub {
+        my $file = $request->{cancelPath};
+        if (-l $file || !open(my $input, '<:raw', $file)) {
+            $cancelError = 'SAT>IP-Abbruchstatus konnte nicht gelesen werden';
+            return 1;
+        } else {
+            my $count = read($input, my $flag, 1);
+            my $closed = close($input);
+            if (!defined($count) || !$closed) {
+                $cancelError = 'SAT>IP-Abbruchstatus konnte nicht gelesen werden';
+                return 1;
+            }
+            return $count ? 1 : 0;
+        }
+    };
+    my ($channels, $error, $transponders);
+    my $ok = eval {
+        ($channels, $error, $transponders) = FHEMCMS::SatRtsp::scan_transponder(
+            $request->{host}, $request->{transponder}, 8, $cancelled);
+        1;
+    };
+    if (!$ok) {
+        Log3($request->{cms}, 2, 'FHEMCMS: SAT>IP-Transpondersuchlauf unerwartet fehlgeschlagen');
+        $error = 'SAT>IP-Transpondersuchlauf unerwartet fehlgeschlagen';
+    }
+    $error = $cancelError if (defined($cancelError));
+    return encode_base64(JSON::PP->new->utf8->canonical->encode({
+        cms => $request->{cms}, token => $request->{token},
+        channels => $channels, transponders => $transponders, error => $error}), '');
+}
+
+sub FHEMCMS_SatScanDone {
+    my ($encoded) = @_;
+    my $result = eval { JSON::PP->new->utf8->decode(decode_base64($encoded // '')) };
+    return if ($@ || ref($result) ne 'HASH' || !FHEMCMS_ValidName($result->{cms})
+        || !defined($result->{token}) || ref($result->{token})
+        || $result->{token} !~ /\A[0-9a-f]{64}\z/);
+    my $job = $FHEMCMS_SAT_SCAN_JOBS{$result->{cms}};
+    return if (!$job || ($job->{token} // '') ne $result->{token});
+    delete($job->{worker});
+    if (($job->{status} // '') eq 'cancelling') {
+        if (defined($result->{error}) && !ref($result->{error})
+            && $result->{error} eq 'SAT>IP-Suchlauf abgebrochen') {
+            $job->{status} = 'cancelled';
+        } else {
+            $job->{status} = 'error';
+            $job->{error} = 'SAT>IP-Suchlauf konnte nicht sicher abgebrochen werden';
+        }
+        FHEMCMS_SatScanCleanup($job);
+        return;
+    }
+    return if (($job->{status} // '') ne 'running');
+    my $error = FHEMCMS::SatScan::record($job->{scan}, $result->{channels},
+        $result->{transponders}, $result->{error});
+    if (defined($error)) {
+        $job->{status} = 'error';
+        $job->{error} = $error;
+        FHEMCMS_SatScanCleanup($job);
+        return;
+    }
+    FHEMCMS_SatScanNext($job);
+    return;
+}
+
+sub FHEMCMS_SatScanAbort {
+    my ($argument, $reason) = @_;
+    my $request = eval { JSON::PP->new->utf8->decode(decode_base64($argument // '')) };
+    return if ($@ || ref($request) ne 'HASH' || !FHEMCMS_ValidName($request->{cms})
+        || !defined($request->{token}) || ref($request->{token})
+        || $request->{token} !~ /\A[0-9a-f]{64}\z/);
+    my $job = $FHEMCMS_SAT_SCAN_JOBS{$request->{cms}};
+    return if (!$job || ($job->{token} // '') ne $request->{token});
+    delete($job->{worker});
+    $job->{status} = 'error';
+    $job->{error} = defined($reason) && $reason eq 'Process died prematurely'
+        ? 'SAT>IP-Transpondersuchlauf wurde unerwartet beendet'
+        : 'SAT>IP-Transpondersuchlauf hat das Zeitlimit ueberschritten';
+    FHEMCMS_SatScanCleanup($job);
+    return;
+}
+
+sub FHEMCMS_SatScanCancel {
+    my ($cms) = @_;
+    my $job = $FHEMCMS_SAT_SCAN_JOBS{$cms};
+    return 'Kein SAT>IP-Suchlauf aktiv' if (!$job || ($job->{status} // '') ne 'running');
+    my $handle = $job->{cancelHandle};
+    return 'SAT>IP-Suchlauf kann nicht abgebrochen werden' if (!$handle);
+    my $written = syswrite($handle, '1');
+    if (!defined($written) || $written != 1) {
+        return 'SAT>IP-Suchlauf konnte nicht abgebrochen werden';
+    }
+    $job->{status} = 'cancelling';
+    return undef;
+}
+
+sub FHEMCMS_SatScanCleanup {
+    my ($job) = @_;
+    my $handle = delete($job->{cancelHandle});
+    my $path = delete($job->{cancelPath});
+    my $ok = 1;
+    $ok = 0 if ($handle && !close($handle));
+    $ok = 0 if (defined($path) && !unlink($path) && -e $path);
+    if (!$ok) {
+        $job->{status} = 'error';
+        $job->{error} = 'SAT>IP-Abbruchdatei konnte nicht entfernt werden';
+        Log3($job->{cms}, 2, "FHEMCMS: $job->{error}");
+    }
+    return;
+}
+
+1;

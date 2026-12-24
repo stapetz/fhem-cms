@@ -1,0 +1,15 @@
+{
+  "date": "2026-12-24",
+  "version": "1.57.4-dev",
+  "title": "SAT>IP-Erkennung und erster Suchlauf",
+  "changes": [
+    "Ein erster Backend-Endpunkt erkennt SAT>IP-Server per SSDP oder IPv4.",
+    "Der Konfigurationsvalidator unterscheidet SAT>IP ohne FHEM-Device von Enigma2.",
+    "Im Widgetdialog koennen erkannte SAT>IP-Receiver ausgewaehlt werden.",
+    "Ein isolierter Baustein wertet SAT>IP-Programmtabellen aus.",
+    "Ein DVB-S/S2-Suchlauf kann im Widgetdialog gestartet werden.",
+    "Ergebnisse werden getrennt und unveraenderlich als Senderliste gespeichert.",
+    "Suchlauf und Abbruch wurden mit einem simulierten SAT>IP-Server geprueft.",
+    "Wiedergabe und Tests mit einem echten Receiver stehen noch aus."
+  ]
+}

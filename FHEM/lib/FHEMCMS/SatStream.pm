@@ -2,13 +2,497 @@ package main;
 
 use strict;
 use warnings;
+use IO::Select ();
+use IO::Socket::INET ();
+use MIME::Base64 qw(encode_base64 decode_base64);
 use Socket qw(inet_aton inet_ntoa);
 use Time::HiRes ();
 
-our (%attr, %defs, %selectlist, @FW_httpheader, $FW_chash, $FW_headerlines);
+our (%attr, %defs, %selectlist, %FW_webArgs, @FW_httpheader, $FW_chash, $FW_headerlines, $FW_wname);
 our %FHEMCMS_SAT_STREAMS;
+our %FHEMCMS_SAT_DISCOVERY_JOBS;
 our $FHEMCMS_SAT_STREAM_SEQUENCE;
+our $FHEMCMS_SAT_DISCOVERY_SEQUENCE;
 $FHEMCMS_SAT_STREAM_SEQUENCE //= 0;
+$FHEMCMS_SAT_DISCOVERY_SEQUENCE //= 0;
+
+sub FHEMCMS_SatCapabilities {
+    my ($capabilities) = @_;
+    return (undef, 'Ungueltige SAT>IP-Tunerangabe')
+        if (!defined($capabilities) || ref($capabilities) || length($capabilities) > 256);
+    my @entries = split(/,/, $capabilities, -1);
+    return (undef, 'Ungueltige SAT>IP-Tunerangabe') if (!@entries || @entries > 16);
+    my (@tuners, %seen);
+    for my $entry (@entries) {
+        $entry =~ s/\A\s+|\s+\z//g;
+        my ($type, $count) = $entry =~ /\A(DVBS2|DVBS|DVBC|DVBT2|DVBT)-([1-9][0-9]?)\z/;
+        return (undef, 'Nicht unterstuetzte oder ungueltige SAT>IP-Tunerangabe')
+            if (!defined($type) || $seen{$type}++);
+        push(@tuners, {type => $type, count => 0 + $count});
+    }
+    return (\@tuners, undef);
+}
+
+sub FHEMCMS_SatIPStreamCommand {
+    my ($host, $channel) = @_;
+    return (undef, 'Ungueltige private SAT>IP-Adresse')
+        if (!FHEMCMS_NetworkProbePrivateIp($host));
+    return (undef, 'Ungueltiger SAT>IP-Sender') if (ref($channel) ne 'HASH');
+    for my $field (qw(src freq pol msys sr pmt apid kind)) {
+        return (undef, "SAT>IP-Senderfeld $field fehlt")
+            if (!defined($channel->{$field}) || ref($channel->{$field}));
+    }
+    return (undef, 'Ungueltige SAT>IP-Satellitenposition')
+        if ($channel->{src} !~ /\A[1-9][0-9]{0,2}\z/ || $channel->{src} > 255);
+    return (undef, 'Ungueltige SAT>IP-Frequenz')
+        if ($channel->{freq} !~ /\A(?:[1-9][0-9]{0,4})(?:\.[0-9]{1,3})?\z/
+            || $channel->{freq} > 30000);
+    return (undef, 'Ungueltige SAT>IP-Polarisation')
+        if ($channel->{pol} !~ /\A(?:h|v|l|r)\z/);
+    return (undef, 'Ungueltiges SAT>IP-Empfangssystem')
+        if ($channel->{msys} !~ /\A(?:dvbs|dvbs2)\z/);
+    return (undef, 'Ungueltige SAT>IP-Symbolrate')
+        if ($channel->{sr} !~ /\A[1-9][0-9]{0,5}\z/ || $channel->{sr} > 100000);
+    return (undef, 'Ungueltiger SAT>IP-Sendertyp')
+        if ($channel->{kind} !~ /\A(?:tv|radio)\z/);
+    my @fields = qw(pmt apid);
+    push(@fields, 'vpid') if ($channel->{kind} eq 'tv');
+    return (undef, 'Radio-Sender darf keine Video-PID enthalten')
+        if ($channel->{kind} eq 'radio' && exists($channel->{vpid})
+            && defined($channel->{vpid}) && (ref($channel->{vpid}) || $channel->{vpid} ne ''));
+    my %seen;
+    for my $field (@fields) {
+        my $pid = $channel->{$field};
+        return (undef, "Ungueltige SAT>IP-PID $field")
+            if (!defined($pid) || ref($pid) || $pid !~ /\A[1-9][0-9]{0,3}\z/
+                || $pid > 8190 || $seen{$pid}++);
+    }
+    my @pids = (0, $channel->{pmt});
+    push(@pids, $channel->{vpid}) if ($channel->{kind} eq 'tv');
+    push(@pids, $channel->{apid});
+    my $url = "rtsp://$host:554/?src=$channel->{src}&freq=$channel->{freq}"
+        . "&pol=$channel->{pol}&msys=$channel->{msys}&sr=$channel->{sr}&pids=" . join(',', @pids);
+    my @command = ('ffmpeg', '-rtsp_transport', 'tcp', '-i', $url);
+    push(@command, $channel->{kind} eq 'tv' ? ('-c:v', 'copy') : ('-vn'));
+    push(@command, '-c:a', 'aac', '-b:a', '192k', '-f', 'mpegts', 'pipe:1');
+    return (\@command, undef);
+}
+
+sub FHEMCMS_SatDescriptionLocation {
+    my ($url, $ip) = @_;
+    return (undef, 'SAT>IP-Server benoetigt eine private IPv4-Adresse')
+        if (!FHEMCMS_NetworkProbePrivateIp($ip));
+    my $parts = FHEMCMS_NetworkProbeUrlParts($url, $ip);
+    return (undef, 'Ungueltige SAT>IP-Beschreibungsadresse')
+        if (!$parts || $parts->{scheme} ne 'http' || $parts->{path} eq '');
+    return ($parts, undef);
+}
+
+sub FHEMCMS_SatDescriptionParse {
+    my ($xml, $host, $port) = @_;
+    return (undef, 'Ungueltige SAT>IP-Beschreibung')
+        if (!defined($xml) || ref($xml) || length($xml) > 65536 || $xml =~ /\x00|<!\s*(?:DOCTYPE|ENTITY)\b/i
+            || !FHEMCMS_NetworkProbePrivateIp($host) || !defined($port) || ref($port)
+            || $port !~ /\A[1-9][0-9]{0,4}\z/ || $port > 65535);
+    my $available = eval { require XML::Parser; 1 };
+    return (undef, 'XML::Parser ist fuer die SAT>IP-Erkennung nicht verfuegbar') if (!$available);
+    my (@stack, %values, $field, $text);
+    my %upnp = map { $_ => 1 } qw(deviceType friendlyName modelName modelNumber serialNumber);
+    my $ok = eval {
+        my $parser = XML::Parser->new(Namespaces => 1, Handlers => {
+            Start => sub {
+                my ($expat, $name) = @_;
+                die "XML zu tief" if @stack >= 32;
+                my $namespace = $expat->namespace($name) // '';
+                push(@stack, [$name, $namespace]);
+                return if (@stack != 3 || $stack[0][0] ne 'root'
+                    || $stack[0][1] ne 'urn:schemas-upnp-org:device-1-0'
+                    || $stack[1][0] ne 'device' || $stack[1][1] ne $stack[0][1]);
+                return if (!(($upnp{$name} && $namespace eq $stack[0][1])
+                    || ($name eq 'X_SATIPCAP' && $namespace eq 'urn:ses-com:satip')));
+                die "Doppeltes XML-Feld" if exists($values{$name});
+                $field = $name;
+                $text = '';
+            },
+            Char => sub {
+                my (undef, $part) = @_;
+                return if (!defined($field));
+                die "XML-Feld zu lang" if length($text) + length($part) > 256;
+                $text .= $part;
+            },
+            End => sub {
+                if (defined($field) && @stack == 3) {
+                    $text =~ s/\A\s+|\s+\z//g;
+                    die "Ungueltiges XML-Feld" if $text =~ /[\x00-\x1f\x7f]/;
+                    $values{$field} = $text;
+                    undef($field);
+                }
+                pop(@stack);
+            },
+            ExternEnt => sub { die "Externe XML-Entitaet nicht erlaubt" },
+        });
+        $parser->parse($xml);
+        1;
+    };
+    return (undef, 'Ungueltige SAT>IP-XML-Beschreibung') if (!$ok);
+    return (undef, 'Beschreibung ist kein SAT>IP-Server')
+        if (($values{deviceType} // '') ne 'urn:ses-com:device:SatIPServer:1');
+    return (undef, 'SAT>IP-Servername fehlt') if (!defined($values{friendlyName}) || $values{friendlyName} eq '');
+    my ($tuners, $error) = FHEMCMS_SatCapabilities($values{X_SATIPCAP});
+    return (undef, $error) if (defined($error));
+    return ({
+        host => $host, port => 0 + $port, friendlyName => $values{friendlyName},
+        modelName => $values{modelName} // '', modelNumber => $values{modelNumber} // '',
+        serialNumber => $values{serialNumber} // '', satipCap => $values{X_SATIPCAP}, tuners => $tuners,
+    }, undef);
+}
+
+sub FHEMCMS_SatDescriptionFetch {
+    my ($url, $host, $callback) = @_;
+    return 'Ungueltiger SAT>IP-Callback' if (ref($callback) ne 'CODE');
+    my ($location, $error) = FHEMCMS_SatDescriptionLocation($url, $host);
+    return $error if (defined($error));
+    return 'Nicht-blockierende HTTP-Verbindungen sind nicht verfuegbar' if (!defined(&HttpUtils_Connect));
+    return 'SAT>IP-Erkennung ist mit globalem HTTP-Proxy nicht verfuegbar' if (($attr{global}{proxy} // '') ne '');
+    my $request = {
+        url => $url, timeout => 3, hideurl => 1, noConn2 => 1,
+        satHost => $host, satPort => $location->{port}, satCallback => $callback,
+        satRequest => "GET $location->{path} HTTP/1.0\r\nHost: $host:$location->{port}\r\n"
+            . "Accept: text/xml, application/xml\r\nAccept-Encoding: identity\r\nConnection: close\r\n\r\n",
+        satResponse => '', callback => \&FHEMCMS_SatDescriptionConnected,
+    };
+    my $connectError = HttpUtils_Connect($request);
+    return 'SAT>IP-Beschreibung konnte nicht abgerufen werden'
+        if (defined($connectError) && $connectError ne '');
+    return undef;
+}
+
+sub FHEMCMS_SatDescriptionFinish {
+    my ($request, $error, $data) = @_;
+    my $callback = delete($request->{satCallback});
+    return if (ref($callback) ne 'CODE');
+    RemoveInternalTimer($request);
+    HttpUtils_Close($request);
+    return $callback->(undef, $error) if (defined($error));
+    my ($device, $parseError) = FHEMCMS_SatDescriptionParse($data, $request->{satHost}, $request->{satPort});
+    return $callback->($device, $parseError);
+}
+
+sub FHEMCMS_SatDescriptionTimeout {
+    my ($request) = @_;
+    FHEMCMS_SatDescriptionFinish($request, 'SAT>IP-Beschreibung hat das Zeitlimit ueberschritten');
+    return;
+}
+
+sub FHEMCMS_SatDescriptionConnected {
+    my ($request, $error) = @_;
+    return if (ref($request->{satCallback}) ne 'CODE');
+    return FHEMCMS_SatDescriptionFinish($request, 'SAT>IP-Verbindung fehlgeschlagen')
+        if ((defined($error) && $error ne '') || !$request->{conn});
+    $request->{FD} = $request->{conn}->fileno();
+    $request->{conn}->blocking(0);
+    $request->{directWriteFn} = \&FHEMCMS_SatDescriptionWrite;
+    $selectlist{$request} = $request;
+    InternalTimer(Time::HiRes::time() + 3, 'FHEMCMS_SatDescriptionTimeout', $request, 0);
+    return;
+}
+
+sub FHEMCMS_SatDescriptionWrite {
+    my ($request) = @_;
+    my $written = syswrite($request->{conn}, $request->{satRequest});
+    return if (!defined($written) && ($!{EAGAIN} || $!{EWOULDBLOCK}));
+    return FHEMCMS_SatDescriptionFinish($request, 'SAT>IP-Anfrage konnte nicht gesendet werden')
+        if (!defined($written) || !$written);
+    substr($request->{satRequest}, 0, $written, '');
+    if ($request->{satRequest} eq '') {
+        delete($request->{directWriteFn});
+        $request->{directReadFn} = \&FHEMCMS_SatDescriptionRead;
+    }
+    return;
+}
+
+sub FHEMCMS_SatDescriptionHttpBody {
+    my ($response, $eof) = @_;
+    return ('error', 'SAT>IP-Antwort ist zu gross') if (length($response) > 81920);
+    if ($response !~ /\A(.*?)\r?\n\r?\n(.*)\z/s) {
+        return ('error', 'Ungueltiger SAT>IP-HTTP-Header') if ($eof || length($response) > 16384);
+        return ('pending');
+    }
+    my ($header, $body) = ($1, $2);
+    return ('error', 'Ungueltiger SAT>IP-HTTP-Header')
+        if (length($header) > 16384 || $header !~ /\AHTTP\/1\.[01] 200(?:[ \t][^\r\n]*)?\r?\n/i);
+    my (@length, @transfer, @encoding);
+    for my $line (split(/\r?\n/, $header)) {
+        if ($line =~ /\AContent-Length:/i) {
+            return ('error', 'Ungueltige SAT>IP-Laengenangabe')
+                if ($line !~ /\AContent-Length:[ \t]*([0-9]+)[ \t]*\z/i);
+            push(@length, $1);
+        }
+        push(@transfer, $1) if ($line =~ /\ATransfer-Encoding:[ \t]*(.*?)[ \t]*\z/i);
+        push(@encoding, $1) if ($line =~ /\AContent-Encoding:[ \t]*(.*?)[ \t]*\z/i);
+    }
+    return ('error', 'Ungueltige SAT>IP-HTTP-Kodierung')
+        if (@length > 1 || @transfer > 1 || @encoding > 1
+            || (@length && @transfer) || (@encoding && lc($encoding[0]) ne 'identity')
+            || (@transfer && lc($transfer[0]) ne 'chunked'));
+    if (@length) {
+        return ('error', 'SAT>IP-Beschreibung ist zu gross')
+            if (length($length[0]) > 5 || $length[0] > 65536);
+        return ('error', 'Unvollstaendige SAT>IP-Beschreibung') if ($eof && length($body) < $length[0]);
+        return ('pending') if (length($body) < $length[0]);
+        return ('done', substr($body, 0, $length[0]));
+    }
+    if (@transfer) {
+        my $decoded = '';
+        while (1) {
+            if ($body !~ s/\A([0-9a-fA-F]{1,6})(?:;[^\r\n]*)?\r\n//) {
+                return $eof ? ('error', 'Ungueltige SAT>IP-Chunk-Kodierung') : ('pending');
+            }
+            my $size = hex($1);
+            return ('error', 'SAT>IP-Beschreibung ist zu gross') if (length($decoded) + $size > 65536);
+            if (!$size) {
+                return ('done', $decoded) if ($body =~ /\A\r\n/ || $body =~ /\A[^\r\n]+(?:\r\n[^\r\n]+)*\r\n\r\n/);
+                return $eof ? ('error', 'Unvollstaendige SAT>IP-Chunk-Kodierung') : ('pending');
+            }
+            return $eof ? ('error', 'Unvollstaendige SAT>IP-Chunk-Kodierung') : ('pending')
+                if (length($body) < $size + 2);
+            $decoded .= substr($body, 0, $size, '');
+            return ('error', 'Ungueltige SAT>IP-Chunk-Kodierung') if (substr($body, 0, 2, '') ne "\r\n");
+        }
+    }
+    return ('error', 'SAT>IP-Beschreibung ist zu gross') if (length($body) > 65536);
+    return $eof ? ('done', $body) : ('pending');
+}
+
+sub FHEMCMS_SatDescriptionRead {
+    my ($request) = @_;
+    my $remaining = 81920 - length($request->{satResponse});
+    my $read = sysread($request->{conn}, my $bytes, $remaining < 16384 ? $remaining + 1 : 16384);
+    return if (!defined($read) && ($!{EAGAIN} || $!{EWOULDBLOCK}));
+    return FHEMCMS_SatDescriptionFinish($request, 'SAT>IP-Antwort konnte nicht gelesen werden') if (!defined($read));
+    $request->{satResponse} .= $bytes if ($read);
+    my ($status, $value) = FHEMCMS_SatDescriptionHttpBody($request->{satResponse}, !$read);
+    return if ($status eq 'pending');
+    return FHEMCMS_SatDescriptionFinish($request, $status eq 'error' ? $value : undef,
+        $status eq 'done' ? $value : undef);
+}
+
+sub FHEMCMS_SatDiscoveryResponse {
+    my ($response, $ip) = @_;
+    return (undef, 'Ungueltige SSDP-Antwort')
+        if (!defined($response) || ref($response) || length($response) > 8192
+            || $response !~ /\AHTTP\/1\.[01] 200(?:[ \t][^\r\n]*)?\r?\n/i);
+    my %headers;
+    for my $line (split(/\r?\n/, $response)) {
+        last if ($line eq '');
+        next if ($line !~ /\A([A-Za-z0-9-]+):[ \t]*(.*?)[ \t]*\z/);
+        my ($name, $value) = (lc($1), $2);
+        next if ($name ne 'st' && $name ne 'location');
+        return (undef, 'Mehrdeutige SSDP-Antwort') if (exists($headers{$name}));
+        $headers{$name} = $value;
+    }
+    return (undef, 'SSDP-Antwort gehoert nicht zu einem SAT>IP-Server')
+        if (lc($headers{st} // '') ne 'urn:ses-com:device:satipserver:1');
+    my $url = $headers{location};
+    my ($location, $error) = FHEMCMS_SatDescriptionLocation($url, $ip);
+    return (undef, $error) if (defined($error));
+    return ({host => $ip, port => $location->{port}, location => $url}, undef);
+}
+
+sub FHEMCMS_SatDiscoverySearch {
+    my $socket = IO::Socket::INET->new(Proto => 'udp', LocalAddr => '0.0.0.0', LocalPort => 0);
+    return (undef, "SSDP-Socket konnte nicht geoeffnet werden: $!") if (!$socket);
+    my $destination = Socket::sockaddr_in(1900, inet_aton('239.255.255.250'));
+    my $request = "M-SEARCH * HTTP/1.1\r\nHOST: 239.255.255.250:1900\r\n"
+        . "MAN: \"ssdp:discover\"\r\nMX: 2\r\nST: urn:ses-com:device:SatIPServer:1\r\n\r\n";
+    if (!$socket->send($request, 0, $destination)) {
+        my $error = "SSDP-Suche konnte nicht gesendet werden: $!";
+        close($socket);
+        return (undef, $error);
+    }
+    my $select = IO::Select->new($socket);
+    my $deadline = Time::HiRes::time() + 2;
+    my (@devices, %seen);
+    for (1 .. 256) {
+        my $remaining = $deadline - Time::HiRes::time();
+        last if ($remaining <= 0 || !$select->can_read($remaining));
+        my $peer = $socket->recv(my $response, 8193);
+        if (!defined($peer)) {
+            next if ($!{EINTR});
+            my $error = "SSDP-Antwort konnte nicht gelesen werden: $!";
+            close($socket);
+            return (undef, $error);
+        }
+        my (undef, $address) = Socket::sockaddr_in($peer);
+        my ($device) = FHEMCMS_SatDiscoveryResponse($response, inet_ntoa($address));
+        next if (!$device || $seen{$device->{location}}++);
+        push(@devices, $device);
+        last if (@devices >= 64);
+    }
+    close($socket);
+    return (\@devices, undef);
+}
+
+sub FHEMCMS_SatDiscoveryWorker {
+    my ($argument) = @_;
+    my $request = eval { JSON::PP->new->utf8->decode(decode_base64($argument // '')) };
+    return '' if ($@ || ref($request) ne 'HASH' || !FHEMCMS_ValidName($request->{cms})
+        || ($request->{token} // '') !~ /\A[0-9a-f]{64}\z/);
+    my ($devices, $error) = FHEMCMS_SatDiscoverySearch();
+    return encode_base64(JSON::PP->new->utf8->encode({
+        cms => $request->{cms}, token => $request->{token},
+        (defined($error) ? (error => $error) : (candidates => $devices)),
+    }), '');
+}
+
+sub FHEMCMS_SatDiscoveryFail {
+    my ($cms, $token, $error) = @_;
+    my $job = $FHEMCMS_SAT_DISCOVERY_JOBS{$cms};
+    return if (!$job || ($job->{token} // '') ne $token || ($job->{status} // '') ne 'running');
+    $job->{status} = 'error';
+    $job->{error} = $error;
+    delete($job->{worker});
+    Log3($cms, 2, "FHEMCMS ($cms): SAT>IP-Erkennung fehlgeschlagen: $error");
+    return;
+}
+
+sub FHEMCMS_SatDiscoveryAbort {
+    my ($argument) = @_;
+    my $request = eval { JSON::PP->new->utf8->decode(decode_base64($argument // '')) };
+    return if ($@ || ref($request) ne 'HASH' || !FHEMCMS_ValidName($request->{cms})
+        || ($request->{token} // '') !~ /\A[0-9a-f]{64}\z/);
+    FHEMCMS_SatDiscoveryFail($request->{cms}, $request->{token}, 'SSDP-Suche hat das Zeitlimit ueberschritten');
+    return;
+}
+
+sub FHEMCMS_SatDiscoveryDone {
+    my ($encoded) = @_;
+    my $result = eval { JSON::PP->new->utf8->decode(decode_base64($encoded // '')) };
+    return if ($@ || ref($result) ne 'HASH' || !FHEMCMS_ValidName($result->{cms})
+        || ($result->{token} // '') !~ /\A[0-9a-f]{64}\z/);
+    my ($cms, $token) = @{$result}{qw(cms token)};
+    my $job = $FHEMCMS_SAT_DISCOVERY_JOBS{$cms};
+    return if (!$job || ($job->{token} // '') ne $token || ($job->{status} // '') ne 'running');
+    delete($job->{worker});
+    return FHEMCMS_SatDiscoveryFail($cms, $token, 'SSDP-Suche fehlgeschlagen')
+        if (defined($result->{error}) || ref($result->{candidates}) ne 'ARRAY'
+            || @{$result->{candidates}} > 64);
+    $job->{queue} = $result->{candidates};
+    FHEMCMS_SatDiscoveryNext($cms, $token);
+    return;
+}
+
+sub FHEMCMS_SatDiscoveryNext {
+    my ($cms, $token) = @_;
+    my $job = $FHEMCMS_SAT_DISCOVERY_JOBS{$cms};
+    return if (!$job || ($job->{token} // '') ne $token || ($job->{status} // '') ne 'running');
+    if (!@{$job->{queue}}) {
+        delete($job->{queue});
+        $job->{status} = 'done';
+        return;
+    }
+    my $candidate = shift(@{$job->{queue}});
+    if (ref($candidate) ne 'HASH') {
+        push(@{$job->{warnings}}, 'Ungueltige SSDP-Antwort');
+        return FHEMCMS_SatDiscoveryNext($cms, $token);
+    }
+    my $error = FHEMCMS_SatDescriptionFetch($candidate->{location}, $candidate->{host}, sub {
+        my ($device, $fetchError) = @_;
+        my $current = $FHEMCMS_SAT_DISCOVERY_JOBS{$cms};
+        return if (!$current || ($current->{token} // '') ne $token || ($current->{status} // '') ne 'running');
+        if (defined($fetchError)) {
+            push(@{$current->{warnings}}, 'Ein SAT>IP-Geraet konnte nicht geprueft werden: ' . $fetchError);
+        } else {
+            push(@{$current->{devices}}, $device);
+        }
+        FHEMCMS_SatDiscoveryNext($cms, $token);
+    });
+    if (defined($error)) {
+        push(@{$job->{warnings}}, 'Ein SAT>IP-Geraet konnte nicht geprueft werden: ' . $error);
+        FHEMCMS_SatDiscoveryNext($cms, $token);
+    }
+    return;
+}
+
+sub FHEMCMS_SatDiscoveryStart {
+    my ($cms, $host) = @_;
+    return 'Ungueltiges CMS-Device' if (!FHEMCMS_ValidName($cms)
+        || ref($defs{$cms}) ne 'HASH' || ($defs{$cms}{TYPE} // '') ne 'FHEMCMS');
+    return 'Nicht-blockierende HTTP-Verbindungen sind nicht verfuegbar' if (!defined(&HttpUtils_Connect));
+    return 'SAT>IP-Erkennung ist mit globalem HTTP-Proxy nicht verfuegbar' if (($attr{global}{proxy} // '') ne '');
+    for my $name (keys %FHEMCMS_SAT_DISCOVERY_JOBS) {
+        my $old = $FHEMCMS_SAT_DISCOVERY_JOBS{$name};
+        if (($old->{status} // '') eq 'running' && Time::HiRes::time() - $old->{started} > 210) {
+            BlockingKill($old->{worker}) if ($old->{worker});
+            FHEMCMS_SatDiscoveryFail($name, $old->{token}, 'SAT>IP-Erkennung hat das Zeitlimit ueberschritten');
+        }
+        next if (Time::HiRes::time() - $old->{started} <= 600);
+        delete($FHEMCMS_SAT_DISCOVERY_JOBS{$name});
+    }
+    return 'SAT>IP-Erkennung laeuft bereits'
+        if (ref($FHEMCMS_SAT_DISCOVERY_JOBS{$cms}) eq 'HASH'
+            && ($FHEMCMS_SAT_DISCOVERY_JOBS{$cms}{status} // '') eq 'running');
+    return 'Ungueltige private IPv4-Adresse'
+        if (defined($host) && (!FHEMCMS_NetworkProbePrivateIp($host) || ref($host)));
+    return 'Asynchrone SSDP-Suche ist nicht verfuegbar' if (!defined($host) && !defined(&BlockingCall));
+    return 'Zu viele SAT>IP-Erkennungsauftraege'
+        if (!exists($FHEMCMS_SAT_DISCOVERY_JOBS{$cms}) && keys(%FHEMCMS_SAT_DISCOVERY_JOBS) >= 16);
+    my $token = sha256_hex(join("\0", $cms, $$, ++$FHEMCMS_SAT_DISCOVERY_SEQUENCE, Time::HiRes::time()));
+    my $job = {token => $token, status => 'running', started => Time::HiRes::time(), devices => [], warnings => []};
+    $FHEMCMS_SAT_DISCOVERY_JOBS{$cms} = $job;
+    if (defined($host)) {
+        $job->{queue} = [map { {host => $host, location => "http://$host:$_/description.xml"} } (80, 81)];
+        FHEMCMS_SatDiscoveryNext($cms, $token);
+        return undef;
+    }
+    my $argument = encode_base64(JSON::PP->new->utf8->encode({cms => $cms, token => $token}), '');
+    my $worker = eval {
+        BlockingCall('FHEMCMS_SatDiscoveryWorker', $argument,
+            'FHEMCMS_SatDiscoveryDone', 5, 'FHEMCMS_SatDiscoveryAbort', $argument);
+    };
+    if ($@ || ref($worker) ne 'HASH' || !defined($worker->{pid}) || $worker->{pid} !~ /\A-?[0-9]+\z/) {
+        FHEMCMS_SatDiscoveryFail($cms, $token, 'SSDP-Suche konnte nicht gestartet werden');
+        return 'SSDP-Suche konnte nicht gestartet werden';
+    }
+    $job->{worker} = $worker if (($job->{status} // '') eq 'running');
+    return undef;
+}
+
+sub FHEMCMS_SatDiscoveryEndpoint {
+    my ($path) = @_;
+    my ($rawPath) = defined($path) && !ref($path) ? split(/\?/, $path, 2) : ('');
+    my ($method) = split(/\s+/, $FW_httpheader[0] // '');
+    my $cms = $FW_webArgs{cms};
+    my $operation = $FW_webArgs{op} // '';
+    my $result;
+    if ($rawPath ne '/fhemcms-sat-discover' || !FHEMCMS_ValidName($cms)
+        || ref($defs{$cms}) ne 'HASH' || ($defs{$cms}{TYPE} // '') ne 'FHEMCMS'
+        || !Authorized($FW_chash, 'cmd', 'get') || !Authorized($FW_chash, 'devicename', $cms)) {
+        $result = {error => 'Zugriff verweigert oder ungueltiger SAT>IP-Pfad'};
+    } elsif ($method eq 'POST' && $operation eq 'start') {
+        my $expected = $defs{$FW_wname}{CSRFTOKEN};
+        my $csrfDisabled = ($attr{$FW_wname}{csrfToken} // '') eq 'none';
+        if (!Authorized($FW_chash, 'cmd', 'set') || (!$csrfDisabled
+            && (!defined($expected) || $expected eq '' || ($FW_webArgs{fwcsrf} // '') ne $expected))) {
+            $result = {error => 'POST mit gueltigem FHEMWEB-CSRF-Token und set-Berechtigung erforderlich'};
+        } else {
+            my $error = FHEMCMS_SatDiscoveryStart($cms, $FW_webArgs{host});
+            $result = defined($error) ? {error => $error} : {status => $FHEMCMS_SAT_DISCOVERY_JOBS{$cms}{status}};
+        }
+    } elsif ($method eq 'GET' && $operation eq 'status') {
+        my $job = $FHEMCMS_SAT_DISCOVERY_JOBS{$cms};
+        if ($job && ($job->{status} // '') eq 'running'
+            && Time::HiRes::time() - $job->{started} > 210) {
+            BlockingKill($job->{worker}) if ($job->{worker});
+            FHEMCMS_SatDiscoveryFail($cms, $job->{token}, 'SAT>IP-Erkennung hat das Zeitlimit ueberschritten');
+        }
+        $result = $job ? {map { $_ => $job->{$_} } grep { exists($job->{$_}) } qw(status devices warnings error)}
+            : {status => 'idle', devices => [], warnings => []};
+    } else {
+        $result = {error => 'Ungueltige SAT>IP-Aktion'};
+    }
+    return ('application/json; charset=utf-8', JSON::PP->new->utf8->canonical->encode($result));
+}
 
 sub FHEMCMS_SatStreamSource {
     my ($name, $mode, $channel) = @_;
@@ -74,6 +558,10 @@ sub FHEMCMS_SatStreamEndpoint {
     return $reject->() if (defined($configError) || ref($config->{live}{pages}) ne 'ARRAY');
     my ($widget) = grep { $_->{id} eq $widgetId && $_->{type} eq 'sat-receiver' }
         map { @{$_->{widgets}} } @{$config->{live}{pages}};
+    if ($widget && ($widget->{sourceType} // 'enigma2') eq 'satip') {
+        Log3($cms, 3, 'FHEMCMS: SAT>IP-Streaming ist noch nicht verfuegbar');
+        return $reject->();
+    }
     return $reject->() if (!$widget || !Authorized($FW_chash, 'devicename', $widget->{device}));
     my $source = FHEMCMS_SatStreamSource($widget->{device}, $widget->{streamMode}, $channel);
     return $reject->() if (!$source || !defined(&BlockingCall));

@@ -122,6 +122,7 @@ export function supportsWidgetType(type) {
 }
 
 function contentDevicesOf(widget) {
+  if (widget.type === 'sat-receiver' && widget.sourceType === 'satip') return [];
   if (widget.type === 'thermostat') return thermostatDevices(widget);
   if (widget.type === 'fhem-table') {
     return [...new Set((widget.rows || []).map((row) => row.device).filter(isValidName))];

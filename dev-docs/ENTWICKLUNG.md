@@ -6,6 +6,93 @@ Die bekannten, nach Abhängigkeiten geordneten Umsetzungsstories stehen in der [
 Die Bestandsaufnahme und Gruppierung der Widget-Konfigurationsdialoge steht in
 [WIDGET_DIALOGS.md](./WIDGET_DIALOGS.md) (Refs #165).
 
+## SAT>IP-Erweiterung: Anforderungen
+
+Die beauftragten Anforderungen und Freigabeschritte für die SAT-Receiver-Erweiterung
+stehen in [SAT-RECEIVER-SATIP-SPEC.md](./SAT-RECEIVER-SATIP-SPEC.md).
+Die Spezifikation beschreibt den Zielzustand, nicht bereits implementierte Funktionen.
+Geräte- und Sendersuche werden im Widgetdialog bedient. Für SAT>IP ist kein
+eigenes FHEM-Device nötig; das FHEMCMS-Backend auf dem FHEM-Server übernimmt
+die Kommunikation. Enigma2 bleibt über sein FHEM-Device angebunden.
+Satellitenpositionen sollen anhand empfangener SI-Daten nachgewiesen und
+andernfalls als unbekannt angezeigt werden; ein Signal allein bestätigt die
+Zuordnung nicht. Schritt 1 beschränkt den Suchlauf zunächst auf DVB-S/S2;
+DVB-C/T wird erkannt, aber ein entsprechender Suchlauf ausdrücklich als nicht
+unterstützt ausgewiesen. Frequenzlisten und Empfangsparameter dafür sind offen.
+Erster lokaler Backend-Baustein (Refs #402): `POST /fhemcms-sat-discover`
+startet nach CMS-Berechtigungs- und CSRF-Prüfung einen asynchronen Auftrag;
+`GET` fragt dessen Status ab (`cms`, `op=start|status`, optional `host`).
+Die SSDP-Suche läuft zwei Sekunden im `BlockingCall`-Worker; Gerätebeschreibungen
+werden nacheinander über `HttpUtils_Connect` nicht blockierend mit begrenzten
+Lesevorgängen ohne Redirects abgerufen. Stefan hat diese Abweichung von der
+ursprünglichen `HttpUtils_NonblockingGet`-Vorgabe freigegeben, weil dort kein
+hartes Empfangslimit verfügbar ist. Bei manueller
+IPv4-Eingabe werden `/description.xml` an Port 80 und 81 geprüft. Beschreibungs-
+URLs müssen die private IPv4-Adresse des SSDP-Absenders verwenden.
+Der XML-Parser weist DTDs und externe Entitäten ab, beschränkt die Auswertung
+auf 64 KiB und prüft Namespaces sowie Tunerangaben. Dafür muss `XML::Parser`
+auf dem FHEM-Server vorhanden sein; andernfalls meldet die Erkennung einen
+Fehler. HTTP-Antworten sind inklusive Header und Chunk-Overhead auf 80 KiB
+und die XML-Daten auf 64 KiB begrenzt. Die lokale SSDP-Probe fand den EyeTV
+Netstream 4Sat, dessen echte Beschreibung isoliert erfolgreich ausgewertet
+wurde. FHEM-Integration und vollständige Discovery sind nicht geprüft;
+eine separate automatische Probe und SAT>IP-Streaming fehlen weiterhin.
+Ein isoliert getesteter Baustein validiert Satellitenparameter und PIDs und
+erzeugt daraus RTSP-Adresse und ffmpeg-Argumentliste für TV beziehungsweise
+Radio. Er startet noch keinen Prozess und ist nicht an den Proxy angeschlossen.
+Der Konfigurationsvalidator unterscheidet nun SAT>IP ohne FHEM-Device von
+explizitem und bisherigem Enigma2. SAT>IP-Adressen müssen private IPv4-Adressen
+sein; Tunerangaben und Medienmodus werden geprüft. SAT>IP-Streams werden bis
+zur vollständigen Proxy-Integration ausdrücklich abgewiesen und protokolliert.
+Der Widgetdialog enthält eine als unvollständig gekennzeichnete Testoberfläche
+für die SSDP- und manuelle IPv4-Erkennung. Ergebnisse zeigen Namen, Adresse und
+Tuner und können als SAT>IP-Quelle in den Entwurf übernommen werden. Ein als
+SAT>IP konfiguriertes Widget fordert keine FHEM-Devices an. Der Browser fragt den
+asynchronen Status ab und bricht seine Abfrage beim Schließen des Dialogs ab;
+ein bereits gestarteter Backendauftrag läuft bis zu seinem Abschluss weiter.
+Diese Oberfläche und ihr Clienttransport sind mit Mocks geprüft, nicht mit
+einer laufenden FHEM-Instanz. Enigma2-Auswahl und -Speicherung bleiben bestehen.
+Ein weiterer isolierter Baustein setzt MPEG-TS-Sektionen zusammen und prüft
+PAT, PMT, SDT und NIT einschließlich CRC. Er verwirft verschlüsselte Sender und
+bestätigt eine Satellitenposition nur anhand passender Transport- und
+Netzwerkkennungen. Nicht ausdrücklich als UTF-8 gekennzeichnete Nicht-ASCII-
+Sendernamen werden noch nicht übernommen. Der Baustein ist mit synthetischen
+Daten getestet. Ein separater, im BlockingCall-Worker vorgesehener RTSP/RTP-
+Baustein prüft SETUP, PLAY und TEARDOWN sowie die empfangenen SI-Daten; ein
+simulierter SAT>IP-Server bestätigt den Ablauf einschließlich Tunerfreigabe.
+NIT-Deskriptoren liefern getestete Transponderparameter. Der EyeTV beantwortete seine
+Gerätebeschreibung, setzte aber RTSP-Verbindungen an Port 554 bei SETUP und
+OPTIONS zurück. Die Ursache ist nicht geklärt; ein echter Suchlauf wurde nicht
+bestätigt.
+Die isolierte Suchlaufplanung verwendet als Referenzen Astra 11494 H,
+DVB-S2/8PSK, 22000 und Hotbird 11054 H, DVB-S/QPSK, 27500; sie ergänzt aus
+bestätigter NIT gelesene Transponder und vermeidet Duplikate. Quellen für die
+Referenzparameter: [Astra](https://en.satexpat.com/tp/19.2e/11494H) und
+[Hotbird](https://en.satexpat.com/tp/13.0e/11054H), abgerufen am 24.12.2026.
+Die BlockingCall-Steuerung startet jeweils nur einen
+Transponder-Worker, sammelt Teilfehler und unterstützt kooperativen Abbruch:
+Der Worker erkennt das Abbruchsignal und schließt eine bestehende RTSP-Sitzung
+mit TEARDOWN. Wartende BlockingCalls benötigen keine Tunerfreigabe. Der Endpunkt
+`/fhemcms-sat-scan` prüft CMS-Berechtigungen und bei Änderungen den CSRF-Token.
+Das Netzwerkziel stammt ausschließlich aus der gespeicherten Widgetquelle.
+Nach dem Speichern des Receivers kann im erneut geöffneten Dialog ein
+DVB-S/S2-Suchlauf für Astra und/oder Hotbird gestartet und abgebrochen werden.
+Der Dialog zeigt Fortschritt, Fehler und Anzahl der gefundenen FTA-Sender; zum
+Übernehmen der Ergebnisreferenz ist anschließend Speichern erforderlich.
+
+Abweichend vom ursprünglichen öffentlichen Dateipfad legt der aktuelle
+Teststand unveränderliche Senderstände privat unter
+`fhem-cms-data/<CMS-Device>/sat-channels-<widgetId>-<scanRef>.json` ab.
+Stefan hat diese private, versionierte Speicherung für den Teststand freigegeben.
+Dies verhindert, dass ein Scan im Entwurf bereits veröffentlichte Senderlisten
+überschreibt; `satipScan` verweist auf den gewünschten Stand. Nicht übernommene
+und ältere Stände werden derzeit nicht automatisch bereinigt, insbesondere
+weil Live-, Entwurfs-, Backup- und Wizard-Rollback-Referenzen berücksichtigt
+werden müssen. Bereinigung beim Widget-Löschen ist noch offen. Der komplette
+Ablauf einschließlich Abbruch ist bislang nur mit simulierten Servern und
+Browser-Fixtures geprüft; ein FHEM-Gerätetest steht aus. Die Wiedergabe und
+die separate automatische Satellitenprobe sind noch nicht implementiert.
+
 ## Network-Map: erster Testscan (Refs #365, #367, #371)
 
 ### Leerer Inventarzustand und FRITZ!Box-Hinweis (lokal, Refs #383)

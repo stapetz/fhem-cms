@@ -33,6 +33,7 @@ require File::Spec->catfile(File::Basename::dirname(File::Spec->rel2abs(__FILE__
 require File::Spec->catfile(File::Basename::dirname(File::Spec->rel2abs(__FILE__)), 'lib', 'FHEMCMS', 'FUIPImport.pm');
 require File::Spec->catfile(File::Basename::dirname(File::Spec->rel2abs(__FILE__)), 'lib', 'FHEMCMS', 'WidgetTree.pm');
 require File::Spec->catfile(File::Basename::dirname(File::Spec->rel2abs(__FILE__)), 'lib', 'FHEMCMS', 'SatStream.pm');
+require File::Spec->catfile(File::Basename::dirname(File::Spec->rel2abs(__FILE__)), 'lib', 'FHEMCMS', 'SatScanJobs.pm');
 
 our $FHEMCMS_VERSION = '1.57.4-dev';
 our ($readingFnAttributes, $FW_ME);
@@ -70,6 +71,8 @@ sub FHEMCMS_Initialize {
     $data{FWEXT}{'/fhemcms-images'}{FUNC} = 'FHEMCMS_AssetImage';
     $data{FWEXT}{'/fhemcms-admin'}{FUNC} = 'FHEMCMS_AdminEndpoint';
     $data{FWEXT}{'/fhemcms-sat-stream'}{FUNC} = 'FHEMCMS_SatStreamEndpoint';
+    $data{FWEXT}{'/fhemcms-sat-discover'}{FUNC} = 'FHEMCMS_SatDiscoveryEndpoint';
+    $data{FWEXT}{'/fhemcms-sat-scan'}{FUNC} = 'FHEMCMS_SatScanEndpoint';
 }
 
 sub FHEMCMS_Attr {
@@ -127,6 +130,13 @@ sub FHEMCMS_Undef {
     FHEMCMS_NetworkScanCancel($hash);
     FHEMCMS_NetworkOuiCancel($hash);
     FHEMCMS_ServiceIconCancel($hash);
+    my $satDiscovery = delete($main::FHEMCMS_SAT_DISCOVERY_JOBS{$hash->{NAME} // ''});
+    BlockingKill($satDiscovery->{worker}) if ($satDiscovery && $satDiscovery->{worker});
+    my $satScan = $main::FHEMCMS_SAT_SCAN_JOBS{$hash->{NAME} // ''};
+    if ($satScan && ($satScan->{status} // '') eq 'running') {
+        my $error = FHEMCMS_SatScanCancel($hash->{NAME});
+        Log3($hash->{NAME}, 2, "FHEMCMS: $error") if (defined($error));
+    }
     for my $id (keys %main::FHEMCMS_SAT_STREAMS) {
         FHEMCMS_SatStreamClose($id) if (($main::FHEMCMS_SAT_STREAMS{$id}{cms} // '') eq ($hash->{NAME} // ''));
     }
@@ -1265,11 +1275,36 @@ sub FHEMCMS_ValidateConfig {
             if ($widget->{type} eq 'fhem-container') {
                 $err = $widgetExact->($widget, 'Widget', ['id', 'type', 'grid'], ['title', 'showTitle']);
             } elsif ($widget->{type} eq 'sat-receiver') {
-                $err = $widgetExact->($widget, 'Widget', ['id', 'type', 'device', 'grid'], ['title', 'showTitle', 'streamMode']);
-                return 'Ungueltiges Receiver-Device' if (!$isName->($widget->{device}));
-                return 'Ungueltiger Receiver-Streammodus' if (exists($widget->{streamMode})
-                    && (!defined($widget->{streamMode}) || ref($widget->{streamMode})
-                        || $widget->{streamMode} !~ /\A(?:transcoded|original)\z/));
+                return 'Ungueltiger Receiver-Quellentyp'
+                    if (exists($widget->{sourceType}) && (!defined($widget->{sourceType}) || ref($widget->{sourceType})
+                        || $widget->{sourceType} !~ /\A(?:enigma2|satip)\z/));
+                my $satip = ($widget->{sourceType} // 'enigma2') eq 'satip';
+                $err = $widgetExact->($widget, 'Widget',
+                    $satip ? ['id', 'type', 'grid', 'sourceType', 'satipHost', 'satipName', 'satipCap']
+                        : ['id', 'type', 'device', 'grid'],
+                    $satip ? ['title', 'showTitle', 'mediaMode', 'satipScan']
+                        : ['title', 'showTitle', 'streamMode', 'sourceType', 'mediaMode']);
+                return $err if ($err);
+                if ($satip) {
+                    return 'Ungueltige SAT>IP-Adresse' if (!FHEMCMS_NetworkProbePrivateIp($widget->{satipHost}));
+                    return 'Ungueltiger SAT>IP-Name'
+                        if (!defined($widget->{satipName}) || ref($widget->{satipName})
+                            || length($widget->{satipName}) < 1 || length($widget->{satipName}) > 256
+                            || $widget->{satipName} =~ /[\x00-\x1f\x7f]/);
+                    my (undef, $capError) = FHEMCMS_SatCapabilities($widget->{satipCap});
+                    return $capError if (defined($capError));
+                    return 'Ungueltige SAT>IP-Suchlaufkennung' if (exists($widget->{satipScan})
+                        && (!defined($widget->{satipScan}) || ref($widget->{satipScan})
+                            || $widget->{satipScan} !~ /\A[0-9a-f]{64}\z/));
+                } else {
+                    return 'Ungueltiges Receiver-Device' if (!$isName->($widget->{device}));
+                    return 'Ungueltiger Receiver-Streammodus' if (exists($widget->{streamMode})
+                        && (!defined($widget->{streamMode}) || ref($widget->{streamMode})
+                            || $widget->{streamMode} !~ /\A(?:transcoded|original)\z/));
+                }
+                return 'Ungueltiger Receiver-Medienmodus' if (exists($widget->{mediaMode})
+                    && (!defined($widget->{mediaMode}) || ref($widget->{mediaMode})
+                        || $widget->{mediaMode} !~ /\A(?:tv|radio)\z/));
             } elsif ($widget->{type} eq 'network-map') {
                 $err = $widgetExact->($widget, 'Widget', ['id', 'type', 'grid'],
                     ['title', 'showTitle', 'subnet', 'routerDevice', 'routerRefreshMinutes', 'primaryDevice']);
@@ -1549,6 +1584,7 @@ sub FHEMCMS_ValidateConfig {
                 && $widget->{type} ne 'fhem-graph'
                 && $widget->{type} ne 'fhem-container'
                 && $widget->{type} ne 'network-map'
+                && $widget->{type} ne 'sat-receiver'
                 && !($widget->{type} eq 'fhem-solarflow' && !exists($widget->{device}))) {
                 return 'Ungueltiger Wert fuer device' if (!$isName->($widget->{device}));
             }

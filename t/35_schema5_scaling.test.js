@@ -566,6 +566,8 @@ for (const [name, fixtures] of [
     [['71_device_first.html', 23]]],
   ['All widget configuration dialogs show previews without writes',
     [['134_dialog_previews.html', 330], ['134_dialog_previews.html?width=390', 330]]],
+  ['SAT>IP discovery works in the receiver dialog without device commands',
+    [['169_satip_discovery.html', 10], ['169_satip_discovery.html?width=390', 10]]],
   ['Combined light widget validates offers and preserves live controls',
     [['135_light_widget.html', 25], ['135_light_widget.html?width=390', 25]]],
   ['Cover card presents validated live data', [['160_cover_card.html', 5], ['160_cover_card.html?width=390', 5]]],
@@ -2084,6 +2086,7 @@ for (const [name, fixtures] of [
             await command('Emulation.setTouchEmulationEnabled', {enabled:true});
           }
           : fixture.startsWith('114_widget_previews.html') || fixture.startsWith('134_dialog_previews.html')
+            || fixture.startsWith('169_satip_discovery.html')
             || fixture.startsWith('159_gauge.html')
             || fixture.startsWith('135_light_widget.html') || fixture.startsWith('160_cover_card.html')
           ? command => command('Emulation.setDeviceMetricsOverride', {

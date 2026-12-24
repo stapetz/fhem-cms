@@ -1,0 +1,99 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SAT&gt;IP-Geräteerkennung</title>
+<pre id="result">RUNNING</pre>
+<script>
+window.fixtureErrors = [];
+window.addEventListener('error', event => window.fixtureErrors.push(event.message));
+window.addEventListener('unhandledrejection', event => window.fixtureErrors.push(String(event.reason)));
+const originalConsoleError = console.error;
+console.error = (...args) => { window.fixtureErrors.push(args.map(String).join(' ')); originalConsoleError(...args); };
+</script>
+<script type="module">
+import '../www/fhem-cms/components/cms-sat-receiver.js';
+import { devicesOf } from '../www/fhem-cms/js/widget-factory.js';
+
+let checks = 0;
+const check = (condition, message) => { if (!condition) throw new Error(message); checks++; };
+const until = async predicate => {
+  for (let i = 0; i < 1000; i++) {
+    if (predicate()) return;
+    await new Promise(resolve => setTimeout(resolve, 10));
+  }
+  throw new Error('Zeitüberschreitung');
+};
+const device = {host:'192.168.178.23', port:81, friendlyName:'EyeTV Netstream',
+  satipCap:'DVBS2-4', tuners:[{type:'DVBS2', count:4}]};
+const calls = [];
+const scanCalls = [];
+const scanResult = {scanRef:'a'.repeat(64), scannedAt:'2026-12-24T12:00:00Z', tvCount:2, radioCount:1};
+const widget = document.createElement('cms-sat-receiver');
+widget.config = {id:'sat1', type:'sat-receiver', device:'Receiver',
+  grid:{col:1,row:2,w:8,h:7}};
+widget.services = {
+  satDiscoveryAction:async (op, host) => {
+    calls.push({op, host});
+    return op === 'start' ? {status:'running'} : {status:'done', devices:[device], warnings:[]};
+  },
+  satScanAction:async (op, widgetId, positions) => {
+    scanCalls.push({op, widgetId, positions});
+    return op === 'start' ? {status:'running', job:'b'.repeat(64)}
+      : {status:'done', result:scanResult, warnings:['Ein Transponder ohne Signal']};
+  },
+  saveWidget:async () => { throw new Error('Unexpected save'); },
+  deleteWidget:async () => { throw new Error('Unexpected delete'); },
+  setCommand:async () => { throw new Error('Unexpected device command'); },
+};
+document.body.append(widget);
+try {
+  await widget.openConfig();
+  const root = widget.shadowRoot;
+  root.querySelectorAll('details')[2].open = true;
+  const buttons = [...root.querySelectorAll('button')];
+  buttons.find(button => button.textContent.trim() === 'Netzwerk durchsuchen').click();
+  await until(() => root.querySelector('.discovery-list').textContent.includes('EyeTV Netstream'));
+  check(calls.length === 2 && calls[0].op === 'start' && calls[0].host === undefined, 'SSDP');
+  check(root.querySelector('.discovery-list').textContent.includes('DVBS2: 4'), 'Tuner');
+  const host = root.querySelector('[name=satipHost]');
+  host.value = '192.168.178.23';
+  host.dispatchEvent(new Event('input', {bubbles:true}));
+  await widget.updateComplete;
+  buttons.find(button => button.textContent.trim() === 'Adresse prüfen').click();
+  await until(() => calls.length === 4 && !widget.discoveryBusy);
+  check(calls[2].host === '192.168.178.23', 'Manuelle IPv4');
+  check(widget.collectWidget().device === 'Receiver', 'Enigma2 bleibt erhalten');
+  root.querySelector('.discovery-list button').click();
+  await widget.updateComplete;
+  const selected = widget.collectWidget();
+  check(selected.sourceType === 'satip' && selected.satipHost === device.host
+    && selected.satipName === device.friendlyName && selected.satipCap === device.satipCap,
+  'SAT>IP-Quelle wird übernommen');
+  check(!('device' in selected) && !('streamMode' in selected), 'Enigma2-Felder werden entfernt');
+  check(devicesOf(selected).length === 0, 'SAT>IP benötigt kein FHEM-Device');
+  widget.config = selected;
+  root.querySelector('[data-dialog]').close();
+  await widget.openConfig();
+  check(root.textContent.includes('Gewählter SAT>IP-Receiver') && widget.collectWidget().satipHost === device.host,
+    'Gespeicherte SAT>IP-Auswahl bleibt beim erneuten Öffnen erhalten');
+  check(root.textContent.includes('noch nicht verfügbar'), 'Unfertige Funktion erklärt');
+  const startScan = [...root.querySelectorAll('button')].find(button => button.textContent.trim() === 'Sendersuchlauf starten');
+  check(startScan && !startScan.disabled, 'Suchlauf für gespeicherten Receiver verfügbar');
+  startScan.click();
+  await until(() => !widget.scanBusy);
+  await widget.updateComplete;
+  check(scanCalls.length === 2 && scanCalls[0].op === 'start' && scanCalls[0].widgetId === 'sat1'
+    && scanCalls[0].positions[0] === 192 && scanCalls[1].op === 'status', 'Suchlauf gestartet und abgefragt');
+  check(root.textContent.includes('2 TV- und 1 Radiosender'), 'Suchergebnis angezeigt');
+  check(widget.collectWidget().satipScan === scanResult.scanRef, 'Ergebnisreferenz wird beim Speichern übernommen');
+  check(root.textContent.includes('Bitte Widget speichern'), 'Hinweis auf Speicherung des Ergebnisses');
+  check(root.textContent.includes('Ein Transponder ohne Signal'), 'Teilprobleme bleiben nach Suchlauf sichtbar');
+  root.querySelector('[data-dialog]').close();
+  check(window.fixtureErrors.length === 0, `Browserfehler: ${window.fixtureErrors.join('; ')}`);
+  document.querySelector('#result').textContent = JSON.stringify({checks});
+  document.querySelector('#result').dataset.result = 'pass';
+} catch (error) {
+  document.querySelector('#result').textContent = `FAIL: ${error.message}`;
+  document.querySelector('#result').dataset.result = 'fail';
+}
+</script>

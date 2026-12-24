@@ -1,6 +1,6 @@
 import { LitElement, css, html, unsafeCSS } from '../js/fcui-runtime.js';
 import { isValidName } from '../js/fhem-client.js';
-import { createSatStreamLoader, receiverChannels, receiverCommands } from '../js/sat-receiver.js';
+import { createSatStreamLoader, discoverSatDevices, receiverChannels, receiverCommands } from '../js/sat-receiver.js';
 import { openDevicePicker } from '../js/device-picker.js';
 import { showCmsModal } from '../js/modal-dialog.js';
 import { dialogGroupStyles } from '../js/dialog-groups.js';
@@ -11,7 +11,9 @@ export class FHEMCMSSatReceiver extends LitElement {
     config:{attribute:false}, data:{attribute:false}, stale:{attribute:false}, services:{attribute:false},
     viewOnly:{type:Boolean, attribute:'view-only'}, controlsOpen:{state:true}, playing:{state:true}, loading:{state:true},
     message:{state:true}, formError:{state:true}, busy:{state:true}, draft:{state:true}, isNew:{state:true},
-    channelOverride:{state:true},
+    channelOverride:{state:true}, discoveryDevices:{state:true}, discoveryMessage:{state:true},
+    discoveryBusy:{state:true}, discoveryHost:{state:true},
+    scanBusy:{state:true}, scanMessage:{state:true}, scanSummary:{state:true}, scanPositions:{state:true},
   };
 
   static styles = css`
@@ -59,6 +61,7 @@ export class FHEMCMSSatReceiver extends LitElement {
     .segments label { display:flex; align-items:center; gap:8px; min-height:48px; }
     .segments input { width:20px; height:20px; min-height:20px; }
     .device-row { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:8px; }
+    .discovery-list { margin:0; padding-left:1.5rem; }
     .actions { display:flex; flex-wrap:wrap; gap:8px; justify-content:flex-end; }
     .danger { margin-right:auto; }
     [role=alert] { color:var(--cms-danger,#ffb4a8); }
@@ -86,6 +89,17 @@ export class FHEMCMSSatReceiver extends LitElement {
     this.playRevision = 0;
     this.restartTimer = null;
     this.pickerAbort = new AbortController();
+    this.discoveryAbort = null;
+    this.discoveryDevices = [];
+    this.discoveryMessage = '';
+    this.discoveryBusy = false;
+    this.discoveryHost = '';
+    this.scanBusy = false;
+    this.scanMessage = '';
+    this.scanSummary = null;
+    this.scanPositions = [192];
+    this.scanAbort = null;
+    this.scanJob = null;
   }
 
   connectedCallback() {
@@ -96,6 +110,13 @@ export class FHEMCMSSatReceiver extends LitElement {
   disconnectedCallback() {
     this.stopStream();
     this.pickerAbort.abort();
+    this.discoveryAbort?.abort();
+    if (this.scanBusy && this.scanJob && this.services?.satScanAction) {
+      this.services.satScanAction('cancel', this.config.id, undefined, undefined, this.scanJob).catch(error => {
+        console.error('SAT>IP-Suchlauf konnte nicht abgebrochen werden:', error);
+      });
+    }
+    this.scanAbort?.abort();
     super.disconnectedCallback();
   }
 
@@ -244,35 +265,152 @@ export class FHEMCMSSatReceiver extends LitElement {
   }
 
   async openConfig({isNew = false} = {}) {
+    this.discoveryAbort?.abort();
+    this.discoveryAbort = null;
+    this.discoveryBusy = false;
+    this.discoveryDevices = [];
+    this.discoveryMessage = '';
+    this.discoveryHost = '';
+    this.scanMessage = '';
+    this.scanSummary = null;
+    this.scanPositions = [192];
     this.isNew = isNew;
     this.draft = {...this.config};
     this.formError = '';
     await this.updateComplete;
     if (this.isConnected) showCmsModal(this.shadowRoot.querySelector('[data-dialog]'));
+    if (!isNew && this.config.sourceType === 'satip' && this.config.satipScan && this.services?.satScanAction) {
+      try {
+        const status = await this.services.satScanAction('summary', this.config.id);
+        if (status.result?.scanRef === this.config.satipScan) this.scanSummary = status.result;
+      } catch (error) {
+        this.scanMessage = error?.message || 'Senderliste konnte nicht gelesen werden.';
+      }
+    }
+  }
+
+  async discover(manual = false) {
+    if (this.discoveryBusy) return;
+    const host = manual ? this.discoveryHost.trim() : undefined;
+    if (manual && !host) { this.discoveryMessage = 'Bitte eine IPv4-Adresse eingeben.'; return; }
+    const controller = new AbortController();
+    this.discoveryAbort = controller;
+    this.discoveryBusy = true;
+    this.discoveryMessage = 'SAT>IP-Geräte werden gesucht …';
+    this.discoveryDevices = [];
+    try {
+      const result = await discoverSatDevices(this.services?.satDiscoveryAction, host, controller.signal);
+      if (controller.signal.aborted) return;
+      this.discoveryDevices = result.devices;
+      this.discoveryMessage = result.devices.length ? `${result.devices.length} Gerät(e) gefunden.`
+        : 'Keine SAT>IP-Geräte gefunden.';
+      if (result.warnings.length) this.discoveryMessage += ` ${result.warnings.join(' ')}`;
+    } catch (error) {
+      if (!controller.signal.aborted) this.discoveryMessage = error?.message || 'SAT>IP-Suche fehlgeschlagen.';
+    } finally {
+      if (this.discoveryAbort === controller) {
+        this.discoveryBusy = false;
+        this.discoveryAbort = null;
+      }
+    }
   }
 
   async pickDevice() {
     const selected = await openDevicePicker({services:this.services, title:'Sat-Receiver wählen',
       accept:device => device.type === 'ENIGMA2', signal:this.pickerAbort.signal});
     if (!selected || !this.isConnected || !this.shadowRoot.querySelector('[data-dialog]')?.open) return;
-    this.draft = {...this.draft, device:selected.name};
+    const {satipHost, satipName, satipCap, satipScan, sourceType, ...draft} = this.draft;
+    this.draft = {...draft, device:selected.name};
     this.formError = '';
     await this.updateComplete;
+    this.shadowRoot.querySelector('form')?.dispatchEvent(new Event('change', {bubbles:true}));
+  }
+
+  selectSatDevice(device) {
+    if (!this.discoveryDevices.includes(device)) return;
+    const {device:previousDevice, streamMode, satipScan, ...draft} = this.draft;
+    this.draft = {...draft, sourceType:'satip', satipHost:device.host,
+      satipName:device.friendlyName, satipCap:device.satipCap};
+    this.scanSummary = null;
+    this.formError = '';
     this.shadowRoot.querySelector('form')?.dispatchEvent(new Event('change', {bubbles:true}));
   }
 
   collectWidget() {
     const title = (this.draft.title || '').trim();
     const subtitle = (this.draft.subtitle || '').trim();
-    if (!isValidName(this.draft.device)) throw new Error('Bitte einen Sat-Receiver auswählen.');
     if (title.length > 64 || /[\u0000-\u001f\u007f]/.test(title)) throw new Error('Ungültiger Titel.');
     if (subtitle.length > 64 || /[\u0000-\u001f\u007f]/.test(subtitle)) throw new Error('Ungültiger Untertitel.');
-    const streamMode = this.draft.streamMode || 'transcoded';
-    if (!['transcoded', 'original'].includes(streamMode)) throw new Error('Ungültiger Streammodus.');
-    const widget = {...this.config, device:this.draft.device, streamMode, showTitle:this.draft.showTitle !== false};
+    let widget;
+    if (this.draft.sourceType === 'satip') {
+      const {device, streamMode, ...base} = this.config;
+      const {satipHost, satipName, satipCap} = this.draft;
+      if (typeof satipHost !== 'string' || typeof satipName !== 'string' || !satipName.trim()
+        || typeof satipCap !== 'string') throw new Error('Bitte einen SAT>IP-Receiver auswählen.');
+      widget = {...base, sourceType:'satip', satipHost, satipName, satipCap,
+        showTitle:this.draft.showTitle !== false};
+      if (this.draft.satipScan) widget.satipScan = this.draft.satipScan;
+      else delete widget.satipScan;
+    } else {
+      if (!isValidName(this.draft.device)) throw new Error('Bitte einen Sat-Receiver auswählen.');
+      const streamMode = this.draft.streamMode || 'transcoded';
+      if (!['transcoded', 'original'].includes(streamMode)) throw new Error('Ungültiger Streammodus.');
+      const {satipHost, satipName, satipCap, satipScan, sourceType, ...base} = this.config;
+      widget = {...base, device:this.draft.device, streamMode, showTitle:this.draft.showTitle !== false};
+    }
     if (title) widget.title = title; else delete widget.title;
     if (subtitle) widget.subtitle = subtitle; else delete widget.subtitle;
     return widget;
+  }
+
+  get scanReady() {
+    return !this.isNew && this.config.sourceType === 'satip'
+      && this.draft.sourceType === 'satip' && this.config.satipHost === this.draft.satipHost;
+  }
+
+  async startScan() {
+    if (this.scanBusy || !this.scanReady || !this.services?.satScanAction) return;
+    if (!this.scanPositions.length) { this.scanMessage = 'Bitte mindestens einen Satelliten auswählen.'; return; }
+    const controller = new AbortController();
+    this.scanAbort = controller;
+    this.scanBusy = true;
+    this.scanMessage = 'Suchlauf wird gestartet …';
+    try {
+      const started = await this.services.satScanAction('start', this.config.id, this.scanPositions, controller.signal);
+      this.scanJob = started.job;
+      while (!controller.signal.aborted) {
+        await new Promise(resolve => setTimeout(resolve, 750));
+        if (controller.signal.aborted) break;
+        const status = await this.services.satScanAction('status', this.config.id, undefined, controller.signal, this.scanJob);
+        if (status.status === 'done') {
+          if (!status.result) throw new Error('Suchlauf lieferte kein gespeichertes Ergebnis.');
+          this.scanSummary = status.result;
+          this.draft = {...this.draft, satipScan:status.result.scanRef};
+          this.scanMessage = status.warnings?.length
+            ? `Suchlauf mit Hinweisen abgeschlossen: ${status.warnings.at(-1)}. Bitte Widget speichern.`
+            : 'Suchlauf abgeschlossen. Bitte Widget speichern.';
+          break;
+        }
+        if (status.status === 'cancelled') { this.scanMessage = 'Suchlauf abgebrochen.'; break; }
+        if (!['running', 'cancelling'].includes(status.status)) throw new Error('Suchlauf wurde unerwartet beendet.');
+        this.scanMessage = status.status === 'cancelling' ? 'Suchlauf wird abgebrochen …'
+          : `Transponder ${status.completed ?? 0}/${status.total ?? 0}, TV: ${status.tvCount ?? 0}, Radio: ${status.radioCount ?? 0}`;
+        if (status.warnings?.length) this.scanMessage += ` – ${status.warnings.at(-1)}`;
+      }
+    } catch (error) {
+      if (!controller.signal.aborted) this.scanMessage = error?.message || 'Suchlauf fehlgeschlagen.';
+    } finally {
+      if (this.scanAbort === controller) { this.scanAbort = null; this.scanJob = null; this.scanBusy = false; }
+    }
+  }
+
+  async cancelScan() {
+    try {
+      await this.services.satScanAction('cancel', this.config.id, undefined, undefined, this.scanJob);
+      this.scanMessage = 'Suchlauf wird abgebrochen …';
+    } catch (error) {
+      this.scanMessage = error?.message || 'Suchlauf konnte nicht abgebrochen werden.';
+    }
   }
 
   async save(event) {
@@ -334,16 +472,20 @@ export class FHEMCMSSatReceiver extends LitElement {
           </div>
         </div>
         <div class="info">
-          <div class="program"><strong>${(this.channelOverride || readings.servicename || readings.channel || 'Kein Sender').replaceAll('_', ' ')}</strong>
+          <div class="program"><strong>${(this.channelOverride || readings.servicename || readings.channel
+            || (this.config.sourceType === 'satip' ? this.config.satipName : '') || 'Kein Sender').replaceAll('_', ' ')}</strong>
             <span>${readings.eventtitle || ''}${readings.eventtitle_next ? ` · Danach: ${readings.eventtitle_next}` : ''}</span></div>
           ${this.playing ? html`<button type="button" class="remote-toggle" title="Stream stoppen" aria-label="Stream stoppen"
             @click=${() => this.stopStream()}>■</button>` : ''}
           <button type="button" class="remote-toggle" title="Receiversteuerung" aria-label="Receiversteuerung"
             aria-expanded=${String(this.controlsOpen)} ?disabled=${!enabled} @click=${() => { this.controlsOpen = !this.controlsOpen; }}>☰</button>
         </div>
-        <p class="status" role="status">${this.message || (this.loading ? 'Stream wird geladen …' : this.stale ? 'Daten möglicherweise veraltet' : '')}</p>
+        <p class="status" role="status">${this.message || (this.config.sourceType === 'satip'
+          ? 'SAT>IP-Wiedergabe noch nicht verfügbar'
+          : this.loading ? 'Stream wird geladen …' : this.stale ? 'Daten möglicherweise veraltet' : '')}</p>
       </article>
-      <dialog data-dialog aria-labelledby="sat-receiver-title">
+      <dialog data-dialog aria-labelledby="sat-receiver-title" @cancel=${event => { if (this.scanBusy) event.preventDefault(); }}
+        @close=${() => this.discoveryAbort?.abort()}>
         <form @submit=${event => this.save(event)}>
           <h2 id="sat-receiver-title">Sat-Receiver konfigurieren</h2>
           <details class="config-group" open><summary>Allgemein</summary><div class="config-group-fields">
@@ -355,7 +497,10 @@ export class FHEMCMSSatReceiver extends LitElement {
               @input=${event => { this.draft = {...this.draft, subtitle:event.target.value}; }}></label>
           </div></details>
           <details class="config-group" open><summary>Datenquelle</summary><div class="config-group-fields">
-            <label>Sat-Receiver<span class="device-row"><input name="device" readonly .value=${this.draft.device || ''}
+            ${this.draft.sourceType === 'satip' ? html`
+              <p>Gewählter SAT&gt;IP-Receiver: <strong>${this.draft.satipName}</strong> (${this.draft.satipHost})</p>
+              <button type="button" @click=${() => this.pickDevice()}>Enigma2-Receiver auswählen</button>
+            ` : html`<label>Sat-Receiver<span class="device-row"><input name="device" readonly .value=${this.draft.device || ''}
               @click=${() => this.pickDevice()}><button type="button" @click=${() => this.pickDevice()}>Auswählen …</button></span></label>
             <fieldset><legend>Streammodus</legend><div class="segments">
               <label><input type="radio" name="streamMode" value="transcoded" .checked=${(this.draft.streamMode || 'transcoded') === 'transcoded'}
@@ -368,13 +513,43 @@ export class FHEMCMSSatReceiver extends LitElement {
               Funktioniert im CMS und praktisch allen Browsern zuverlässig.<br>
               <strong>Original:</strong> Unveränderter DVB-Transportstream (Port 8001). Maximale Bildqualität, kann in Browsern mit MPEG2/MP2-Ton Probleme machen.
             </div>
-            </fieldset>
+            </fieldset>`}
           </div></details>
+          <details class="config-group"><summary>SAT&gt;IP-Geräteerkennung (in Entwicklung)</summary><div class="config-group-fields">
+            <p>SAT&gt;IP-Receiver auswählen. Wiedergabe ist noch nicht verfügbar.</p>
+            <button type="button" ?disabled=${this.discoveryBusy} @click=${() => this.discover()}>Netzwerk durchsuchen</button>
+            <label>IPv4-Adresse<input name="satipHost" inputmode="decimal" maxlength="15" .value=${this.discoveryHost}
+              @input=${event => { this.discoveryHost = event.target.value; }}></label>
+            <button type="button" ?disabled=${this.discoveryBusy} @click=${() => this.discover(true)}>Adresse prüfen</button>
+            <p role="status">${this.discoveryMessage}</p>
+            <ul class="discovery-list">${this.discoveryDevices.map(device => html`
+              <li><strong>${device.friendlyName}</strong> (${device.host}:${device.port}) –
+                ${device.tuners.map(tuner => `${tuner.type}: ${tuner.count}`).join(', ')}
+                <button type="button" @click=${() => this.selectSatDevice(device)}>Receiver auswählen</button></li>`)}</ul>
+          </div></details>
+          ${this.draft.sourceType === 'satip' ? html`
+            <details class="config-group" open><summary>Sendersuchlauf</summary><div class="config-group-fields">
+              ${!/^(?:.*,\s*)?DVBS2?-[1-9]/.test(this.draft.satipCap || '') ? html`
+                <p>Suchlauf derzeit nur für DVB-S/S2 verfügbar.</p>` : html`
+                ${!this.scanReady ? html`<p>Receiver zuerst speichern und den Dialog erneut öffnen.</p>` : ''}
+                <fieldset><legend>Satelliten für die Suche</legend>
+                  ${[[192, 'Astra 19,2° Ost'], [130, 'Hotbird 13,0° Ost']].map(([value, name]) => html`
+                    <label><input type="checkbox" .checked=${this.scanPositions.includes(value)} ?disabled=${this.scanBusy}
+                      @change=${event => { this.scanPositions = event.target.checked
+                        ? [...this.scanPositions, value] : this.scanPositions.filter(item => item !== value); }}>${name}</label>`)}
+                </fieldset>
+                <button type="button" ?disabled=${!this.scanReady || this.scanBusy || !this.scanPositions.length}
+                  @click=${() => this.startScan()}>${this.scanSummary ? 'Erneuten Suchlauf starten' : 'Sendersuchlauf starten'}</button>
+                ${this.scanBusy ? html`<button type="button" @click=${() => this.cancelScan()}>Suchlauf abbrechen</button>` : ''}
+                ${this.scanSummary ? html`<p>Suchlauf: ${this.scanSummary.scannedAt},
+                  ${this.scanSummary.tvCount} TV- und ${this.scanSummary.radioCount} Radiosender.</p>` : ''}
+                <p role="status">${this.scanMessage}</p>`}
+            </div></details>` : ''}
           <p role="alert">${this.formError}</p>
-          <div class="actions"><button class="danger" type="button" ?hidden=${this.isNew} ?disabled=${this.busy}
-            @click=${() => this.deleteWidget()}>Widget löschen</button><button type="button" ?disabled=${this.busy}
+          <div class="actions"><button class="danger" type="button" ?hidden=${this.isNew} ?disabled=${this.busy || this.scanBusy}
+            @click=${() => this.deleteWidget()}>Widget löschen</button><button type="button" ?disabled=${this.busy || this.scanBusy}
             @click=${() => this.shadowRoot.querySelector('[data-dialog]').close()}>Abbrechen</button>
-            <button type="submit" ?disabled=${this.busy}>Speichern</button></div>
+            <button type="submit" ?disabled=${this.busy || this.scanBusy}>Speichern</button></div>
         </form>
       </dialog>`;
   }

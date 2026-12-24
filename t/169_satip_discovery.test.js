@@ -1,0 +1,73 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { FhemClient } from '../www/fhem-cms/js/fhem-client.js';
+import { discoverSatDevices, satDiscoveryDevices } from '../www/fhem-cms/js/sat-receiver.js';
+
+const device = {host:'192.168.178.23', port:81, friendlyName:'EyeTV',
+  satipCap:'DVBS2-4', tuners:[{type:'DVBS2', count:4}]};
+
+test('SAT>IP discovery posts with CSRF and polls using same-origin requests', async t => {
+  const requests = [];
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    requests.push({url:new URL(url), options});
+    return new Response(JSON.stringify(requests.length === 1 ? {status:'running'}
+      : {status:'done', devices:[device], warnings:[]}));
+  });
+  const client = new FhemClient('CMS', new URL('http://localhost:8083/fhem'));
+  client.csrfToken = 'token';
+  const result = await discoverSatDevices(client.satDiscoveryAction.bind(client), '192.168.178.23');
+  assert.deepEqual(result.devices, [device]);
+  assert.equal(requests[0].url.pathname, '/fhem/fhemcms-sat-discover');
+  assert.equal(requests[0].url.searchParams.get('XHR'), '1');
+  assert.equal(requests[0].options.method, 'POST');
+  assert.equal(requests[0].options.body.get('cms'), 'CMS');
+  assert.equal(requests[0].options.body.get('op'), 'start');
+  assert.equal(requests[0].options.body.get('host'), '192.168.178.23');
+  assert.equal(requests[0].options.body.get('fwcsrf'), 'token');
+  assert.equal(requests[1].url.searchParams.get('op'), 'status');
+  assert.equal(requests[1].options.credentials, 'same-origin');
+  assert.equal(requests[1].options.redirect, 'error');
+});
+
+test('immediately completed discovery still fetches the result', async () => {
+  const calls = [];
+  const result = await discoverSatDevices(async op => {
+    calls.push(op);
+    return op === 'start' ? {status:'done'} : {status:'done', devices:[device], warnings:[]};
+  });
+  assert.deepEqual(calls, ['start', 'status']);
+  assert.deepEqual(result.devices, [device]);
+});
+
+test('rejects invalid addresses, responses, errors and cancellation', async t => {
+  const client = new FhemClient('CMS', new URL('http://localhost:8083/fhem'));
+  await assert.rejects(client.satDiscoveryAction('start', '192.168.001.23'), /Ungültige/);
+  t.mock.method(globalThis, 'fetch', async () => new Response('{"error":"Zugriff verweigert"}'));
+  await assert.rejects(client.satDiscoveryAction('status'), /Zugriff verweigert/);
+  assert.throws(() => satDiscoveryDevices({devices:[{...device, port:70000}]}), /Gerätebeschreibung/);
+  assert.throws(() => satDiscoveryDevices({devices:[{...device, friendlyName:'bad\nname'}]}), /Gerätebeschreibung/);
+  assert.throws(() => satDiscoveryDevices({devices:[{...device, tuners:[{type:'bad',count:1}]}]}), /Gerätebeschreibung/);
+  const controller = new AbortController();
+  controller.abort();
+  await assert.rejects(discoverSatDevices(async () => ({status:'running'}), undefined, controller.signal),
+    {name:'AbortError'});
+});
+
+test('SAT>IP scan uses CSRF, validates inputs and returns saved result', async t => {
+  const requests = [];
+  const result = {scanRef:'a'.repeat(64), scannedAt:'2026-12-24T12:00:00Z', tvCount:2, radioCount:1};
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    requests.push({url:new URL(url), options});
+    return new Response(JSON.stringify(requests.length === 1 ? {status:'running', job:'b'.repeat(64)} : {status:'done', result}));
+  });
+  const client = new FhemClient('CMS', new URL('http://localhost:8083/fhem'));
+  client.csrfToken = 'token';
+  await client.satScanAction('start', 'sat1', [192, 130]);
+  assert.equal(requests[0].url.pathname, '/fhem/fhemcms-sat-scan');
+  assert.equal(requests[0].url.searchParams.get('XHR'), '1');
+  assert.equal(requests[0].options.body.get('positions'), '192,130');
+  assert.equal(requests[0].options.body.get('fwcsrf'), 'token');
+  assert.deepEqual((await client.satScanAction('status', 'sat1', undefined, undefined, 'b'.repeat(64))).result, result);
+  await assert.rejects(client.satScanAction('start', '../x', [192]), /Ungültige/);
+  await assert.rejects(client.satScanAction('start', 'sat1', [192, 192]), /Ungültige/);
+});

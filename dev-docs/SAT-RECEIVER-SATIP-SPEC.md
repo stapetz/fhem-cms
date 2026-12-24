@@ -1,0 +1,68 @@
+# SAT-Receiver: SAT>IP-Spezifikation
+
+## Klarstellung zur Bedienung und Architektur
+
+Die SAT>IP-Gerätesuche und der Sendersuchlauf werden im Widgetdialog als Modal
+gestartet und angezeigt. Die SAT>IP-Suche erfolgt direkt im Widget; alternativ
+ist die manuelle IPv4-Eingabe möglich. Ein separates FHEM-Device für den
+SAT>IP-Server ist nicht erforderlich. Das bestehende FHEMCMS-Backend auf dem
+FHEM-Server übernimmt die technische Kommunikation und den Streaming-Proxy;
+ein zusätzlicher eigenständiger Dienst ist nicht vorgesehen.
+Enigma2 bleibt über das bestehende FHEM-Device angebunden.
+
+Für den HTTP-Abruf von Gerätebeschreibungen hat Stefan abweichend von der
+unten wiedergegebenen ursprünglichen Vorgabe `HttpUtils_Connect` mit begrenzten
+nicht blockierenden Lesevorgängen freigegeben. Grund ist das fehlende harte
+Empfangslimit von `HttpUtils_NonblockingGet`.
+
+## 1. VERBINDLICHE CODE- & ARCHITEKTURVORSCHRIFTEN
+
+- Ansprache: Entwickler ist Stefan, Kommunikation immer auf Deutsch, präzise, ohne Fülltext.
+- Kein Bundler vorhanden: NIEMALS import ... from 'lit' schreiben. LitElement, html, css, unsafeCSS ausschließlich aus ../js/fcui-runtime.js (bzw. ./fcui-runtime.js) importieren.
+- Shadow DOM & Styles: In LitElement-Klassen im constructor() KEIN this.attachShadow() aufrufen. Externe CSS-Variablen in static styles = css`...` (wie widgetDesignCss, dialogGroupStyles) zwingend in unsafeCSS(...) wrappen. customElements.define(...) mit if (!customElements.get(...)) absichern.
+- Surgical Changes: Keine Sammel-Edits an unbeteiligten Widgets (cms-value.js, cms-gauge.js etc.), keine .bak-Dateien im Repo. Große Dateien (FHEM/01_FHEMCMS.pm, fcui-runtime.js) niemals komplett einlesen (immer search_files + read_file mit max. 120 Zeilen).
+- Perl- & Security-Regeln: use strict; use warnings; SSRF-Schutz auf private IPv4-Netze (10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16); URL-Pfade vor Regex-Prüfung mit split(/\?/, $path, 2) trennen; HTTP-Abfragen nicht-blockierend (HttpUtils_NonblockingGet); ffmpeg-Prozesse ausschließlich mit Argument-Array (ohne Shell-Interpolation) starten und bei Verbindungsabbruch sofort sauber beenden (Tuner-Freigabe).
+- Pflicht-Preflight vor jedem Commit: find www -name "*.js" -exec node --check {} +, kein bare 'lit'-Import, perl -Ilib -c FHEM/01_FHEMCMS.pm, npm run build:check && node --test t/35_schema5_scaling.test.js, sowie Browser-Konsolenprüfung (0 Fehler). Kein git push ohne ausdrückliche Ja/Nein-Freigabe von Stefan.
+
+## 2. TECHNISCHES ZIEL & KOMPATIBILITÄT
+
+Erweiterung des sat-receiver-Widgets (www/fhem-cms/components/cms-sat-receiver.js, www/fhem-cms/js/sat-receiver.js, FHEM/lib/FHEMCMS/SatStream.pm, FHEM/01_FHEMCMS.pm), sodass neben bestehenden Enigma2-FHEM-Devices auch alle standardkonformen SAT>IP-Server (EN 50585 / urn:ses-com:device:SatIPServer:1, z. B. Elgato EyeTV Netstream 4Sat, Kathrein EXIP, Digital Devices Octopus NET, Telestar Digibit, Triax TSS, FRITZ!Box Cable, TVHeadend/minisatip) ohne separates FHEM-Device direkt per IP eingebunden werden können.
+
+## 3. USER STORIES & AKZEPTANZKRITERIEN
+
+### Story 1: Gemeinsames Auto-Discovery für Enigma2 und SAT>IP im Netzwerk
+
+- Im Konfigurationsdialog von cms-sat-receiver werden alle verfügbaren Receiver in einer gemeinsamen Auswahlliste angezeigt, gruppiert in "Enigma2 (FHEM)" (alle FHEM-Devices vom TYPE eq 'ENIGMA2') und "SAT>IP (Netzwerk)".
+- Neuer Backend-Endpunkt /fhemcms-sat-discover: Sendet SSDP M-SEARCH Multicast an 239.255.255.250:1900 (ST: urn:ses-com:device:SatIPServer:1, Timeout 2s), ruft die LOCATION-XML ab (z. B. http://192.168.178.23:81/description.xml) und liefert JSON mit friendlyName, modelName, modelNumber, serialNumber, host, port und satipCap (<satip:X_SATIPCAP>, z. B. DVBS2-4).
+- Zusätzlich manuelle IPv4-Eingabe mit Sofort-Prüfung der description.xml (falls Multicast im Subnetz blockiert ist).
+
+### Story 2: Tuner-, Empfangsart- und Satelliten-/DiSEqC-Erkennung vor dem Suchlauf
+
+- Aus <satip:X_SATIPCAP> automatisch Empfangsart (DVBS/DVBS2, DVBC, DVBT/DVBT2) und Tuner-Anzahl ableiten.
+- Neuer Backend-Endpunkt /fhemcms-sat-probe: Prüft bei DVB-S/S2 vor dem Scan in max. 2 Sekunden per kurzem RTSP/ffmpeg-Probe auf src=1 (Astra 19.2E, Referenz-Transponder 11494 H) und optional src=2 (Hotbird 13.0E, 11054 H), welche Satelliten-Positionen ein Signal liefern, und zeigt erkannte Positionen vorausgewählt im Dialog an.
+
+### Story 3: Komfortabler Sendersuchlauf, Speicherung & erneuter Scan
+
+- Speicherung getrennt von config.json: Gefundene Sender werden unter www/fhem-cms/<CMS-Device>/sat-channels-<widgetId>.json gespeichert (inkl. scannedAt, source, satellites, tvCount, radioCount). Beim Löschen des Widgets wird diese Datei mit entfernt. In config.json stehen nur schlanke Verweise (sourceType: 'enigma2' | 'satip', device bzw. satipHost, satipName, satipCap, mediaMode: 'tv' | 'radio').
+- Neuer Backend-Endpunkt /fhemcms-sat-scan: Scannt die integrierte Transponder-Tabelle (Astra 19.2E / Hotbird 13.0E) schrittweise, liest PAT/SDT aus und speichert Sendername, Service-ID, Frequenz, Polarisation, Symbolrate, Modulation, Video-/Audio-PIDs, Satelliten-Position (src) und Typ (kind: 'tv' | 'radio') sowie Verschlüsselungsflag (Standardfilter: nur unverschlüsselte Sender / FTA).
+- UI im Dialog: Fortschrittsanzeige während des Scans (Transponder X/Y, gefundene TV-/Radiosender) + Abbrechen-Button. Nach Abschluss Anzeige von Datum und Senderanzahl sowie Button "Erneuten Suchlauf starten".
+
+### Story 4: Einheitliche TV- & Radio-Umschaltung (Enigma2 & SAT>IP)
+
+- Enigma2: sat-receiver.js und SatStream.pm werten zusätzlich Radio-Bouquets (bouquets.radio) aus und markieren Einträge mit kind: 'tv' | 'radio'.
+- Widget-UI: In der Fernbedienung oberhalb der Senderliste ein Segment-Umschalter [ TV | Radio ] (nur aktiv, wenn Sender des jeweiligen Typs vorhanden sind). Das Sender-Dropdown filtert nach dem gewählten Modus.
+- Radio-Darstellung: Im Radio-Modus zeigt das Widget anstelle eines schwarzen Videobildes eine ruhige Audio-Ansicht mit Radiosymbol, Sendername, aktueller Sendung und Lautstärke-/Stumm-Steuerung.
+
+### Story 5: Live-Streaming-Proxy für SAT>IP (FHEMCMS::SatStream)
+
+- SatStream.pm erkennt sourceType eq 'satip', lädt den gewählten Sender aus sat-channels-<widgetId>.json und baut die RTSP-URL: rtsp://<satipHost>:554/?src=<src>&freq=<freq>&pol=<pol>&msys=<msys>&sr=<sr>&pids=0,<pmt>,<vpid>,<apid>.
+- Startet ffmpeg im Passthrough/AAC-Modus: für TV (-rtsp_transport tcp -i <rtspUrl> -c:v copy -c:a aac -b:a 192k -f mpegts pipe:1) und für Radio (-rtsp_transport tcp -i <rtspUrl> -vn -c:a aac -b:a 192k -f mpegts pipe:1).
+- Beendet ffmpeg sofort beim Schließen des Streams oder Senderwechsel (gibt den SAT>IP-Tuner frei).
+
+## 4. UMSETZUNGSSCHRITTE
+
+- Schritt 1: Datei dev-docs/SAT-RECEIVER-SATIP-SPEC.md anlegen und Backend (SatStream.pm & 01_FHEMCMS.pm: Discovery, Probe, Scan, Kanal-JSON-Speicher, SAT>IP-RTSP-Proxy) umsetzen. Danach stoppen und Stefan zur Prüfung melden.
+- Schritt 2: Enigma2 Radio-Bouquets in sat-receiver.js und SatStream.pm ergänzen.
+- Schritt 3: Konfigurationsdialog in cms-sat-receiver.js (kombiniertes Discovery, manuelle IP, Satelliten-Anzeige, Suchlauf mit Fortschritt & Re-Scan) umsetzen.
+- Schritt 4: TV/Radio-Umschalter und Radio-Ansicht in cms-sat-receiver.js integrieren.
+- Schritt 5: Tests (t/*sat*.test.js, t/*sat*.t) und Pflicht-Preflight ausführen.

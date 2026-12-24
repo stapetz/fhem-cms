@@ -1,0 +1,371 @@
+package FHEMCMS::SatPsi;
+
+use strict;
+use warnings;
+use Encode qw(decode FB_CROAK);
+
+sub crc32 {
+    my ($bytes) = @_;
+    my $crc = 0xffffffff;
+    for my $byte (unpack('C*', $bytes)) {
+        $crc ^= $byte << 24;
+        for (1 .. 8) {
+            $crc = (($crc << 1) ^ (($crc & 0x80000000) ? 0x04c11db7 : 0)) & 0xffffffff;
+        }
+    }
+    return $crc;
+}
+
+sub packets {
+    my ($state, $packet) = @_;
+    return (undef, 'Ungueltiger MPEG-TS-Zustand') if (ref($state) ne 'HASH');
+    return (undef, 'Ungueltiges MPEG-TS-Paket')
+        if (!defined($packet) || ref($packet) || length($packet) != 188 || ord(substr($packet, 0, 1)) != 0x47);
+    my ($flags, $low, $control) = unpack('CCC', substr($packet, 1, 3));
+    my $pid = (($flags & 0x1f) << 8) | $low;
+    return (undef, 'Fehlerhaftes oder verschluesseltes MPEG-TS-Paket')
+        if (($flags & 0x80) || ($control & 0xc0) || !($control & 0x30));
+    return ([], undef) if ($pid == 0x1fff || !($control & 0x10));
+    my $payload = substr($packet, 4);
+    if ($control & 0x20) {
+        my $length = ord(substr($payload, 0, 1));
+        return (undef, 'Ungueltiges MPEG-TS-Adaptionsfeld') if ($length > 183 || length($payload) < $length + 1);
+        substr($payload, 0, $length + 1, '');
+    }
+    return ([], undef) if (!length($payload));
+    return (undef, 'Zu viele MPEG-TS-PIDs') if (!exists($state->{$pid}) && keys(%{$state}) >= 128);
+    my $current = $state->{$pid} //= {buffer => ''};
+    my $counter = $control & 15;
+    if (defined($current->{counter})) {
+        return ([], undef) if ($counter == $current->{counter} && $packet eq ($current->{lastPacket} // ''));
+        if ($counter != (($current->{counter} + 1) & 15)) {
+            delete($state->{$pid});
+            return (undef, 'MPEG-TS-Paketverlust');
+        }
+    }
+    $current->{counter} = $counter;
+    $current->{lastPacket} = $packet;
+    my @sections;
+    if ($flags & 0x40) {
+        my $pointer = ord(substr($payload, 0, 1, ''));
+        return (undef, 'Ungueltiger MPEG-TS-Pointer') if ($pointer > length($payload));
+        my $tail = substr($payload, 0, $pointer, '');
+        if (length($current->{buffer})) {
+            $current->{buffer} .= $tail;
+            my ($complete, $error) = _extract($current->{buffer});
+            return (undef, $error) if (defined($error));
+            return (undef, 'Unvollstaendige MPEG-TS-Sektion') if (length($current->{buffer}));
+            push(@sections, @{$complete});
+        }
+    } elsif (!length($current->{buffer})) {
+        return ([], undef);
+    }
+    $current->{buffer} .= $payload;
+    my ($complete, $error) = _extract($current->{buffer});
+    return (undef, $error) if (defined($error));
+    push(@sections, @{$complete});
+    return (\@sections, undef);
+}
+
+sub _extract {
+    my ($buffer) = \$_[0];
+    my @complete;
+    while (length($$buffer)) {
+        if (ord(substr($$buffer, 0, 1)) == 0xff) {
+            return (undef, 'Ungueltige MPEG-TS-Fuellbytes') if ($$buffer =~ /[^\xff]/);
+            $$buffer = '';
+            last;
+        }
+        last if (length($$buffer) < 3);
+        my $size = ((ord(substr($$buffer, 1, 1)) & 15) << 8) | ord(substr($$buffer, 2, 1));
+        return (undef, 'Ungueltige MPEG-TS-Sektionslaenge') if ($size < 9 || $size > 1021);
+        last if (length($$buffer) < $size + 3);
+        push(@complete, substr($$buffer, 0, $size + 3, ''));
+    }
+    return (\@complete, undef);
+}
+
+sub section {
+    my ($bytes) = @_;
+    return (undef, 'Ungueltige PSI-Sektion') if (!defined($bytes) || ref($bytes) || length($bytes) < 12);
+    my @header = unpack('C3', substr($bytes, 0, 3));
+    my $size = (($header[1] & 15) << 8) | $header[2];
+    return (undef, 'Ungueltige PSI-Sektionslaenge')
+        if (!($header[1] & 0x80) || $size < 9 || $size > 1021 || length($bytes) != $size + 3);
+    return (undef, 'Ungueltige PSI-Pruefsumme') if (crc32($bytes) != 0);
+    return (undef, 'PSI-Sektion ist nicht aktuell') if (!(ord(substr($bytes, 5, 1)) & 1));
+    return ({table => $header[0], extension => unpack('n', substr($bytes, 3, 2)),
+        version => (ord(substr($bytes, 5, 1)) >> 1) & 31,
+        number => ord(substr($bytes, 6, 1)), last => ord(substr($bytes, 7, 1)),
+        body => substr($bytes, 8, length($bytes) - 12)}, undef);
+}
+
+sub descriptors {
+    my ($bytes) = @_;
+    my @result;
+    while (length($bytes)) {
+        return (undef, 'Unvollstaendiger DVB-Deskriptor') if (length($bytes) < 2);
+        my ($tag, $length) = unpack('CC', substr($bytes, 0, 2, ''));
+        return (undef, 'Ungueltige DVB-Deskriptorlaenge') if (length($bytes) < $length);
+        push(@result, [$tag, substr($bytes, 0, $length, '')]);
+    }
+    return (\@result, undef);
+}
+
+sub name {
+    my ($bytes) = @_;
+    return undef if (!defined($bytes) || $bytes eq '');
+    my $encoding = 'ASCII';
+    if (ord(substr($bytes, 0, 1)) == 0x15) {
+        substr($bytes, 0, 1, '');
+        $encoding = 'UTF-8';
+    }
+    my $text = eval { decode($encoding, $bytes, FB_CROAK) };
+    return undef if ($@ || !defined($text) || $text !~ /\S/ || $text =~ /[\x00-\x1f\x7f]/);
+    return $text;
+}
+
+sub pat {
+    my ($bytes) = @_;
+    my ($section, $error) = section($bytes);
+    return (undef, $error) if (defined($error));
+    return (undef, 'Keine PAT-Sektion') if ($section->{table} != 0 || length($section->{body}) % 4);
+    my %programs;
+    while (length($section->{body})) {
+        my ($service, $pid) = unpack('nn', substr($section->{body}, 0, 4, ''));
+        next if (!$service);
+        $pid &= 0x1fff;
+        return (undef, 'Ungueltige PAT-PID') if (!$pid || $pid == 0x1fff || exists($programs{$service}));
+        $programs{$service} = $pid;
+    }
+    return ({transportId => $section->{extension}, version => $section->{version}, number => $section->{number},
+        last => $section->{last}, programs => \%programs}, undef);
+}
+
+sub pmt {
+    my ($bytes) = @_;
+    my ($section, $error) = section($bytes);
+    return (undef, $error) if (defined($error));
+    my $body = $section->{body};
+    return (undef, 'Keine gueltige PMT-Sektion') if ($section->{table} != 2 || length($body) < 4);
+    my $programLength = unpack('n', substr($body, 2, 2)) & 0x0fff;
+    return (undef, 'Ungueltige PMT-Deskriptoren') if (length($body) < 4 + $programLength);
+    my ($programDescriptors, $descriptorError) = descriptors(substr($body, 4, $programLength));
+    return (undef, $descriptorError) if (defined($descriptorError));
+    my $scrambled = scalar grep { $_->[0] == 9 } @{$programDescriptors};
+    substr($body, 0, 4 + $programLength, '');
+    my (@video, @audio);
+    while (length($body)) {
+        return (undef, 'Unvollstaendiger PMT-Stream') if (length($body) < 5);
+        my ($type, $pid, $size) = unpack('Cnn', substr($body, 0, 5, ''));
+        $pid &= 0x1fff;
+        $size &= 0x0fff;
+        return (undef, 'Ungueltige PMT-Streamlaenge') if (length($body) < $size);
+        my ($streamDescriptors, $streamError) = descriptors(substr($body, 0, $size, ''));
+        return (undef, $streamError) if (defined($streamError));
+        $scrambled ||= scalar grep { $_->[0] == 9 } @{$streamDescriptors};
+        return (undef, 'Ungueltige PMT-Stream-PID') if (!$pid || $pid == 0x1fff);
+        push(@video, $pid) if ($type == 1 || $type == 2 || $type == 0x1b || $type == 0x24);
+        push(@audio, $pid) if ($type == 3 || $type == 4 || $type == 0x0f || $type == 0x11
+            || ($type == 6 && grep { $_->[0] == 0x6a || $_->[0] == 0x7a } @{$streamDescriptors}));
+    }
+    return (undef, 'Mehrteilige PMT wird nicht unterstuetzt') if ($section->{number} || $section->{last});
+    return ({serviceId => $section->{extension}, video => \@video, audio => \@audio,
+        scrambled => $scrambled ? 1 : 0}, undef);
+}
+
+sub sdt {
+    my ($bytes) = @_;
+    my ($section, $error) = section($bytes);
+    return (undef, $error) if (defined($error));
+    my $body = $section->{body};
+    return (undef, 'Keine gueltige SDT-Sektion') if ($section->{table} != 0x42 || length($body) < 3);
+    my $network = unpack('n', substr($body, 0, 2));
+    substr($body, 0, 3, '');
+    my %services;
+    while (length($body)) {
+        return (undef, 'Unvollstaendiger SDT-Eintrag') if (length($body) < 5);
+        my ($id, undef, $flags) = unpack('nCn', substr($body, 0, 5, ''));
+        my $length = $flags & 0x0fff;
+        return (undef, 'Ungueltige SDT-Deskriptorlaenge') if (length($body) < $length);
+        my ($list, $listError) = descriptors(substr($body, 0, $length, ''));
+        return (undef, $listError) if (defined($listError));
+        return (undef, 'Doppelter SDT-Sender') if exists($services{$id});
+        for my $descriptor (@{$list}) {
+            next if ($descriptor->[0] != 0x48);
+            my $data = $descriptor->[1];
+            return (undef, 'Ungueltiger Service-Deskriptor') if (length($data) < 3);
+            my ($type, $providerLength) = unpack('CC', substr($data, 0, 2));
+            return (undef, 'Ungueltiger Service-Provider') if (length($data) < 3 + $providerLength);
+            my $nameLength = ord(substr($data, 2 + $providerLength, 1));
+            return (undef, 'Ungueltiger Service-Name') if (length($data) != 3 + $providerLength + $nameLength);
+            return (undef, 'Doppelter Service-Deskriptor') if exists($services{$id});
+            $services{$id} = {type => $type, name => name(substr($data, 3 + $providerLength, $nameLength)),
+                scrambled => ($flags & 0x1000) ? 1 : 0};
+        }
+    }
+    return ({transportId => $section->{extension}, networkId => $network, version => $section->{version},
+        number => $section->{number}, last => $section->{last}, services => \%services}, undef);
+}
+
+sub satellite_tuning {
+    my ($descriptor) = @_;
+    return (undef, 'Ungueltiger Satellitendeskriptor')
+        if (!defined($descriptor) || ref($descriptor) || length($descriptor) != 11);
+    my $frequency = unpack('H8', substr($descriptor, 0, 4));
+    my $position = unpack('H4', substr($descriptor, 4, 2));
+    my $symbols = substr(unpack('H8', substr($descriptor, 7, 4)), 0, 7);
+    return (undef, 'Ungueltige Satelliten-BCD-Daten')
+        if ($frequency !~ /\A[0-9]{8}\z/ || $position !~ /\A[0-9]{4}\z/
+            || $symbols !~ /\A[0-9]{7}\z/);
+    my $flags = ord(substr($descriptor, 6, 1));
+    my @polarisations = qw(h v l r);
+    my @modulations = ('auto', 'qpsk', '8psk', '16qam');
+    my $freq = $frequency / 100;
+    my $sr = $symbols / 10;
+    return (undef, 'Satellitentransponder ausserhalb des Suchbereichs')
+        if ($freq < 10000 || $freq > 12999 || $sr < 1000 || $sr > 99999 || $sr != int($sr));
+    return ({freq => 0 + $freq, sr => 0 + $sr, pol => $polarisations[($flags >> 5) & 3],
+        msys => ($flags & 4) ? 'dvbs2' : 'dvbs', mtype => $modulations[$flags & 3], position => 0 + $position,
+        east => ($flags & 0x80) ? 1 : 0}, undef);
+}
+
+sub nit {
+    my ($bytes) = @_;
+    my ($section, $error) = section($bytes);
+    return (undef, $error) if (defined($error));
+    my $body = $section->{body};
+    return (undef, 'Keine gueltige NIT-Sektion') if ($section->{table} != 0x40 || length($body) < 4);
+    my $networkLength = unpack('n', substr($body, 0, 2)) & 0x0fff;
+    return (undef, 'Ungueltige NIT-Netzwerkdeskriptoren') if (length($body) < $networkLength + 4);
+    my (undef, $networkError) = descriptors(substr($body, 2, $networkLength));
+    return (undef, $networkError) if (defined($networkError));
+    substr($body, 0, 2 + $networkLength, '');
+    my $loopLength = unpack('n', substr($body, 0, 2, '')) & 0x0fff;
+    return (undef, 'Ungueltige NIT-Transportlaenge') if (length($body) != $loopLength);
+    my (@transports, @transponders);
+    while (length($body)) {
+        return (undef, 'Unvollstaendiger NIT-Transport') if (length($body) < 6);
+        my ($transport, $network, $size) = unpack('nnn', substr($body, 0, 6, ''));
+        $size &= 0x0fff;
+        return (undef, 'Ungueltige NIT-Deskriptorlaenge') if (length($body) < $size);
+        my ($list, $listError) = descriptors(substr($body, 0, $size, ''));
+        return (undef, $listError) if (defined($listError));
+        for my $descriptor (@{$list}) {
+            next if ($descriptor->[0] != 0x43);
+            return (undef, 'Ungueltiger Satellitendeskriptor') if (length($descriptor->[1]) != 11);
+            my $orbital = unpack('H4', substr($descriptor->[1], 4, 2));
+            return (undef, 'Ungueltige Satellitenposition') if ($orbital !~ /\A[0-9]{4}\z/);
+            my $east = ord(substr($descriptor->[1], 6, 1)) & 0x80;
+            push(@transports, {transportId => $transport, networkId => $network,
+                orbitalTenths => 0 + $orbital, east => $east ? 1 : 0});
+            my ($tuning, $tuningError) = satellite_tuning($descriptor->[1]);
+            next if (defined($tuningError) && $tuningError eq 'Satellitentransponder ausserhalb des Suchbereichs');
+            return (undef, $tuningError) if (defined($tuningError));
+            push(@transponders, {%{$tuning}, transportId => $transport, networkId => $network});
+        }
+    }
+    return ({networkId => $section->{extension}, version => $section->{version}, number => $section->{number},
+        last => $section->{last}, transports => \@transports, transponders => \@transponders}, undef);
+}
+
+sub collect {
+    my ($state, $pid, $bytes) = @_;
+    return 'Ungueltiger Suchlaufzustand' if (ref($state) ne 'HASH');
+    return 'Ungueltige Suchlauf-PID' if (!defined($pid) || ref($pid) || $pid !~ /\A[0-9]+\z/ || $pid > 8190);
+    my ($section, $error) = section($bytes);
+    return $error if (defined($error));
+    my $table = $section->{table};
+    my ($kind, $data);
+    if ($pid == 0 && $table == 0) {
+        $kind = 'pat';
+        ($data, $error) = pat($bytes);
+    } elsif ($pid == 17 && $table == 0x42) {
+        $kind = 'sdt';
+        ($data, $error) = sdt($bytes);
+    } elsif ($pid == 16 && $table == 0x40) {
+        $kind = 'nit';
+        ($data, $error) = nit($bytes);
+    } elsif ($table == 2 && $state->{pids}{$pid}) {
+        ($data, $error) = pmt($bytes);
+        return $error if (defined($error));
+        return 'PMT gehoert nicht zur PAT' if (($state->{pids}{$pid} // -1) != $data->{serviceId});
+        $state->{pmts}{$data->{serviceId}} = $data;
+        return undef;
+    } else {
+        return undef;
+    }
+    return $error if (defined($error));
+    return 'Ungueltige Sektionsnummer' if ($data->{number} > $data->{last});
+    my $current = $state->{$kind};
+    if (!$current || $current->{version} != $data->{version}
+        || $current->{extension} != $section->{extension} || $current->{last} != $data->{last}) {
+        $current = $state->{$kind} = {version => $data->{version}, extension => $section->{extension},
+            last => $data->{last}, sections => {}};
+        if ($kind eq 'pat') {
+            $state->{pids} = {};
+            $state->{pmts} = {};
+        }
+    }
+    $current->{sections}{$data->{number}} = $data;
+    if ($kind eq 'pat') {
+        for my $service (keys %{$data->{programs}}) {
+            my $pmtPid = $data->{programs}{$service};
+            return 'PAT enthaelt doppelte PMT-PID'
+                if (exists($state->{pids}{$pmtPid}) && $state->{pids}{$pmtPid} != $service);
+            $state->{pids}{$pmtPid} = 0 + $service;
+        }
+    }
+    return undef;
+}
+
+sub channels {
+    my ($state, $position) = @_;
+    return (undef, 'Ungueltiger Suchlaufzustand') if (ref($state) ne 'HASH');
+    return (undef, 'Ungueltige Satellitenposition')
+        if (!defined($position) || ref($position) || $position !~ /\A(?:192|130)\z/);
+    for my $kind (qw(pat sdt nit)) {
+        my $table = $state->{$kind};
+        return (undef, "Unvollstaendige $kind-Tabelle")
+            if (!$table || scalar(keys %{$table->{sections}}) != $table->{last} + 1);
+    }
+    my $transport = $state->{pat}{extension};
+    return (undef, 'PAT und SDT gehoeren zu verschiedenen Transporten')
+        if ($state->{sdt}{extension} != $transport);
+    my (%services, %programs, %networks);
+    for my $item (values %{$state->{pat}{sections}}) {
+        for my $id (keys %{$item->{programs}}) {
+            return (undef, 'Doppelter PAT-Sender') if exists($programs{$id});
+            $programs{$id} = $item->{programs}{$id};
+        }
+    }
+    for my $item (values %{$state->{sdt}{sections}}) {
+        $networks{$item->{networkId}} = 1;
+        for my $id (keys %{$item->{services}}) {
+            return (undef, 'Doppelter SDT-Sender') if exists($services{$id});
+            $services{$id} = $item->{services}{$id};
+        }
+    }
+    return (undef, 'SDT enthaelt verschiedene Netzwerkkennungen') if (keys(%networks) != 1);
+    my @matches = grep { $_->{transportId} == $transport && $networks{$_->{networkId}} }
+        map { @{$_->{transports}} } values %{$state->{nit}{sections}};
+    return (undef, 'Satellitenposition ist nicht durch NIT bestaetigt')
+        if (!@matches || grep { !$_->{east} || $_->{orbitalTenths} != $position } @matches);
+    my @channels;
+    for my $id (sort { $a <=> $b } keys %programs) {
+        my $service = $services{$id};
+        my $pmt = $state->{pmts}{$id};
+        return (undef, "PMT fuer Service $id fehlt") if (!$pmt);
+        next if (!$service || !defined($service->{name}) || $service->{scrambled} || $pmt->{scrambled});
+        my $type = $service->{type};
+        my $kind = ($type == 1 || $type == 0x11 || $type == 0x16 || $type == 0x19) ? 'tv'
+            : ($type == 2 || $type == 0x0a) ? 'radio' : '';
+        next if (!$kind || !@{$pmt->{audio}} || ($kind eq 'tv' && !@{$pmt->{video}}));
+        push(@channels, {name => $service->{name}, serviceId => 0 + $id, kind => $kind,
+            pmt => $programs{$id}, apid => $pmt->{audio}[0],
+            ($kind eq 'tv' ? (vpid => $pmt->{video}[0]) : ())});
+    }
+    return (\@channels, undef);
+}
+
+1;

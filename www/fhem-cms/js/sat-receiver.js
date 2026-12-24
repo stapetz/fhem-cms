@@ -16,6 +16,48 @@ export function receiverChannels(device) {
     .slice(0, 200);
 }
 
+export function satDiscoveryDevices(result) {
+  if (!result || !Array.isArray(result.devices) || result.devices.length > 64) {
+    throw new Error('Ungültige SAT>IP-Geräteliste');
+  }
+  return result.devices.map(device => {
+    if (!device || typeof device !== 'object' || Array.isArray(device)
+      || typeof device.host !== 'string'
+      || !/^(?:0|[1-9]\d{0,2})(?:\.(?:0|[1-9]\d{0,2})){3}$/.test(device.host)
+      || device.host.split('.').some(part => Number(part) > 255)
+      || !Number.isInteger(device.port) || device.port < 1 || device.port > 65535
+      || typeof device.friendlyName !== 'string' || !device.friendlyName.trim()
+      || device.friendlyName.length > 256 || /[\x00-\x1f\x7f]/.test(device.friendlyName)
+      || typeof device.satipCap !== 'string' || device.satipCap.length > 256
+      || device.satipCap.split(',').some(entry => !/^(?:DVBS2|DVBS|DVBC|DVBT2|DVBT)-[1-9]\d?$/.test(entry.trim()))
+      || !Array.isArray(device.tuners) || device.tuners.length < 1 || device.tuners.length > 16
+      || device.tuners.some(tuner => !tuner || !['DVBS2', 'DVBS', 'DVBC', 'DVBT2', 'DVBT'].includes(tuner.type)
+        || !Number.isInteger(tuner.count) || tuner.count < 1 || tuner.count > 99)) {
+      throw new Error('Ungültige SAT>IP-Gerätebeschreibung');
+    }
+    return device;
+  });
+}
+
+export async function discoverSatDevices(action, host, signal) {
+  if (typeof action !== 'function') throw new Error('SAT>IP-Suche ist nicht verfügbar');
+  let result = await action('start', host, signal);
+  const deadline = Date.now() + 215000;
+  if (result.status === 'done') result = await action('status', undefined, signal);
+  while (result.status === 'running') {
+    if (Date.now() >= deadline) throw new Error('Zeitüberschreitung bei der SAT>IP-Suche');
+    await new Promise((resolve, reject) => {
+      if (signal?.aborted) { reject(new DOMException('Abgebrochen', 'AbortError')); return; }
+      const onAbort = () => { clearTimeout(timer); reject(new DOMException('Abgebrochen', 'AbortError')); };
+      const timer = setTimeout(() => { signal?.removeEventListener('abort', onAbort); resolve(); }, 500);
+      signal?.addEventListener('abort', onAbort, {once:true});
+    });
+    result = await action('status', undefined, signal);
+  }
+  if (result.status !== 'done') throw new Error('SAT>IP-Suche wurde nicht abgeschlossen');
+  return {devices:satDiscoveryDevices(result), warnings:result.warnings || []};
+}
+
 export function createSatStreamLoader(mpegts) {
   return class SatStreamLoader extends mpegts.BaseLoader {
     constructor() {

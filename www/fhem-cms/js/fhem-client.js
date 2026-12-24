@@ -832,6 +832,85 @@ export class FhemClient {
     return url.href;
   }
 
+  async satDiscoveryAction(op, host, signal) {
+    if (this.demoMode) throw new Error('SAT>IP-Suche ist in der Demo deaktiviert');
+    if (!['start', 'status'].includes(op) || (host !== undefined
+      && (op !== 'start' || typeof host !== 'string'
+        || !/^(?:0|[1-9]\d{0,2})(?:\.(?:0|[1-9]\d{0,2})){3}$/.test(host)
+        || host.split('.').some(part => Number(part) > 255)))) {
+      throw new Error('Ungültige SAT>IP-Suchanfrage');
+    }
+    const url = new URL(this.endpoint);
+    url.pathname += '/fhemcms-sat-discover';
+    const params = new URLSearchParams({cms:this.cmsDevice, op});
+    if (host !== undefined) params.set('host', host);
+    let options = {credentials:'same-origin', cache:'no-store', redirect:'error', signal};
+    if (op === 'start') {
+      const token = await this.token();
+      if (token) params.set('fwcsrf', token);
+      url.searchParams.set('XHR', '1');
+      options = {...options, method:'POST', body:params};
+    } else {
+      url.search = params.toString();
+    }
+    const response = await fetch(url, options);
+    if (!response.ok) throw new Error(`SAT>IP-Suche: HTTP ${response.status}`);
+    const result = await this.parseJsonResult(await response.text(), 'Ungültige Antwort der SAT>IP-Suche');
+    if (!result || typeof result !== 'object' || Array.isArray(result)) throw new Error('Ungültige Antwort der SAT>IP-Suche');
+    if (result.error) throw new Error(String(result.error));
+    if (!['running', 'done', 'idle'].includes(result.status)
+      || (result.devices !== undefined && (!Array.isArray(result.devices) || result.devices.length > 64))
+      || (result.warnings !== undefined && (!Array.isArray(result.warnings)
+        || result.warnings.some(warning => typeof warning !== 'string')))) {
+      throw new Error('Ungültiger Status der SAT>IP-Suche');
+    }
+    return result;
+  }
+
+  async satScanAction(op, widgetId, positions, signal, job) {
+    if (this.demoMode) throw new Error('SAT>IP-Suchlauf ist in der Demo deaktiviert');
+    if (!['start', 'status', 'summary', 'cancel'].includes(op) || typeof widgetId !== 'string'
+      || !/^[A-Za-z0-9_-]{1,64}$/.test(widgetId)
+      || (['status', 'cancel'].includes(op) && (typeof job !== 'string' || !/^[0-9a-f]{64}$/.test(job)))
+      || (op === 'start' && (!Array.isArray(positions) || !positions.length || positions.length > 2
+        || new Set(positions).size !== positions.length || positions.some(value => ![192, 130].includes(value))))) {
+      throw new Error('Ungültige SAT>IP-Suchlaufanfrage');
+    }
+    const url = new URL(this.endpoint);
+    url.pathname += '/fhemcms-sat-scan';
+    const params = new URLSearchParams({cms:this.cmsDevice, widget:widgetId, op});
+    if (job !== undefined) params.set('job', job);
+    let options = {credentials:'same-origin', cache:'no-store', redirect:'error', signal};
+    if (op === 'start' || op === 'cancel') {
+      const token = await this.token();
+      if (token) params.set('fwcsrf', token);
+      if (op === 'start') params.set('positions', positions.join(','));
+      url.searchParams.set('XHR', '1');
+      options = {...options, method:'POST', body:params};
+    } else {
+      url.search = params.toString();
+    }
+    const response = await fetch(url, options);
+    if (!response.ok) throw new Error(`SAT>IP-Suchlauf: HTTP ${response.status}`);
+    const result = await this.parseJsonResult(await response.text(), 'Ungültige Antwort des SAT>IP-Suchlaufs');
+    if (!result || typeof result !== 'object' || Array.isArray(result)) throw new Error('Ungültige Antwort des SAT>IP-Suchlaufs');
+    if (result.error) throw new Error(String(result.error));
+    if (!['idle', 'running', 'cancelling', 'cancelled', 'done'].includes(result.status)) {
+      throw new Error('Ungültiger Status des SAT>IP-Suchlaufs');
+    }
+    if (op === 'start' && (typeof result.job !== 'string' || !/^[0-9a-f]{64}$/.test(result.job))) {
+      throw new Error('Ungültige Kennung des SAT>IP-Suchlaufs');
+    }
+    if (result.result !== undefined && (!result.result || typeof result.result !== 'object'
+      || !/^[0-9a-f]{64}$/.test(result.result.scanRef)
+      || typeof result.result.scannedAt !== 'string'
+      || !Number.isSafeInteger(result.result.tvCount) || result.result.tvCount < 0
+      || !Number.isSafeInteger(result.result.radioCount) || result.result.radioCount < 0)) {
+      throw new Error('Ungültiges Ergebnis des SAT>IP-Suchlaufs');
+    }
+    return result;
+  }
+
   async getBlueprints() {
     const text = await this.command(`get ${this.cmsDevice} version5blueprints`);
     const result = await this.parseJsonResult(text, 'Die Widget-Vorlagen konnten nicht gelesen werden');

@@ -1,0 +1,302 @@
+use strict;
+use warnings;
+use Test::More;
+use IO::Handle ();
+use Socket qw(AF_UNIX SOCK_STREAM PF_UNSPEC);
+
+require './FHEM/01_FHEMCMS.pm';
+
+sub config_for_sat {
+    my ($widget) = @_;
+    return {schemaVersion => 5, settings => {layoutMode => 'grid', gridColumns => 12},
+        navigation => {orientation => 'horizontal', grid => {col => 1, row => 1, w => 12, h => 1}},
+        pages => [{id => 'tv', title => 'TV', widgets => [$widget]}]};
+}
+my $legacyWidget = {id => 'sat1', type => 'sat-receiver', device => 'Receiver',
+    grid => {col => 1, row => 2, w => 8, h => 7}};
+is(FHEMCMS_ValidateConfig(config_for_sat($legacyWidget), 5), undef, 'preserves legacy Enigma2 configurations');
+is(FHEMCMS_ValidateConfig(config_for_sat({%{$legacyWidget}, sourceType => 'enigma2', mediaMode => 'radio'}), 5),
+    undef, 'accepts explicit Enigma2 and radio mode');
+my $satWidget = {id => 'sat2', type => 'sat-receiver', sourceType => 'satip',
+    satipHost => '192.168.178.23', satipName => 'EyeTV', satipCap => 'DVBS2-4', mediaMode => 'tv',
+    grid => {col => 1, row => 2, w => 8, h => 7}};
+is(FHEMCMS_ValidateConfig(config_for_sat($satWidget), 5), undef, 'accepts SAT>IP without FHEM device');
+is(FHEMCMS_ValidateConfig(config_for_sat({%{$satWidget}, satipScan => 'a' x 64}), 5), undef,
+    'accepts immutable SAT>IP scan reference');
+for my $invalid (
+    {%{$satWidget}, satipHost => '8.8.8.8'},
+    {%{$satWidget}, satipHost => '192.168.001.1'},
+    {%{$satWidget}, satipName => "bad\nname"},
+    {%{$satWidget}, satipCap => 'DVBS2-0'},
+    {%{$satWidget}, satipScan => '../channels.json'},
+    {%{$satWidget}, mediaMode => 'unknown'},
+    {%{$satWidget}, device => 'Receiver'},
+    {%{$satWidget}, streamMode => 'original'},
+    {%{$legacyWidget}, sourceType => 'invalid'},
+    {%{$legacyWidget}, sourceType => 'enigma2', satipHost => '192.168.178.23'},
+) {
+    ok(defined(FHEMCMS_ValidateConfig(config_for_sat($invalid), 5)), 'rejects invalid receiver source configuration');
+}
+
+my ($tuners, $error) = FHEMCMS_SatCapabilities('DVBS2-4,DVBT-2,DVBC-1');
+is($error, undef, 'accepts SAT>IP tuner capabilities');
+is_deeply($tuners, [
+    {type => 'DVBS2', count => 4},
+    {type => 'DVBT', count => 2},
+    {type => 'DVBC', count => 1},
+], 'preserves reception types and tuner counts');
+($tuners, $error) = FHEMCMS_SatCapabilities(' DVBS-1, DVBT2-2 ');
+is($error, undef, 'accepts the other supported types and surrounding whitespace');
+is_deeply($tuners, [{type => 'DVBS', count => 1}, {type => 'DVBT2', count => 2}],
+    'parses DVB-S and DVB-T2');
+my $tv = {src => 1, freq => '11494', pol => 'h', msys => 'dvbs2', sr => 22000,
+    pmt => 100, vpid => 101, apid => 102, kind => 'tv'};
+my ($command, $commandError) = FHEMCMS_SatIPStreamCommand('192.168.178.23', $tv);
+is($commandError, undef, 'accepts a validated SAT>IP television service');
+is_deeply($command, ['ffmpeg', '-rtsp_transport', 'tcp', '-i',
+    'rtsp://192.168.178.23:554/?src=1&freq=11494&pol=h&msys=dvbs2&sr=22000&pids=0,100,101,102',
+    '-c:v', 'copy', '-c:a', 'aac', '-b:a', '192k', '-f', 'mpegts', 'pipe:1'],
+    'builds television ffmpeg argument array and RTSP URL');
+my $radio = {%{$tv}, kind => 'radio'};
+delete($radio->{vpid});
+($command, $commandError) = FHEMCMS_SatIPStreamCommand('10.0.0.3', $radio);
+is($commandError, undef, 'accepts a radio service without a video PID');
+is_deeply($command, ['ffmpeg', '-rtsp_transport', 'tcp', '-i',
+    'rtsp://10.0.0.3:554/?src=1&freq=11494&pol=h&msys=dvbs2&sr=22000&pids=0,100,102',
+    '-vn', '-c:a', 'aac', '-b:a', '192k', '-f', 'mpegts', 'pipe:1'],
+    'builds radio ffmpeg argument array without a video PID');
+for my $case (
+    ['8.8.8.8', $tv], ['192.168.178.23;id', $tv],
+    ['192.168.178.23', {%{$tv}, src => 0}],
+    ['192.168.178.23', {%{$tv}, src => 256}],
+    ['192.168.178.23', {%{$tv}, freq => '11494&src=2'}],
+    ['192.168.178.23', {%{$tv}, freq => '30001'}],
+    ['192.168.178.23', {%{$tv}, pol => 'h;id'}],
+    ['192.168.178.23', {%{$tv}, msys => 'dvbc'}],
+    ['192.168.178.23', {%{$tv}, sr => 100001}],
+    ['192.168.178.23', {%{$tv}, pmt => 8191}],
+    ['192.168.178.23', {%{$tv}, vpid => 100}],
+    ['192.168.178.23', {%{$tv}, apid => '102,103'}],
+    ['192.168.178.23', {%{$tv}, kind => 'radio'}],
+    ['192.168.178.23', {%{$radio}, vpid => []}],
+    ['192.168.178.23', {%{$tv}, kind => 'unknown'}],
+) {
+    (undef, $commandError) = FHEMCMS_SatIPStreamCommand(@{$case});
+    ok(defined($commandError), 'rejects invalid SAT>IP stream input');
+}
+for my $invalid ('', 'DVBS2-0', 'DVBS2-100', 'DVBS2-4,', 'DVBS2-4,DVBS2-1',
+    'DVBS2-4,UNKNOWN-1', 'DVBS2-4' . ("\n" x 257), undef, []) {
+    (undef, $error) = FHEMCMS_SatCapabilities($invalid);
+    ok(defined($error), 'rejects invalid or unsupported capabilities');
+}
+
+my ($location, $locationError) = FHEMCMS_SatDescriptionLocation(
+    'http://192.168.178.23:81/description.xml', '192.168.178.23');
+is($locationError, undef, 'accepts a description on the private discovery sender');
+is_deeply($location, {scheme => 'http', port => 81, path => '/description.xml'},
+    'preserves the advertised port and description path');
+for my $case (
+    ['http://8.8.8.8/description.xml', '8.8.8.8'],
+    ['http://127.0.0.1/description.xml', '127.0.0.1'],
+    ['http://192.168.178.24/description.xml', '192.168.178.23'],
+    ['http://192.168.178.23:99999/description.xml', '192.168.178.23'],
+    ['http://192.168.178.23/description.xml?redirect=1', '192.168.178.23'],
+    ['http://user@192.168.178.23/description.xml', '192.168.178.23'],
+    ['https://192.168.178.23/description.xml', '192.168.178.23'],
+    ['http://192.168.178.23', '192.168.178.23'],
+) {
+    (undef, $locationError) = FHEMCMS_SatDescriptionLocation(@{$case});
+    ok(defined($locationError), "rejects unsafe description location $case->[0]");
+}
+
+my $ssdp = "HTTP/1.1 200 OK\r\nST: urn:ses-com:device:SatIPServer:1\r\n"
+    . "LOCATION: http://192.168.178.23:81/description.xml\r\n\r\n";
+my ($candidate, $ssdpError) = FHEMCMS_SatDiscoveryResponse($ssdp, '192.168.178.23');
+is($ssdpError, undef, 'accepts a matching SAT>IP SSDP response');
+is_deeply($candidate, {host => '192.168.178.23', port => 81,
+    location => 'http://192.168.178.23:81/description.xml'}, 'extracts a safe candidate');
+my $withRepeatedHeaders = $ssdp;
+$withRepeatedHeaders =~ s/\r\n\r\n/\r\nCache-Control: max-age=30\r\nCache-Control: public\r\n\r\n/;
+($candidate, $ssdpError) = FHEMCMS_SatDiscoveryResponse($withRepeatedHeaders, '192.168.178.23');
+is($ssdpError, undef, 'allows repeated unrelated SSDP headers');
+for my $case (
+    [$ssdp, '192.168.178.24'],
+    [$ssdp, '8.8.8.8'],
+    ["HTTP/1.1 200 OK\r\nST: upnp:rootdevice\r\nLOCATION: http://192.168.178.23/a\r\n\r\n", '192.168.178.23'],
+    ["HTTP/1.1 301 Moved\r\nST: urn:ses-com:device:SatIPServer:1\r\nLOCATION: http://192.168.178.23/a\r\n\r\n", '192.168.178.23'],
+    ["HTTP/1.1 200 OK\r\nST: urn:ses-com:device:SatIPServer:1\r\nLOCATION: http://192.168.178.23/a\r\nLocation: http://192.168.178.23/b\r\n\r\n", '192.168.178.23'],
+    [$ssdp . ('x' x 8193), '192.168.178.23'],
+) {
+    (undef, $ssdpError) = FHEMCMS_SatDiscoveryResponse(@{$case});
+    ok(defined($ssdpError), 'rejects unsafe or invalid SSDP response');
+}
+
+my $xml = <<'XML';
+<?xml version="1.0" encoding="utf-8"?>
+<root xmlns="urn:schemas-upnp-org:device-1-0">
+  <device>
+    <deviceType>urn:ses-com:device:SatIPServer:1</deviceType>
+    <friendlyName>EyeTV &amp; SAT</friendlyName>
+    <modelName>Netstream</modelName><modelNumber>1</modelNumber><serialNumber>42</serialNumber>
+    <satip:X_SATIPCAP xmlns:satip="urn:ses-com:satip">DVBS2-4</satip:X_SATIPCAP>
+  </device>
+</root>
+XML
+my ($description, $parseError) = FHEMCMS_SatDescriptionParse($xml, '192.168.178.23', 81);
+is($parseError, undef, 'parses SAT>IP UPnP description');
+is_deeply($description, {host => '192.168.178.23', port => 81, friendlyName => 'EyeTV & SAT',
+    modelName => 'Netstream', modelNumber => '1', serialNumber => '42',
+    satipCap => 'DVBS2-4', tuners => [{type => 'DVBS2', count => 4}]}, 'extracts metadata and tuners');
+for my $invalid (
+    '<!DOCTYPE root [<!ENTITY x SYSTEM "file:///etc/passwd">]>' . $xml,
+    $xml =~ s/urn:ses-com:satip/urn:invalid/r,
+    $xml =~ s/SatIPServer:1/MediaServer:1/r,
+    $xml =~ s{<friendlyName>}{<friendlyName>first</friendlyName><friendlyName>}r,
+    $xml =~ s{EyeTV &amp; SAT}{x x}r . (' ' x 65537),
+    '<root>',
+) {
+    (undef, $parseError) = FHEMCMS_SatDescriptionParse($invalid, '192.168.178.23', 81);
+    ok(defined($parseError), 'rejects unsafe or invalid description');
+}
+(undef, $parseError) = FHEMCMS_SatDescriptionParse($xml, '8.8.8.8', 81);
+ok(defined($parseError), 'rejects non-private description host');
+
+our (%attr, %defs, %data, %FW_webArgs, %FHEMCMS_SAT_DISCOVERY_JOBS, @FW_httpheader, $FW_chash, $FW_wname);
+sub Log3 { return; }
+sub InternalTimer { return; }
+sub RemoveInternalTimer { return; }
+sub HttpUtils_Close { my ($request) = @_; close($request->{conn}) if $request->{conn}; delete($request->{conn}); return; }
+my $authorized = 1;
+sub Authorized { return $authorized; }
+my $blockingArguments;
+sub BlockingCall { $blockingArguments = [@_]; return {pid => 123}; }
+{
+    no warnings qw(redefine once);
+    my @authSubjects;
+    my ($response, @log);
+    local *main::Authorized = sub { push(@authSubjects, $_[2]); return 1; };
+    local *main::Log3 = sub { push(@log, $_[2]); return; };
+    local *main::FHEMCMS_CreateDataDir = sub { return (undef, '/test'); };
+    local *main::FHEMCMS_ReadVersion5State = sub {
+        return ({live => config_for_sat($satWidget)}, undef);
+    };
+    local *main::FW_addToWritebuffer = sub { $response = $_[1]; return 1; };
+    local $defs{CMS} = {TYPE => 'FHEMCMS'};
+    local $FW_chash = {};
+    local @FW_httpheader = ('GET /fhemcms-sat-stream/CMS/sat2 HTTP/1.1');
+    FHEMCMS_SatStreamEndpoint('/fhemcms-sat-stream/CMS/sat2');
+    like($response, qr/404 Not Found/, 'rejects unfinished SAT>IP stream explicitly');
+    like(join(' ', @log), qr/SAT>IP-Streaming.*noch nicht/, 'logs unavailable SAT>IP streaming');
+    ok(!grep(!defined($_), @authSubjects), 'does not check authorization for a missing FHEM device');
+}
+my ($httpRequest, $httpResult, $httpError);
+{
+    no warnings 'redefine';
+    local *main::HttpUtils_Connect = sub { $httpRequest = shift; return undef; };
+    my $callback = sub { ($httpResult, $httpError) = @_; };
+    is(FHEMCMS_SatDescriptionFetch('http://192.168.178.23:81/description.xml',
+        '192.168.178.23', $callback), undef, 'starts nonblocking description fetch');
+    like($httpRequest->{satRequest}, qr/Accept-Encoding: identity/, 'requests uncompressed data');
+    FHEMCMS_SatDescriptionFinish($httpRequest, undef, $xml);
+    is($httpResult->{friendlyName}, 'EyeTV & SAT', 'returns parsed metadata to callback');
+    is($httpError, undef, 'reports no fetch error on success');
+    $attr{global}{proxy} = 'http://proxy';
+    like(FHEMCMS_SatDescriptionFetch('http://192.168.178.23:81/description.xml',
+        '192.168.178.23', $callback), qr/Proxy/, 'rejects global proxy');
+    delete($attr{global}{proxy});
+}
+
+my $module = {};
+FHEMCMS_Initialize($module);
+is($data{FWEXT}{'/fhemcms-sat-discover'}{FUNC}, 'FHEMCMS_SatDiscoveryEndpoint',
+    'registers the discovery endpoint');
+$defs{CMS} = {TYPE => 'FHEMCMS'};
+$defs{WEB} = {CSRFTOKEN => 'test-token'};
+$FW_wname = 'WEB';
+$FW_chash = {};
+@FW_httpheader = ('POST /fhemcms-sat-discover HTTP/1.1');
+%FW_webArgs = (cms => 'CMS', op => 'start');
+my (undef, $response) = FHEMCMS_SatDiscoveryEndpoint('/fhemcms-sat-discover');
+like(JSON::PP->new->decode($response)->{error}, qr/CSRF/, 'requires CSRF token');
+$FW_webArgs{fwcsrf} = 'test-token';
+{
+    no warnings qw(redefine once);
+    my @requests;
+    local *main::HttpUtils_Connect = sub { push(@requests, shift); return undef; };
+    (undef, $response) = FHEMCMS_SatDiscoveryEndpoint('/fhemcms-sat-discover?op=start');
+    is(JSON::PP->new->decode($response)->{status}, 'running', 'starts SSDP job without blocking');
+    is($blockingArguments->[0], 'FHEMCMS_SatDiscoveryWorker', 'uses FHEM worker for SSDP');
+    my $job = $FHEMCMS_SAT_DISCOVERY_JOBS{CMS};
+    my $encoded = MIME::Base64::encode_base64(JSON::PP->new->utf8->encode({
+        cms => 'CMS', token => $job->{token},
+        candidates => [{host => '192.168.178.23', location => 'http://192.168.178.23:81/description.xml'}],
+    }), '');
+    FHEMCMS_SatDiscoveryDone($encoded);
+    is(scalar @requests, 1, 'fetches discovered description asynchronously');
+    FHEMCMS_SatDescriptionFinish($requests[0], undef, $xml);
+    @FW_httpheader = ('GET /fhemcms-sat-discover HTTP/1.1');
+    %FW_webArgs = (cms => 'CMS', op => 'status');
+    (undef, $response) = FHEMCMS_SatDiscoveryEndpoint('/fhemcms-sat-discover?op=status');
+    my $status = JSON::PP->new->decode($response);
+    is($status->{status}, 'done', 'completes discovery after metadata callback');
+    is($status->{devices}[0]{satipCap}, 'DVBS2-4', 'returns tuner data in JSON');
+    $authorized = 0;
+    (undef, $response) = FHEMCMS_SatDiscoveryEndpoint('/fhemcms-sat-discover');
+    like(JSON::PP->new->decode($response)->{error}, qr/Zugriff/, 'rejects unauthorized status requests');
+    $authorized = 1;
+    @FW_httpheader = ('POST /fhemcms-sat-discover HTTP/1.1');
+    %FW_webArgs = (cms => 'CMS', op => 'start', host => '192.168.178.23', fwcsrf => 'test-token');
+    @requests = ();
+    (undef, $response) = FHEMCMS_SatDiscoveryEndpoint('/fhemcms-sat-discover');
+    is(JSON::PP->new->decode($response)->{status}, 'running', 'starts manual IPv4 discovery');
+    like($requests[0]{url}, qr/:80\/description\.xml\z/, 'tries manual description at port 80');
+    FHEMCMS_SatDescriptionFinish($requests[0], 'HTTP 404');
+    like($requests[1]{url}, qr/:81\/description\.xml\z/, 'tries EyeTV description at port 81');
+    FHEMCMS_SatDescriptionFinish($requests[1], undef, $xml);
+    is($FHEMCMS_SAT_DISCOVERY_JOBS{CMS}{status}, 'done', 'completes manual discovery');
+    is(scalar @{$FHEMCMS_SAT_DISCOVERY_JOBS{CMS}{devices}}, 1, 'keeps the successful manual candidate');
+    $FW_webArgs{host} = '8.8.8.8';
+    (undef, $response) = FHEMCMS_SatDiscoveryEndpoint('/fhemcms-sat-discover');
+    like(JSON::PP->new->decode($response)->{error}, qr/IPv4/, 'rejects public manual hosts');
+}
+
+my $chunked = sprintf("%x\r\n%s\r\n0\r\n\r\n", length($xml), $xml);
+for my $case (
+    ["HTTP/1.1 200 OK\r\nContent-Length: " . length($xml) . "\r\n\r\n$xml", 0, 'done', $xml],
+    ["HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n$chunked", 0, 'done', $xml],
+    ["HTTP/1.0 200 OK\r\nContent-Type: text/xml\r\n\r\n$xml", 1, 'done', $xml],
+    ["HTTP/1.1 200 OK\r\nContent-Length: 65537\r\n\r\n", 0, 'error'],
+    ["HTTP/1.1 200 OK\r\nContent-Length: invalid\r\n\r\n", 0, 'error'],
+    ["HTTP/1.1 302 Found\r\nLocation: http://8.8.8.8/\r\n\r\n", 0, 'error'],
+    ["HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\nContent-Length: 1\r\n\r\n", 0, 'error'],
+    ["HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n10001\r\n", 0, 'error'],
+    ["HTTP/1.0 200 OK\r\nContent-Type: text/xml\r\n\r\n" . ('x' x 65537), 0, 'error'],
+    ["HTTP/1.1 200 OK\r\nContent-Length: 100\r\n\r\nshort", 1, 'error'],
+    ["HTTP/1.1 200 OK\r\nContent-Length: 100\r\n\r\nshort", 0, 'pending'],
+) {
+    my ($state, $body) = FHEMCMS_SatDescriptionHttpBody($case->[0], $case->[1]);
+    is($state, $case->[2], 'classifies bounded HTTP response correctly');
+    is($body, $case->[3], 'extracts HTTP response body') if defined($case->[3]);
+}
+{
+    no warnings qw(redefine once);
+    my $request;
+    local *main::HttpUtils_Connect = sub { $request = shift; return undef; };
+    my ($result, $err);
+    is(FHEMCMS_SatDescriptionFetch('http://192.168.178.23:81/description.xml',
+        '192.168.178.23', sub { ($result, $err) = @_; }), undef, 'starts bounded socket fetch');
+    socketpair(my $client, my $server, AF_UNIX, SOCK_STREAM, PF_UNSPEC) or die "socketpair: $!";
+    $request->{conn} = $client;
+    FHEMCMS_SatDescriptionConnected($request, '');
+    FHEMCMS_SatDescriptionWrite($request);
+    sysread($server, my $outgoing, 4096);
+    like($outgoing, qr{\AGET /description\.xml HTTP/1\.0\r\n}, 'writes the expected HTTP request');
+    my $answer = "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n$chunked";
+    syswrite($server, $answer) == length($answer) or die "socket write: $!";
+    FHEMCMS_SatDescriptionRead($request);
+    is($err, undef, 'bounded socket fetch succeeds');
+    is($result->{satipCap}, 'DVBS2-4', 'bounded socket fetch returns parsed device');
+    close($server);
+}
+
+done_testing();

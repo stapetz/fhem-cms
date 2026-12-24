@@ -1,0 +1,109 @@
+package FHEMCMS::SatScan;
+
+use strict;
+use warnings;
+
+sub new {
+    my ($positions) = @_;
+    return (undef, 'Ungueltige Satellitenauswahl')
+        if (ref($positions) ne 'ARRAY' || !@{$positions} || @{$positions} > 2
+            || grep { !defined($_) || ref($_) || $_ !~ /\A(?:192|130)\z/ } @{$positions});
+    my %selected;
+    return (undef, 'Doppelte Satellitenauswahl') if (grep { $selected{$_}++ } @{$positions});
+    my %reference = (
+        192 => {freq => 11494, pol => 'h', msys => 'dvbs2', mtype => '8psk', sr => 22000},
+        130 => {freq => 11054, pol => 'h', msys => 'dvbs', mtype => 'qpsk', sr => 27500},
+    );
+    my @queue;
+    for my $position (@{$positions}) {
+        push(@queue, map { {%{$reference{$position}}, src => $_, position => 0 + $position} } (1, 2));
+    }
+    my %known = map { join(':', @{$_}{qw(src position freq pol msys mtype sr)}) => 1 } @queue;
+    return ({queue => \@queue, seen => {}, known => \%known, channels => {}, completed => 0, successful => 0,
+        warnings => [], positions => \%selected}, undef);
+}
+
+sub next_transponder {
+    my ($state) = @_;
+    return (undef, 'Ungueltiger Suchlaufzustand') if (ref($state) ne 'HASH' || ref($state->{queue}) ne 'ARRAY');
+    return (undef, 'Ein Transponder wird bereits gesucht') if ($state->{active});
+    while (@{$state->{queue}}) {
+        my $item = shift(@{$state->{queue}});
+        my $key = join(':', @{$item}{qw(src position freq pol msys mtype sr)});
+        next if ($state->{seen}{$key}++);
+        $state->{active} = $item;
+        return ($item, undef);
+    }
+    return (undef, undef);
+}
+
+sub record {
+    my ($state, $channels, $transponders, $error) = @_;
+    return 'Kein aktiver Suchlauf' if (ref($state) ne 'HASH' || ref($state->{active}) ne 'HASH');
+    my $active = $state->{active};
+    if (defined($error)) {
+        return 'Ungueltige Suchlaufmeldung' if (ref($error) || length($error) > 1024);
+        delete($state->{active});
+        $state->{completed}++;
+        push(@{$state->{warnings}}, {transponder => $active, error => $error});
+        return undef;
+    }
+    return 'Ungueltige Suchlaufergebnisse'
+        if (ref($channels) ne 'ARRAY' || @{$channels} > 1024
+            || ref($transponders) ne 'ARRAY' || @{$transponders} > 1024);
+    my (%found, @additional, %known);
+    for my $channel (@{$channels}) {
+        return 'Ungueltiger gefundener Sender' if (ref($channel) ne 'HASH'
+            || !defined($channel->{serviceId}) || ref($channel->{serviceId})
+            || $channel->{serviceId} !~ /\A[1-9][0-9]{0,4}\z/ || $channel->{serviceId} > 65535
+            || !defined($channel->{name}) || ref($channel->{name}) || $channel->{name} !~ /\S/
+            || length($channel->{name}) > 256 || $channel->{name} =~ /[\x00-\x1f\x7f]/
+            || !defined($channel->{kind}) || ref($channel->{kind}) || $channel->{kind} !~ /\A(?:tv|radio)\z/);
+        my @pids = qw(pmt apid);
+        push(@pids, 'vpid') if ($channel->{kind} eq 'tv');
+        my %pidSeen;
+        for my $field (@pids) {
+            my $pid = $channel->{$field};
+            return 'Ungueltige Sender-PID' if (!defined($pid) || ref($pid)
+                || $pid !~ /\A[1-9][0-9]{0,3}\z/ || $pid > 8190 || $pidSeen{$pid}++);
+        }
+        return 'Ungueltige Video-PID fuer Radio' if ($channel->{kind} eq 'radio' && exists($channel->{vpid}));
+        my $key = join(':', @{$active}{qw(src position freq pol)}, $channel->{serviceId});
+        return 'Doppelter gefundener Sender' if (exists($found{$key}));
+        $found{$key} = {%{$channel}, %{$active}};
+    }
+    for my $item (@{$transponders}) {
+        return 'Ungueltiger NIT-Transponder' if (ref($item) ne 'HASH');
+        return 'Ungueltiger NIT-Transponder' if (grep {
+            !defined($item->{$_}) || ref($item->{$_})
+        } qw(freq pol msys mtype sr position east));
+        return 'Ungueltiger NIT-Transponder' if ($item->{position} !~ /\A[0-9]{1,4}\z/
+            || $item->{east} !~ /\A[01]\z/);
+        next if (!($item->{east} // 0) || ($item->{position} // 0) != $active->{position});
+        next if (($item->{pol} // '') !~ /\A[hv]\z/ || ($item->{msys} // '') !~ /\A(?:dvbs|dvbs2)\z/
+            || ($item->{mtype} // '') !~ /\A(?:qpsk|8psk)\z/);
+        return 'Ungueltige NIT-Frequenz' if (!defined($item->{freq}) || ref($item->{freq})
+            || $item->{freq} !~ /\A1[0-2][0-9]{3}(?:\.[0-9]{1,3})?\z/);
+        return 'Ungueltige NIT-Symbolrate' if (!defined($item->{sr}) || ref($item->{sr})
+            || $item->{sr} !~ /\A[1-9][0-9]{3,4}\z/);
+        my $candidate = {(map { $_ => $item->{$_} } qw(freq pol msys mtype sr)),
+            src => $active->{src}, position => $active->{position}};
+        my $key = join(':', @{$candidate}{qw(src position freq pol msys mtype sr)});
+        next if ($state->{known}{$key} || $known{$key}++);
+        push(@additional, $candidate);
+    }
+    return 'Zu viele Transponder im SAT>IP-Suchlauf'
+        if (scalar(keys(%{$state->{known}})) + @additional > 512);
+    my $newChannels = scalar(grep { !exists($state->{channels}{$_}) } keys %found);
+    return 'Zu viele Sender im SAT>IP-Suchlauf'
+        if (scalar(keys(%{$state->{channels}})) + $newChannels > 10000);
+    delete($state->{active});
+    $state->{completed}++;
+    $state->{successful}++;
+    @{$state->{channels}}{keys %found} = values %found;
+    @{$state->{known}}{keys %known} = (1) x keys(%known);
+    push(@{$state->{queue}}, @additional);
+    return undef;
+}
+
+1;
