@@ -10,6 +10,12 @@
 - Eindeutige FritzSmart-PC-MAC-Namen werden mit Scan-Geraeten verknuepft.
 - Der Pfeil zum Oeffnen einer Weboberflaeche ist mittig ausgerichtet.
 
+2026-12-24 - 1.57.4-dev: Netzwerkkarte: luftigere Darstellung
+- Schmalere Geraetekarten, groessere Abstaende und laengere Verbindungsaeste
+  machen den Netzwerkbaum uebersichtlicher.
+- Geraete gleicher Ebene werden unabhaengig von der Reihenfolge der Daten
+  stabil sortiert.
+
 2026-12-24 - 1.57.4-dev: Netzwerkkarte: Hauptbox und kompakte Breite
 - Geraetezeilen bleiben auf breiten Ansichten uebersichtlich begrenzt.
 - Die Hauptbox fuer den Internetzugang laesst sich manuell markieren.
