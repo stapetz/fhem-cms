@@ -47,22 +47,26 @@ Livekarten zeigen ohne Inventardaten einen Leerzustand. Karte, Zoom und Status
 bleiben in einer Ansicht; eine separate Vergrößerungsansicht gibt es nicht.
 Bestätigte Verbindungen stehen als kompakter, eingerückter Baum in einzelnen
 Gerätezeilen; nicht zugeordnete Geräte folgen in einem getrennten Abschnitt.
-Die Gerätezeilen sind höchstens 360 px breit, mit 24 px Zeilenabstand und
-mindestens 50 px langen Verbindungsästen. Tiefere Bäume benötigen gegebenenfalls
+Die Gerätezeilen sind höchstens 300 px breit, mit 40 px Zeilenabstand und
+mindestens 70 px langen Verbindungsästen. Tiefere Bäume benötigen gegebenenfalls
 zusätzliche Breite, um lesbare Gerätezeilen und Bedienflächen zu erhalten.
 Geschwister und gleichrangige Wurzeln werden nach Namen und ID stabil sortiert;
 bestätigte Beziehungen und die priorisierte Hauptbox bleiben unverändert.
 Verbindungslinien und Legende bleiben auch sichtbar, wenn Widgetrahmen
 ausgeschaltet sind; sie verwenden daher nicht die Rahmenfarbe `--cms-frame`.
 Eine Hauptbox für den Internetzugang kann in den Widgeteinstellungen manuell
-ausgewählt werden. Die Auswahl ist als manuelle Angabe gekennzeichnet und
-erzeugt keine Verbindungen. Ein alleinstehendes ausgewähltes Gerät erscheint
+ausgewählt werden. Ohne manuelle Auswahl gilt die eindeutig anhand der IP
+identifizierte FritzSmart-Datenquelle automatisch als Hauptbox. Dies ist eine
+Annahme: Die Datenquelle kann in anderen Installationen auch ein Repeater sein.
+Die Auswahl ist als manuelle Angabe beziehungsweise FritzSmart-Datenquelle
+gekennzeichnet und erzeugt keine Verbindungen. Ein alleinstehendes ausgewähltes Gerät erscheint
 vor den übrigen Gruppen; bestätigte Parent-Beziehungen bleiben unverändert.
 Die Auswahl ist durchsuchbar. Alternativ bezeichnet „Wie FritzSmart-Datenquelle“
 das Gerät, dessen IPv4-Adresse im aktuellen Snapshot eindeutig der FritzSmart-
-Adresse entspricht. Die Option setzt nicht voraus, dass jede FritzSmart-Box
-tatsächlich der Internetzugang ist; bei fehlender oder mehrdeutiger Zuordnung
-wird keine Hauptbox geraten. Bestehende manuelle Einstellungen bleiben erhalten.
+Adresse entspricht. Bei fehlender oder mehrdeutiger Zuordnung wird keine
+Hauptbox geraten. Bestehende manuelle Einstellungen bleiben erhalten und haben
+auch dann Vorrang, wenn ihre gespeicherte Zuordnung nicht verfügbar ist.
+IPv4-Adressen aus dem Snapshot ergänzen fehlende Inventar- und Detailadressen.
 Die vollstaendige FRITZ!Box-Geraeteliste wird snapshotweise ausgewertet:
 Verbundene Uplinks bestimmen Eltern nur bei eindeutigem Besitzer der Mesh-UID.
 Mehrere oder fehlende Gegenstellen, widerspruechliche Rueckverbindungen und

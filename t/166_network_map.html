@@ -260,15 +260,15 @@ try {
   await settle();
   await primaryMap.updateComplete;
   const primaryNode = primaryMap.shadowRoot.querySelector('.device-node[data-device-id=main]');
-  check(savedPrimary?.primaryDevice === 'id:main' && primaryNode?.textContent.includes('Hauptbox / Internetzugang')
+  check(savedPrimary?.primaryDevice === 'id:main' && primaryNode?.getAttribute('aria-label').includes('Hauptbox / Internetzugang')
     && primaryNode.getAttribute('aria-label').includes('manuell festgelegt')
     && !primaryMap.shadowRoot.querySelector('.edge'),
   'saves and marks the chosen primary device without inventing connections');
   const primaryCards = [...primaryMap.shadowRoot.querySelectorAll('.node-card')];
-  check(primaryCards.every(card => Number(card.getAttribute('width')) <= 360
-      && card.getBoundingClientRect().width <= 361)
+  check(primaryCards.every(card => Number(card.getAttribute('width')) <= 300
+      && card.getBoundingClientRect().width <= 301)
     && Number(primaryCards[1].getAttribute('y')) < Number(primaryCards[0].getAttribute('y')),
-  'limits wide cards to 360 pixels and places the unconnected primary device first');
+  'limits wide cards to 300 pixels and places the unconnected primary device first');
   primaryMap.style.width = '390px';
   await until(() => primaryMap.mapWidth < 390);
   const narrowStage = primaryMap.shadowRoot.querySelector('[data-map-stage]');
@@ -279,7 +279,7 @@ try {
   await primaryMap.openConfig();
   check(primaryMap.shadowRoot.querySelector('[name=primaryDevice]').value.includes('nicht verfügbar')
     && primaryMap.shadowRoot.querySelector('[data-primary-warning]')?.textContent.includes('nicht eindeutig verfügbar')
-    && ![...primaryMap.shadowRoot.querySelectorAll('.device-node')].some(node => node.textContent.includes('Hauptbox / Internetzugang')),
+    && ![...primaryMap.shadowRoot.querySelectorAll('.device-node')].some(node => node.getAttribute('aria-label').includes('Hauptbox / Internetzugang')),
   'preserves an unavailable selection without marking a different device');
   primaryMap.shadowRoot.querySelector('[data-config-dialog]').close();
   primaryMap.config = {...primaryMap.config,routerDevice:'Fritz_A',primaryDevice:'mesh:Fritz_A:landevice10'};
@@ -287,18 +287,18 @@ try {
   primaryMap.routerMesh = [{uid:'landevice10',name:'Mesh-Box',section:'server',meshUids:['10'],remoteUid:''}];
   await primaryMap.updateComplete;
   check(primaryMap.shadowRoot.querySelector('.device-node[data-device-id="fritz:landevice10"]')
-    ?.textContent.includes('Hauptbox / Internetzugang'), 'marks a router-only mesh device without an IP');
+    ?.getAttribute('aria-label').includes('Hauptbox / Internetzugang'), 'marks a router-only mesh device without an IP');
   primaryMap.data = {devices:{main:{id:'main',hostname:'Mesh-Box'}}};
   await primaryMap.updateComplete;
   check(primaryMap.shadowRoot.querySelector('.device-node[data-device-id=main]')
-    ?.textContent.includes('Hauptbox / Internetzugang'),
+    ?.getAttribute('aria-label').includes('Hauptbox / Internetzugang'),
   'retains a mesh selection when the device is later matched to inventory');
   primaryMap.config = {...primaryMap.config,routerDevice:'Fritz_B'};
   await primaryMap.updateComplete;
   primaryMap.routerMesh = [{uid:'landevice10',name:'Andere Box',section:'server',meshUids:['10'],remoteUid:''}];
   await primaryMap.updateComplete;
   check(![...primaryMap.shadowRoot.querySelectorAll('.device-node')]
-    .some(node => node.textContent.includes('Hauptbox / Internetzugang')),
+    .some(node => node.getAttribute('aria-label').includes('Hauptbox / Internetzugang')),
   'does not reuse a mesh selection with another FritzSmart source');
   primaryMap.remove();
   const sourceMap = document.createElement('cms-network-map');
@@ -306,13 +306,36 @@ try {
   sourceMap.config = {id:'source',type:'network-map',routerDevice:'First'};
   sourceMap.data = {devices:{}};
   const sourceMesh = structuredClone(rawMesh);
-  sourceMesh[0].ip = '192.168.1.1';
+  sourceMesh[0].ip = '192.168.178.1';
+  sourceMesh.push(rawDevice(7,'Andere Box',[rawLink(8,0)]),rawDevice(8,'Anderes Gerät',[rawLink(7,1)]));
   let sourceSaved;
-  sourceMap.services = {getFritzSmartDevices:async () => [{name:'First',host:'192.168.1.1'}],
-    getFritzSmartMesh:async sourceDevice => ({sourceDevice,sourceHost:'192.168.1.1',devices:sourceMesh}),
+  sourceMap.services = {getFritzSmartDevices:async () => [{name:'First',host:'192.168.178.1'}],
+    getFritzSmartMesh:async sourceDevice => ({sourceDevice,sourceHost:'192.168.178.1',devices:sourceMesh}),
     saveWidget:async config => {sourceSaved = structuredClone(config);}};
   document.body.append(sourceMap);
-  await until(() => sourceMap.devices.length === 5);
+  await until(() => sourceMap.devices.length === 7);
+  const automaticSource = sourceMap.shadowRoot.querySelector('[data-device-id="fritz:landevice1"]');
+  const otherRoot = sourceMap.shadowRoot.querySelector('[data-device-id="fritz:landevice7"]');
+  const sourceMeta = automaticSource?.querySelector('.node-meta');
+  const sourceClipId = sourceMeta?.getAttribute('clip-path').slice(5,-1);
+  const sourceClip = sourceMap.shadowRoot.querySelector(`[id="${sourceClipId}"] rect`);
+  check(sourceMeta?.textContent.startsWith('192.168.178.1')
+    && Number(sourceClip?.getAttribute('width')) >= sourceMeta.getSubStringLength(0,'192.168.178.1'.length)
+    && automaticSource.getAttribute('aria-label').includes('FritzSmart-Datenquelle')
+    && automaticSource.getBoundingClientRect().top < otherRoot.getBoundingClientRect().top,
+  'automatically prioritizes the unique source and displays its snapshot IP ahead of other roots');
+  sourceMap.config = {...sourceMap.config,primaryDevice:'id:missing'};
+  await sourceMap.updateComplete;
+  check(!sourceMap.shadowRoot.querySelector('[data-device-id="fritz:landevice1"]').getAttribute('aria-label')
+    .includes('Hauptbox / Internetzugang'), 'an unavailable explicit selection never falls back to the source');
+  sourceMap.config = {...sourceMap.config,primaryDevice:'id:fritz:landevice7'};
+  await sourceMap.updateComplete;
+  check(sourceMap.shadowRoot.querySelector('[data-device-id="fritz:landevice7"]').getAttribute('aria-label')
+    .includes('manuell festgelegt')
+    && !sourceMap.shadowRoot.querySelector('[data-device-id="fritz:landevice1"]').getAttribute('aria-label')
+      .includes('Hauptbox / Internetzugang'), 'an available explicit selection overrides the automatic source');
+  sourceMap.config = {...sourceMap.config,primaryDevice:undefined};
+  await sourceMap.updateComplete;
   await sourceMap.openConfig();
   sourceMap.shadowRoot.querySelector('[name=primaryDevice]').click();
   await until(() => [...document.querySelectorAll('.cms-dp-dialog [role=option]')]
@@ -323,20 +346,24 @@ try {
   sourceMap.shadowRoot.querySelector('[data-config-dialog] button[type=submit]').click();
   await settle();
   check(sourceSaved?.primaryDevice === 'source'
-    && sourceMap.shadowRoot.querySelector('[data-device-id="fritz:landevice1"]')?.textContent.includes('Hauptbox / Internetzugang'),
+    && sourceMap.shadowRoot.querySelector('[data-device-id="fritz:landevice1"]')?.getAttribute('aria-label').includes('Hauptbox / Internetzugang'),
   'source option saves and identifies the FritzSmart box by its exact IP in the snapshot');
   sourceMap.routerMesh = [...sourceMap.routerMesh, {...sourceMap.routerMesh[0],uid:'landevice999'}];
   await sourceMap.updateComplete;
   check(sourceMap.shadowRoot.querySelector('[data-primary-warning]')
     && ![...sourceMap.shadowRoot.querySelectorAll('.device-node')]
-      .some(node => node.textContent.includes('Hauptbox / Internetzugang')),
+      .some(node => node.getAttribute('aria-label').includes('Hauptbox / Internetzugang')),
   'ambiguous source IP does not identify a primary box');
+  sourceMap.config = {...sourceMap.config,primaryDevice:undefined};
+  await sourceMap.updateComplete;
+  check(![...sourceMap.shadowRoot.querySelectorAll('.device-node')]
+    .some(node => node.getAttribute('aria-label').includes('Hauptbox / Internetzugang')),
+  'an ambiguous automatic source does not identify a primary box');
   sourceMap.routerMesh = sourceMap.routerMesh.map(entry => ({...entry,ip:''}));
   await sourceMap.updateComplete;
-  check(sourceMap.shadowRoot.querySelector('[data-primary-warning]')
-    && ![...sourceMap.shadowRoot.querySelectorAll('.device-node')]
-      .some(node => node.textContent.includes('Hauptbox / Internetzugang')),
-  'missing source IP does not identify a primary box');
+  check(![...sourceMap.shadowRoot.querySelectorAll('.device-node')]
+      .some(node => node.getAttribute('aria-label').includes('Hauptbox / Internetzugang')),
+  'a missing automatic source IP does not identify a primary box');
   sourceMap.remove();
   const identityMatches = matchFhemNetworkDevices([
     {id:'AA:00:00:00:00:02',mac:'AA:00:00:00:00:02',ip:'192.168.1.10',hostname:'server.local'},
@@ -497,10 +524,10 @@ try {
   const firstBranch = treeSvg.querySelector('.edge:not([data-trunk])');
   const branchPoints = /M\s+([\d.]+)\s+([\d.]+)\s+H\s+([\d.]+)/.exec(firstBranch?.getAttribute('d') || '');
   const allCards = [...treeSvg.querySelectorAll('.node-card')].map(treeRect);
-  check(branchPoints && Number(branchPoints[3]) - Number(branchPoints[1]) >= 50
-    && allCards.every(card => card.width >= 280 && card.width <= 360)
-    && serverRect.y - routerRect.y >= 88,
-  'device cards are at most 360px wide with at least 50px connector branches and 24px row gaps');
+  check(branchPoints && Number(branchPoints[3]) - Number(branchPoints[1]) >= 70
+    && allCards.every(card => card.width >= 280 && card.width <= 300)
+    && serverRect.y - routerRect.y >= 104,
+  'device cards are at most 300px wide with at least 70px connector branches and 40px row gaps');
   check([...treeSvg.querySelectorAll('.edge')].every(edge => {
     const style = getComputedStyle(edge);
     return edge.namespaceURI === 'http://www.w3.org/2000/svg' && edge.getAttribute('d')
@@ -1111,7 +1138,7 @@ try {
   check(nodeLogos.length === 1 && nodeLogos[0].getAttribute('href') === localIcon('fhem'),
     'shows cached service logos on the map node and drops a logo that fails to load');
   const homeServerNode = [...editorMap.shadowRoot.querySelectorAll('.device-node')]
-    .find(node => node.querySelector('.node-name')?.textContent === 'Home server');
+    .find(node => node.dataset.deviceId === 'AA:00:00:00:00:02');
   const homeServerServices = [...editorMap.shadowRoot.querySelectorAll('[data-node-service-icon]')]
     .filter(icon => icon.dataset.deviceId === homeServerNode?.dataset.deviceId);
   const loadedIcons = editorMap.serviceIcons;

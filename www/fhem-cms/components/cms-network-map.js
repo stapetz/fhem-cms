@@ -383,7 +383,7 @@ function addFritzSmartMesh(devices, mesh, sourceHost, detailsByUid = {}) {
       id,
       name:device?.name || entry.friendlyName || entry.name,
       mac:device?.mac || info?.mac || '',
-      ip:device?.ip || info?.ip || '',
+      ip:device?.ip || info?.ip || entry.ip || '',
       hostname:device?.hostname || entry.name,
       vendor:device?.vendor || entry.vendor,
       state:device?.state || (info?.online === true || entry.online === true ? 'online'
@@ -525,6 +525,7 @@ function matchesPrimaryDevice(device, key, routerDevice) {
 }
 
 function findPrimaryDevice(devices, key, routerDevice, mesh = [], sourceHost = '') {
+  if (!key && routerDevice) key = 'source';
   if (key === 'source') {
     if (!routerDevice || !validIPv4(sourceHost)) return undefined;
     const sources = mesh.filter(entry => entry.ip === sourceHost);
@@ -538,9 +539,9 @@ function findPrimaryDevice(devices, key, routerDevice, mesh = [], sourceHost = '
 
 function nodePositions(devices, availableWidth = BASE_VIEW.width, primaryId = '') {
   const width = Math.max(320, Math.round(availableWidth));
-  const minCardWidth = 280, maxCardWidth = 360;
+  const minCardWidth = 280, maxCardWidth = 300;
   const cardHeight = 64;
-  const rowPitch = 88, indent = 64;
+  const rowPitch = 104, indent = 80;
   const compareDevices = (left,right) => left.name.localeCompare(right.name,'de')
     || left.id.localeCompare(right.id,'de');
   const byId = new Map(devices.map(device => [device.id,device]));
@@ -1228,7 +1229,7 @@ export class FHEMCMSNetworkMap extends LitElement {
     const picker = new AbortController();
     this.#primaryPicker = picker;
     const candidates = [
-      {name:'Nicht festgelegt',key:''},
+      {name:this.editRouterDevice ? 'Automatisch (FritzSmart-Datenquelle)' : 'Nicht festgelegt',key:''},
       ...(this.editRouterDevice ? [{name:'Wie FritzSmart-Datenquelle',key:'source'}] : []),
       ...this.devices.filter(device => !device.meshOnly || (this.config.routerDevice
         && this.editRouterDevice === this.config.routerDevice))
@@ -1809,12 +1810,12 @@ export class FHEMCMSNetworkMap extends LitElement {
         const role = ROLE_LABELS[device.role];
         const typeLabel = device.meshDeviceType === 'plc' ? 'Powerline'
           : device.meshDeviceType === 'lan' ? 'LAN' : device.meshDeviceType === 'wlan' ? 'WLAN' : '';
-        const detail = device.id === primary?.id ? `Hauptbox / Internetzugang · ${this.config.primaryDevice === 'source' ? 'FritzSmart-Datenquelle' : 'manuell festgelegt'}`
+        const detail = device.id === primary?.id ? `${device.ip ? `${device.ip} · ` : ''}Hauptbox`
           : device.name === device.ip ? role : device.ip
           || (device.mac ? `${typeLabel ? `${typeLabel} · ` : ''}MAC …${device.mac.slice(-8)}`
             : typeLabel || 'IP unbekannt');
         const serviceIcons = [...new Map((device.services || []).map(service => [service.appType || service.id || service.name,service])).values()]
-          .slice(0,Math.max(1,Math.min(3,Math.floor((point.width - 190) / 48))))
+          .slice(0,Math.max(1,Math.min(3,Math.floor((point.width - 180) / 48))))
           .map(service => ({service,url:this.#iconUrl(service.appType)}));
         const stateLabel = STATE_LABELS[device.state];
         const trailingWidth = serviceIcons.length ? serviceIcons.length * 48 : vendorGlyph(device.vendor,device.name) ? 40 : 0;
@@ -1837,7 +1838,7 @@ export class FHEMCMSNetworkMap extends LitElement {
         <clipPath id=${vendorClipId}><rect x=${vendorX} y=${point.y}
           width=${Math.max(0,point.x + point.width - trailingWidth - 8 - vendorX)} height="24"></rect></clipPath>
         <g class="device-node" data-device-id=${device.id} role="button" tabindex="0"
-          aria-label="Details für ${device.name}${device.id === primary?.id ? `, Hauptbox / Internetzugang, ${this.config.primaryDevice === 'source' ? 'FritzSmart-Datenquelle' : 'manuell festgelegt'}` : ''}, ${STATE_LABELS[device.state]}${device.vendor ? `, Hersteller ${device.vendor}` : ''} öffnen"
+          aria-label="Details für ${device.name}${device.id === primary?.id ? `, Hauptbox / Internetzugang, ${!this.config.primaryDevice || this.config.primaryDevice === 'source' ? 'FritzSmart-Datenquelle' : 'manuell festgelegt'}` : ''}${device.ip ? `, IP ${device.ip}` : ''}, ${STATE_LABELS[device.state]}${device.vendor ? `, Hersteller ${device.vendor}` : ''} öffnen"
           @click=${() => { if (!this.#panClickGuard && !this.#panController?.active) this.openDevice(device.id); }}
           @keydown=${event => {
             if (event.key === 'Enter') {event.preventDefault(); this.openDevice(device.id);}
@@ -2221,7 +2222,7 @@ export class FHEMCMSNetworkMap extends LitElement {
           </label>
           <label>Hauptbox / Internetzugang
             <input name="primaryDevice" readonly data-cms-device-field
-              .value=${!this.editPrimaryDevice ? 'Nicht festgelegt' : this.editPrimaryDevice === 'source'
+              .value=${!this.editPrimaryDevice ? (this.editRouterDevice ? 'Automatisch (FritzSmart-Datenquelle)' : 'Nicht festgelegt') : this.editPrimaryDevice === 'source'
                 ? 'Wie FritzSmart-Datenquelle' : findPrimaryDevice(this.devices,this.editPrimaryDevice,
                   this.editRouterDevice === this.config.routerDevice ? this.editRouterDevice : '')?.name
                     || 'Gespeicherte Auswahl nicht verfügbar'}
@@ -2229,7 +2230,7 @@ export class FHEMCMSNetworkMap extends LitElement {
               @keydown=${event => { if (event.key === 'Enter' || event.key === ' ') {
                 event.preventDefault(); void this.#pickPrimaryDevice();
               } }}>
-            <small>Die Auswahl erzeugt keine Verbindungen. FritzSmart bezeichnet die Datenquelle, sofern sie eindeutig erkannt wird.</small>
+            <small>Ohne manuelle Auswahl gilt die eindeutig erkannte FritzSmart-Datenquelle als Hauptbox. Die Auswahl erzeugt keine Verbindungen.</small>
           </label>
           <label class="check"><input type="checkbox" .checked=${this.editShowTitle}
             @change=${event => {this.editShowTitle = event.currentTarget.checked;}}> Titel anzeigen</label>
