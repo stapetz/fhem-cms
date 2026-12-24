@@ -9,6 +9,14 @@
 - Die Hauptbox fuer den Internetzugang laesst sich manuell markieren.
 - Die Markierung erzeugt keine unbelegten Verbindungen.
 
+2026-12-24 - 1.57.4-dev: Netzwerkkarte: vollstaendige Mesh-Verbindungen
+- Die Netzwerkkarte wertet alle bestaetigten FRITZ!Box-Uplinks eines Snapshots
+  aus.
+- Switches und angeschlossene Geraete werden bei eindeutiger Verbindung im
+  gemeinsamen Baum angeordnet.
+- Mehrdeutige oder zyklische Verbindungen bleiben offen; manuelle Zuordnungen
+  behalten Vorrang.
+
 2026-12-23 - 1.57.4-dev: Wert-Anzeige mit Verlauf
 - Die Wert-Anzeige kann geloggte Readings als konfigurierbare Sparkline
   darstellen.

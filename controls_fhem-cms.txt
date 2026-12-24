@@ -1,8 +1,9 @@
-UPD 2026-12-24_00:57:03 269113 FHEM/01_FHEMCMS.pm
+UPD 2026-12-24_09:26:01 270717 FHEM/01_FHEMCMS.pm
 UPD 2026-11-29_01:00:01 12916 FHEM/lib/FHEMCMS/Admin.pm
 UPD 2026-12-14_09:44:53 41703 FHEM/lib/FHEMCMS/Assets.pm
 UPD 2026-11-29_12:57:27 8156 FHEM/lib/FHEMCMS/FTUI.pm
 UPD 2026-12-01_09:25:17 13843 FHEM/lib/FHEMCMS/FUIPImport.pm
+UPD 2026-12-24_09:26:01 13743 FHEM/lib/FHEMCMS/FritzMesh.pm
 UPD 2026-11-29_01:00:00 16057 FHEM/lib/FHEMCMS/LogIndex.pm
 UPD 2026-11-29_01:00:01 14722 FHEM/lib/FHEMCMS/LogIndexJobs.pm
 UPD 2026-12-16_18:44:15 10816 FHEM/lib/FHEMCMS/NetworkHttpProbe.pm
@@ -28,7 +29,7 @@ UPD 2026-12-14_09:44:53 33801 www/fhem-cms/components/cms-html.js
 UPD 2026-12-16_17:36:23 19676 www/fhem-cms/components/cms-icon.js
 UPD 2026-12-05_23:23:33 39806 www/fhem-cms/components/cms-light-control.js
 UPD 2026-12-16_16:29:06 29910 www/fhem-cms/components/cms-link.js
-UPD 2026-12-24_00:57:03 123749 www/fhem-cms/components/cms-network-map.js
+UPD 2026-12-24_09:26:01 129291 www/fhem-cms/components/cms-network-map.js
 UPD 2026-12-01_12:00:57 7763 www/fhem-cms/components/cms-pin-badge.js
 UPD 2026-12-06_19:48:44 34222 www/fhem-cms/components/cms-reading-groups.js
 UPD 2026-12-23_16:27:42 19410 www/fhem-cms/components/cms-sat-receiver.js
@@ -92,7 +93,7 @@ UPD 2026-12-02_22:20:19 8298 www/fhem-cms/js/fcui-freeform-layout.js
 UPD 2026-12-04_22:07:33 16258 www/fhem-cms/js/fcui-freeform-view.js
 UPD 2026-11-14_22:54:57 150460 www/fhem-cms/js/fcui-map-runtime.js
 UPD 2026-12-13_20:37:11 2553 www/fhem-cms/js/fcui-migration-controller.js
-UPD 2026-12-23_10:14:13 64250 www/fhem-cms/js/fcui-migration-preview.js
+UPD 2026-12-24_09:26:01 66236 www/fhem-cms/js/fcui-migration-preview.js
 UPD 2026-12-13_20:37:11 1431 www/fhem-cms/js/fcui-migration-transport.js
 UPD 2026-12-13_17:29:03 112027 www/fhem-cms/js/fcui-runtime.js
 UPD 2026-12-22_23:55:36 277803 www/fhem-cms/js/fcui-sat-runtime.js
@@ -115,7 +116,7 @@ UPD 2026-12-16_11:51:35 15090 www/fhem-cms/js/fcui-schema5-view.js
 UPD 2026-12-23_23:07:48 32707 www/fhem-cms/js/fcui-schema5-widget-panel.js
 UPD 2026-12-04_22:04:27 6178 www/fhem-cms/js/fcui-schema5-widget-session.js
 UPD 2026-12-16_11:51:35 33394 www/fhem-cms/js/fcui-schema5-widgets.js
-UPD 2026-12-22_23:47:13 72128 www/fhem-cms/js/fhem-client.js
+UPD 2026-12-24_09:26:01 74745 www/fhem-cms/js/fhem-client.js
 UPD 2026-12-16_20:21:59 84280 www/fhem-cms/js/fhem-cms.js
 UPD 2026-11-22_12:39:45 10205 www/fhem-cms/js/freehtml-css.js
 UPD 2026-11-22_12:39:45 18238 www/fhem-cms/js/freehtml-diagnostics.js
