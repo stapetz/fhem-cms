@@ -243,8 +243,19 @@ try {
   await primaryMap.updateComplete;
   await primaryMap.openConfig();
   const primarySelect = primaryMap.shadowRoot.querySelector('[name=primaryDevice]');
-  primarySelect.value = 'id:main';
-  primarySelect.dispatchEvent(new Event('change',{bubbles:true}));
+  primarySelect.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true}));
+  await until(() => document.querySelector('.cms-dp-dialog [data-search]'));
+  document.querySelector('.cms-dp-dialog [data-cancel]').click();
+  await primaryMap.updateComplete;
+  check(primarySelect.value === 'Nicht festgelegt', 'cancelling the keyboard-opened picker leaves the selection unchanged');
+  primarySelect.click();
+  await until(() => document.querySelector('.cms-dp-dialog [data-search]'));
+  const search = document.querySelector('.cms-dp-dialog [data-search]');
+  search.value = 'Hauptbox';
+  search.dispatchEvent(new Event('input',{bubbles:true}));
+  await until(() => document.querySelector('.cms-dp-dialog [role=option]')?.textContent === 'Hauptbox');
+  document.querySelector('.cms-dp-dialog [role=option]').click();
+  await primaryMap.updateComplete;
   primaryMap.shadowRoot.querySelector('[data-config-dialog] button[type=submit]').click();
   await settle();
   await primaryMap.updateComplete;
@@ -266,8 +277,7 @@ try {
   primaryMap.config = {...primaryMap.config,primaryDevice:'id:missing'};
   await primaryMap.updateComplete;
   await primaryMap.openConfig();
-  check(primaryMap.shadowRoot.querySelector('[name=primaryDevice]').value === 'id:missing'
-    && primaryMap.shadowRoot.querySelector('[name=primaryDevice] option:checked').textContent.includes('nicht verfügbar')
+  check(primaryMap.shadowRoot.querySelector('[name=primaryDevice]').value.includes('nicht verfügbar')
     && primaryMap.shadowRoot.querySelector('[data-primary-warning]')?.textContent.includes('nicht eindeutig verfügbar')
     && ![...primaryMap.shadowRoot.querySelectorAll('.device-node')].some(node => node.textContent.includes('Hauptbox / Internetzugang')),
   'preserves an unavailable selection without marking a different device');
@@ -291,6 +301,43 @@ try {
     .some(node => node.textContent.includes('Hauptbox / Internetzugang')),
   'does not reuse a mesh selection with another FritzSmart source');
   primaryMap.remove();
+  const sourceMap = document.createElement('cms-network-map');
+  sourceMap.style.cssText = 'display:block;width:680px;height:400px';
+  sourceMap.config = {id:'source',type:'network-map',routerDevice:'First'};
+  sourceMap.data = {devices:{}};
+  const sourceMesh = structuredClone(rawMesh);
+  sourceMesh[0].ip = '192.168.1.1';
+  let sourceSaved;
+  sourceMap.services = {getFritzSmartDevices:async () => [{name:'First',host:'192.168.1.1'}],
+    getFritzSmartMesh:async sourceDevice => ({sourceDevice,sourceHost:'192.168.1.1',devices:sourceMesh}),
+    saveWidget:async config => {sourceSaved = structuredClone(config);}};
+  document.body.append(sourceMap);
+  await until(() => sourceMap.devices.length === 5);
+  await sourceMap.openConfig();
+  sourceMap.shadowRoot.querySelector('[name=primaryDevice]').click();
+  await until(() => [...document.querySelectorAll('.cms-dp-dialog [role=option]')]
+    .some(option => option.textContent === 'Wie FritzSmart-Datenquelle'));
+  [...document.querySelectorAll('.cms-dp-dialog [role=option]')]
+    .find(option => option.textContent === 'Wie FritzSmart-Datenquelle').click();
+  await sourceMap.updateComplete;
+  sourceMap.shadowRoot.querySelector('[data-config-dialog] button[type=submit]').click();
+  await settle();
+  check(sourceSaved?.primaryDevice === 'source'
+    && sourceMap.shadowRoot.querySelector('[data-device-id="fritz:landevice1"]')?.textContent.includes('Hauptbox / Internetzugang'),
+  'source option saves and identifies the FritzSmart box by its exact IP in the snapshot');
+  sourceMap.routerMesh = [...sourceMap.routerMesh, {...sourceMap.routerMesh[0],uid:'landevice999'}];
+  await sourceMap.updateComplete;
+  check(sourceMap.shadowRoot.querySelector('[data-primary-warning]')
+    && ![...sourceMap.shadowRoot.querySelectorAll('.device-node')]
+      .some(node => node.textContent.includes('Hauptbox / Internetzugang')),
+  'ambiguous source IP does not identify a primary box');
+  sourceMap.routerMesh = sourceMap.routerMesh.map(entry => ({...entry,ip:''}));
+  await sourceMap.updateComplete;
+  check(sourceMap.shadowRoot.querySelector('[data-primary-warning]')
+    && ![...sourceMap.shadowRoot.querySelectorAll('.device-node')]
+      .some(node => node.textContent.includes('Hauptbox / Internetzugang')),
+  'missing source IP does not identify a primary box');
+  sourceMap.remove();
   const identityMatches = matchFhemNetworkDevices([
     {id:'AA:00:00:00:00:02',mac:'AA:00:00:00:00:02',ip:'192.168.1.10',hostname:'server.local'},
     {id:'AA:00:00:00:00:03',mac:'AA:00:00:00:00:03',ip:'192.168.1.30',hostname:'camera.local'},

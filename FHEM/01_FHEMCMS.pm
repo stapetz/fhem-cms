@@ -1286,7 +1286,7 @@ sub FHEMCMS_ValidateConfig {
                 return 'Ungueltige Hauptbox'
                     if (exists($widget->{primaryDevice}) && (!defined($widget->{primaryDevice})
                         || ref($widget->{primaryDevice}) || length($widget->{primaryDevice}) > 200
-                        || $widget->{primaryDevice} !~ /\A(?:id:[A-Za-z0-9._:-]{1,64}|mac:(?:[0-9A-F]{2}:){5}[0-9A-F]{2}|mesh:[A-Za-z0-9._-]{1,128}:landevice[0-9]{1,10})\z/));
+                        || $widget->{primaryDevice} !~ /\A(?:source|id:[A-Za-z0-9._:-]{1,64}|mac:(?:[0-9A-F]{2}:){5}[0-9A-F]{2}|mesh:[A-Za-z0-9._-]{1,128}:landevice[0-9]{1,10})\z/));
             } elsif ($widget->{type} eq 'text') {
                 my $body = exists($widget->{html}) ? 'html' : 'markdown';
                 $err = $widgetExact->($widget, 'Widget', ['id', 'type', $body, 'grid'], ['title', 'showTitle']);

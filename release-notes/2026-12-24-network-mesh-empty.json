@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-24",
+  "version": "1.57.4-dev",
+  "title": "Netzwerkkarte: Meshdaten und Hauptbox",
+  "changes": [
+    "Leere FRITZ!Box-Verbindungslisten verhindern nicht mehr das Einlesen der Meshdaten.",
+    "Die Hauptbox-Auswahl ist durchsuchbar und kann die FritzSmart-Datenquelle bei eindeutig passender Adresse verwenden."
+  ]
+}

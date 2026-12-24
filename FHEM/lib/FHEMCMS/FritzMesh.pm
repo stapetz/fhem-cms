@@ -176,7 +176,7 @@ sub FHEMCMS_FritzMeshFilter {
     for my $item (@{$data->{landevice}}) {
         return (undef, 'invalid_data') if (ref($item) ne 'HASH');
         my %device;
-        for my $key (qw(UID name friendly_name vendorname mesh_UIDs online active)) {
+        for my $key (qw(UID name friendly_name vendorname mesh_UIDs online active ip)) {
             next if (!exists $item->{$key});
             my $value = $item->{$key};
             if ($key eq 'mesh_UIDs') {
@@ -188,7 +188,8 @@ sub FHEMCMS_FritzMeshFilter {
                 $device{$key} = $value;
             }
         }
-        if (exists $item->{link_list} && defined $item->{link_list}) {
+        if (exists $item->{link_list} && defined $item->{link_list}
+            && (ref($item->{link_list}) || $item->{link_list} ne '')) {
             return (undef, 'invalid_data') if (ref($item->{link_list}) ne 'ARRAY' || @{$item->{link_list}} > 64);
             my @lists;
             for my $list (@{$item->{link_list}}) {

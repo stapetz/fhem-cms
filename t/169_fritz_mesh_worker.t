@@ -215,6 +215,17 @@ is($error, 'limit_exceeded', 'rejects too many devices');
 $source->{data}{landevice} = [{link_list => [{entry => [map { {} } 1..129]}]}];
 (undef, $error) = FHEMCMS_FritzMeshFilter($source);
 is($error, 'invalid_data', 'rejects too many links');
+$source->{data}{landevice} = [{UID => 'landevice1', ip => '192.168.1.1', link_list => ''},
+    {UID => 'landevice2', link_list => []}];
+my ($empty_links, $empty_links_error) = FHEMCMS_FritzMeshFilter($source);
+is($empty_links_error, undef, 'accepts empty string and empty array as absent link lists');
+my $empty_links_devices = $json->decode($empty_links)->{devices};
+ok(!exists($empty_links_devices->[0]{link_list}), 'omits an empty string link list');
+is($empty_links_devices->[0]{ip}, '192.168.1.1', 'preserves the reported address for source identification');
+is_deeply($empty_links_devices->[1]{link_list}, [], 'retains an empty array link list');
+$source->{data}{landevice} = [{link_list => 'invalid'}];
+(undef, $error) = FHEMCMS_FritzMeshFilter($source);
+is($error, 'invalid_data', 'rejects nonempty string link lists');
 $source->{data}{landevice} = [{mesh_UIDs => ['308']}];
 (undef, $error) = FHEMCMS_FritzMeshFilter($source);
 is($error, 'invalid_data', 'rejects array mesh UIDs');

@@ -2,6 +2,7 @@ import { LitElement, css, html, svg, unsafeCSS } from '../js/fcui-runtime.js';
 import { showCmsModal } from '../js/modal-dialog.js';
 import { createSpacebarPan, createTwoFingerGesture } from '../js/pan-gesture.js';
 import { detailCardCss } from '../js/widget-design.js';
+import { openDevicePicker } from '../js/device-picker.js';
 
 const BASE_VIEW = {x:0, y:0, width:800, height:500};
 const ROLE_LABELS = {
@@ -224,6 +225,7 @@ export function parseFritzSmartSnapshot(source) {
       : typeof item.mesh_UIDs === 'string' ? item.mesh_UIDs.split(',') : [item.mesh_UIDs];
     if (meshUids.length > 64) throw new Error('Ungültige FRITZ!Box-Mesh-UIDs');
     return [{uid:item.UID,name,friendlyName:clean(item.friendly_name),vendor:clean(item.vendorname),
+      ip:validIPv4(item.ip) ? item.ip : '',
       meshUids:[...new Set(meshUids.map(uid).filter(Boolean))],
       online:flag(item.online) ? true : clearFlag(item.online) ? false : null,
       section:'client',links}];
@@ -522,7 +524,14 @@ function matchesPrimaryDevice(device, key, routerDevice) {
     || (device.meshUid && routerDevice && key === `mesh:${routerDevice}:${device.meshUid}`);
 }
 
-function findPrimaryDevice(devices, key, routerDevice) {
+function findPrimaryDevice(devices, key, routerDevice, mesh = [], sourceHost = '') {
+  if (key === 'source') {
+    if (!routerDevice || !validIPv4(sourceHost)) return undefined;
+    const sources = mesh.filter(entry => entry.ip === sourceHost);
+    if (sources.length !== 1) return undefined;
+    const matches = devices.filter(device => device.meshUid === sources[0].uid);
+    return matches.length === 1 ? matches[0] : undefined;
+  }
   const matches = devices.filter(device => matchesPrimaryDevice(device,key,routerDevice));
   return matches.length === 1 ? matches[0] : undefined;
 }
@@ -695,6 +704,7 @@ export class FHEMCMSNetworkMap extends LitElement {
   #routerRefreshKey = '';
   #routerSource = '';
   #routerSnapshot = 0;
+  #primaryPicker;
   #fhemLookupPromise;
   #panController;
   #panClickGuard = false;
@@ -1103,6 +1113,7 @@ export class FHEMCMSNetworkMap extends LitElement {
   }
 
   disconnectedCallback() {
+    this.#primaryPicker?.abort();
     this.#routerSnapshot++;
     this.#routerRefreshKey = '';
     this.#resizeObserver?.disconnect();
@@ -1179,6 +1190,7 @@ export class FHEMCMSNetworkMap extends LitElement {
       this.error = 'Der Titel ist ungültig (max. 64 Zeichen, keine Steuerzeichen).';
       return;
     }
+
     const subnet = this.editSubnet.trim();
     if (subnet && !validPrivateSubnet(subnet)) {
       this.error = 'Privates, ausgerichtetes IPv4-Netz von /24 bis /30 eingeben.';
@@ -1206,6 +1218,26 @@ export class FHEMCMSNetworkMap extends LitElement {
       this.renderRoot.querySelector('[data-config-dialog]').close();
     } catch (error) {
       this.error = error?.message || 'Speichern fehlgeschlagen.';
+    }
+  }
+
+  async #pickPrimaryDevice() {
+    this.#primaryPicker?.abort();
+    const picker = new AbortController();
+    this.#primaryPicker = picker;
+    const candidates = [
+      {name:'Nicht festgelegt',key:''},
+      ...(this.editRouterDevice ? [{name:'Wie FritzSmart-Datenquelle',key:'source'}] : []),
+      ...this.devices.filter(device => !device.meshOnly || (this.config.routerDevice
+        && this.editRouterDevice === this.config.routerDevice))
+        .map(device => ({name:device.name,alias:device.ip || device.mac || '',
+          key:primaryDeviceKey(device,this.config.routerDevice)})),
+    ];
+    const selected = await openDevicePicker({title:'Hauptbox / Internetzugang auswählen',
+      services:{listAllDevices:async () => candidates},signal:picker.signal});
+    if (this.#primaryPicker === picker) this.#primaryPicker = undefined;
+    if (selected && this.isConnected && this.renderRoot.querySelector('[data-config-dialog]')?.open) {
+      this.editPrimaryDevice = selected.key;
     }
   }
 
@@ -1749,13 +1781,13 @@ export class FHEMCMSNetworkMap extends LitElement {
   }
 
   #fitView(devices = this.devices) {
-    const primary = findPrimaryDevice(devices,this.config.primaryDevice,this.config.routerDevice);
+    const primary = findPrimaryDevice(devices,this.config.primaryDevice,this.config.routerDevice,this.routerMesh,this.routerSourceHost);
     const layout = nodePositions(devices,this.mapWidth,primary?.id);
     return {x:0,y:0,width:layout.width,height:layout.height};
   }
 
   #renderSvg(devices, view) {
-    const primary = findPrimaryDevice(devices,this.config.primaryDevice,this.config.routerDevice);
+    const primary = findPrimaryDevice(devices,this.config.primaryDevice,this.config.routerDevice,this.routerMesh,this.routerSourceHost);
     const layout = nodePositions(devices,this.mapWidth,primary?.id);
     const positions = layout.positions;
     return html`<svg data-map-svg viewBox=${formatView(view)} style=${`min-width:${layout.width}px`} role="img" aria-label="Netzwerkkarte"
@@ -1775,7 +1807,7 @@ export class FHEMCMSNetworkMap extends LitElement {
         const role = ROLE_LABELS[device.role];
         const typeLabel = device.meshDeviceType === 'plc' ? 'Powerline'
           : device.meshDeviceType === 'lan' ? 'LAN' : device.meshDeviceType === 'wlan' ? 'WLAN' : '';
-        const detail = device.id === primary?.id ? 'Hauptbox / Internetzugang · manuell festgelegt'
+        const detail = device.id === primary?.id ? `Hauptbox / Internetzugang · ${this.config.primaryDevice === 'source' ? 'FritzSmart-Datenquelle' : 'manuell festgelegt'}`
           : device.name === device.ip ? role : device.ip
           || (device.mac ? `${typeLabel ? `${typeLabel} · ` : ''}MAC …${device.mac.slice(-8)}`
             : typeLabel || 'IP unbekannt');
@@ -1803,7 +1835,7 @@ export class FHEMCMSNetworkMap extends LitElement {
         <clipPath id=${vendorClipId}><rect x=${vendorX} y=${point.y}
           width=${Math.max(0,point.x + point.width - trailingWidth - 8 - vendorX)} height="24"></rect></clipPath>
         <g class="device-node" data-device-id=${device.id} role="button" tabindex="0"
-          aria-label="Details für ${device.name}${device.id === primary?.id ? ', Hauptbox / Internetzugang, manuell festgelegt' : ''}, ${STATE_LABELS[device.state]}${device.vendor ? `, Hersteller ${device.vendor}` : ''} öffnen"
+          aria-label="Details für ${device.name}${device.id === primary?.id ? `, Hauptbox / Internetzugang, ${this.config.primaryDevice === 'source' ? 'FritzSmart-Datenquelle' : 'manuell festgelegt'}` : ''}, ${STATE_LABELS[device.state]}${device.vendor ? `, Hersteller ${device.vendor}` : ''} öffnen"
           @click=${() => { if (!this.#panClickGuard && !this.#panController?.active) this.openDevice(device.id); }}
           @keydown=${event => {
             if (event.key === 'Enter') {event.preventDefault(); this.openDevice(device.id);}
@@ -1923,7 +1955,7 @@ export class FHEMCMSNetworkMap extends LitElement {
             ${devices.length && this.data && !this.data.example ? html`<span data-scan-age
               ?data-stale=${scanAge.includes(' · vor ')} title=${scanAge}>${scanAge}</span>` : ''}
             ${this.config.primaryDevice && this.data !== null && !this.routerLoading
-              && !findPrimaryDevice(devices,this.config.primaryDevice,this.config.routerDevice)
+              && !findPrimaryDevice(devices,this.config.primaryDevice,this.config.routerDevice,this.routerMesh,this.routerSourceHost)
               ? html`<span data-primary-warning role="status" title="Hauptbox nicht eindeutig verfügbar; Einstellung prüfen">
                 Hauptbox nicht eindeutig verfügbar</span>` : ''}</div>
             <div class="summary-actions">
@@ -2186,20 +2218,16 @@ export class FHEMCMSNetworkMap extends LitElement {
             <small>Aktualisiert nur die verknüpfte Mesh-Liste. Der aktive CIDR-Scan bleibt manuell.</small>
           </label>
           <label>Hauptbox / Internetzugang
-            <select name="primaryDevice" .value=${this.editPrimaryDevice}
-              @change=${event => {this.editPrimaryDevice = event.currentTarget.value;}}>
-              <option value="" .selected=${!this.editPrimaryDevice}>Nicht festgelegt</option>
-              ${this.editPrimaryDevice && !findPrimaryDevice(this.devices,this.editPrimaryDevice,
-                this.editRouterDevice === this.config.routerDevice ? this.editRouterDevice : '')
-                ? html`<option value=${this.editPrimaryDevice} selected>Gespeicherte Auswahl nicht verfügbar</option>` : ''}
-              ${this.devices.filter(device => !device.meshOnly || (this.config.routerDevice
-                  && this.editRouterDevice === this.config.routerDevice))
-                .map(device => html`<option value=${primaryDeviceKey(device,this.config.routerDevice)}
-                .selected=${matchesPrimaryDevice(device,this.editPrimaryDevice,
-                  this.editRouterDevice === this.config.routerDevice ? this.editRouterDevice : '')}>${device.name}${
-                  device.ip ? ` · ${device.ip}` : device.mac ? ` · ${device.mac}` : ''}</option>`)}
-            </select>
-            <small>Manuelle Kennzeichnung; sie erzeugt keine Verbindungen. Bei Wechsel der FritzSmart-Datenquelle die Auswahl prüfen.</small>
+            <input name="primaryDevice" readonly data-cms-device-field
+              .value=${!this.editPrimaryDevice ? 'Nicht festgelegt' : this.editPrimaryDevice === 'source'
+                ? 'Wie FritzSmart-Datenquelle' : findPrimaryDevice(this.devices,this.editPrimaryDevice,
+                  this.editRouterDevice === this.config.routerDevice ? this.editRouterDevice : '')?.name
+                    || 'Gespeicherte Auswahl nicht verfügbar'}
+              @click=${() => this.#pickPrimaryDevice()}
+              @keydown=${event => { if (event.key === 'Enter' || event.key === ' ') {
+                event.preventDefault(); void this.#pickPrimaryDevice();
+              } }}>
+            <small>Die Auswahl erzeugt keine Verbindungen. FritzSmart bezeichnet die Datenquelle, sofern sie eindeutig erkannt wird.</small>
           </label>
           <label class="check"><input type="checkbox" .checked=${this.editShowTitle}
             @change=${event => {this.editShowTitle = event.currentTarget.checked;}}> Titel anzeigen</label>

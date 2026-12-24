@@ -53,6 +53,11 @@ Eine Hauptbox für den Internetzugang kann in den Widgeteinstellungen manuell
 ausgewählt werden. Die Auswahl ist als manuelle Angabe gekennzeichnet und
 erzeugt keine Verbindungen. Ein alleinstehendes ausgewähltes Gerät erscheint
 vor den übrigen Gruppen; bestätigte Parent-Beziehungen bleiben unverändert.
+Die Auswahl ist durchsuchbar. Alternativ bezeichnet „Wie FritzSmart-Datenquelle“
+das Gerät, dessen IPv4-Adresse im aktuellen Snapshot eindeutig der FritzSmart-
+Adresse entspricht. Die Option setzt nicht voraus, dass jede FritzSmart-Box
+tatsächlich der Internetzugang ist; bei fehlender oder mehrdeutiger Zuordnung
+wird keine Hauptbox geraten. Bestehende manuelle Einstellungen bleiben erhalten.
 Die vollstaendige FRITZ!Box-Geraeteliste wird snapshotweise ausgewertet:
 Verbundene Uplinks bestimmen Eltern nur bei eindeutigem Besitzer der Mesh-UID.
 Mehrere oder fehlende Gegenstellen, widerspruechliche Rueckverbindungen und
@@ -62,6 +67,8 @@ werden nicht snapshotuebergreifend als Identitaet gespeichert; beim Quellen-
 oder Snapshotwechsel werden geladene Details verworfen und spaet eintreffende
 Detailantworten ignoriert. Fuer den Verbindungstyp wird aus dem Snapshot nur
 `ethernet` als LAN uebernommen; unbekannte Medientypen bleiben unbekannt.
+Eine von FRITZ!OS als leere Zeichenkette gelieferte Verbindungsliste gilt als
+fehlende Liste; andere ungueltige Strukturen werden weiterhin abgewiesen.
 Mesh-Referenzen sind an die gewählte FritzSmart-Datenquelle gebunden. Ist die
 Auswahl nicht verfügbar oder mehrdeutig, bleibt sie gespeichert, aber es wird
 kein anderes Gerät als Hauptbox dargestellt.
