@@ -50,8 +50,16 @@ Tuner und können als SAT>IP-Quelle in den Entwurf übernommen werden. Ein als
 SAT>IP konfiguriertes Widget fordert keine FHEM-Devices an. Der Browser fragt den
 asynchronen Status ab und bricht seine Abfrage beim Schließen des Dialogs ab;
 ein bereits gestarteter Backendauftrag läuft bis zu seinem Abschluss weiter.
-Diese Oberfläche und ihr Clienttransport sind mit Mocks geprüft, nicht mit
-einer laufenden FHEM-Instanz. Enigma2-Auswahl und -Speicherung bleiben bestehen.
+Beim ersten Test auf der FHEM-Instanz lieferte `XHR=1` auf POST-Anfragen eine
+leere Antwort, weil FHEMWEB diese vor der Erweiterungsroute verarbeitet.
+Ohne `XHR` und mit `cms` in der URL erreichte derselbe POST den Endpunkt; der
+Netzwerkscan und die manuelle IP-Prüfung fanden den EyeTV Netstream 4Sat.
+Bei der manuellen Prüfung meldete die zusätzliche Abfrage an Port 80 eine
+Warnung über einen ungültigen HTTP-Header; die Beschreibung an Port 81 wurde
+dennoch erfolgreich gelesen. Die Routingkorrektur gilt auch für Start und Abbruch
+des Sendersuchlaufs. Der Dialog unterscheidet nun direkt zwischen FHEM-Device
+und SAT>IP-Gerät; Netzwerksuche und manuelle Adresse stehen nur bei SAT>IP bereit.
+Enigma2-Auswahl und -Speicherung bleiben bestehen.
 Ein weiterer isolierter Baustein setzt MPEG-TS-Sektionen zusammen und prüft
 PAT, PMT, SDT und NIT einschließlich CRC. Er verwirft verschlüsselte Sender und
 bestätigt eine Satellitenposition nur anhand passender Transport- und

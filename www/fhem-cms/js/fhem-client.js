@@ -848,7 +848,8 @@ export class FhemClient {
     if (op === 'start') {
       const token = await this.token();
       if (token) params.set('fwcsrf', token);
-      url.searchParams.set('XHR', '1');
+      url.searchParams.set('cms', this.cmsDevice);
+      params.delete('cms');
       options = {...options, method:'POST', body:params};
     } else {
       url.search = params.toString();
@@ -885,7 +886,8 @@ export class FhemClient {
       const token = await this.token();
       if (token) params.set('fwcsrf', token);
       if (op === 'start') params.set('positions', positions.join(','));
-      url.searchParams.set('XHR', '1');
+      url.searchParams.set('cms', this.cmsDevice);
+      params.delete('cms');
       options = {...options, method:'POST', body:params};
     } else {
       url.search = params.toString();

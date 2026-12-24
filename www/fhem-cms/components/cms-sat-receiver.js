@@ -12,7 +12,7 @@ export class FHEMCMSSatReceiver extends LitElement {
     viewOnly:{type:Boolean, attribute:'view-only'}, controlsOpen:{state:true}, playing:{state:true}, loading:{state:true},
     message:{state:true}, formError:{state:true}, busy:{state:true}, draft:{state:true}, isNew:{state:true},
     channelOverride:{state:true}, discoveryDevices:{state:true}, discoveryMessage:{state:true},
-    discoveryBusy:{state:true}, discoveryHost:{state:true},
+    discoveryBusy:{state:true}, discoveryHost:{state:true}, sourceChoice:{state:true},
     scanBusy:{state:true}, scanMessage:{state:true}, scanSummary:{state:true}, scanPositions:{state:true},
   };
 
@@ -60,7 +60,8 @@ export class FHEMCMSSatReceiver extends LitElement {
     .segments { display:flex; flex-wrap:wrap; gap:8px; }
     .segments label { display:flex; align-items:center; gap:8px; min-height:48px; }
     .segments input { width:20px; height:20px; min-height:20px; }
-    .device-row { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:8px; }
+    .device-field { display:grid; gap:4px; }
+    .device-field button { width:100%; text-align:left; padding:8px; }
     .discovery-list { margin:0; padding-left:1.5rem; }
     .actions { display:flex; flex-wrap:wrap; gap:8px; justify-content:flex-end; }
     .danger { margin-right:auto; }
@@ -94,6 +95,7 @@ export class FHEMCMSSatReceiver extends LitElement {
     this.discoveryMessage = '';
     this.discoveryBusy = false;
     this.discoveryHost = '';
+    this.sourceChoice = 'enigma2';
     this.scanBusy = false;
     this.scanMessage = '';
     this.scanSummary = null;
@@ -276,6 +278,7 @@ export class FHEMCMSSatReceiver extends LitElement {
     this.scanPositions = [192];
     this.isNew = isNew;
     this.draft = {...this.config};
+    this.sourceChoice = this.draft.sourceType === 'satip' ? 'satip' : 'enigma2';
     this.formError = '';
     await this.updateComplete;
     if (this.isConnected) showCmsModal(this.shadowRoot.querySelector('[data-dialog]'));
@@ -342,17 +345,17 @@ export class FHEMCMSSatReceiver extends LitElement {
     if (title.length > 64 || /[\u0000-\u001f\u007f]/.test(title)) throw new Error('Ungültiger Titel.');
     if (subtitle.length > 64 || /[\u0000-\u001f\u007f]/.test(subtitle)) throw new Error('Ungültiger Untertitel.');
     let widget;
-    if (this.draft.sourceType === 'satip') {
+    if (this.sourceChoice === 'satip') {
       const {device, streamMode, ...base} = this.config;
       const {satipHost, satipName, satipCap} = this.draft;
-      if (typeof satipHost !== 'string' || typeof satipName !== 'string' || !satipName.trim()
+      if (this.draft.sourceType !== 'satip' || typeof satipHost !== 'string' || typeof satipName !== 'string' || !satipName.trim()
         || typeof satipCap !== 'string') throw new Error('Bitte einen SAT>IP-Receiver auswählen.');
       widget = {...base, sourceType:'satip', satipHost, satipName, satipCap,
         showTitle:this.draft.showTitle !== false};
       if (this.draft.satipScan) widget.satipScan = this.draft.satipScan;
       else delete widget.satipScan;
     } else {
-      if (!isValidName(this.draft.device)) throw new Error('Bitte einen Sat-Receiver auswählen.');
+      if (this.draft.sourceType === 'satip' || !isValidName(this.draft.device)) throw new Error('Bitte einen Sat-Receiver auswählen.');
       const streamMode = this.draft.streamMode || 'transcoded';
       if (!['transcoded', 'original'].includes(streamMode)) throw new Error('Ungültiger Streammodus.');
       const {satipHost, satipName, satipCap, satipScan, sourceType, ...base} = this.config;
@@ -497,11 +500,17 @@ export class FHEMCMSSatReceiver extends LitElement {
               @input=${event => { this.draft = {...this.draft, subtitle:event.target.value}; }}></label>
           </div></details>
           <details class="config-group" open><summary>Datenquelle</summary><div class="config-group-fields">
-            ${this.draft.sourceType === 'satip' ? html`
-              <p>Gewählter SAT&gt;IP-Receiver: <strong>${this.draft.satipName}</strong> (${this.draft.satipHost})</p>
-              <button type="button" @click=${() => this.pickDevice()}>Enigma2-Receiver auswählen</button>
-            ` : html`<label>Sat-Receiver<span class="device-row"><input name="device" readonly .value=${this.draft.device || ''}
-              @click=${() => this.pickDevice()}><button type="button" @click=${() => this.pickDevice()}>Auswählen …</button></span></label>
+            <fieldset><legend>Receiver auswählen</legend><div class="segments">
+              <label><input type="radio" name="sourceChoice" value="enigma2" .checked=${this.sourceChoice === 'enigma2'}
+                ?disabled=${this.scanBusy} @change=${() => { this.discoveryAbort?.abort(); this.sourceChoice = 'enigma2'; }}>FHEM-Device</label>
+              <label><input type="radio" name="sourceChoice" value="satip" .checked=${this.sourceChoice === 'satip'}
+                ?disabled=${this.scanBusy} @change=${() => { this.sourceChoice = 'satip'; }}>IP-Gerät (SAT&gt;IP)</label>
+            </div></fieldset>
+            ${this.sourceChoice === 'enigma2' ? html`
+            <div class="device-field"><span id="sat-device-label">Sat-Receiver</span>
+              <button type="button" aria-labelledby="sat-device-label sat-device-value" @click=${() => this.pickDevice()}>
+                <span id="sat-device-value">${this.draft.sourceType !== 'satip' && this.draft.device ? this.draft.device : 'FHEM-Device auswählen …'}</span>
+              </button></div>
             <fieldset><legend>Streammodus</legend><div class="segments">
               <label><input type="radio" name="streamMode" value="transcoded" .checked=${(this.draft.streamMode || 'transcoded') === 'transcoded'}
                 @change=${() => { this.draft = {...this.draft, streamMode:'transcoded'}; }}>Umgewandelt</label>
@@ -513,10 +522,10 @@ export class FHEMCMSSatReceiver extends LitElement {
               Funktioniert im CMS und praktisch allen Browsern zuverlässig.<br>
               <strong>Original:</strong> Unveränderter DVB-Transportstream (Port 8001). Maximale Bildqualität, kann in Browsern mit MPEG2/MP2-Ton Probleme machen.
             </div>
-            </fieldset>`}
-          </div></details>
-          <details class="config-group"><summary>SAT&gt;IP-Geräteerkennung (in Entwicklung)</summary><div class="config-group-fields">
+            </fieldset>` : html`
             <p>SAT&gt;IP-Receiver auswählen. Wiedergabe ist noch nicht verfügbar.</p>
+            ${this.draft.sourceType === 'satip' ? html`
+              <p>Gewählter SAT&gt;IP-Receiver: <strong>${this.draft.satipName}</strong> (${this.draft.satipHost})</p>` : ''}
             <button type="button" ?disabled=${this.discoveryBusy} @click=${() => this.discover()}>Netzwerk durchsuchen</button>
             <label>IPv4-Adresse<input name="satipHost" inputmode="decimal" maxlength="15" .value=${this.discoveryHost}
               @input=${event => { this.discoveryHost = event.target.value; }}></label>
@@ -526,8 +535,9 @@ export class FHEMCMSSatReceiver extends LitElement {
               <li><strong>${device.friendlyName}</strong> (${device.host}:${device.port}) –
                 ${device.tuners.map(tuner => `${tuner.type}: ${tuner.count}`).join(', ')}
                 <button type="button" @click=${() => this.selectSatDevice(device)}>Receiver auswählen</button></li>`)}</ul>
+            `}
           </div></details>
-          ${this.draft.sourceType === 'satip' ? html`
+          ${this.sourceChoice === 'satip' && this.draft.sourceType === 'satip' ? html`
             <details class="config-group" open><summary>Sendersuchlauf</summary><div class="config-group-fields">
               ${!/^(?:.*,\s*)?DVBS2?-[1-9]/.test(this.draft.satipCap || '') ? html`
                 <p>Suchlauf derzeit nur für DVB-S/S2 verfügbar.</p>` : html`

@@ -18,9 +18,9 @@ test('SAT>IP discovery posts with CSRF and polls using same-origin requests', as
   const result = await discoverSatDevices(client.satDiscoveryAction.bind(client), '192.168.178.23');
   assert.deepEqual(result.devices, [device]);
   assert.equal(requests[0].url.pathname, '/fhem/fhemcms-sat-discover');
-  assert.equal(requests[0].url.searchParams.get('XHR'), '1');
+  assert.equal(requests[0].url.searchParams.has('XHR'), false);
   assert.equal(requests[0].options.method, 'POST');
-  assert.equal(requests[0].options.body.get('cms'), 'CMS');
+  assert.equal(requests[0].url.searchParams.get('cms'), 'CMS');
   assert.equal(requests[0].options.body.get('op'), 'start');
   assert.equal(requests[0].options.body.get('host'), '192.168.178.23');
   assert.equal(requests[0].options.body.get('fwcsrf'), 'token');
@@ -64,10 +64,31 @@ test('SAT>IP scan uses CSRF, validates inputs and returns saved result', async t
   client.csrfToken = 'token';
   await client.satScanAction('start', 'sat1', [192, 130]);
   assert.equal(requests[0].url.pathname, '/fhem/fhemcms-sat-scan');
-  assert.equal(requests[0].url.searchParams.get('XHR'), '1');
+  assert.equal(requests[0].url.searchParams.has('XHR'), false);
+  assert.equal(requests[0].url.searchParams.get('cms'), 'CMS');
   assert.equal(requests[0].options.body.get('positions'), '192,130');
   assert.equal(requests[0].options.body.get('fwcsrf'), 'token');
   assert.deepEqual((await client.satScanAction('status', 'sat1', undefined, undefined, 'b'.repeat(64))).result, result);
   await assert.rejects(client.satScanAction('start', '../x', [192]), /Ungültige/);
   await assert.rejects(client.satScanAction('start', 'sat1', [192, 192]), /Ungültige/);
+});
+
+test('FHEMWEB routes SAT>IP POSTs to extensions instead of consuming XHR commands', async t => {
+  const operations = [];
+  t.mock.method(globalThis, 'fetch', async (input, options) => {
+    const url = new URL(input);
+    if (url.searchParams.has('XHR')) return new Response('');
+    assert.equal(url.searchParams.get('cms'), 'CMS');
+    const args = new URLSearchParams(url.search.slice(1) + '&' + options.body.toString());
+    assert.equal(args.get('cms'), 'CMS');
+    assert.equal(args.get('fwcsrf'), 'token');
+    operations.push(args.get('op'));
+    return new Response(JSON.stringify({status:'running', job:'b'.repeat(64)}));
+  });
+  const client = new FhemClient('CMS', new URL('http://localhost:8083/fhem'));
+  client.csrfToken = 'token';
+  await client.satDiscoveryAction('start', '192.168.178.23');
+  await client.satScanAction('start', 'sat1', [192]);
+  await client.satScanAction('cancel', 'sat1', undefined, undefined, 'b'.repeat(64));
+  assert.deepEqual(operations, ['start', 'start', 'cancel']);
 });
