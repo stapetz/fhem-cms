@@ -3,6 +3,10 @@
 - Der Sendersuchlauf reserviert RTP-Portpaare auch bei ungeraden automatisch
   vergebenen UDP-Ports.
 
+2026-12-24 - 1.57.4-dev: SAT>IP-UDP-Socket binden
+- Der Sendersuchlauf bindet UDP-Sockets explizit, falls die Perl-Laufzeit sie
+  ungebunden erzeugt.
+
 2026-12-24 - 1.57.4-dev: SAT>IP-Erkennung und Receiver-Auswahl
 - Die SAT>IP-Geraetesuche und der Sendersuchlauf erreichen nun ihre
   FHEMWEB-Endpunkte.
