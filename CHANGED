@@ -23,6 +23,12 @@
 - Mehrdeutige oder zyklische Verbindungen bleiben offen; manuelle Zuordnungen
   behalten Vorrang.
 
+2026-12-24 - 1.57.4-dev: Netzwerkkarte: Meshdaten und Hauptbox
+- Leere FRITZ!Box-Verbindungslisten verhindern nicht mehr das Einlesen der
+  Meshdaten.
+- Die Hauptbox-Auswahl ist durchsuchbar und kann die FritzSmart-Datenquelle bei
+  eindeutig passender Adresse verwenden.
+
 2026-12-23 - 1.57.4-dev: Wert-Anzeige mit Verlauf
 - Die Wert-Anzeige kann geloggte Readings als konfigurierbare Sparkline
   darstellen.
