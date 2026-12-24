@@ -538,7 +538,7 @@ function findPrimaryDevice(devices, key, routerDevice, mesh = [], sourceHost = '
 
 function nodePositions(devices, availableWidth = BASE_VIEW.width, primaryId = '') {
   const width = Math.max(320, Math.round(availableWidth));
-  const minCardWidth = 280, maxCardWidth = 480;
+  const minCardWidth = 280, maxCardWidth = 360;
   const cardHeight = 64;
   const rowPitch = 88, indent = 64;
   const compareDevices = (left,right) => left.name.localeCompare(right.name,'de')
@@ -812,10 +812,10 @@ export class FHEMCMSNetworkMap extends LitElement {
     .legend { display:flex; flex-wrap:wrap; gap:8px 16px; color:var(--cms-muted,#a5c9b2); font-size:.8rem; }
     .legend span { display:inline-flex; align-items:center; gap:6px; }
     .legend i { width:10px; height:10px; border-radius:50%; background:var(--cms-muted,#a5c9b2); }
-    .legend .link-sample { width:28px; height:2px; border-radius:0; background:var(--cms-frame,#7f8c84); }
-    .legend [data-connection="wlan"] { background:repeating-linear-gradient(90deg,var(--cms-frame,#7f8c84) 0 6px,transparent 6px 10px); }
-    .legend [data-connection="plc"] { background:repeating-linear-gradient(90deg,var(--cms-frame,#7f8c84) 0 6px,transparent 6px 9px,var(--cms-frame,#7f8c84) 9px 11px,transparent 11px 15px); }
-    .legend [data-connection="unknown"] { background:radial-gradient(circle,var(--cms-frame,#7f8c84) 1px,transparent 1.5px) left center / 5px 2px repeat-x; }
+    .legend .link-sample { width:28px; height:2px; border-radius:0; background:var(--cms-muted,#a5c9b2); }
+    .legend [data-connection="wlan"] { background:repeating-linear-gradient(90deg,var(--cms-muted,#a5c9b2) 0 6px,transparent 6px 10px); }
+    .legend [data-connection="plc"] { background:repeating-linear-gradient(90deg,var(--cms-muted,#a5c9b2) 0 6px,transparent 6px 9px,var(--cms-muted,#a5c9b2) 9px 11px,transparent 11px 15px); }
+    .legend [data-connection="unknown"] { background:radial-gradient(circle,var(--cms-muted,#a5c9b2) 1px,transparent 1.5px) left center / 5px 2px repeat-x; }
     .legend .legend-note { width:100%; color:var(--cms-muted,#a5c9b2); }
     .legend [data-online] { background:var(--cms-success,#30d158); }
     .legend [data-offline] { background:var(--cms-danger,#ff453a); }
@@ -830,7 +830,7 @@ export class FHEMCMSNetworkMap extends LitElement {
     .node-dot.state-offline { fill:var(--cms-danger,#ff453a); }
     .node-state { fill:var(--cms-muted,#a5c9b2); font-size:12px; text-anchor:end; }
     .device-node rect[role=button]:focus-visible { stroke:var(--cms-accent,#64d2ff); stroke-width:4; }
-    .edge { fill:none; stroke:var(--cms-frame,#7f8c84); stroke-width:2.5; stroke-linecap:round; stroke-linejoin:round; }
+    .edge { fill:none; stroke:var(--cms-muted,#a5c9b2); stroke-width:2.5; stroke-linecap:round; stroke-linejoin:round; }
     .edge[data-trunk] { opacity:.55; }
     .edge[data-wlan] { stroke-dasharray:8 7; }
     .edge[data-plc] { stroke-dasharray:10 4 2 4; }

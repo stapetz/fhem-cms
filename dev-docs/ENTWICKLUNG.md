@@ -47,11 +47,13 @@ Livekarten zeigen ohne Inventardaten einen Leerzustand. Karte, Zoom und Status
 bleiben in einer Ansicht; eine separate Vergrößerungsansicht gibt es nicht.
 Bestätigte Verbindungen stehen als kompakter, eingerückter Baum in einzelnen
 Gerätezeilen; nicht zugeordnete Geräte folgen in einem getrennten Abschnitt.
-Die Gerätezeilen sind höchstens 480 px breit, mit 24 px Zeilenabstand und
+Die Gerätezeilen sind höchstens 360 px breit, mit 24 px Zeilenabstand und
 mindestens 50 px langen Verbindungsästen. Tiefere Bäume benötigen gegebenenfalls
 zusätzliche Breite, um lesbare Gerätezeilen und Bedienflächen zu erhalten.
 Geschwister und gleichrangige Wurzeln werden nach Namen und ID stabil sortiert;
 bestätigte Beziehungen und die priorisierte Hauptbox bleiben unverändert.
+Verbindungslinien und Legende bleiben auch sichtbar, wenn Widgetrahmen
+ausgeschaltet sind; sie verwenden daher nicht die Rahmenfarbe `--cms-frame`.
 Eine Hauptbox für den Internetzugang kann in den Widgeteinstellungen manuell
 ausgewählt werden. Die Auswahl ist als manuelle Angabe gekennzeichnet und
 erzeugt keine Verbindungen. Ein alleinstehendes ausgewähltes Gerät erscheint
