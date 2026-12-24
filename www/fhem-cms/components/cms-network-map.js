@@ -538,9 +538,11 @@ function findPrimaryDevice(devices, key, routerDevice, mesh = [], sourceHost = '
 
 function nodePositions(devices, availableWidth = BASE_VIEW.width, primaryId = '') {
   const width = Math.max(320, Math.round(availableWidth));
-  const cardWidth = 280;
+  const minCardWidth = 280, maxCardWidth = 480;
   const cardHeight = 64;
-  const rowPitch = 76, indent = 28;
+  const rowPitch = 88, indent = 64;
+  const compareDevices = (left,right) => left.name.localeCompare(right.name,'de')
+    || left.id.localeCompare(right.id,'de');
   const byId = new Map(devices.map(device => [device.id,device]));
   const children = new Map();
   for (const device of devices) {
@@ -549,10 +551,11 @@ function nodePositions(devices, availableWidth = BASE_VIEW.width, primaryId = ''
     if (!children.has(parentId)) children.set(parentId,[]);
     children.get(parentId).push(device);
   }
+  for (const siblings of children.values()) siblings.sort(compareDevices);
   const roots = devices.filter(device => !byId.has(device.parentId || device.meshParentId)
     && children.get(device.id)?.length)
     .sort((left,right) => Number(right.id === primaryId) - Number(left.id === primaryId)
-      || Number(right.role === 'gateway') - Number(left.role === 'gateway'));
+      || Number(right.role === 'gateway') - Number(left.role === 'gateway') || compareDevices(left,right));
   const visited = new Set();
   const clusters = roots.map(root => {
     const items = [];
@@ -566,17 +569,17 @@ function nodePositions(devices, availableWidth = BASE_VIEW.width, primaryId = ''
     return {root,items};
   });
   const standalonePrimary = devices.find(device => device.id === primaryId && !visited.has(device.id));
-  const unassigned = devices.filter(device => !visited.has(device.id) && device !== standalonePrimary);
+  const unassigned = devices.filter(device => !visited.has(device.id) && device !== standalonePrimary).sort(compareDevices);
   const maxDepth = Math.max(0,...clusters.flatMap(cluster => cluster.items.map(item => item.depth)));
-  const minColumnWidth = cardWidth + maxDepth * indent;
+  const minColumnWidth = minCardWidth + maxDepth * indent;
   const layoutWidth = Math.max(width, minColumnWidth + 48);
-  const columnWidth = Math.min(Math.max(720,minColumnWidth),layoutWidth - 48);
+  const cardWidth = Math.min(maxCardWidth,layoutWidth - 48 - maxDepth * indent);
   const positions = new Map();
   const sections = [], trunks = [], branches = [];
   let treeEnd = 24;
   if (standalonePrimary) {
     sections.push({x:24,y:32,label:'Hauptbox / Internetzugang'});
-    positions.set(standalonePrimary.id,{x:24,y:96,width:columnWidth,height:cardHeight,depth:0});
+    positions.set(standalonePrimary.id,{x:24,y:96,width:cardWidth,height:cardHeight,depth:0});
     treeEnd = 160;
   }
   if (clusters.length) {
@@ -587,9 +590,8 @@ function nodePositions(devices, availableWidth = BASE_VIEW.width, primaryId = ''
     const clusterTop = treeEnd;
     cluster.items.forEach((item,itemIndex) => {
       const x = 24 + item.depth * indent;
-      const nodeWidth = columnWidth - item.depth * indent;
       const y = clusterTop + itemIndex * rowPitch + cardHeight / 2;
-      positions.set(item.device.id,{x,y,width:nodeWidth,height:cardHeight,depth:item.depth});
+      positions.set(item.device.id,{x,y,width:cardWidth,height:cardHeight,depth:item.depth});
     });
     const childrenByParent = new Map();
     for (const item of cluster.items) {
@@ -619,7 +621,7 @@ function nodePositions(devices, availableWidth = BASE_VIEW.width, primaryId = ''
     sections.push({x:24,y:labelY,label:`Weitere Geräte ohne bestätigten Parent (${unassigned.length})`});
     const startY = labelY + 46 + cardHeight / 2;
     unassigned.forEach((device,index) => {
-      positions.set(device.id,{x:24,y:startY + index * rowPitch,width:columnWidth,height:cardHeight,depth:0});
+      positions.set(device.id,{x:24,y:startY + index * rowPitch,width:cardWidth,height:cardHeight,depth:0});
     });
     height = startY + Math.max(0,unassigned.length - 1) * rowPitch + cardHeight / 2 + 24;
   }

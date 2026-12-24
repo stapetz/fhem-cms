@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-24",
+  "version": "1.57.4-dev",
+  "title": "Netzwerkkarte: luftigere Darstellung",
+  "changes": [
+    "Schmalere Geraetekarten, groessere Abstaende und laengere Verbindungsaeste machen den Netzwerkbaum uebersichtlicher.",
+    "Geraete gleicher Ebene werden unabhaengig von der Reihenfolge der Daten stabil sortiert."
+  ]
+}

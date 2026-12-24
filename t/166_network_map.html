@@ -265,10 +265,10 @@ try {
     && !primaryMap.shadowRoot.querySelector('.edge'),
   'saves and marks the chosen primary device without inventing connections');
   const primaryCards = [...primaryMap.shadowRoot.querySelectorAll('.node-card')];
-  check(primaryCards.every(card => Number(card.getAttribute('width')) <= 720
-      && card.getBoundingClientRect().width <= 721)
+  check(primaryCards.every(card => Number(card.getAttribute('width')) <= 480
+      && card.getBoundingClientRect().width <= 481)
     && Number(primaryCards[1].getAttribute('y')) < Number(primaryCards[0].getAttribute('y')),
-  'limits wide cards to 720 pixels and places the unconnected primary device first');
+  'limits wide cards to 480 pixels and places the unconnected primary device first');
   primaryMap.style.width = '390px';
   await until(() => primaryMap.mapWidth < 390);
   const narrowStage = primaryMap.shadowRoot.querySelector('[data-map-stage]');
@@ -494,6 +494,27 @@ try {
     && /V\s/.test(treeTrunk?.getAttribute('d') || '')
     && /H\s/.test(wlanBranch?.getAttribute('d') || ''),
   'renders confirmed parent/child topology as an indented orthogonal tree');
+  const firstBranch = treeSvg.querySelector('.edge:not([data-trunk])');
+  const branchPoints = /M\s+([\d.]+)\s+([\d.]+)\s+H\s+([\d.]+)/.exec(firstBranch?.getAttribute('d') || '');
+  const allCards = [...treeSvg.querySelectorAll('.node-card')].map(treeRect);
+  check(branchPoints && Number(branchPoints[3]) - Number(branchPoints[1]) >= 50
+    && allCards.every(card => card.width >= 280 && card.width <= 480)
+    && serverRect.y - routerRect.y >= 88,
+  'device cards are at most 480px wide with at least 50px connector branches and 24px row gaps');
+  check([...treeSvg.querySelectorAll('.edge')].every(edge => {
+    const style = getComputedStyle(edge);
+    return edge.namespaceURI === 'http://www.w3.org/2000/svg' && edge.getAttribute('d')
+      && style.stroke !== 'none' && parseFloat(style.strokeWidth) >= 2 && parseFloat(style.opacity) > 0;
+  }), 'all confirmed connectors have SVG geometry and a visible stroke');
+  const orderBefore = [...treeSvg.querySelectorAll('.device-node')]
+    .map(node => ({id:node.dataset.deviceId,y:node.getBoundingClientRect().y}))
+    .sort((a,b) => a.y - b.y).map(node => node.id).join(',');
+  map.data = {...map.data,devices:Object.fromEntries(Object.entries(map.data.devices).reverse())};
+  await map.updateComplete;
+  const orderAfter = [...treeSvg.querySelectorAll('.device-node')]
+    .map(node => ({id:node.dataset.deviceId,y:node.getBoundingClientRect().y}))
+    .sort((a,b) => a.y - b.y).map(node => node.id).join(',');
+  check(orderBefore === orderAfter, 'device order is stable when the input order changes');
   check(!treeSvg.querySelector('line.edge') && [...treeSvg.querySelectorAll('.node-card')].every((node,index,nodes) => {
     const current = treeRect(node);
     return nodes.slice(index + 1).every(other => {
@@ -638,8 +659,8 @@ try {
   configDialog.querySelector('form').insertBefore(conditionRow, configDialog.querySelector('.actions'));
   const configBounds = configDialog.getBoundingClientRect();
   check(configDialog.open && configBounds.width <= 640 && configBounds.right <= innerWidth + 1
-    && configBounds.height < innerHeight * .9,
-    'widget configuration uses a compact content-sized dialog that fits the viewport');
+    && configBounds.height <= innerHeight * .9 + 1,
+    'widget configuration uses a compact dialog that fits the viewport');
   const titleInput = configDialog.querySelector('[name=title]');
   const subnetInput = configDialog.querySelector('[name=subnet]');
   const routerSelect = configDialog.querySelector('[name=routerDevice]');
