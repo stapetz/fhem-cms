@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-24",
+  "version": "1.57.4-dev",
+  "title": "Sat-Receiver: Untertitel und Widgetvorschau",
+  "changes": [
+    "Der Sat-Receiver zeigt seinen optionalen Untertitel auch bei ausgeblendetem Titel und in der Widgetvorschau.",
+    "Der Untertitel laesst sich im Widgetdialog konfigurieren und wird validiert gespeichert."
+  ]
+}

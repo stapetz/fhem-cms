@@ -20,6 +20,8 @@ export class FHEMCMSSatReceiver extends LitElement {
     * { box-sizing:border-box; }
     .tile { display:flex; flex-direction:column; height:100%; gap:8px; overflow:hidden; padding:10px; }
     header { flex:none; padding-bottom:4px; }
+    .subtitle { flex:none; min-width:0; color:var(--cms-muted,#a5c9b2); font-size:.75rem;
+      line-height:1.2; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
     .screen { position:relative; flex:1 1 0; min-height:72px; background:#000; overflow:hidden; border-radius:6px; }
     video { position:absolute; inset:0; display:block; width:100%; height:100%; object-fit:contain; }
     .start { position:absolute; inset:0; display:grid; place-items:center; }
@@ -261,12 +263,15 @@ export class FHEMCMSSatReceiver extends LitElement {
 
   collectWidget() {
     const title = (this.draft.title || '').trim();
+    const subtitle = (this.draft.subtitle || '').trim();
     if (!isValidName(this.draft.device)) throw new Error('Bitte einen Sat-Receiver auswählen.');
     if (title.length > 64 || /[\u0000-\u001f\u007f]/.test(title)) throw new Error('Ungültiger Titel.');
+    if (subtitle.length > 64 || /[\u0000-\u001f\u007f]/.test(subtitle)) throw new Error('Ungültiger Untertitel.');
     const streamMode = this.draft.streamMode || 'transcoded';
     if (!['transcoded', 'original'].includes(streamMode)) throw new Error('Ungültiger Streammodus.');
     const widget = {...this.config, device:this.draft.device, streamMode, showTitle:this.draft.showTitle !== false};
     if (title) widget.title = title; else delete widget.title;
+    if (subtitle) widget.subtitle = subtitle; else delete widget.subtitle;
     return widget;
   }
 
@@ -306,6 +311,7 @@ export class FHEMCMSSatReceiver extends LitElement {
     return html`
       <article class="tile" part="container" ?data-stale=${Boolean(this.stale)}>
         <header ?hidden=${this.config.showTitle === false}><h3 data-title>${title}</h3></header>
+        ${this.config.subtitle ? html`<div class="subtitle" data-sat-subtitle>${this.config.subtitle}</div>` : ''}
         <div class="screen">
           <video ?controls=${this.playing} playsinline aria-label="Sat-Livestream" @playing=${() => { this.loading = false; }}
             @error=${() => { if (this.playing) { this.stopStream(); this.message = 'Video- oder Tonformat wird nicht unterstützt.'; } }}></video>
@@ -345,6 +351,8 @@ export class FHEMCMSSatReceiver extends LitElement {
               @input=${event => { this.draft = {...this.draft, title:event.target.value}; }}></label>
             <label class="cms-title-visibility"><input name="showTitle" type="checkbox" .checked=${this.draft.showTitle !== false}
               @change=${event => { this.draft = {...this.draft, showTitle:event.target.checked}; }}>Titel anzeigen</label>
+            <label>Untertitel (optional)<input name="subtitle" maxlength="64" .value=${this.draft.subtitle || ''}
+              @input=${event => { this.draft = {...this.draft, subtitle:event.target.value}; }}></label>
           </div></details>
           <details class="config-group" open><summary>Datenquelle</summary><div class="config-group-fields">
             <label>Sat-Receiver<span class="device-row"><input name="device" readonly .value=${this.draft.device || ''}

@@ -12,6 +12,11 @@ const root = document.createElement('div');
 document.body.append(root);
 const output = document.querySelector('#result');
 const checks = [];
+const errors = [];
+const consoleError = console.error.bind(console);
+console.error = (...args) => { errors.push(args.map(String).join(' ')); consoleError(...args); };
+window.addEventListener('error', event => errors.push(event.error?.stack || event.message));
+window.addEventListener('unhandledrejection', event => errors.push(String(event.reason)));
 const check = (condition, text) => { if (!condition) throw new Error(text); checks.push(text); };
 const until = async predicate => {
   for (let i = 0; i < 250; i++) {
@@ -39,9 +44,10 @@ try {
   const openPanel = () => new Schema5WidgetPanel({root,controller,services,pageId:'start',token:'test',onClose() {}});
   panel = openPanel();
   const names = [...root.querySelectorAll('.cms-widget-choice')].map(button => button.textContent);
-  check(names.length === 32 && names.includes('Anzeigeinstrument') && names.includes('Bild anzeigen / Slideshow')
+  check(names.length === 33 && names.includes('Anzeigeinstrument') && names.includes('Bild anzeigen / Slideshow')
     && names.includes('Batterieübersicht') && names.includes('Netzwerkkarte')
-    && names.includes('Beschattungskarte'), 'All 32 widget choices, including the network map, are covered');
+    && names.includes('Beschattungskarte') && names.includes('Sat-Receiver'),
+  'All 33 widget choices, including the network map and Sat-Receiver, are covered');
   check(!names.includes('Reading Group'), 'Reading Group stays renderable but is not offered for insertion');
   panel.close();
   for (const name of names) {
@@ -151,12 +157,12 @@ try {
       +'color_temp:colorpicker,CT,153,1,500 preset:selectnumbers,0,1,15,0,lin'};
   for (const type of ['fhem-clock','fhem-slideshow','fhem-icon','fhem-table','fhem-solarflow','fhem-solar-energy',
     'fhem-calllist','fhem-volvoconnect','weather','system-monitor','battery-overview','reading-group',
-    'text','fhem-link','fhem-light','fhem-gauge']) {
+    'text','fhem-link','fhem-light','fhem-gauge','sat-receiver']) {
     const config = {id:'existing',type,title:'Vorher',grid:{col:1,row:2,w:6,h:8},
       ...structuredClone(WIDGET_PREVIEWS[type][1])};
     live.pages[0].widgets = [config];
     const editServices = {...services,listAllDevices:async () => [
-      {...device,type:type === 'weather' ? 'DWD_OpenData' : device.type},
+      {...device,type:type === 'weather' ? 'DWD_OpenData' : type === 'sat-receiver' ? 'ENIGMA2' : device.type},
     ]};
     panel = new Schema5WidgetPanel({root,controller,services:editServices,pageId:'start',token:'test',
       widgetId:'existing',onClose() {}});
@@ -175,6 +181,27 @@ try {
       throw new Error(`${type}: ${dialog.querySelector('.cms-dialog-widget-preview [role=status]')?.textContent || error.message}`);
     }
     check(preview.inert, `${type}: unsaved title appears in an inactive preview`);
+    if (type === 'sat-receiver') {
+      const subtitle = dialog.querySelector('[name=subtitle]');
+      check(Boolean(subtitle), 'sat-receiver: subtitle field exists');
+      subtitle.value = '  Wohnzimmer  ';
+      subtitle.dispatchEvent(new Event('input',{bubbles:true}));
+      await until(() => preview.config?.subtitle === 'Wohnzimmer'
+        && preview.shadowRoot.querySelector('[data-sat-subtitle]')?.textContent === 'Wohnzimmer');
+      check(host.collectWidget().subtitle === 'Wohnzimmer' && writes === 0,
+        'sat-receiver: subtitle draft is trimmed and previewed without saving');
+      subtitle.value = 'Fehler\u0001';
+      subtitle.dispatchEvent(new Event('input',{bubbles:true}));
+      let invalid = false;
+      try { host.collectWidget(); } catch (error) { invalid = error.message === 'Ungültiger Untertitel.'; }
+      check(invalid, 'sat-receiver: invalid subtitle is rejected');
+      subtitle.value = 'Wohnzimmer';
+      subtitle.dispatchEvent(new Event('input',{bubbles:true}));
+      let saved;
+      host.services = {...host.services,saveWidget:async widget => { saved = widget; }};
+      await host.save(new Event('submit',{cancelable:true}));
+      check(saved?.subtitle === 'Wohnzimmer', 'sat-receiver: subtitle is included when saved');
+    }
     if (type === 'fhem-solarflow' || type === 'fhem-solar-energy') {
       const sourceDetails = dialog.querySelector('[data-config-source-details]');
       const previewSection = dialog.querySelector('.cms-dialog-widget-preview');
@@ -237,6 +264,7 @@ try {
   pageContainer.remove();
   live.pages[0].widgets = [];
   check(writes === 0, 'Opening and closing previews performs no writes');
+  check(!errors.length, `No browser errors: ${errors.join('; ')}`);
   output.dataset.result = 'pass';
   output.textContent = JSON.stringify({status:'pass',checks:checks.length});
 } catch (error) {

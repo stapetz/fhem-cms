@@ -13,6 +13,8 @@ import { WIDGET_PREVIEWS, createWidgetPreview } from '../www/fhem-cms/js/widget-
 import { createWidgetElement, devicesOf, isLiveWidget } from '../www/fhem-cms/js/widget-factory.js';
 const root = document.querySelector('#panel'), output = document.querySelector('#result');
 const errors = [];
+const consoleError = console.error.bind(console);
+console.error = (...args) => { errors.push(args.map(String).join(' ')); consoleError(...args); };
 window.addEventListener('error', event => errors.push(event.error?.stack || event.message));
 window.addEventListener('unhandledrejection', event => errors.push(String(event.reason)));
 const check = (condition, message) => { if (!condition) throw new Error(message); checks++; };
@@ -86,7 +88,7 @@ try {
   }
   for (const type of Object.keys(WIDGET_PREVIEWS)) {
     if (['smart-card', 'contact-card', 'battery-card', 'device-status-card', 'climate-card', 'cover-card',
-      'fhem-switch', 'light-card', 'fhem-container'].includes(type)) continue;
+      'fhem-switch', 'light-card', 'fhem-container', 'sat-receiver'].includes(type)) continue;
     const widget = createWidgetPreview(type, 'Titel').element;
     const large = ['fhem-chart', 'fhem-graph', 'fhem-table', 'fhem-calllist',
       'fhem-solarflow', 'fhem-solar-energy', 'weather', 'system-monitor'].includes(type);
@@ -138,6 +140,26 @@ try {
   check(cover.shadowRoot.querySelector('.subtitle')?.textContent === 'Untertitel',
     'cover-card: native subtitle is rendered without the title');
   cover.remove();
+  const sat = createWidgetPreview('sat-receiver', 'Titel').element;
+  sat.style.cssText = 'display:block;width:240px;height:200px';
+  document.body.append(sat);
+  await settle();
+  sat.config = {...sat.config,showTitle:false,subtitle:'Untertitel'};
+  await settle();
+  const satSubtitle = sat.shadowRoot.querySelector('[data-sat-subtitle]');
+  check(satSubtitle?.textContent === 'Untertitel' && satSubtitle.getBoundingClientRect().height > 0
+    && !sat.shadowRoot.querySelector('[data-common-subtitle]'),
+  'sat-receiver: native subtitle is visible without a title and not duplicated');
+  await compareSubtitleWithPage(sat, '[data-sat-subtitle]', 'sat-receiver');
+  sat.remove();
+  document.body.append(sat);
+  await settle();
+  check(sat.shadowRoot.querySelector('[data-sat-subtitle]')?.textContent === 'Untertitel',
+    'sat-receiver: reconnect preserves subtitle');
+  sat.config = {...sat.config,subtitle:''};
+  await settle();
+  check(!sat.shadowRoot.querySelector('[data-sat-subtitle]'), 'sat-receiver: clearing subtitle removes it');
+  sat.remove();
   for (const type of ['smart-card', 'contact-card', 'battery-card', 'device-status-card', 'climate-card',
     'fhem-switch', 'light-card']) {
     const widget = createWidgetPreview(type, 'Titel').element;

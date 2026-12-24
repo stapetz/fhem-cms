@@ -2434,6 +2434,9 @@ Betriebsartsteuerung wählen Device und angebotenen Set-Befehl gemeinsam und
 zeigen beide in einem Feld. Auswahl und Abbruch speichern nicht und senden
 keine Befehle. Die Titelcheckbox steht widgetübergreifend vor dem Untertitel
 (#384); die Beschreibungen aller Widgetvorschauen wurden konkretisiert (#385).
+Der Sat-Receiver rendert seinen optionalen Untertitel im Lit-Template und
+übernimmt ihn validiert aus dem eigenen Dialog. Das gilt auch bei ausgeblendetem
+Titel und für die aktionsfreie Vorschau (#386).
 
 Die manuelle Thermostatauswahl zeigt alle für FHEMWEB sichtbaren Devices. Für
 noch nicht vorhandene, gültig benannte Readings eines vorhandenen Devices ist
