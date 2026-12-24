@@ -1103,13 +1103,55 @@ export class FhemClient {
 
   async getFritzSmartMesh(deviceName) {
       if (!isValidName(deviceName)) throw new Error('Ungültiges FritzSmart-Device');
+      if (this.demoMode) throw new Error('FRITZ!Box-Meshdaten sind in der Demo nicht verfügbar');
       const devices = await this.getFritzSmartDevices();
       if (!devices.some(device => device.name === deviceName)) throw new Error('FritzSmart-Device nicht gefunden');
-      const html = await this.command(`get ${deviceName} meshInfo`);
-      if (typeof html !== 'string' || html.length > 131072 || !/<table\b/i.test(html)) {
-        throw new Error('FRITZ!Box lieferte keine gültige Mesh-Übersicht');
+      const sourceHost = devices.find(device => device.name === deviceName)?.host || '';
+      const command = `get ${this.cmsDevice} fritzmeshsnapshot ${deviceName}`;
+      const deadline = Date.now() + 55000;
+      const errors = {
+        invalid_arguments:'Ungültige FRITZ!Box-Meshabfrage',
+        forbidden:'Keine Berechtigung für die FRITZ!Box-Meshdaten',
+        invalid_source:'FritzSmart-Device nicht verfügbar',
+        unsupported_version:'FritzSmart oder FRITZ!OS unterstützt den vollständigen Mesh-Snapshot nicht',
+        authentication_failed:'FRITZ!Box-Anmeldung fehlgeschlagen; FritzSmart-Zugang prüfen',
+        request_failed:'FRITZ!Box-Meshdaten konnten nicht abgerufen werden',
+        invalid_data:'FRITZ!Box lieferte ungültige Meshdaten',
+        limit_exceeded:'FRITZ!Box-Meshdaten überschreiten die erlaubte Größe',
+        unavailable:'Asynchroner FRITZ!Box-Meshabruf ist nicht verfügbar',
+        start_failed:'FRITZ!Box-Meshabruf konnte nicht gestartet werden',
+        worker_failed:'FRITZ!Box-Meshabruf ist fehlgeschlagen',
+        timeout:'Zeitüberschreitung beim FRITZ!Box-Meshabruf',
+        rate_limited:'FRITZ!Box-Meshabruf ist vorübergehend gesperrt',
+      };
+      while (true) {
+        const text = await this.command(command);
+        if (typeof text !== 'string' || text.length > 524288) throw new Error('Ungültige FRITZ!Box-Meshantwort');
+        if (/^Unknown argument fritzmeshsnapshot(?:,|$)/.test(text)) {
+          const html = await this.command(`get ${deviceName} meshInfo`);
+          if (typeof html !== 'string' || html.length > 131072 || !/<table\b/i.test(html)) {
+            throw new Error('FRITZ!Box lieferte keine gültige Mesh-Übersicht');
+          }
+          return {sourceDevice:deviceName,sourceHost,html,
+            warning:'Älteres FHEMCMS: Mesh-Verbindungen sind möglicherweise unvollständig.'};
+        }
+        let result;
+        try { result = JSON.parse(text); } catch { throw new Error('Ungültige FRITZ!Box-Meshantwort'); }
+        if (!result || typeof result !== 'object' || Array.isArray(result)) throw new Error('Ungültige FRITZ!Box-Meshantwort');
+        if (result.status === 'pending') {
+          if (Date.now() >= deadline) throw new Error('Zeitüberschreitung beim FRITZ!Box-Meshabruf');
+          await new Promise(resolve => setTimeout(resolve,500));
+          continue;
+        }
+        if (result.status === 'error') {
+          throw new Error(typeof result.error === 'string' && Object.hasOwn(errors,result.error)
+            ? errors[result.error] : 'FRITZ!Box-Meshabruf ist fehlgeschlagen');
+        }
+        if (result.status !== 'done' || !Array.isArray(result.devices) || result.devices.length > 2048) {
+          throw new Error('Ungültige FRITZ!Box-Meshantwort');
+        }
+        return {sourceDevice:deviceName,sourceHost,devices:result.devices};
       }
-      return {sourceDevice:deviceName,sourceHost:devices.find(device => device.name === deviceName)?.host || '',html};
   }
 
   async getFritzSmartLanDeviceInfo(deviceName, uid) {

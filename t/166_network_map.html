@@ -6,7 +6,7 @@
 <link rel="stylesheet" href="../www/fhem-cms/css/fhem-cms.css">
 <pre id="result">RUNNING</pre>
 <script type="module">
-import { appSuggestions, buildNetworkDocumentation, loadRemoteAppCatalog, matchFhemNetworkDevices, parseFritzSmartMesh, scanAgeText, serviceLaunchMode, serviceTabReason } from '../www/fhem-cms/components/cms-network-map.js';
+import { appSuggestions, buildNetworkDocumentation, loadRemoteAppCatalog, matchFhemNetworkDevices, parseFritzSmartMesh, parseFritzSmartSnapshot, scanAgeText, serviceLaunchMode, serviceTabReason } from '../www/fhem-cms/components/cms-network-map.js';
 const output = document.querySelector('#result');
 const browserErrors = [];
 const originalConsoleError = console.error;
@@ -45,6 +45,157 @@ const meshHtml = `<table><tr><td colspan="9">Mesh Server</td></tr>
   <tr><td>landevice2</td><td>FHEM-Server</td><td>FHEM-Server</td><td></td><td>2</td><td>1</td><td>1</td><td>1</td><td>1</td></tr>
   <tr><td>landevice4</td><td>Powerlan-Keller</td><td>Powerlan-Keller</td><td></td><td>4</td><td>1</td><td>1</td><td>3</td><td>1</td></tr></table>`;
 try {
+  const rawLink = (remote, uplink, connected = '1', media = 'ethernet') =>
+    ({remote_dev_mesh_uid:String(remote),is_uplink:String(uplink),is_connected:String(connected),media_type:media});
+  const rawDevice = (id, name, links = []) => ({UID:`landevice${id}`,name,friendly_name:name,
+    vendorname:'',mesh_UIDs:String(id),online:'1',active:'1',link_list:[{entry:links}]});
+  const rawMesh = [
+    rawDevice(1,'Hauptbox',[rawLink(3,0)]),
+    rawDevice(3,'Switch',[rawLink(4,0),rawLink(1,1),rawLink(5,0),rawLink(6,0)]),
+    rawDevice(4,'Wohnzimmer',[rawLink(3,1)]),
+    rawDevice(5,'Abstellraum',[rawLink(3,1)]),
+    rawDevice(6,'Büro',[rawLink(3,1)]),
+  ];
+  const fullMesh = parseFritzSmartSnapshot(rawMesh);
+  check(parseFritzSmartSnapshot(Array.from({length:257},(_,index) => rawDevice(index + 1,`Gerät ${index}`))).length === 257,
+    'full snapshots can contain more than the legacy HTML limit of 256 devices');
+  check(fullMesh.find(entry => entry.uid === 'landevice3').parentUid === 'landevice1'
+    && [4,5,6].every(id => fullMesh.find(entry => entry.uid === `landevice${id}`).parentUid === 'landevice3')
+    && fullMesh.find(entry => entry.uid === 'landevice3').linkType === 'lan',
+  'uses every connected uplink, independently of link order, to place the switch and all three boxes');
+  const fullMap = document.createElement('cms-network-map');
+  fullMap.data = {devices:{}};
+  fullMap.routerMesh = fullMesh;
+  check(fullMap.devices.find(device => device.name === 'Switch').meshParentId === 'fritz:landevice1'
+    && fullMap.devices.filter(device => ['Wohnzimmer','Abstellraum','Büro'].includes(device.name))
+      .every(device => device.meshParentId === 'fritz:landevice3'),
+  'the confirmed snapshot forms the actual device tree');
+  const reversedMap = document.createElement('cms-network-map');
+  reversedMap.data = {devices:{}};
+  reversedMap.routerMesh = parseFritzSmartSnapshot([...rawMesh].reverse());
+  check(reversedMap.devices.find(device => device.name === 'Switch').meshParentId === 'fritz:landevice1'
+    && reversedMap.devices.find(device => device.name === 'Wohnzimmer').meshParentId === 'fritz:landevice3',
+  'device order does not change the confirmed tree');
+  const rawRender = document.createElement('cms-network-map');
+  rawRender.style.cssText = 'display:block;width:680px;height:400px';
+  rawRender.config = {id:'full-mesh',type:'network-map',routerDevice:'First'};
+  rawRender.data = {devices:{}};
+  rawRender.services = {getFritzSmartMesh:async sourceDevice => ({sourceDevice,devices:rawMesh})};
+  document.body.append(rawRender);
+  await until(() => rawRender.devices.length === 5);
+  await rawRender.updateComplete;
+  const mainRect = rawRender.shadowRoot.querySelector('[data-device-id="fritz:landevice1"]').getBoundingClientRect();
+  const switchRect = rawRender.shadowRoot.querySelector('[data-device-id="fritz:landevice3"]').getBoundingClientRect();
+  const childRects = [4,5,6].map(id =>
+    rawRender.shadowRoot.querySelector(`[data-device-id="fritz:landevice${id}"]`).getBoundingClientRect());
+  check(mainRect.y < switchRect.y && mainRect.x < switchRect.x
+    && childRects.every(rect => rect.y > switchRect.y && rect.x > switchRect.x)
+    && rawRender.shadowRoot.querySelectorAll('.edge:not([data-trunk])').length === 4,
+  'the rendered compact tree puts the main box above the switch and its three children');
+  rawRender.style.width = '320px';
+  await until(() => rawRender.mapWidth === 320);
+  check(rawRender.mapWidth === 320 && rawRender.shadowRoot.querySelectorAll('.edge:not([data-trunk])').length === 4,
+    'the same confirmed tree remains rendered at narrow widget width');
+  rawRender.remove();
+  const ambiguousMesh = structuredClone(rawMesh);
+  ambiguousMesh[2].mesh_UIDs = '3';
+  check(!parseFritzSmartSnapshot(ambiguousMesh).find(entry => entry.uid === 'landevice5').parentUid,
+    'a duplicated mesh UID cannot establish a parent');
+  const missingMesh = structuredClone(rawMesh);
+  missingMesh[3].link_list[0].entry.push(rawLink(999,1));
+  check(!parseFritzSmartSnapshot(missingMesh).find(entry => entry.uid === 'landevice5').parentUid,
+    'an unresolved additional uplink prevents a guessed parent');
+  const multiMesh = structuredClone(rawMesh);
+  multiMesh[3].link_list[0].entry.push(rawLink(1,1));
+  check(!parseFritzSmartSnapshot(multiMesh).find(entry => entry.uid === 'landevice5').parentUid,
+    'multiple connected uplink parents are not guessed');
+  const inactiveMesh = structuredClone(rawMesh);
+  inactiveMesh[3].link_list[0].entry[0].is_connected = '0';
+  check(!parseFritzSmartSnapshot(inactiveMesh).find(entry => entry.uid === 'landevice5').parentUid,
+    'inactive uplinks do not create an edge');
+  const duplicatedDevice = [...structuredClone(rawMesh),structuredClone(rawMesh[1])];
+  check(!parseFritzSmartSnapshot(duplicatedDevice).some(entry => entry.uid === 'landevice3')
+    && !parseFritzSmartSnapshot(duplicatedDevice).find(entry => entry.uid === 'landevice5').parentUid,
+  'duplicate device identifiers cannot attach links to an arbitrary device');
+  const powerlineMesh = structuredClone(rawMesh);
+  powerlineMesh[3].link_list[0].entry[0].media_type = 'plc';
+  check(parseFritzSmartSnapshot(powerlineMesh).find(entry => entry.uid === 'landevice5').linkType === 'unknown',
+    'unverified media labels do not imply a known connection type');
+  const macMesh = structuredClone(rawMesh);
+  macMesh[2].name = 'PC-00-1A-22-03-FB-05';
+  macMesh[2].friendly_name = 'Angezeigter Name';
+  const macMap = document.createElement('cms-network-map');
+  macMap.data = {devices:{'00:1A:22:03:FB:05':{mac:'00:1A:22:03:FB:05'}}};
+  macMap.routerMesh = parseFritzSmartSnapshot(macMesh);
+  check(macMap.devices.find(device => device.mac === '00:1A:22:03:FB:05')?.meshUid === 'landevice4',
+    'a friendly name does not hide the exact PC-MAC identity');
+  const conflictingMesh = structuredClone(rawMesh);
+  conflictingMesh[1].link_list[0].entry.find(link => link.remote_dev_mesh_uid === '5').is_uplink = '1';
+  check(!parseFritzSmartSnapshot(conflictingMesh).find(entry => entry.uid === 'landevice5').parentUid,
+    'contradictory reciprocal uplink directions do not create an edge');
+  const unknownReverse = structuredClone(rawMesh);
+  delete unknownReverse[1].link_list[0].entry.find(link => link.remote_dev_mesh_uid === '5').is_uplink;
+  check(!parseFritzSmartSnapshot(unknownReverse).find(entry => entry.uid === 'landevice5').parentUid,
+    'a reciprocal link with unknown direction does not confirm the relationship');
+  const cycleMap = document.createElement('cms-network-map');
+  cycleMap.data = {devices:{}};
+  cycleMap.routerMesh = parseFritzSmartSnapshot([
+    rawDevice(10,'A',[rawLink(11,1)]),rawDevice(11,'B',[rawLink(12,1)]),rawDevice(12,'C',[rawLink(10,1)]),
+  ]);
+  check(cycleMap.devices.every(device => !device.meshParentId),
+    'no part of a cyclic uplink graph is displayed as a confirmed tree');
+  const manualMap = document.createElement('cms-network-map');
+  manualMap.data = {devices:{
+    a:{id:'a',hostname:'Hauptbox'},b:{id:'b',hostname:'Switch',parentId:'c'},
+    c:{id:'c',hostname:'Manuell'},
+  }};
+  manualMap.routerMesh = fullMesh;
+  check(manualMap.devices.find(device => device.id === 'b').parentId === 'c'
+    && !manualMap.devices.find(device => device.id === 'b').meshParentId,
+  'a saved manual parent takes precedence over a mesh uplink');
+  let resolveFirstMesh;
+  let meshCalls = 0;
+  const staleMap = document.createElement('cms-network-map');
+  staleMap.config = {id:'stale',type:'network-map',routerDevice:'First'};
+  staleMap.data = {devices:{}};
+  staleMap.services = {getFritzSmartMesh:async sourceDevice => {
+    meshCalls++;
+    if (meshCalls === 1) return new Promise(resolve => {resolveFirstMesh = resolve;});
+    return {sourceDevice,devices:[rawDevice(1,'Aktuell')]};
+  }};
+  document.body.append(staleMap);
+  await until(() => Boolean(resolveFirstMesh));
+  staleMap.config = {...staleMap.config,routerDevice:'Second'};
+  await staleMap.updateComplete;
+  staleMap.config = {...staleMap.config,routerDevice:'First'};
+  await staleMap.updateComplete;
+  resolveFirstMesh({sourceDevice:'First',devices:[rawDevice(1,'Veraltet')]});
+  await until(() => staleMap.devices.some(device => device.name === 'Aktuell'));
+  check(meshCalls === 2 && !staleMap.devices.some(device => device.name === 'Veraltet'),
+    'a source changed away and back discards the old in-flight snapshot');
+  staleMap.remove();
+  let resolveDetails, snapshotReads = 0;
+  const detailsMap = document.createElement('cms-network-map');
+  detailsMap.config = {id:'details-snapshot',type:'network-map',routerDevice:'First'};
+  detailsMap.data = {devices:{}};
+  detailsMap.services = {
+    getFritzSmartMesh:async sourceDevice => ({sourceDevice,devices:[
+      rawDevice(1,++snapshotReads === 1 ? 'Vorher' : 'Nachher')]}),
+    getFritzSmartLanDeviceInfo:async () => new Promise(resolve => {resolveDetails = resolve;}),
+  };
+  document.body.append(detailsMap);
+  await until(() => detailsMap.devices.some(device => device.name === 'Vorher'));
+  await detailsMap.updateComplete;
+  detailsMap.shadowRoot.querySelector('.device-node[aria-label*="Vorher"]')
+    .dispatchEvent(new MouseEvent('click',{bubbles:true,composed:true}));
+  await until(() => Boolean(resolveDetails));
+  detailsMap.shadowRoot.querySelector('[data-refresh-router]').click();
+  await until(() => detailsMap.devices.some(device => device.name === 'Nachher'));
+  resolveDetails({uid:'landevice1',mac:'AA:00:00:00:00:99',ip:'',name:'Vorher',deviceType:'lan',state:['ACTIVE']});
+  await settle();
+  check(!detailsMap.routerDeviceInfo.landevice1 && !detailsMap.devices.find(device => device.name === 'Nachher').mac,
+    'late device details from the previous snapshot cannot attach to a reused UID');
+  detailsMap.remove();
   const mesh = parseFritzSmartMesh(`<table>
     <tr><td colspan="9">Mesh Server</td></tr>
     <tr><td>UID</td><td>name</td><td>friendly_name</td><td>vendorname</td><td>mesh_UIDs</td><td>online</td><td>active</td><td>remote_dev_mesh_uid</td><td>mesh_clients</td></tr>

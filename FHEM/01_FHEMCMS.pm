@@ -26,6 +26,7 @@ require File::Spec->catfile(File::Basename::dirname(File::Spec->rel2abs(__FILE__
 require File::Spec->catfile(File::Basename::dirname(File::Spec->rel2abs(__FILE__)), 'lib', 'FHEMCMS', 'LogIndex.pm');
 require File::Spec->catfile(File::Basename::dirname(File::Spec->rel2abs(__FILE__)), 'lib', 'FHEMCMS', 'LogIndexJobs.pm');
 require File::Spec->catfile(File::Basename::dirname(File::Spec->rel2abs(__FILE__)), 'lib', 'FHEMCMS', 'NetworkScan.pm');
+require File::Spec->catfile(File::Basename::dirname(File::Spec->rel2abs(__FILE__)), 'lib', 'FHEMCMS', 'FritzMesh.pm');
 require File::Spec->catfile(File::Basename::dirname(File::Spec->rel2abs(__FILE__)), 'lib', 'FHEMCMS', 'NetworkOui.pm');
 require File::Spec->catfile(File::Basename::dirname(File::Spec->rel2abs(__FILE__)), 'lib', 'FHEMCMS', 'ServiceIcons.pm');
 require File::Spec->catfile(File::Basename::dirname(File::Spec->rel2abs(__FILE__)), 'lib', 'FHEMCMS', 'FTUI.pm');
@@ -206,6 +207,9 @@ sub FHEMCMS_Get {
         return 'networkmap erwartet keine Parameter' if (@args);
         return FHEMCMS_NetworkMapGet($name);
     }
+    if ($cmd eq 'fritzmeshsnapshot') {
+        return FHEMCMS_FritzMeshGet($hash, @args);
+    }
     if ($cmd eq 'serviceicons') {
         return 'serviceicons erwartet keine Parameter' if (@args);
         return FHEMCMS_ServiceIconsGet($name);
@@ -316,7 +320,7 @@ sub FHEMCMS_Get {
         return JSON::PP->new->utf8->encode([FHEMCMS_ListIcons()]);
     }
 
-    return 'Unknown argument ' . $cmd . ', choose one of url:noArg networkmap:noArg serviceicons:noArg config:noArg draft:noArg status:noArg backups:noArg media:noArg assets:noArg icons:noArg logreadings logdevices systemlogs:noArg ftuisources ftuidevices:noArg fuipmigration history weather weathergeocode weatherdevices:noArg weatherstations weathertemperature layoutformat:noArg restorebackups:noArg restorereview version5state:noArg version6state:noArg version5blueprints:noArg';
+    return 'Unknown argument ' . $cmd . ', choose one of url:noArg networkmap:noArg fritzmeshsnapshot serviceicons:noArg config:noArg draft:noArg status:noArg backups:noArg media:noArg assets:noArg icons:noArg logreadings logdevices systemlogs:noArg ftuisources ftuidevices:noArg fuipmigration history weather weathergeocode weatherdevices:noArg weatherstations weathertemperature layoutformat:noArg restorebackups:noArg restorereview version5state:noArg version6state:noArg version5blueprints:noArg';
 }
 
 # Abgelehnte Schreibbefehle werden mit Befehl und Fehlertext protokolliert, nie mit den uebergebenen Inhalten.
@@ -4744,6 +4748,25 @@ downloaded from jsDelivr after
     <li><code>get &lt;name&gt; url</code>: URL der CMS-Homepage.</li>
         <li><code>get &lt;name&gt; networkmap</code>: liest Scanstatus, letztes
         Ergebnis und Netzbereich fuer das Network-Map-Widget.</li>
+        <li><code>get &lt;name&gt; fritzmeshsnapshot &lt;FritzSmart&gt; [refresh]</code>:
+        startet bei Bedarf einen asynchronen Snapshot und liefert JSON mit
+        <code>status</code> pending, error oder done. Bei error steht ein
+        technischer Fehlercode in <code>error</code>; bei done enthaelt
+        <code>devices</code> ausschliesslich UID, name, friendly_name,
+        vendorname, mesh_UIDs, online, active und link_list mit entry-Feldern
+        is_uplink, is_connected, remote_dev_mesh_uid und media_type.
+        Fehlende Felder bleiben weg. Die UIDs gelten nur innerhalb dieses
+        Snapshots. mesh_UIDs ist eine Zeichenkette. Die Ausgabe ist auf
+        2048 Geraete, 64 Listen je Geraet, 128 Eintraege je Liste,
+        8192 Eintraege insgesamt und 512 KiB begrenzt.
+        Pro Quelle werden Ergebnisse 60 Sekunden, Fehler 300 Sekunden
+        zwischengespeichert; refresh umgeht diese Grenzen nicht.
+        FHEMWEB muss get und beide Devices erlauben. FritzSmart verwendet
+        seine vorhandene Anmeldung; im Fork erneuerte Sitzungen und
+        Zaehler werden nicht in den Hauptprozess uebernommen. Ein dort
+        veralteter Zugang kann daher bis zur regulaeren Erneuerung durch
+        FritzSmart zu Fehlern fuehren. Keine SID oder Zugangsdaten werden
+        zurueckgegeben. Unter Windows ist dieser Worker nicht verfuegbar.</li>
         <li><code>get &lt;name&gt; serviceicons</code>: liest die Dienst-Logos
         aus dem Assetmanager-Ordner <code>device-icons</code> (Dateiname
         <code>&lt;app&gt;.svg|png|webp|jpg|gif</code>), die lokale App-Liste

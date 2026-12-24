@@ -187,6 +187,82 @@ export function parseFritzSmartMesh(source) {
   return devices;
 }
 
+export function parseFritzSmartSnapshot(source) {
+  if (!Array.isArray(source) || source.length > 2048) throw new Error('Ungültiger FRITZ!Box-Mesh-Snapshot');
+  const flag = value => value === '1' || value === 1 || value === true;
+  const clearFlag = value => value === '0' || value === 0 || value === false;
+  const uid = value => {
+    const text = typeof value === 'string' ? value.trim()
+      : Number.isSafeInteger(value) && value >= 0 ? String(value) : '';
+    return /^[0-9]{1,12}$/.test(text) ? text : '';
+  };
+  const clean = value => typeof value === 'string' && value.length <= 128 && !/[\x00-\x1f\x7f]/.test(value)
+    ? value.trim() : '';
+  const uidCounts = new Map();
+  for (const item of source) {
+    if (item && typeof item.UID === 'string' && /^landevice[0-9]{1,10}$/.test(item.UID)) {
+      uidCounts.set(item.UID,(uidCounts.get(item.UID) || 0) + 1);
+    }
+  }
+  let linkCount = 0;
+  const entries = source.flatMap(item => {
+    if (!item || uidCounts.get(item.UID) !== 1 || (!flag(item.online) && !flag(item.active))) return [];
+    const name = clean(item.name) || clean(item.friendly_name);
+    if (!name) return [];
+    const linkLists = item.link_list === undefined ? [] : item.link_list;
+    if (!Array.isArray(linkLists) || linkLists.length > 64) throw new Error('Ungültige FRITZ!Box-Mesh-Verbindungsliste');
+    const links = [];
+    for (const list of linkLists) {
+      if (!list || !Array.isArray(list.entry) || list.entry.length > 128) {
+        throw new Error('Ungültige FRITZ!Box-Mesh-Verbindungsliste');
+      }
+      links.push(...list.entry);
+      linkCount += list.entry.length;
+      if (linkCount > 8192) throw new Error('Zu viele FRITZ!Box-Mesh-Verbindungen');
+    }
+    const meshUids = Array.isArray(item.mesh_UIDs) ? item.mesh_UIDs
+      : typeof item.mesh_UIDs === 'string' ? item.mesh_UIDs.split(',') : [item.mesh_UIDs];
+    if (meshUids.length > 64) throw new Error('Ungültige FRITZ!Box-Mesh-UIDs');
+    return [{uid:item.UID,name,friendlyName:clean(item.friendly_name),vendor:clean(item.vendorname),
+      meshUids:[...new Set(meshUids.map(uid).filter(Boolean))],
+      online:flag(item.online) ? true : clearFlag(item.online) ? false : null,
+      section:'client',links}];
+  });
+  const owners = new Map();
+  for (const entry of entries) for (const meshUid of entry.meshUids) {
+    if (!owners.has(meshUid)) owners.set(meshUid,[]);
+    owners.get(meshUid).push(entry);
+  }
+  for (const entry of entries) {
+    const candidates = new Map();
+    let ambiguous = false;
+    for (const link of entry.links) {
+      if (!link || !flag(link.is_connected) || !flag(link.is_uplink)) continue;
+      const matches = owners.get(uid(link.remote_dev_mesh_uid)) || [];
+      if (matches.length !== 1 || matches[0] === entry) {
+        ambiguous = true;
+        continue;
+      }
+      const parent = matches[0];
+      const reverse = parent.links.filter(other => other && entry.meshUids.includes(uid(other.remote_dev_mesh_uid)));
+      if (reverse.some(other => !flag(other.is_connected) || !clearFlag(other.is_uplink))) {
+        ambiguous = true;
+        continue;
+      }
+      const media = link.media_type === 'ethernet' ? 'lan' : 'unknown';
+      if (!candidates.has(parent.uid)) candidates.set(parent.uid,new Set());
+      candidates.get(parent.uid).add(media);
+    }
+    if (!ambiguous && candidates.size === 1) {
+      const [parentUid,types] = candidates.entries().next().value;
+      entry.parentUid = parentUid;
+      entry.linkType = types.size === 1 ? [...types][0] : 'unknown';
+    }
+  }
+  const parents = new Set(entries.map(entry => entry.parentUid).filter(Boolean));
+  return entries.map(({links,...entry}) => ({...entry,section:parents.has(entry.uid) ? 'server' : 'client'}));
+}
+
 function normalizedMeshName(value) {
   if (typeof value !== 'string') return '';
   return value.trim().toLowerCase().replace(/\.$/,'').replace(/\.fritz\.box$/,'');
@@ -265,28 +341,32 @@ function addFritzSmartMesh(devices, mesh, sourceHost, detailsByUid = {}) {
   }
   const graphParents = new Map(devices.map(device => [device.id,device.parentId || '']));
   const meshParents = new Map();
+  const proposedParents = new Map();
   for (const entry of mesh) {
     const childId = meshToDevice.get(entry.uid) || `fritz:${entry.uid}`;
     const child = devices.find(device => device.id === childId);
     if (child?.parentId) continue;
-    const directCandidates = entry.remoteUid
+    const directCandidates = entry.parentUid
+      ? mesh.filter(parent => parent.uid === entry.parentUid && parent.uid !== entry.uid)
+      : entry.remoteUid
       ? mesh.filter(parent => parent.uid === entry.remoteUid && parent.uid !== entry.uid && parent.section === 'server') : [];
     const candidates = [...new Map([...directCandidates,...(meshUidOwners.get(entry.remoteUid) || [])
       .filter(parent => parent.uid !== entry.uid && parent.section === 'server')]
       .map(parent => [parent.uid,parent])).values()];
     if (candidates.length !== 1) continue;
     const parentId = meshToDevice.get(candidates[0].uid) || `fritz:${candidates[0].uid}`;
+    proposedParents.set(entry.uid,{childId,parentId});
+    graphParents.set(childId,parentId);
+  }
+  for (const [entryUid,{childId,parentId}] of proposedParents) {
     const visited = new Set([childId]);
     let cursor = parentId, cyclic = false;
     while (cursor) {
       if (visited.has(cursor)) { cyclic = true; break; }
       visited.add(cursor);
-      cursor = graphParents.get(cursor) || meshParents.get(cursor) || '';
+      cursor = graphParents.get(cursor) || '';
     }
-    if (!cyclic) {
-      meshParents.set(entry.uid,parentId);
-      graphParents.set(childId,parentId);
-    }
+    if (!cyclic) meshParents.set(entryUid,parentId);
   }
   const enrichment = new Map();
   const routerOnlyDevices = [];
@@ -311,7 +391,7 @@ function addFritzSmartMesh(devices, mesh, sourceHost, detailsByUid = {}) {
       meshOnly:!device,
       meshDeviceType:info?.deviceType || '',
       meshConnectionType:info?.deviceType === 'lan' || info?.deviceType === 'wlan'
-        || info?.deviceType === 'plc' ? info.deviceType : device?.meshConnectionType || 'unknown',
+        || info?.deviceType === 'plc' ? info.deviceType : entry.linkType || device?.meshConnectionType || 'unknown',
       ...(info?.state?.length ? {routerState:info.state.join(' · ')} : {}),
       role,
       roleSuggested:Boolean(device?.roleSuggested) && role === device.role,
@@ -613,6 +693,8 @@ export class FHEMCMSNetworkMap extends LitElement {
   #routerRetryTimer;
   #routerRetryCount = 0;
   #routerRefreshKey = '';
+  #routerSource = '';
+  #routerSnapshot = 0;
   #fhemLookupPromise;
   #panController;
   #panClickGuard = false;
@@ -942,6 +1024,14 @@ export class FHEMCMSNetworkMap extends LitElement {
     const key = `${source}:${interval}`;
     if (key === this.#routerRefreshKey) return;
     this.#routerRefreshKey = key;
+    if (source !== this.#routerSource) {
+      this.#routerSource = source;
+      this.#routerSnapshot++;
+      this.routerMesh = [];
+      this.routerDeviceInfo = {};
+      this.routerSourceHost = '';
+      this.routerError = '';
+    }
     clearInterval(this.#routerRefreshTimer);
     clearTimeout(this.#routerRetryTimer);
     this.#routerRefreshTimer = undefined;
@@ -960,24 +1050,44 @@ export class FHEMCMSNetworkMap extends LitElement {
   async #refreshRouterMesh() {
     const source = this.config.routerDevice;
     if (!source || this.routerLoading || typeof this.services?.getFritzSmartMesh !== 'function') return;
+    const snapshot = this.#routerSnapshot;
+    let stale = false;
     this.routerLoading = true;
     this.routerError = '';
     try {
       const result = await this.services.getFritzSmartMesh(source);
+      if (!this.isConnected || this.config.routerDevice !== source || this.#routerSnapshot !== snapshot) {
+        stale = true;
+        return;
+      }
+      if (result.sourceDevice && result.sourceDevice !== source) throw new Error('Falsche FRITZ!Box-Datenquelle');
+      const mesh = Array.isArray(result.devices) ? parseFritzSmartSnapshot(result.devices)
+        : parseFritzSmartMesh(result.html);
       this.routerSourceHost = result.sourceHost || '';
-      this.routerMesh = parseFritzSmartMesh(result.html);
+      this.#routerSnapshot++;
+      this.routerDeviceInfo = {};
+      this.routerMesh = mesh;
+      this.routerError = result.warning || '';
       if (this.routerMesh.length) {
         this.#routerRetryCount = 0;
         clearTimeout(this.#routerRetryTimer);
         this.#routerRetryTimer = undefined;
       } else {
+        this.routerError = result.warning || 'FRITZ!Box lieferte keine auswertbaren Meshgeräte.';
         this.#scheduleRouterRetry(source);
       }
     } catch (error) {
-      this.routerError = error?.message || 'FRITZ!Box-Meshdaten konnten nicht geladen werden.';
-      this.#scheduleRouterRetry(source);
+      if (this.isConnected && this.config.routerDevice === source && this.#routerSnapshot === snapshot) {
+        this.routerError = error?.message || 'FRITZ!Box-Meshdaten konnten nicht geladen werden.';
+        this.#scheduleRouterRetry(source);
+      } else {
+        stale = true;
+      }
     } finally {
       this.routerLoading = false;
+      if (stale && this.isConnected && this.config.routerDevice) {
+        void this.#refreshRouterMesh();
+      }
     }
   }
 
@@ -993,6 +1103,8 @@ export class FHEMCMSNetworkMap extends LitElement {
   }
 
   disconnectedCallback() {
+    this.#routerSnapshot++;
+    this.#routerRefreshKey = '';
     this.#resizeObserver?.disconnect();
     clearInterval(this.#routerRefreshTimer);
     clearTimeout(this.#routerRetryTimer);
@@ -1209,15 +1321,18 @@ export class FHEMCMSNetworkMap extends LitElement {
   async #loadRouterDeviceInfo(uid) {
     if (!/^landevice[0-9]{1,10}$/.test(uid || '') || this.routerDeviceInfo[uid]
       || !this.config.routerDevice || typeof this.services?.getFritzSmartLanDeviceInfo !== 'function') return;
+    const source = this.config.routerDevice, snapshot = this.#routerSnapshot;
     this.routerDeviceInfo = {...this.routerDeviceInfo,[uid]:{pending:true}};
     try {
-      const info = await this.services.getFritzSmartLanDeviceInfo(this.config.routerDevice,uid);
+      const info = await this.services.getFritzSmartLanDeviceInfo(source,uid);
+      if (!this.isConnected || this.config.routerDevice !== source || this.#routerSnapshot !== snapshot) return;
       this.routerDeviceInfo = {...this.routerDeviceInfo,[uid]:info};
       const inventoryMatch = normalizedDevices(this.data).find(device => device.mac === info.mac
         || Boolean(info.ip && device.ip === info.ip));
       if (inventoryMatch) this.selectedDeviceId = inventoryMatch.id;
       if (this.fhemLookupStatus === 'loaded') this.fhemMatches = matchFhemNetworkDevices(this.devices,this.fhemDevices);
     } catch (error) {
+      if (!this.isConnected || this.config.routerDevice !== source || this.#routerSnapshot !== snapshot) return;
       this.routerDeviceInfo = {...this.routerDeviceInfo,[uid]:{error:error?.message || 'Routerdetails nicht verfügbar'}};
     }
   }

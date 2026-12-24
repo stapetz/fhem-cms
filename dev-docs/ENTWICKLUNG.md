@@ -53,6 +53,15 @@ Eine Hauptbox für den Internetzugang kann in den Widgeteinstellungen manuell
 ausgewählt werden. Die Auswahl ist als manuelle Angabe gekennzeichnet und
 erzeugt keine Verbindungen. Ein alleinstehendes ausgewähltes Gerät erscheint
 vor den übrigen Gruppen; bestätigte Parent-Beziehungen bleiben unverändert.
+Die vollstaendige FRITZ!Box-Geraeteliste wird snapshotweise ausgewertet:
+Verbundene Uplinks bestimmen Eltern nur bei eindeutigem Besitzer der Mesh-UID.
+Mehrere oder fehlende Gegenstellen, widerspruechliche Rueckverbindungen und
+Zyklen erzeugen keine geratenen Kanten. Manuelle Parents behalten Vorrang.
+Die Reihenfolge der vom Router gemeldeten Links spielt keine Rolle. Mesh-UIDs
+werden nicht snapshotuebergreifend als Identitaet gespeichert; beim Quellen-
+oder Snapshotwechsel werden geladene Details verworfen und spaet eintreffende
+Detailantworten ignoriert. Fuer den Verbindungstyp wird aus dem Snapshot nur
+`ethernet` als LAN uebernommen; unbekannte Medientypen bleiben unbekannt.
 Mesh-Referenzen sind an die gewählte FritzSmart-Datenquelle gebunden. Ist die
 Auswahl nicht verfügbar oder mehrdeutig, bleibt sie gespeichert, aber es wird
 kein anderes Gerät als Hauptbox dargestellt.
@@ -188,8 +197,22 @@ als Sekundaerinformation sichtbar. Der Systemresolver kann DNS-Anfragen an
 seinen konfigurierten Upstream weiterleiten.
 
 FritzSmart ist als explizit verknuepfbare, read-only Mesh-Quelle integriert.
-Die Quelle wird nur nach Auswahl im Widgetdialog abgefragt; Aktualisierung liest
-`meshInfo` und startet keinen Netzwerk- oder CIDR-Scan. Der Parser begrenzt die
+Die Quelle wird nur nach Auswahl im Widgetdialog abgefragt; die Aktualisierung
+startet keinen Netzwerk- oder CIDR-Scan. Ein begrenzter `BlockingCall`-Worker
+liest mit dem bestehenden FritzSmart-Zugang die vollstaendige `landevice`-Liste
+(vor FRITZ!OS 8.10 `generic?ui=landevice`, ab 8.10 `generic/landevice`). Der
+FHEM-Hauptprozess wird nicht durch diese Abfrage blockiert. Der Snapshot
+enthaelt ausschliesslich die fuer Identitaet und Verbindungen benoetigten
+Felder; die Ausgabe ist auf 512 KiB, 2048 Geraete und 8192 Verbindungen
+begrenzt. FHEMWEB prueft bei jedem Abruf die Rechte fuer CMS und FritzSmart.
+Ergebnisse bleiben 60 Sekunden, Fehler 300 Sekunden im Arbeitsspeicher;
+dies begrenzt auch erneute Anmeldeversuche. Sitzungsupdates im Kindprozess
+gelangen nicht zum FritzSmart-Hauptprozess. Der Worker unterdrueckt dessen
+Rohdaten- und Sitzungsprotokolle und meldet stattdessen begrenzte Fehlercodes.
+Unter Windows ist dieser Worker nicht verfuegbar. Nur bei einem aelteren
+FHEMCMS ohne den Snapshot-Befehl wird die bisherige `meshInfo`-Tabelle mit
+sichtbarem Hinweis auf moeglicherweise unvollstaendige Daten verwendet; andere
+Fehler loesen keinen stillen Fallback aus. Der alte HTML-Parser begrenzt die
 Antwort auf 128 KiB und 256 Eintraege. Mesh-Clients werden nur bei eindeutigem
 normalisiertem Host-/Anzeigenamen einer Inventaradresse zugeordnet. Parent-Links
 entstehen nur ueber eindeutige Mesh-UID-Zuordnung. Ein FRITZ!Box-Host wird anhand
