@@ -32,7 +32,7 @@ UPD 2026-12-16_16:29:06 29910 www/fhem-cms/components/cms-link.js
 UPD 2026-12-24_09:26:01 129291 www/fhem-cms/components/cms-network-map.js
 UPD 2026-12-01_12:00:57 7763 www/fhem-cms/components/cms-pin-badge.js
 UPD 2026-12-06_19:48:44 34222 www/fhem-cms/components/cms-reading-groups.js
-UPD 2026-12-23_16:27:42 19410 www/fhem-cms/components/cms-sat-receiver.js
+UPD 2026-12-24_10:06:24 20168 www/fhem-cms/components/cms-sat-receiver.js
 UPD 2026-12-16_17:36:23 24484 www/fhem-cms/components/cms-select.js
 UPD 2026-12-16_17:36:23 23182 www/fhem-cms/components/cms-slider.js
 UPD 2026-12-06_08:54:49 22675 www/fhem-cms/components/cms-slideshow.js
@@ -180,7 +180,7 @@ UPD 2026-12-01_11:56:33 1460 www/fhem-cms/js/widget-placement.js
 UPD 2026-12-23_23:07:48 13002 www/fhem-cms/js/widget-preview.js
 UPD 2026-12-22_23:47:13 4621 www/fhem-cms/js/widget-services.js
 UPD 2026-11-13_10:18:22 1026 www/fhem-cms/js/widget-status.js
-UPD 2026-12-13_14:16:51 2142 www/fhem-cms/js/widget-subtitle.js
+UPD 2026-12-24_10:06:24 2158 www/fhem-cms/js/widget-subtitle.js
 UPD 2026-12-04_22:02:38 701 www/fhem-cms/js/widget-tree-contract.js
 UPD 2026-12-04_22:07:33 47774 www/fhem-cms/js/widget-tree-drag.js
 UPD 2026-12-04_22:03:09 4357 www/fhem-cms/js/widget-tree-operations.js
