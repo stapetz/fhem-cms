@@ -7,7 +7,7 @@ use IO::Socket::INET ();
 use File::Basename ();
 use File::Spec ();
 use Errno qw(EINTR);
-use Socket qw(inet_ntoa sockaddr_in);
+use Socket qw(INADDR_ANY inet_ntoa pack_sockaddr_in sockaddr_in);
 use Time::HiRes ();
 require File::Spec->catfile(File::Basename::dirname(File::Spec->rel2abs(__FILE__)), 'SatPsi.pm');
 
@@ -45,10 +45,20 @@ sub _request {
     }
 }
 
+sub _udp_socket {
+    my $socket = IO::Socket::INET->new(Proto => 'udp');
+    return (undef, 'RTP-Socket konnte nicht geoeffnet werden') if (!$socket);
+    if (!$socket->bind(pack_sockaddr_in(0, INADDR_ANY))) {
+        close($socket);
+        return (undef, 'RTP-Socket konnte nicht gebunden werden');
+    }
+    return ($socket, undef);
+}
+
 sub _udp_pair {
     for (1 .. 32) {
-        my $first = IO::Socket::INET->new(Proto => 'udp', LocalAddr => '0.0.0.0', LocalPort => 0);
-        return (undef, undef, 'RTP-Socket konnte nicht geoeffnet werden') if (!$first);
+        my ($first, $error) = _udp_socket();
+        return (undef, undef, $error) if (defined($error));
         my $port = $first->sockport;
         my $otherPort = $port % 2 ? $port - 1 : $port + 1;
         if (!$otherPort) { close($first); next; }

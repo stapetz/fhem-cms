@@ -72,7 +72,9 @@ NIT-Deskriptoren liefern getestete Transponderparameter. Ein echter Suchlauf auf
 der FHEM-Instanz scheiterte vor dem RTSP-Verbindungsaufbau an der Reservierung
 des UDP-Portpaars. Der Suchlauf akzeptiert nun auch ungerade automatisch
 vergebene Ports als RTCP-Port und reserviert den direkt vorhergehenden geraden
-Port für RTP. Ein erneuter echter Suchlauf nach dieser Korrektur steht aus.
+Port für RTP. Der erneute Gerätetest zeigte denselben Fehler: Die Perl-Laufzeit auf dem
+FHEM-Server erzeugte den UDP-Socket zunächst ungebunden mit Port 0. Daher
+bindet der Suchlauf einen solchen Socket nun ausdrücklich vor der Paarbildung.
 Der EyeTV beantwortete seine
 Gerätebeschreibung, setzte aber RTSP-Verbindungen an Port 554 bei SETUP und
 OPTIONS zurück. Die Ursache ist nicht geklärt; ein echter Suchlauf wurde nicht

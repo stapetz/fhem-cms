@@ -1,0 +1,8 @@
+{
+  "date": "2026-12-24",
+  "version": "1.57.4-dev",
+  "title": "SAT>IP-UDP-Socket binden",
+  "changes": [
+    "Der Sendersuchlauf bindet UDP-Sockets explizit, falls die Perl-Laufzeit sie ungebunden erzeugt."
+  ]
+}

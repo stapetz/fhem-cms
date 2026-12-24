@@ -38,6 +38,25 @@ sub read_request {
     is($rtcp->sockport, $rtp->sockport + 1, 'real RTCP port follows RTP');
     close($rtp); close($rtcp);
 }
+{
+    my $new = IO::Socket::INET->can('new');
+    no warnings qw(redefine);
+    local *IO::Socket::INET::new = sub {
+        my ($class, %options) = @_;
+        if (!exists($options{LocalPort})) {
+            my $socket = $new->($class, Proto => 'udp');
+            ok(defined($socket), 'creates an unbound UDP socket');
+            return $socket;
+        }
+        return $new->($class, %options);
+    };
+    my ($rtp, $rtcp, $error) = FHEMCMS::SatRtsp::_udp_pair();
+    is($error, undef, 'binds an initially unbound UDP socket');
+    cmp_ok($rtp->sockport, '>', 0, 'unbound socket receives a real port');
+    is($rtp->sockport % 2, 0, 'bound RTP port is even');
+    is($rtcp->sockport, $rtp->sockport + 1, 'bound RTCP port follows RTP');
+    close($rtp); close($rtcp);
+}
 for my $firstOdd (0, 1) {
     my ($even, $odd);
     for (1 .. 100) {
@@ -52,20 +71,21 @@ for my $firstOdd (0, 1) {
         close($candidate);
     }
     die 'No free UDP port pair' if (!$even || !$odd);
-    my @sockets = $firstOdd ? ($odd, $even) : ($even, $odd);
+    my ($first, $second) = $firstOdd ? ($odd, $even) : ($even, $odd);
     my @ports;
     {
         no warnings qw(redefine);
+        local *FHEMCMS::SatRtsp::_udp_socket = sub { return ($first, undef); };
         local *IO::Socket::INET::new = sub {
             my ($class, %options) = @_;
             push @ports, $options{LocalPort};
-            return shift @sockets;
+            return $second;
         };
         my ($rtp, $rtcp, $error) = FHEMCMS::SatRtsp::_udp_pair();
         is($error, undef, 'opens port pair when initial port is ' . ($firstOdd ? 'odd' : 'even'));
         is($rtp->sockport % 2, 0, 'RTP port is even');
         is($rtcp->sockport, $rtp->sockport + 1, 'RTCP port directly follows RTP');
-        is($ports[1], $firstOdd ? $rtp->sockport : $rtcp->sockport,
+        is($ports[0], $firstOdd ? $rtp->sockport : $rtcp->sockport,
             'requests the corresponding adjacent port');
         close($rtp); close($rtcp);
     }
