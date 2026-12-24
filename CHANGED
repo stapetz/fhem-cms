@@ -35,6 +35,11 @@
 - Die Hauptbox-Auswahl ist durchsuchbar und kann die FritzSmart-Datenquelle bei
   eindeutig passender Adresse verwenden.
 
+2026-12-24 - 1.57.4-dev: Netzwerkkarte: sichtbare Verbindungen
+- Verbindungslinien und Legende bleiben sichtbar, wenn Widgetrahmen
+  ausgeblendet sind.
+- Die Geraetekarten der Netzwerkkarte sind schmaler.
+
 2026-12-23 - 1.57.4-dev: Wert-Anzeige mit Verlauf
 - Die Wert-Anzeige kann geloggte Readings als konfigurierbare Sparkline
   darstellen.
