@@ -533,6 +533,73 @@ sub FHEMCMS_SatStreamSource {
     return {host => $host, port => $mode eq 'original' ? 8001 : 8002, reference => $reference};
 }
 
+sub FHEMCMS_SatIPHttpSource {
+    my ($host, $channel) = @_;
+    return undef if (!FHEMCMS_NetworkProbePrivateIp($host) || ref($channel) ne 'HASH');
+    for my $field (qw(src freq pol msys mtype sr kind serviceId pmt apid)) {
+        return undef if (!defined($channel->{$field}) || ref($channel->{$field}));
+    }
+    return undef if ($channel->{src} !~ /\A[12]\z/
+        || $channel->{freq} !~ /\A1[0-2][0-9]{3}(?:\.[0-9]{1,3})?\z/
+        || $channel->{pol} !~ /\A[hv]\z/ || $channel->{msys} !~ /\A(?:dvbs|dvbs2)\z/
+        || $channel->{mtype} !~ /\A(?:qpsk|8psk)\z/ || $channel->{sr} !~ /\A[1-9][0-9]{3,4}\z/
+        || $channel->{kind} !~ /\A(?:tv|radio)\z/
+        || $channel->{serviceId} !~ /\A[1-9][0-9]{0,4}\z/ || $channel->{serviceId} > 65535);
+    my @fields = qw(pmt apid);
+    push(@fields, 'vpid') if ($channel->{kind} eq 'tv');
+    return undef if ($channel->{kind} eq 'radio' && exists($channel->{vpid}));
+    my %seen;
+    for my $field (@fields) {
+        my $pid = $channel->{$field};
+        return undef if (!defined($pid) || ref($pid) || $pid !~ /\A[1-9][0-9]{0,3}\z/
+            || $pid > 8190 || $seen{$pid}++);
+    }
+    return undef if (exists($channel->{fec}) && (!defined($channel->{fec}) || ref($channel->{fec})
+        || $channel->{fec} !~ /\A(?:12|23|34|56|78|89|910)\z/));
+    my @pids = (0, 17, $channel->{pmt});
+    push(@pids, $channel->{vpid}) if ($channel->{kind} eq 'tv');
+    push(@pids, $channel->{apid});
+    my $reference = "?src=$channel->{src}&freq=$channel->{freq}&pol=$channel->{pol}&ro=0.35"
+        . "&msys=$channel->{msys}&mtype=$channel->{mtype}&plts=off&sr=$channel->{sr}"
+        . (exists($channel->{fec}) ? "&fec=$channel->{fec}" : '')
+        . '&specinv=0&pids=' . join(',', @pids);
+    my $pat = pack('CCCnCCCnn', 0, 0xb0, 13, 1, 0xc1, 0, 0,
+        $channel->{serviceId}, 0xe000 | $channel->{pmt});
+    $pat .= pack('N', FHEMCMS::SatPsi::crc32($pat));
+    return {host => $host, port => 80, reference => $reference, pat => $pat};
+}
+
+sub FHEMCMS_SatStreamPackets {
+    my ($state, $bytes) = @_;
+    $state->{tsBuffer} .= $bytes;
+    if (!$state->{tsAligned}) {
+        while (length($state->{tsBuffer}) >= 377) {
+            if (substr($state->{tsBuffer}, 0, 1) eq "\x47"
+                && substr($state->{tsBuffer}, 188, 1) eq "\x47"
+                && substr($state->{tsBuffer}, 376, 1) eq "\x47") {
+                $state->{tsAligned} = 1;
+                last;
+            }
+            substr($state->{tsBuffer}, 0, 1, '');
+        }
+    }
+    my $output = '';
+    while ($state->{tsAligned} && length($state->{tsBuffer}) >= 188) {
+        my $packet = substr($state->{tsBuffer}, 0, 188, '');
+        return (undef, 'Ungueltige MPEG-TS-Synchronisation') if (substr($packet, 0, 1) ne "\x47");
+        my $pid = unpack('n', substr($packet, 1, 2)) & 0x1fff;
+        if ($pid == 0) {
+            my $counter = $state->{patCounter} // 0;
+            $state->{patCounter} = ($counter + 1) & 15;
+            $packet = pack('CCCC', 0x47, 0x40, 0, 0x10 | $counter)
+                . "\0" . $state->{source}{pat};
+            $packet .= "\xff" x (188 - length($packet));
+        }
+        $output .= $packet;
+    }
+    return ($output, undef);
+}
+
 sub FHEMCMS_SatStreamEndpoint {
     my ($path) = @_;
     my ($rawPath, $query) = defined($path) && !ref($path) ? split(/\?/, $path, 2) : ('', '');
@@ -558,20 +625,36 @@ sub FHEMCMS_SatStreamEndpoint {
     return $reject->() if (defined($configError) || ref($config->{live}{pages}) ne 'ARRAY');
     my ($widget) = grep { $_->{id} eq $widgetId && $_->{type} eq 'sat-receiver' }
         map { @{$_->{widgets}} } @{$config->{live}{pages}};
-    if ($widget && ($widget->{sourceType} // 'enigma2') eq 'satip') {
-        Log3($cms, 3, 'FHEMCMS: SAT>IP-Streaming ist noch nicht verfuegbar');
-        return $reject->();
+    my $satip = $widget && ($widget->{sourceType} // 'enigma2') eq 'satip';
+    my $source;
+    if ($satip) {
+        my ($live, $channels, $error) = FHEMCMS_SatLiveChannels($cms, $widgetId);
+        if (defined($error) || !defined($channel)
+            || $channel !~ /\A(?:0|[1-9][0-9]{0,4})\z/ || $channel >= @{$channels}) {
+            Log3($cms, 3, 'FHEMCMS: SAT>IP-Sender nicht verfuegbar: ' . ($error // 'ungueltige Auswahl'));
+            return $reject->();
+        }
+        $source = FHEMCMS_SatIPHttpSource($live->{satipHost}, $channels->[$channel]);
+        Log3($cms, 3, 'FHEMCMS: Ungueltige SAT>IP-Transponderdaten') if (!$source);
+    } else {
+        return $reject->() if (!$widget || !Authorized($FW_chash, 'devicename', $widget->{device}));
+        $source = FHEMCMS_SatStreamSource($widget->{device}, $widget->{streamMode}, $channel);
     }
-    return $reject->() if (!$widget || !Authorized($FW_chash, 'devicename', $widget->{device}));
-    my $source = FHEMCMS_SatStreamSource($widget->{device}, $widget->{streamMode}, $channel);
-    return $reject->() if (!$source || !defined(&BlockingCall));
+    return $reject->() if (!$source || (!$satip && !defined(&BlockingCall)));
 
     my $id = ++$FHEMCMS_SAT_STREAM_SEQUENCE;
     my $state = {id => $id, cms => $cms, source => $source, client => $FW_chash,
         headers => $FW_headerlines // '', last => Time::HiRes::time()};
+    $state->{tsBuffer} = '' if ($satip);
     $FHEMCMS_SAT_STREAMS{$id} = $state;
     $FW_chash->{inform} = {type => 'sat-stream', devices => {}};
     $FW_chash->{'.fhemcmsSatId'} = $id;
+    if ($satip) {
+        FHEMCMS_SatResolved("$id|$source->{host}");
+        InternalTimer(Time::HiRes::time() + 1, 'FHEMCMS_SatStreamCheck', $state, 0)
+            if ($FHEMCMS_SAT_STREAMS{$id});
+        return (undef, undef);
+    }
     my $worker = BlockingCall('FHEMCMS_SatResolve', "$id|$source->{host}",
         'FHEMCMS_SatResolved', 5, 'FHEMCMS_SatResolveAborted', $id);
     if (!$worker) {
@@ -659,6 +742,7 @@ sub FHEMCMS_SatStreamRead {
     return if (!defined($read) && ($!{EAGAIN} || $!{EWOULDBLOCK}));
     return FHEMCMS_SatStreamClose($state->{id}) if (!defined($read) || !$read);
     $state->{last} = Time::HiRes::time();
+    my $prefix = '';
     if (!$state->{started}) {
         $state->{response} .= $bytes;
         return FHEMCMS_SatStreamClose($state->{id}) if (length($state->{response}) > 81920);
@@ -667,12 +751,22 @@ sub FHEMCMS_SatStreamRead {
         return FHEMCMS_SatStreamClose($state->{id}) if (length($header) > 16384
             || $header !~ /\AHTTP\/1\.[01] 200(?:\s|\z)/
             || $header !~ /^Content-Type:\s*(?:video\/(?:mpeg|mp2t)|application\/octet-stream)(?:\s*;[^\r\n]*)?\s*\r?$/im
-            || $header =~ /^Transfer-Encoding:/im);
+            || $header =~ /^(?:Transfer-Encoding|Content-Encoding):/im);
         $state->{started} = 1;
         $state->{response} = '';
-        $bytes = "HTTP/1.1 200 OK\r\n$state->{headers}Content-Type: video/mp2t\r\n"
-            . "X-Content-Type-Options: nosniff\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n$body";
+        $prefix = "HTTP/1.1 200 OK\r\n$state->{headers}Content-Type: video/mp2t\r\n"
+            . "X-Content-Type-Options: nosniff\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n";
+        $bytes = $body;
     }
+    if (exists($state->{tsBuffer})) {
+        my ($packets, $error) = FHEMCMS_SatStreamPackets($state, $bytes);
+        if (defined($error)) {
+            Log3($state->{cms}, 3, "FHEMCMS: SAT>IP-Stream: $error");
+            return FHEMCMS_SatStreamClose($state->{id});
+        }
+        $bytes = $packets;
+    }
+    $bytes = $prefix . $bytes;
     return if ($bytes eq '');
     delete($selectlist{$upstream});
     return FHEMCMS_SatStreamClose($state->{id})
@@ -703,7 +797,10 @@ sub FHEMCMS_SatStreamClose {
     return if (!$state);
     RemoveInternalTimer($state);
     BlockingKill($state->{worker}) if ($state->{worker});
-    HttpUtils_Close($state->{upstream}) if ($state->{upstream});
+    if ($state->{upstream}) {
+        delete($selectlist{$state->{upstream}});
+        HttpUtils_Close($state->{upstream});
+    }
     my $client = $state->{client};
     delete($client->{'.fhemcmsSatId'});
     delete($client->{inform});

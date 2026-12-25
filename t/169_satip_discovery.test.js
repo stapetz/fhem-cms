@@ -73,6 +73,15 @@ test('SAT>IP scan uses CSRF, validates inputs and returns saved result', async t
   await assert.rejects(client.satScanAction('start', 'sat1', [192, 192]), /Ungültige/);
 });
 
+test('SAT>IP playback accepts only valid indexed channel lists', async t => {
+  const client = new FhemClient('CMS', new URL('http://localhost:8083/fhem'));
+  const channels = [{id:'0', name:'TV', kind:'tv'}, {id:'1', name:'Radio', kind:'radio'}];
+  t.mock.method(globalThis, 'fetch', async () => new Response(JSON.stringify({status:'done', channels})));
+  assert.deepEqual((await client.satScanAction('channels', 'sat1')).channels, channels);
+  channels[1].id = '../1';
+  await assert.rejects(client.satScanAction('channels', 'sat1'), /Senderliste/);
+});
+
 test('FHEMWEB routes SAT>IP POSTs to extensions instead of consuming XHR commands', async t => {
   const operations = [];
   t.mock.method(globalThis, 'fetch', async (input, options) => {

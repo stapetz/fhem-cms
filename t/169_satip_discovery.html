@@ -13,6 +13,7 @@ console.error = (...args) => { window.fixtureErrors.push(args.map(String).join('
 <script type="module">
 import '../www/fhem-cms/components/cms-sat-receiver.js';
 import { devicesOf } from '../www/fhem-cms/js/widget-factory.js';
+import mpegts from '../www/fhem-cms/js/fcui-sat-runtime.js';
 
 let checks = 0;
 const check = (condition, message) => { if (!condition) throw new Error(message); checks++; };
@@ -100,7 +101,7 @@ try {
     'Gespeicherte SAT>IP-Auswahl bleibt beim erneuten Öffnen erhalten');
   check(root.querySelector('[name=sourceChoice][value=satip]').checked && !root.querySelector('.device-field'),
     'Gespeicherte IP-Quelle wird richtig angezeigt');
-  check(root.textContent.includes('noch nicht verfügbar'), 'Unfertige Funktion erklärt');
+  check(root.textContent.includes('unterstützten Browserformaten'), 'Formateinschränkung erklärt');
   const startScan = [...root.querySelectorAll('button')].find(button => button.textContent.trim() === 'Sendersuchlauf starten');
   check(startScan && !startScan.disabled, 'Suchlauf für gespeicherten Receiver verfügbar');
   startScan.click();
@@ -113,6 +114,69 @@ try {
   check(root.textContent.includes('Bitte Widget speichern'), 'Hinweis auf Speicherung des Ergebnisses');
   check(root.textContent.includes('Ein Transponder ohne Signal'), 'Teilprobleme bleiben nach Suchlauf sichtbar');
   root.querySelector('[data-dialog]').close();
+  const live = document.createElement('cms-sat-receiver');
+  live.config = {...selected, satipScan:scanResult.scanRef};
+  live.viewOnly = true;
+  const playbackCalls = [];
+  live.services = {editing:false, satStreamUrl:(id, channel) => `/stream/${id}?channel=${channel}`,
+    satScanAction:async (op, id) => {
+      playbackCalls.push([op, id]);
+      return {status:'done', channels:[{id:'0', name:'TV Test', kind:'tv'},
+        {id:'1', name:'Radio Test', kind:'radio'}]};
+    }};
+  document.body.append(live);
+  await until(() => live.satChannels.length === 2);
+  await live.updateComplete;
+  check(playbackCalls.length === 1 && playbackCalls[0][0] === 'channels', 'Live-Senderliste wird geladen');
+  check(live.canOperate && live.channelOverride === '0', 'Erster TV-Sender ist ausgewählt');
+  live.shadowRoot.querySelector('[aria-label=Receiversteuerung]').click();
+  await live.updateComplete;
+  check(live.shadowRoot.querySelector('select').options.length === 2, 'Senderliste filtert TV');
+  const radio = live.shadowRoot.querySelector('input[name=satMode]:not(:checked)');
+  radio.click();
+  await live.updateComplete;
+  check(live.channelOverride === '1' && live.shadowRoot.querySelector('.radio-view').textContent.includes('Radio Test'),
+    'Radiomodus zeigt ausgewählten Sender');
+  check(live.shadowRoot.querySelector('select').options.length === 2, 'Senderliste filtert Radio');
+  const getFeatureList = mpegts.getFeatureList;
+  const createPlayer = mpegts.createPlayer;
+  const isTypeSupported = MediaSource.isTypeSupported;
+  try {
+    live.satMode = 'tv';
+    live.channelOverride = '0';
+    await live.updateComplete;
+    mpegts.getFeatureList = () => ({mseLivePlayback:false, networkStreamIO:true});
+    MediaSource.isTypeSupported = type => type.startsWith('video/mp4');
+    mpegts.createPlayer = () => ({on(){}, attachMediaElement(){}, load(){},
+      play:async () => {}, pause(){}, unload(){}, detachMediaElement(){}, destroy(){}});
+    await live.startStream();
+    check(live.playing, 'SAT>IP startet bei unterstütztem Video auch ohne pauschale AAC-Freigabe');
+    live.stopStream();
+    live.satMode = 'radio';
+    live.channelOverride = '1';
+    await live.updateComplete;
+    MediaSource.isTypeSupported = type => type === 'audio/mpeg';
+    await live.startStream();
+    check(live.playing, 'SAT>IP-Radio startet ohne Video-Unterstützung');
+    live.stopStream();
+    MediaSource.isTypeSupported = () => false;
+    await live.startStream();
+    check(!live.playing && live.message.includes('unterstützt'), 'Nicht unterstütztes Format wird angezeigt');
+  } finally {
+    live.stopStream();
+    mpegts.getFeatureList = getFeatureList;
+    mpegts.createPlayer = createPlayer;
+    MediaSource.isTypeSupported = isTypeSupported;
+  }
+  live.remove();
+  const preview = document.createElement('cms-sat-receiver');
+  preview.config = {...selected, satipScan:scanResult.scanRef};
+  preview.viewOnly = true;
+  preview.services = {...live.services, editing:true};
+  document.body.append(preview);
+  await preview.updateComplete;
+  check(playbackCalls.length === 1 && !preview.canOperate, 'Editorvorschau lädt keine Sender und startet keinen Stream');
+  preview.remove();
   check(window.fixtureErrors.length === 0, `Browserfehler: ${window.fixtureErrors.join('; ')}`);
   document.querySelector('#result').textContent = JSON.stringify({checks});
   document.querySelector('#result').dataset.result = 'pass';

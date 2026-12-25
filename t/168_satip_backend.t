@@ -50,7 +50,21 @@ is($error, undef, 'accepts the other supported types and surrounding whitespace'
 is_deeply($tuners, [{type => 'DVBS', count => 1}, {type => 'DVBT2', count => 2}],
     'parses DVB-S and DVB-T2');
 my $tv = {src => 1, freq => '11494', pol => 'h', msys => 'dvbs2', sr => 22000,
-    pmt => 100, vpid => 101, apid => 102, kind => 'tv'};
+    serviceId => 42, pmt => 100, vpid => 101, apid => 102, kind => 'tv'};
+my $httpSource = FHEMCMS_SatIPHttpSource('192.168.178.23', {%{$tv}, mtype => '8psk', fec => '23'});
+is($httpSource->{reference},
+    '?src=1&freq=11494&pol=h&ro=0.35&msys=dvbs2&mtype=8psk&plts=off&sr=22000&fec=23&specinv=0&pids=0,17,100,101,102',
+    'constructs validated HTTP TV stream');
+ok(!FHEMCMS_SatIPHttpSource('8.8.8.8', {%{$tv}, mtype => '8psk', fec => '23'}),
+    'rejects public HTTP stream host');
+ok(!FHEMCMS_SatIPHttpSource('192.168.178.23', {%{$tv}, mtype => '8psk', fec => '23&src=2'}),
+    'rejects injected tuning parameters');
+my $httpRadio = {%{$tv}, kind => 'radio', mtype => 'qpsk', msys => 'dvbs'};
+delete($httpRadio->{vpid});
+like(FHEMCMS_SatIPHttpSource('192.168.178.23', $httpRadio)->{reference},
+    qr/pids=0,17,100,102\z/, 'constructs radio stream without a video PID');
+ok(!FHEMCMS_SatIPHttpSource('192.168.178.23', {%{$httpRadio}, serviceId => '1&src=2'}),
+    'rejects injected service id');
 my ($command, $commandError) = FHEMCMS_SatIPStreamCommand('192.168.178.23', $tv);
 is($commandError, undef, 'accepts a validated SAT>IP television service');
 is_deeply($command, ['ffmpeg', '-rtsp_transport', 'tcp', '-i',
@@ -161,7 +175,7 @@ for my $invalid (
 (undef, $parseError) = FHEMCMS_SatDescriptionParse($xml, '8.8.8.8', 81);
 ok(defined($parseError), 'rejects non-private description host');
 
-our (%attr, %defs, %data, %FW_webArgs, %FHEMCMS_SAT_DISCOVERY_JOBS, @FW_httpheader, $FW_chash, $FW_wname);
+our (%attr, %defs, %data, %selectlist, %FW_webArgs, %FHEMCMS_SAT_DISCOVERY_JOBS, @FW_httpheader, $FW_chash, $FW_wname);
 sub Log3 { return; }
 sub InternalTimer { return; }
 sub RemoveInternalTimer { return; }
@@ -170,6 +184,44 @@ my $authorized = 1;
 sub Authorized { return $authorized; }
 my $blockingArguments;
 sub BlockingCall { $blockingArguments = [@_]; return {pid => 123}; }
+{
+    no warnings qw(redefine once);
+    my ($upstream, $response);
+    my $published = {%{$satWidget}, satipScan => 'a' x 64};
+    my $service = {%{$tv}, mtype => '8psk', fec => '23'};
+    local *main::FHEMCMS_CreateDataDir = sub { return (undef, '/test'); };
+    local *main::FHEMCMS_ReadVersion5State = sub { return ({live => config_for_sat($published)}, undef); };
+    local *main::FHEMCMS_SatLiveChannels = sub { return ($published, [$service], undef); };
+    local *main::HttpUtils_Connect = sub { $upstream = $_[0]; return undef; };
+    local *main::FW_addToWritebuffer = sub { $response = $_[1]; return 1; };
+    local $defs{CMS} = {TYPE => 'FHEMCMS'};
+    local $FW_chash = {};
+    local @FW_httpheader = ('GET /fhemcms-sat-stream/CMS/sat2?channel=0 HTTP/1.1');
+    FHEMCMS_SatStreamEndpoint('/fhemcms-sat-stream/CMS/sat2?channel=0');
+    like($upstream->{url}, qr{^http://192\.168\.178\.23:80/\?src=1.*pids=0,17,100,101,102$},
+        'streams only the published channel through the private HTTP source');
+    socketpair(my $client, my $server, AF_UNIX, SOCK_STREAM, PF_UNSPEC) or die $!;
+    $upstream->{conn} = $client;
+    FHEMCMS_SatConnected($upstream, undef);
+    FHEMCMS_SatStreamWrite($upstream);
+    sysread($server, my $query, 8192);
+    like($query, qr{^GET /\?src=1.* HTTP/1\.0\r\n}, 'sends raw HTTP request');
+    my $packet = pack('CCCC', 0x47, 0x40, 0, 0x10) . ("\xff" x 184);
+    syswrite($server, "HTTP/1.1 200 OK\r\nContent-Type: video/mp2t\r\nContent-Length: 0\r\n\r\n" . $packet x 3);
+    FHEMCMS_SatStreamRead($upstream);
+    like($response, qr{HTTP/1\.1 200 OK.*\r\n\r\n}s, 'forwards stream despite Content-Length zero');
+    my ($body) = $response =~ /\r\n\r\n(.*)\z/s;
+    is(length($body), 3 * 188, 'retains TS packet length');
+    my $section = substr($body, 5, 16);
+    my ($pat, $patError) = FHEMCMS::SatPsi::pat($section);
+    is($patError, undef, 'replacement PAT has valid CRC');
+    is_deeply($pat->{programs}, {42 => 100}, 'PAT selects only the requested service');
+    is(ord(substr($body, 3, 1)) & 15, 0, 'replacement PAT starts continuity counter');
+    is(ord(substr($body, 191, 1)) & 15, 1, 'replacement PAT advances continuity counter');
+    FHEMCMS_SatStreamClose($upstream->{satId});
+    ok(!exists($selectlist{$upstream}), 'releases upstream selection entry on close');
+    close($server);
+}
 {
     no warnings qw(redefine once);
     my @authSubjects;
@@ -185,8 +237,8 @@ sub BlockingCall { $blockingArguments = [@_]; return {pid => 123}; }
     local $FW_chash = {};
     local @FW_httpheader = ('GET /fhemcms-sat-stream/CMS/sat2 HTTP/1.1');
     FHEMCMS_SatStreamEndpoint('/fhemcms-sat-stream/CMS/sat2');
-    like($response, qr/404 Not Found/, 'rejects unfinished SAT>IP stream explicitly');
-    like(join(' ', @log), qr/SAT>IP-Streaming.*noch nicht/, 'logs unavailable SAT>IP streaming');
+    like($response, qr/404 Not Found/, 'rejects SAT>IP stream without a published channel list');
+    like(join(' ', @log), qr/SAT>IP-Sender nicht verfuegbar/, 'logs unavailable SAT>IP channel list');
     ok(!grep(!defined($_), @authSubjects), 'does not check authorization for a missing FHEM device');
 }
 my ($httpRequest, $httpResult, $httpError);

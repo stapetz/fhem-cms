@@ -72,6 +72,13 @@ sub finish_worker {
     is($saved->{channels}[0]{name}, 'Test', 'persists scanned channel');
     is($saved->{source}{host}, '192.168.1.2', 'binds result to saved source');
     ok(!exists($widget->{satipScan}), 'scan does not change published configuration');
+    $response = request('GET', op => 'channels');
+    like($response->{error}, qr/Keine Senderliste/, 'unpublished list is unavailable for playback');
+    $widget->{satipScan} = $ref;
+    $response = request('GET', op => 'channels');
+    is_deeply($response->{channels}, [{id => '0', name => 'Test', kind => 'tv'}],
+        'published channel list exposes only safe selection fields');
+    delete($widget->{satipScan});
     delete($FHEMCMS_SAT_SCAN_JOBS{cms});
     $state->{draft} = {pages => [{widgets => [{%{$widget}, satipScan => $ref}]}]};
     $response = request('GET', op => 'summary');

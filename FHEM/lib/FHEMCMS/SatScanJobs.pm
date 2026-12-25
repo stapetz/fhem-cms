@@ -96,6 +96,13 @@ sub FHEMCMS_SatScanSave {
 
 sub FHEMCMS_SatScanSavedSummary {
     my ($dir, $widget) = @_;
+    my ($data, $error) = FHEMCMS_SatScanReadSaved($dir, $widget);
+    return (undef, $error) if (defined($error) || !defined($data));
+    return ({scanRef => $widget->{satipScan}, map { $_ => $data->{$_} } qw(scannedAt tvCount radioCount)}, undef);
+}
+
+sub FHEMCMS_SatScanReadSaved {
+    my ($dir, $widget) = @_;
     my $ref = $widget->{satipScan};
     return (undef, undef) if (!defined($ref));
     return (undef, 'Ungueltige SAT>IP-Suchlaufkennung') if (ref($ref) || $ref !~ /\A[0-9a-f]{64}\z/);
@@ -112,7 +119,26 @@ sub FHEMCMS_SatScanSavedSummary {
         || ref($data->{channels}) ne 'ARRAY'
         || grep { !defined($data->{$_}) || ref($data->{$_}) || $data->{$_} !~ /\A[0-9]{1,6}\z/ }
             qw(tvCount radioCount));
-    return ({scanRef => $ref, map { $_ => $data->{$_} } qw(scannedAt tvCount radioCount)}, undef);
+    return (undef, 'SAT>IP-Senderliste ist zu gross') if (@{$data->{channels}} > 10000);
+    return ($data, undef);
+}
+
+sub FHEMCMS_SatLiveChannels {
+    my ($cms, $widgetId) = @_;
+    return (undef, undef, 'Ungueltige Widget-ID') if (!defined($widgetId) || ref($widgetId)
+        || $widgetId !~ /\A[A-Za-z0-9_-]{1,64}\z/);
+    my ($dirError, $dir) = FHEMCMS_CreateDataDir($cms, 1);
+    return (undef, undef, $dirError) if (defined($dirError));
+    my ($state, $error) = FHEMCMS_ReadVersion5State($dir, 1);
+    return (undef, undef, $error) if (defined($error));
+    return (undef, undef, 'Live-Konfiguration fehlt') if (ref($state->{live}{pages}) ne 'ARRAY');
+    my @widgets = grep { ref($_) eq 'HASH' && ($_->{id} // '') eq $widgetId
+        && ($_->{type} // '') eq 'sat-receiver' && ($_->{sourceType} // '') eq 'satip' }
+        map { ref($_->{widgets}) eq 'ARRAY' ? @{$_->{widgets}} : () } @{$state->{live}{pages}};
+    return (undef, undef, 'Veroeffentlichtes SAT>IP-Widget fehlt') if (@widgets != 1);
+    my ($data, $readError) = FHEMCMS_SatScanReadSaved($dir, $widgets[0]);
+    return (undef, undef, $readError // 'Keine Senderliste veroeffentlicht') if (!$data);
+    return ($widgets[0], $data->{channels}, undef);
 }
 
 sub FHEMCMS_SatScanEndpoint {
@@ -127,7 +153,27 @@ sub FHEMCMS_SatScanEndpoint {
         $result = {error => 'Zugriff verweigert oder ungueltiger SAT>IP-Pfad'};
     } else {
         my ($widget, $dir, $error) = FHEMCMS_SatScanWidget($cms, $widgetId);
-        if (defined($error)) {
+        if ($method eq 'GET' && defined($op) && $op eq 'channels') {
+            my (undef, $channels, $channelError) = FHEMCMS_SatLiveChannels($cms, $widgetId);
+            my @list;
+            if (!defined($channelError)) {
+                for my $i (0 .. $#{$channels}) {
+                    my $channel = $channels->[$i];
+                    if (ref($channel) ne 'HASH' || !defined($channel->{name}) || ref($channel->{name})
+                        || $channel->{name} !~ /\S/ || length($channel->{name}) > 256
+                        || $channel->{name} =~ /[\x00-\x1f\x7f]/
+                        || !defined($channel->{kind}) || ref($channel->{kind})
+                        || $channel->{kind} !~ /\A(?:tv|radio)\z/) {
+                        $channelError = 'Ungueltiger Sender in SAT>IP-Senderliste';
+                        last;
+                    }
+                    push(@list, {id => "$i", name => $channel->{name}, kind => $channel->{kind}});
+                }
+            }
+            $result = defined($channelError) ? {error => $channelError}
+                : {status => 'done', channels => \@list};
+        }
+        elsif (defined($error)) {
             $result = {error => $error};
         } elsif ($method eq 'POST' && defined($op) && ($op eq 'start' || $op eq 'cancel')) {
             my $expected = $defs{$FW_wname}{CSRFTOKEN};

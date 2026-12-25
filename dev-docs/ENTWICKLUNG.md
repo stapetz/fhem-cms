@@ -19,6 +19,16 @@ andernfalls als unbekannt angezeigt werden; ein Signal allein bestätigt die
 Zuordnung nicht. Schritt 1 beschränkt den Suchlauf zunächst auf DVB-S/S2;
 DVB-C/T wird erkannt, aber ein entsprechender Suchlauf ausdrücklich als nicht
 unterstützt ausgewiesen. Frequenzlisten und Empfangsparameter dafür sind offen.
+Stefan wünscht für die SAT>IP-Wiedergabe keine zusätzliche Installation auf dem
+FHEM-Server. Abweichend vom ursprünglichen ffmpeg-Entwurf wird für kompatible
+HTTP-Receiver der MPEG-TS-Strom unverändert bezüglich Bild- und Tonkodierung
+weitergereicht; eine Anpassung der PAT wählt das gewünschte Programm. Nicht
+browserkompatible Codecs können damit nicht umgewandelt werden. Ein allgemeiner
+RTSP-Wiedergabepfad für Receiver ohne HTTP-Streaming ist noch offen.
+Ein isolierter Test mit dem EyeTV und dem Widget zeigte bei Das Erste HD
+1280 × 720 Bildpunkte und messbares Audio. Bayern 1 scheiterte im verwendeten
+Testbrowser am nicht unterstützten HE-AAC-Format; das Widget meldete den Fehler.
+Die Tonausgabe auf Endgeräten und der vollständige FHEM-Proxy bleiben zu prüfen.
 Erster lokaler Backend-Baustein (Refs #402): `POST /fhemcms-sat-discover`
 startet nach CMS-Berechtigungs- und CSRF-Prüfung einen asynchronen Auftrag;
 `GET` fragt dessen Status ab (`cms`, `op=start|status`, optional `host`).
@@ -36,14 +46,14 @@ Fehler. HTTP-Antworten sind inklusive Header und Chunk-Overhead auf 80 KiB
 und die XML-Daten auf 64 KiB begrenzt. Die lokale SSDP-Probe fand den EyeTV
 Netstream 4Sat, dessen echte Beschreibung isoliert erfolgreich ausgewertet
 wurde. FHEM-Integration und vollständige Discovery sind nicht geprüft;
-eine separate automatische Probe und SAT>IP-Streaming fehlen weiterhin.
+eine separate automatische Probe fehlt weiterhin.
 Ein isoliert getesteter Baustein validiert Satellitenparameter und PIDs und
 erzeugt daraus RTSP-Adresse und ffmpeg-Argumentliste für TV beziehungsweise
 Radio. Er startet noch keinen Prozess und ist nicht an den Proxy angeschlossen.
 Der Konfigurationsvalidator unterscheidet nun SAT>IP ohne FHEM-Device von
 explizitem und bisherigem Enigma2. SAT>IP-Adressen müssen private IPv4-Adressen
 sein; Tunerangaben und Medienmodus werden geprüft. SAT>IP-Streams werden bis
-zur vollständigen Proxy-Integration ausdrücklich abgewiesen und protokolliert.
+zur Veröffentlichung einer gespeicherten Senderliste abgewiesen.
 Der Widgetdialog enthält eine als unvollständig gekennzeichnete Testoberfläche
 für die SSDP- und manuelle IPv4-Erkennung. Ergebnisse zeigen Namen, Adresse und
 Tuner und können als SAT>IP-Quelle in den Entwurf übernommen werden. Ein als
@@ -96,6 +106,10 @@ die Socketfreigabe beim Abbruch. Der zweite Quelleneingang lieferte eine NIT
 für 28,2° Ost und wurde deshalb nicht als Astra bestätigt; der RTSP-Rückfall
 wurde in diesem Test nur simuliert. Die Integration auf der FHEM-Instanz und
 ein vollständiger Suchlauf sind noch nicht geprüft.
+Der anschließende Suchlauf auf Stefans FHEM-Instanz fand 177 TV- und
+97 Radiosender; die Suchlaufreferenz wurde im Widget gespeichert.
+Der HTTP-Wiedergabepfad und die TV-/Radio-Auswahl sind lokal implementiert,
+aber noch nicht auf der FHEM-Instanz mit Bild und Ton geprüft.
 Die isolierte Suchlaufplanung verwendet als Referenzen Astra 11494 H,
 DVB-S2/8PSK, 22000 und Hotbird 11054 H, DVB-S/QPSK, 27500; sie ergänzt aus
 bestätigter NIT gelesene Transponder und vermeidet Duplikate. Quellen für die
