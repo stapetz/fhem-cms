@@ -58,4 +58,38 @@ like(FHEMCMS_SatScanStart('cms', 'sat-1', '8.8.8.8', [192]), qr/Adresse/, 'rejec
     is($FHEMCMS_SAT_SCAN_JOBS{cms}{status}, 'cancelled', 'finishes cancellation after worker exits');
     ok(!-e $path, 'removes cancellation file after worker exits');
 }
+{
+    no warnings qw(redefine once);
+    my @http;
+    local *main::FHEMCMS_SatHttpStart = sub {
+        my ($host, $transponder, $callback) = @_;
+        my $request = {callback => $callback};
+        push(@http, $request);
+        return ($request, undef);
+    };
+    local *main::FHEMCMS_SatHttpFinish = sub {
+        my ($request, $error) = @_;
+        $request->{callback}->(undef, $error, undef);
+    };
+    is(FHEMCMS_SatScanStart('cms', 'sat-1', '192.168.1.2', [192]), undef,
+        'starts scan using HTTP');
+    is(scalar(@http), 1, 'starts one HTTP transponder');
+    $http[0]{callback}->([], undef, []);
+    is(scalar(@http), 2, 'starts next HTTP transponder after completion');
+    is($FHEMCMS_SAT_SCAN_JOBS{cms}{scan}{successful}, 1, 'records HTTP result');
+    my $cancelPath = $FHEMCMS_SAT_SCAN_JOBS{cms}{cancelPath};
+    is(FHEMCMS_SatScanCancel('cms'), undef, 'cancels HTTP scan');
+    is($FHEMCMS_SAT_SCAN_JOBS{cms}{status}, 'cancelled', 'HTTP cancellation completes');
+    ok(!-e $cancelPath, 'HTTP cancellation removes temporary file');
+    is(scalar(@http), 2, 'cancellation does not start another transponder');
+
+    is(FHEMCMS_SatScanStart('cms', 'sat-1', '192.168.1.2', [192]), undef,
+        'starts HTTP scan for fallback');
+    my $workerCount = scalar(@workers);
+    $http[-1]{callback}->(undef, 'HTTP nicht verfuegbar', undef);
+    is(scalar(@workers), $workerCount + 1, 'HTTP failure starts RTSP fallback');
+    is(FHEMCMS_SatScanCancel('cms'), undef, 'fallback worker can be cancelled');
+    complete('SAT>IP-Suchlauf abgebrochen', undef, undef);
+    is($FHEMCMS_SAT_SCAN_JOBS{cms}{status}, 'cancelled', 'fallback cancellation completes');
+}
 done_testing();

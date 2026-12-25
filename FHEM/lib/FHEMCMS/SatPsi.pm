@@ -221,13 +221,15 @@ sub satellite_tuning {
     my $flags = ord(substr($descriptor, 6, 1));
     my @polarisations = qw(h v l r);
     my @modulations = ('auto', 'qpsk', '8psk', '16qam');
+    my @fec = ('', '12', '23', '34', '56', '78', '89', '', '', '910');
+    my $fec = $fec[ord(substr($descriptor, 10, 1)) & 15] // '';
     my $freq = $frequency / 100;
     my $sr = $symbols / 10;
     return (undef, 'Satellitentransponder ausserhalb des Suchbereichs')
         if ($freq < 10000 || $freq > 12999 || $sr < 1000 || $sr > 99999 || $sr != int($sr));
     return ({freq => 0 + $freq, sr => 0 + $sr, pol => $polarisations[($flags >> 5) & 3],
         msys => ($flags & 4) ? 'dvbs2' : 'dvbs', mtype => $modulations[$flags & 3], position => 0 + $position,
-        east => ($flags & 0x80) ? 1 : 0}, undef);
+        east => ($flags & 0x80) ? 1 : 0, ($fec ne '' ? (fec => $fec) : ())}, undef);
 }
 
 sub nit {

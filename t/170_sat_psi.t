@@ -78,7 +78,7 @@ is(FHEMCMS::SatPsi::name("\x15M\xc3\xbcnchen"), "M\x{fc}nchen", 'decodes explici
 my ($tuning, $tuningError) = FHEMCMS::SatPsi::satellite_tuning(pack('H*', '0114940001928602200003'));
 is($tuningError, undef, 'parses satellite delivery tuning data');
 is_deeply($tuning, {freq => 11494, sr => 22000, pol => 'h', msys => 'dvbs2', mtype => '8psk',
-    position => 192, east => 1}, 'converts DVB BCD frequencies and symbol rates to SAT>IP units');
+    position => 192, east => 1, fec => '34'}, 'converts DVB BCD frequencies and symbol rates to SAT>IP units');
 (undef, $tuningError) = FHEMCMS::SatPsi::satellite_tuning(pack('H*', '011f940001928602200003'));
 like($tuningError, qr/BCD/, 'rejects malformed tuning BCD');
 
@@ -90,7 +90,7 @@ is($error, undef, 'accepts NIT with satellite delivery descriptor');
 is_deeply($result->{transports}, [{transportId => 123, networkId => 1, orbitalTenths => 192, east => 1}],
     'extracts confirmed east orbital position and transport identity');
 is_deeply($result->{transponders}, [{freq => 11494, sr => 22000, pol => 'h', msys => 'dvbs2', mtype => '8psk',
-    position => 192, east => 1, transportId => 123, networkId => 1}],
+    position => 192, east => 1, fec => '34', transportId => 123, networkId => 1}],
     'retains validated tuning data for subsequent transponder scans');
 my $outOfRange = pack('CC', 0x43, 11) . pack('H*', '0038000001928602200003');
 my $otherTransport = pack('nnn', 124, 1, 0xf000 | length($outOfRange)) . $outOfRange;

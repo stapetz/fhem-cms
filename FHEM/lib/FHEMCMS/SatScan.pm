@@ -11,8 +11,8 @@ sub new {
     my %selected;
     return (undef, 'Doppelte Satellitenauswahl') if (grep { $selected{$_}++ } @{$positions});
     my %reference = (
-        192 => {freq => 11494, pol => 'h', msys => 'dvbs2', mtype => '8psk', sr => 22000},
-        130 => {freq => 11054, pol => 'h', msys => 'dvbs', mtype => 'qpsk', sr => 27500},
+        192 => {freq => 11494, pol => 'h', msys => 'dvbs2', mtype => '8psk', sr => 22000, fec => '23'},
+        130 => {freq => 11054, pol => 'h', msys => 'dvbs', mtype => 'qpsk', sr => 27500, fec => '56'},
     );
     my @queue;
     for my $position (@{$positions}) {
@@ -74,6 +74,8 @@ sub record {
     }
     for my $item (@{$transponders}) {
         return 'Ungueltiger NIT-Transponder' if (ref($item) ne 'HASH');
+        return 'Ungueltige NIT-FEC' if (exists($item->{fec}) && (!defined($item->{fec})
+            || ref($item->{fec}) || $item->{fec} !~ /\A(?:12|23|34|56|78|89|910)\z/));
         return 'Ungueltiger NIT-Transponder' if (grep {
             !defined($item->{$_}) || ref($item->{$_})
         } qw(freq pol msys mtype sr position east));
@@ -87,6 +89,7 @@ sub record {
         return 'Ungueltige NIT-Symbolrate' if (!defined($item->{sr}) || ref($item->{sr})
             || $item->{sr} !~ /\A[1-9][0-9]{3,4}\z/);
         my $candidate = {(map { $_ => $item->{$_} } qw(freq pol msys mtype sr)),
+            (defined($item->{fec}) ? (fec => $item->{fec}) : ()),
             src => $active->{src}, position => $active->{position}};
         my $key = join(':', @{$candidate}{qw(src position freq pol msys mtype sr)});
         next if ($state->{known}{$key} || $known{$key}++);

@@ -79,6 +79,23 @@ Der EyeTV beantwortete seine
 Gerätebeschreibung, setzte aber RTSP-Verbindungen an Port 554 bei SETUP und
 OPTIONS zurück. Die Ursache ist nicht geklärt; ein echter Suchlauf wurde nicht
 bestätigt.
+Eine Rohsocket-Probe vom Entwicklungsrechner auf Port 80 bestätigte für den
+EyeTV ein HTTP-200 mit `Content-Length: 0`, gefolgt von tatsächlichen MPEG-TS-
+Daten. Mit den PIDs 0, 16 und 17 konnte der vorhandene Parser PAT, NIT und SDT
+auswerten. Der Suchlauf verwendet nun zunächst einen nicht blockierenden
+HTTP-Rohsocket in der FHEM-Selectliste und fordert anschließend zusätzlich die
+ermittelten PMT-PIDs an. Er ignoriert `Content-Length: 0`, begrenzt die
+empfangenen Daten, beendet den Transponderscan bei vollständigen Tabellen
+vorzeitig und schließt bei Abbruch den Socket. Bei HTTP-Fehlern wird
+der bisherige RTSP-Weg versucht. Der FEC-Wert wird aus der NIT übernommen;
+Transponder ohne unterstützten FEC-Wert verwenden den RTSP-Rückfall. Roll-off
+und Pilottöne sind für HTTP zunächst fest auf `0.35` beziehungsweise `off`
+gesetzt und nicht für alle Transponder bestätigt. Ein isolierter Eventloop-Test
+am EyeTV fand nach drei erfolgreichen Transpondern zwölf Sender und bestätigte
+die Socketfreigabe beim Abbruch. Der zweite Quelleneingang lieferte eine NIT
+für 28,2° Ost und wurde deshalb nicht als Astra bestätigt; der RTSP-Rückfall
+wurde in diesem Test nur simuliert. Die Integration auf der FHEM-Instanz und
+ein vollständiger Suchlauf sind noch nicht geprüft.
 Die isolierte Suchlaufplanung verwendet als Referenzen Astra 11494 H,
 DVB-S2/8PSK, 22000 und Hotbird 11054 H, DVB-S/QPSK, 27500; sie ergänzt aus
 bestätigter NIT gelesene Transponder und vermeidet Duplikate. Quellen für die

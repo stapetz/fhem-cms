@@ -22,5 +22,7 @@ jobs:
           cache: npm
       - run: npm ci --ignore-scripts --no-audit --no-fund
       - run: npm run build:check
+      - name: Install SAT>IP XML parser
+        run: sudo apt-get update && sudo apt-get install -y libxml-parser-perl
       - run: prove t/*.t
       - run: node --test t/*.test.js

@@ -8,7 +8,7 @@ my ($state, $error) = FHEMCMS::SatScan::new([192]);
 is($error, undef, 'creates Astra scan with two source probes');
 my ($first, $nextError) = FHEMCMS::SatScan::next_transponder($state);
 is_deeply($first, {src => 1, position => 192, freq => 11494, pol => 'h',
-    msys => 'dvbs2', mtype => '8psk', sr => 22000}, 'starts at first source and reference transponder');
+    msys => 'dvbs2', mtype => '8psk', sr => 22000, fec => '23'}, 'starts at first source and reference transponder');
 (undef, $nextError) = FHEMCMS::SatScan::next_transponder($state);
 like($nextError, qr/bereits/, 'does not schedule overlapping transponders');
 my $channel = {name => 'Test', serviceId => 42, kind => 'tv', pmt => 100, vpid => 101, apid => 102};
@@ -39,5 +39,5 @@ like($error, qr/Doppelte/, 'rejects duplicate satellite selection');
 ($state, $error) = FHEMCMS::SatScan::new([130]);
 ($first, $nextError) = FHEMCMS::SatScan::next_transponder($state);
 is_deeply($first, {src => 1, position => 130, freq => 11054, pol => 'h',
-    msys => 'dvbs', mtype => 'qpsk', sr => 27500}, 'uses DVB-S/QPSK for Hotbird reference');
+    msys => 'dvbs', mtype => 'qpsk', sr => 27500, fec => '56'}, 'uses DVB-S/QPSK for Hotbird reference');
 done_testing();

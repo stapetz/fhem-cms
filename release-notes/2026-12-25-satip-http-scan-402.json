@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-25",
+  "version": "1.57.4-dev",
+  "title": "HTTP-Sendersuchlauf fuer SAT>IP",
+  "changes": [
+    "Der Suchlauf versucht bei kompatiblen SAT>IP-Receivern zuerst HTTP.",
+    "Bei HTTP-Fehlern bleibt der RTSP-Rueckfall erhalten.",
+    "Unterstuetzte FEC-Werte stammen aus den empfangenen Transponderdaten.",
+    "Beim Abbruch gibt der Suchlauf die HTTP-Verbindung frei."
+  ]
+}

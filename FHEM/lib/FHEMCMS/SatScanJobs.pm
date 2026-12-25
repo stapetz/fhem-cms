@@ -13,6 +13,7 @@ use Time::HiRes ();
 my $moduleDir = File::Basename::dirname(File::Spec->rel2abs(__FILE__));
 require File::Spec->catfile($moduleDir, 'SatScan.pm');
 require File::Spec->catfile($moduleDir, 'SatRtsp.pm');
+require File::Spec->catfile($moduleDir, 'SatHttp.pm');
 
 our (%defs, %attr, %FW_webArgs, @FW_httpheader, $FW_chash, $FW_wname, %FHEMCMS_SAT_SCAN_JOBS);
 our $FHEMCMS_SAT_SCAN_SEQUENCE;
@@ -214,6 +215,32 @@ sub FHEMCMS_SatScanNext {
     }
     my $request = {cms => $job->{cms}, token => $job->{token}, host => $job->{host},
         transponder => $transponder, cancelPath => $job->{cancelPath}};
+    my ($http, $httpError) = FHEMCMS_SatHttpStart($job->{host}, $transponder,
+        sub {
+            my ($channels, $error, $transponders) = @_;
+            my $current = $FHEMCMS_SAT_SCAN_JOBS{$request->{cms}};
+            return if (!$current || $current != $job || ($current->{token} // '') ne $request->{token});
+            delete($job->{http});
+            if (defined($error) && ($job->{status} // '') eq 'running') {
+                Log3($job->{cms}, 3, "FHEMCMS: SAT>IP-HTTP-Suchlauf fehlgeschlagen ($error), versuche RTSP");
+                FHEMCMS_SatScanStartWorker($job, $request);
+                return;
+            }
+            FHEMCMS_SatScanDone(encode_base64(JSON::PP->new->utf8->canonical->encode({
+                cms => $request->{cms}, token => $request->{token},
+                channels => $channels, transponders => $transponders, error => $error}), ''));
+        });
+    if ($http) {
+        $job->{http} = $http;
+        return;
+    }
+    Log3($job->{cms}, 3, "FHEMCMS: SAT>IP-HTTP-Suchlauf nicht verfuegbar ($httpError), versuche RTSP");
+    FHEMCMS_SatScanStartWorker($job, $request);
+    return;
+}
+
+sub FHEMCMS_SatScanStartWorker {
+    my ($job, $request) = @_;
     my $argument = encode_base64(JSON::PP->new->utf8->canonical->encode($request), '');
     my $worker = eval {
         BlockingCall('FHEMCMS_SatScanWorker', $argument, 'FHEMCMS_SatScanDone',
@@ -323,6 +350,11 @@ sub FHEMCMS_SatScanCancel {
     my ($cms) = @_;
     my $job = $FHEMCMS_SAT_SCAN_JOBS{$cms};
     return 'Kein SAT>IP-Suchlauf aktiv' if (!$job || ($job->{status} // '') ne 'running');
+    if ($job->{http}) {
+        $job->{status} = 'cancelling';
+        FHEMCMS_SatHttpFinish($job->{http}, 'SAT>IP-Suchlauf abgebrochen');
+        return undef;
+    }
     my $handle = $job->{cancelHandle};
     return 'SAT>IP-Suchlauf kann nicht abgebrochen werden' if (!$handle);
     my $written = syswrite($handle, '1');

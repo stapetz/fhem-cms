@@ -18,6 +18,8 @@ $defs{WEB} = {CSRFTOKEN => 'secret'};
 $FW_wname = 'WEB';
 $FW_chash = {};
 
+sub Log3 { }
+
 sub request {
     my ($method, %args) = @_;
     @FW_httpheader = ("$method /fhemcms-sat-scan HTTP/1.1");
