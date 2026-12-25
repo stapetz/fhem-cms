@@ -5,6 +5,11 @@
 - Unterstuetzte FEC-Werte stammen aus den empfangenen Transponderdaten.
 - Beim Abbruch gibt der Suchlauf die HTTP-Verbindung frei.
 
+2026-12-25 - 1.57.4-dev: SAT>IP-Wiedergabe ohne Zusatzinstallation
+- HTTP-faehige SAT>IP-Receiver koennen Sender ohne ffmpeg wiedergeben.
+- Die SAT>IP-Steuerung bietet Senderauswahl sowie TV- und Radiomodus.
+- Die Wiedergabe setzt browserkompatible Bild- und Tonformate voraus.
+
 2026-12-24 - 1.57.4-dev: SAT>IP-Suchlauf auf Linux
 - Der Sendersuchlauf reserviert RTP-Portpaare auch bei ungeraden automatisch
   vergebenen UDP-Ports.
