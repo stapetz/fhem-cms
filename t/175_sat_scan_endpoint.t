@@ -58,11 +58,16 @@ sub finish_worker {
     $response = request('GET', op => 'status', job => $job);
     is_deeply([@{$response}{qw(status completed total tvCount)}], ['running', 1, 4, 1],
         'reports live scan progress');
+    is_deeply([@{$response->{active}}{qw(position src freq pol)}], [192, 2, 11494, 'h'],
+        'reports current target satellite, source and transponder');
+    is($response->{warningCount}, 0, 'no failed transponders yet');
     finish_worker('Kein Signal', undef);
     finish_worker('Kein Signal', undef);
     finish_worker('Kein Signal', undef);
     $response = request('GET', op => 'status', job => $job);
     is($response->{status}, 'done', 'finishes scan');
+    is($response->{warningCount}, 3, 'counts failed transponders separately from progress');
+    ok(!exists($response->{active}), 'finished scan has no active transponder');
     my $ref = $response->{result}{scanRef};
     like($ref, qr/\A[0-9a-f]{64}\z/, 'returns immutable scan reference');
     my $file = "$dir/sat-channels-sat1-$ref.json";

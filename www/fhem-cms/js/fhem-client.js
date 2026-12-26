@@ -906,6 +906,17 @@ export class FhemClient {
     if (!['idle', 'running', 'cancelling', 'cancelled', 'done'].includes(result.status)) {
       throw new Error('Ungültiger Status des SAT>IP-Suchlaufs');
     }
+    if (['completed', 'total', 'warningCount', 'tvCount', 'radioCount'].some(key =>
+      result[key] !== undefined && (!Number.isSafeInteger(result[key]) || result[key] < 0))
+      || (result.completed !== undefined && result.total !== undefined && result.completed > result.total)
+      || (result.warnings !== undefined && (!Array.isArray(result.warnings) || result.warnings.length > 5
+        || result.warnings.some(warning => typeof warning !== 'string' || warning.length > 1024)))
+      || (result.active !== undefined && (!result.active || typeof result.active !== 'object'
+        || ![192, 130, 282].includes(result.active.position) || ![1, 2, 3, 4].includes(result.active.src)
+        || !/^(?:1[0-2][0-9]{3})(?:\.[0-9]{1,3})?$/.test(String(result.active.freq))
+        || !['h', 'v'].includes(result.active.pol)))) {
+      throw new Error('Ungültiger Fortschritt des SAT>IP-Suchlaufs');
+    }
     if (op === 'start' && (typeof result.job !== 'string' || !/^[0-9a-f]{64}$/.test(result.job))) {
       throw new Error('Ungültige Kennung des SAT>IP-Suchlaufs');
     }

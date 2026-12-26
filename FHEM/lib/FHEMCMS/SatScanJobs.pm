@@ -210,6 +210,8 @@ sub FHEMCMS_SatScanEndpoint {
                 my @channels = values %{$scan->{channels}};
                 $result = {status => $job->{status}, completed => $scan->{completed},
                     total => scalar(keys %{$scan->{known}}),
+                    warningCount => scalar(@{$scan->{warnings}}),
+                    (defined($scan->{active}) ? (active => {%{$scan->{active}}}) : ()),
                     tvCount => scalar(grep { $_->{kind} eq 'tv' } @channels),
                     radioCount => scalar(grep { $_->{kind} eq 'radio' } @channels),
                     warnings => [map { $_->{error} } @{$scan->{warnings}}[

@@ -28,6 +28,12 @@ Der Suchlauf prüft nur ausgewählte Satelliten (Astra 19,2°, Hotbird 13,0°,
 Astra 28,2° Ost) auf Quellpositionen 1 bis 4; die Vorauswahl bestätigt keinen
 Anschluss. Astra 28,2° beginnt auf 11778 MHz V, DVB-S/QPSK, SR 27500, FEC 2/3
 und verfolgt passende NIT-Transponder; echte Empfangsprüfung bleibt offen.
+Der Fortschritt zeigt Zielsatellit, Quelle und Transponderdaten getrennt von
+Empfangshinweisen. Der Balken zählt abgeschlossene Proben relativ zur bisher
+bekannten, durch NIT erweiterbaren Gesamtzahl. RTSP-Verbindungsabbrüche beim
+SETUP sind fehlgeschlagene Einzelproben, keine normalen Abschlussmeldungen;
+die Suche läuft weiter. Technische Details bleiben aufklappbar, ein kompletter
+Suchlauffehler wird weiterhin als Fehler angezeigt.
 Stefan bestätigte die Live-Tonwahl nach Videostart auch in
 Safari und auf dem iPad.
 Vollbildrückkehr soll laufende Wiedergabe ohne erneuten Start fortsetzen und

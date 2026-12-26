@@ -45,6 +45,10 @@ widget.services = {
   satScanAction:async (op, widgetId, positions) => {
     scanCalls.push({op, widgetId, positions});
     return op === 'start' ? {status:'running', job:'b'.repeat(64)}
+      : scanCalls.filter(call => call.op === 'status').length === 1
+      ? {status:'running', completed:18, total:211, tvCount:14, radioCount:11,
+          active:{position:282, src:3, freq:11778, pol:'v'}, warningCount:2,
+          warnings:['RTSP-SETUP: RTSP-Verbindung wurde geschlossen']}
       : {status:'done', result:scanResult, warnings:['Ein Transponder ohne Signal']};
   },
   saveWidget:async () => { throw new Error('Unexpected save'); },
@@ -130,15 +134,35 @@ try {
   const startScan = [...root.querySelectorAll('button')].find(button => button.textContent.trim() === 'Sendersuchlauf starten');
   check(startScan && !startScan.disabled, 'Suchlauf für gespeicherten Receiver verfügbar');
   startScan.click();
+  await until(() => widget.scanStatus?.status === 'running');
+  await widget.updateComplete;
+  check(root.querySelector('[data-scan-active]').textContent.includes('Astra 28,2° Ost')
+    && root.querySelector('[data-scan-active]').textContent.includes('Quelle 3'),
+    'Fortschritt zeigt aktuellen Zielsatelliten und Quelle');
+  check(root.querySelector('progress').value === 18 && root.querySelector('progress').max === 211,
+    'Fortschrittsbalken zählt geprüfte Transponder');
+  check(root.querySelector('[data-scan-counts]').textContent.includes('bisher bekannten')
+    && widget.scanMessage.includes('Gesamtzahl noch erhöhen'), 'Dynamische Gesamtzahl wird erklärt');
+  check(root.querySelector('.scan-warnings').textContent.includes('Suchlauf läuft weiter')
+    && root.querySelector('.scan-warnings').textContent.includes('nicht erfolgreich gelesen'),
+    'Verbindungsfehler bleibt ehrlich als Einzelproblem sichtbar, Suche läuft weiter');
+  check(!widget.scanMessage.includes('RTSP') && !root.querySelector('.scan-warnings').open
+    && root.querySelector('.scan-warnings summary').textContent.includes('(2)'),
+    'Technische Hinweise getrennt, eingeklappt und gezählt');
   await until(() => !widget.scanBusy);
   await widget.updateComplete;
-  check(scanCalls.length === 2 && scanCalls[0].op === 'start' && scanCalls[0].widgetId === 'sat1'
+  check(scanCalls.length === 3 && scanCalls[0].op === 'start' && scanCalls[0].widgetId === 'sat1'
     && scanCalls[0].positions[0] === 192 && scanCalls[0].positions[1] === 282
     && scanCalls[1].op === 'status', 'Suchlauf startet nur für ausgewählte Satelliten');
   check(root.textContent.includes('2 TV- und 1 Radiosender'), 'Suchergebnis angezeigt');
   check(widget.collectWidget().satipScan === scanResult.scanRef, 'Ergebnisreferenz wird beim Speichern übernommen');
   check(root.textContent.includes('Bitte Widget speichern'), 'Hinweis auf Speicherung des Ergebnisses');
   check(root.textContent.includes('Ein Transponder ohne Signal'), 'Teilprobleme bleiben nach Suchlauf sichtbar');
+  widget.scanFailure = true;
+  widget.scanMessage = 'Kein Transponder konnte erfolgreich durchsucht werden';
+  await widget.updateComplete;
+  check(root.querySelector('.scan-progress [role=alert]').textContent.includes('Kein Transponder')
+    && !root.querySelector('progress'), 'Gesamtfehler bleibt ein sichtbarer Fehler ohne laufenden Balken');
   root.querySelector('[data-dialog]').close();
   const lr = document.createElement('cms-sat-receiver');
   const lrCommands = [];

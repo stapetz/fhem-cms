@@ -15,6 +15,7 @@ export class FHEMCMSSatReceiver extends LitElement {
     channelOverride:{state:true}, discoveryDevices:{state:true}, discoveryMessage:{state:true},
     discoveryBusy:{state:true}, discoveryHost:{state:true}, sourceChoice:{state:true},
     scanBusy:{state:true}, scanMessage:{state:true}, scanSummary:{state:true}, scanPositions:{state:true},
+    scanStatus:{state:true}, scanFailure:{state:true},
     satChannels:{state:true}, satMode:{state:true}, audioTracks:{state:true}, audioPid:{state:true},
     channelSearch:{state:true}, channelListOpen:{state:true}, channelIndex:{state:true},
   };
@@ -72,6 +73,11 @@ export class FHEMCMSSatReceiver extends LitElement {
     .segments input { width:20px; height:20px; min-height:20px; }
     .satellites label { display:flex; align-items:center; gap:8px; min-height:48px; }
     .satellites input[type=checkbox] { flex:none; margin:0; }
+    .scan-progress { display:grid; gap:8px; font-variant-numeric:tabular-nums; }
+    .scan-progress progress { width:100%; accent-color:var(--cms-accent,#8fd0a8); }
+    .scan-progress p { margin:0; }
+    .scan-warnings { overflow-wrap:anywhere; }
+    .scan-warnings summary { min-height:48px; cursor:pointer; }
     .device-field { display:grid; gap:4px; }
     .device-field button { width:100%; text-align:left; padding:8px; }
     .discovery-list { margin:0; padding-left:1.5rem; }
@@ -110,6 +116,8 @@ export class FHEMCMSSatReceiver extends LitElement {
     this.sourceChoice = 'enigma2';
     this.scanBusy = false;
     this.scanMessage = '';
+    this.scanStatus = null;
+    this.scanFailure = false;
     this.scanSummary = null;
     this.scanPositions = [192];
     this.scanAbort = null;
@@ -482,6 +490,8 @@ export class FHEMCMSSatReceiver extends LitElement {
     this.discoveryHost = '';
     this.scanMessage = '';
     this.scanSummary = null;
+    this.scanStatus = null;
+    this.scanFailure = false;
     this.scanPositions = [192];
     this.isNew = isNew;
     this.draft = {...this.config};
@@ -588,6 +598,8 @@ export class FHEMCMSSatReceiver extends LitElement {
     const controller = new AbortController();
     this.scanAbort = controller;
     this.scanBusy = true;
+    this.scanStatus = null;
+    this.scanFailure = false;
     this.scanMessage = 'Suchlauf wird gestartet …';
     try {
       const started = await this.services.satScanAction('start', this.config.id, this.scanPositions, controller.signal);
@@ -596,26 +608,62 @@ export class FHEMCMSSatReceiver extends LitElement {
         await new Promise(resolve => setTimeout(resolve, 750));
         if (controller.signal.aborted) break;
         const status = await this.services.satScanAction('status', this.config.id, undefined, controller.signal, this.scanJob);
+        this.scanStatus = status;
         if (status.status === 'done') {
           if (!status.result) throw new Error('Suchlauf lieferte kein gespeichertes Ergebnis.');
           this.scanSummary = status.result;
           this.draft = {...this.draft, satipScan:status.result.scanRef};
           this.scanMessage = status.warnings?.length
-            ? `Suchlauf mit Hinweisen abgeschlossen: ${status.warnings.at(-1)}. Bitte Widget speichern.`
+            ? 'Suchlauf abgeschlossen; einzelne Transponder konnten nicht gelesen werden. Bitte Widget speichern.'
             : 'Suchlauf abgeschlossen. Bitte Widget speichern.';
           break;
         }
         if (status.status === 'cancelled') { this.scanMessage = 'Suchlauf abgebrochen.'; break; }
         if (!['running', 'cancelling'].includes(status.status)) throw new Error('Suchlauf wurde unerwartet beendet.');
         this.scanMessage = status.status === 'cancelling' ? 'Suchlauf wird abgebrochen …'
-          : `Transponder ${status.completed ?? 0}/${status.total ?? 0}, TV: ${status.tvCount ?? 0}, Radio: ${status.radioCount ?? 0}`;
-        if (status.warnings?.length) this.scanMessage += ` – ${status.warnings.at(-1)}`;
+          : 'Suchlauf läuft. Neue Transponder können die Gesamtzahl noch erhöhen.';
       }
     } catch (error) {
-      if (!controller.signal.aborted) this.scanMessage = error?.message || 'Suchlauf fehlgeschlagen.';
+      if (!controller.signal.aborted) {
+        this.scanFailure = true;
+        this.scanMessage = error?.message || 'Suchlauf fehlgeschlagen.';
+      }
     } finally {
       if (this.scanAbort === controller) { this.scanAbort = null; this.scanJob = null; this.scanBusy = false; }
     }
+  }
+
+  renderScanProgress() {
+    const status = this.scanStatus;
+    const active = status?.active;
+    const satellite = {192:'Astra 19,2° Ost', 130:'Hotbird 13,0° Ost', 282:'Astra 28,2° Ost'}[active?.position];
+    return html`
+      <div class="scan-progress">
+        ${this.scanBusy ? status ? html`<progress aria-label="Abgeschlossene Transponder"
+          max=${status.total || 1} value=${status.completed ?? 0}></progress>`
+          : html`<progress aria-label="Suchlauf wird gestartet"></progress>` : ''}
+        ${this.scanBusy && active ? html`<p data-scan-active>Prüfung: ${satellite || 'Unbekannte Satellitenposition'}
+          (Zielposition, noch keine Empfangsbestätigung), Quelle ${active.src} ·
+          ${active.freq} MHz ${String(active.pol).toUpperCase()}</p>` : ''}
+        ${status ? html`<p data-scan-counts>${status.completed ?? 0} von ${status.total ?? 0} bisher bekannten
+          Transpondern geprüft · TV: ${status.tvCount ?? 0} · Radio: ${status.radioCount ?? 0}</p>` : ''}
+        <p role=${this.scanFailure ? 'alert' : 'status'}>${this.scanMessage}</p>
+        ${status?.warnings?.length ? html`
+          <details class="scan-warnings">
+            <summary>Empfangshinweise (${status.warningCount ?? status.warnings.length})</summary>
+            <p>${this.scanBusy && !this.scanFailure && status.status === 'running'
+              ? 'Einzelne Transponder konnten nicht gelesen werden. Der Suchlauf läuft weiter; ein Neustart ist deshalb nicht erforderlich.'
+              : 'Diese Hinweise betreffen einzelne Transponder. Ob der gesamte Suchlauf abgeschlossen wurde, steht in der Statusmeldung.'}</p>
+            <p>Letzte Hinweise:</p>
+            <ul>${status.warnings.map(warning => html`<li>
+              ${warning === 'RTSP-SETUP: RTSP-Verbindung wurde geschlossen'
+                ? html`Der Receiver hat die Verbindung beim Aufbau der Empfangssitzung geschlossen.
+                    Dieser Transponder wurde nicht erfolgreich gelesen; die Ursache ist damit nicht geklärt.
+                    <details><summary>Technische Meldung</summary>${warning}</details>`
+                : warning}
+            </li>`)}</ul>
+          </details>` : ''}
+      </div>`;
   }
 
   async cancelScan() {
@@ -817,7 +865,7 @@ export class FHEMCMSSatReceiver extends LitElement {
                 ${this.scanBusy ? html`<button type="button" @click=${() => this.cancelScan()}>Suchlauf abbrechen</button>` : ''}
                 ${this.scanSummary ? html`<p>Suchlauf: ${this.scanSummary.scannedAt},
                   ${this.scanSummary.tvCount} TV- und ${this.scanSummary.radioCount} Radiosender.</p>` : ''}
-                <p role="status">${this.scanMessage}</p>`}
+                ${this.renderScanProgress()}`}
             </div></details>` : ''}
           <p role="alert">${this.formError}</p>
           <div class="actions"><button class="danger" type="button" ?hidden=${this.isNew} ?disabled=${this.busy || this.scanBusy}

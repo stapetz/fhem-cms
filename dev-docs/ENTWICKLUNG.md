@@ -29,6 +29,15 @@ Hotbird 13,0° Ost und Astra 28,2° Ost; Checkbox und Name stehen nebeneinander.
 Nur ausgewählte Satelliten werden auf den SAT>IP-Quellpositionen 1 bis 4
 geprüft. Weitere Transponder werden aus passender NIT übernommen. Bestehende
 Senderlisten bleiben unverändert; es wird kein Suchlauf automatisch gestartet.
+Der Suchlauf zeigt den aktuellen Zielsatelliten (keine Empfangsbestätigung),
+Quelle, Frequenz und Polarisation sowie geprüfte Transponder und TV-/Radiozahlen.
+Der Fortschrittsbalken bezieht sich auf die bisher bekannten Transponder; neue
+NIT-Transponder können die Gesamtzahl erhöhen und den Balken zurücksetzen.
+Fehlgeschlagene Einzelproben werden getrennt als Empfangshinweise gezählt;
+die letzten fünf technischen Meldungen bleiben aufklappbar. Ein geschlossenes
+RTSP-SETUP ist ein fehlgeschlagener Sitzungsaufbau, kein normaler Abschluss.
+Es beendet nicht den gesamten Suchlauf; die Ursache ist damit nicht bestimmt.
+Wenn keine Probe gelingt, bleibt der Gesamtfehler ausdrücklich sichtbar.
 Für Astra 28,2° dient 11778 MHz V, DVB-S/QPSK, SR 27500, FEC 2/3 als
 Starttransponder (Quellen: [SatExpat](https://en.satexpat.com/tp/28.2e/11778V)
 und [Satellite Frequency](https://www.satellitefrequency.com/automatic-channel-scan-astra-28-2e-uk/),

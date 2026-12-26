@@ -162,6 +162,26 @@ test('SAT>IP scan uses CSRF, validates inputs and returns saved result', async t
   await assert.rejects(client.satScanAction('start', 'sat1', [192, 192]), /Ungültige/);
 });
 
+test('SAT>IP scan validates progress and accepts older status responses', async t => {
+  const client = new FhemClient('CMS', new URL('http://localhost:8083/fhem'));
+  let response = {status:'running'};
+  t.mock.method(globalThis, 'fetch', async () => new Response(JSON.stringify(response)));
+  const status = () => client.satScanAction('status', 'sat1', undefined, undefined, 'b'.repeat(64));
+  assert.deepEqual(await status(), response);
+  const valid = {status:'running', completed:18, total:211, warningCount:2, tvCount:14, radioCount:11,
+    active:{position:282, src:3, freq:11778, pol:'v'}, warnings:['RTSP-SETUP: RTSP-Verbindung wurde geschlossen']};
+  response = valid;
+  assert.deepEqual(await status(), valid);
+  for (const invalid of [
+    {...valid, completed:212}, {...valid, total:-1}, {...valid, warningCount:1.5},
+    {...valid, active:{...valid.active, src:5}}, {...valid, active:{...valid.active, position:999}},
+    {...valid, active:{...valid.active, freq:'invalid'}}, {...valid, warnings:[{}]},
+  ]) {
+    response = invalid;
+    await assert.rejects(status(), /Ungültiger Fortschritt/);
+  }
+});
+
 test('SAT>IP playback accepts only valid indexed channel lists', async t => {
   const client = new FhemClient('CMS', new URL('http://localhost:8083/fhem'));
   const channels = [{id:'0', name:'TV', kind:'tv'}, {id:'1', name:'Radio', kind:'radio'}];
