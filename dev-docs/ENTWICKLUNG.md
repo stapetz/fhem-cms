@@ -14,6 +14,13 @@ Die Spezifikation beschreibt den Zielzustand, nicht bereits implementierte Funkt
 Geräte- und Sendersuche werden im Widgetdialog bedient. Für SAT>IP ist kein
 eigenes FHEM-Device nötig; das FHEMCMS-Backend auf dem FHEM-Server übernimmt
 die Kommunikation. Enigma2 bleibt über sein FHEM-Device angebunden.
+Ergänzte Anforderung vom 26.12.2026: Gespeicherte SAT>IP-Senderlisten sollen
+zentral abgelegt und von mehreren Widgets und CMS gemeinsam genutzt werden
+können. Bestehende widget-/CMS-bezogene Listen und Referenzen müssen dabei
+abwärtskompatibel erhalten bleiben. Später soll zusätzlich zum Sendersuchlauf
+der Import fertiger Senderlisten aus dem Internet möglich sein. Listenformat,
+Quellen, Receiverzuordnung und Berechtigungen sind vor der Umsetzung zu klären;
+beide Erweiterungen sind noch nicht implementiert.
 Satellitenpositionen sollen anhand empfangener SI-Daten nachgewiesen und
 andernfalls als unbekannt angezeigt werden; ein Signal allein bestätigt die
 Zuordnung nicht. Schritt 1 beschränkt den Suchlauf zunächst auf DVB-S/S2;
@@ -36,18 +43,41 @@ H.264 und MPEG-1 Audio Layer II; der Player bezeichnet diese Audiospur als
 `mp3`. Die PMT nennt zusätzlich eine AC-3-Spur. Ob das iPad diese über den
 verwendeten MediaSource-Player wiedergeben kann, ist nicht geprüft. Die
 gespeicherte Senderliste enthält aktuell nur die erste Audio-PID.
-Für direkte SAT>IP-Receiver bietet der Konfigurationsdialog nun Standardton
-(bisheriges Verhalten) oder AC-3. Bei AC-3 liest das Backend vor dem Start die
-aktuelle PMT, wählt eine ausgewiesene AC-3-PID und fordert die benötigten PIDs
-erneut an. Die an den Player ausgegebene PMT enthält nur die gewählte Audio-
-und gegebenenfalls die Video-Spur. Eine DVB-AC-3-Spur erhält in dieser PMT
-den vom gebündelten Player erkannten Streamtyp `0x81`; die Audiodaten bleiben
-unverändert. Fehlt AC-3, erscheint eine Fehlermeldung
-ohne Rückfall; ein Browser ohne AC-3-MediaSource-Unterstützung meldet dies
-ebenfalls. Eine Tonumwandlung oder zusätzliche Serverinstallation erfolgt
-nicht. Auswahl, PMT und Fehlerpfade werden mit Mocks geprüft; die AC-3-
-Wiedergabe auf iPad/iPhone und der reale FHEM-Proxy bleiben offen, da derzeit
-kein lokaler Testserver mit passendem Backend verfügbar ist.
+Stefan bestätigte nach Aktualisierung des laufenden Backends die Wiedergabe
+von „Das Erste“ auf dem iPad und die Wiedergabe in Safari; der integrierte
+Workspace-Browser unterstützt AC-3 weiterhin nicht.
+Die Tonwahl für direkte SAT>IP-Receiver liegt nun im Live-Player, nicht im
+Konfigurationsdialog. Vor dem Start liefert derselbe autorisierte Streamendpunkt
+mit `audio=tracks` nach einer begrenzten PMT-Probe JSON mit
+`{status:"done",tracks:[{pid,codec,language}]}` und schließt den Probe-Upstream.
+Erkannt werden MPEG-Audio, AAC, AC-3 und E-AC-3; die ISO-639-Sprache wird nur
+bei vorhandenem gültigem Deskriptor angezeigt. Die Codec-MIME-Prüfung des
+Browsers dient der Vorauswahl, garantiert jedoch nicht jede Profil-/Layer-
+Variante. Unbekannte Sprache und fehlende Browserunterstützung bleiben sichtbar.
+Der Player bevorzugt unterstützte Spuren und merkt eine ausdrückliche Auswahl
+je Widget nur in der laufenden Sitzung. Beim Senderwechsel wird die Kombination
+aus Sprache und Codec bevorzugt, andernfalls erneut eine unterstützte Spur.
+Bestehendes `satipAudio` bleibt gültig und wird als nachrangige Startpräferenz
+gelesen; eine Player-Umschaltung verändert keine veröffentlichte Konfiguration.
+Mit `audio=<pid>` validiert das Backend die Auswahl erneut anhand der PMT
+und fordert Video-, Audio- und gegebenenfalls separate PCR-PIDs an. Die
+ausgegebene PMT enthält nur die gewählte Audio- und gegebenenfalls Video-Spur.
+DVB-Dolby erhält den vom Player erkannten Streamtyp `0x81` beziehungsweise
+`0x87`; die Audiodaten bleiben unverändert. Fehlende ausgewählte Spuren führen
+zu HTTP 422 ohne Rückfall. Bestehende Aufrufe ohne `audio` behalten ihr Verhalten.
+Eine zusätzliche Serverinstallation oder Tonumwandlung erfolgt nicht.
+Die SAT>IP-Senderauswahl bietet eine Teilstringsuche ohne Beachtung der
+Groß-/Kleinschreibung; Suchen allein schaltet nicht um. LR bleibt unverändert.
+Bei nativer Vollbildrückkehr setzt das Widget eine vom Browser pausierte,
+zuvor laufende Wiedergabe ohne Playerneustart fort. Eine ausdrückliche Pause
+im Vollbild beziehungsweise eine schon vor dem Eintritt bestehende Pause
+wird beibehalten. PMT, tatsächliche PID-Auswahl, Suchfilter und Vollbild-
+Ereignisfolgen werden lokal mit gezielten Backend-/Browserfixtures geprüft.
+Die neue Live-Tonwahl und native Vollbildrückkehr in Safari/iPad/iPhone müssen
+noch am Gerät abgenommen werden; ein passendes lokales FHEM-Backend fehlt.
+Ein zusätzlicher echter Vollbildversuch mit laufendem Video wird im lokalen
+Headless-Browser mit `TypeError: not granted` abgelehnt und zählt nicht als
+bestandener Vollbildtest.
 Erster lokaler Backend-Baustein (Refs #402): `POST /fhemcms-sat-discover`
 startet nach CMS-Berechtigungs- und CSRF-Prüfung einen asynchronen Auftrag;
 `GET` fragt dessen Status ab (`cms`, `op=start|status`, optional `host`).

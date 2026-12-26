@@ -1,5 +1,46 @@
 import { isValidSetCommand } from './set-command.js';
 
+export function satAudioTracks(result, mediaSource) {
+  if (!result || result.status !== 'done' || !Array.isArray(result.tracks) || result.tracks.length > 128) {
+    throw new Error('Ungültige SAT>IP-Tonspurliste.');
+  }
+  const mimeTypes = {mpeg:'audio/mpeg', aac:'audio/mp4; codecs="mp4a.40.2"',
+    ac3:'audio/mp4; codecs="ac-3"', eac3:'audio/mp4; codecs="ec-3"'};
+  const seen = new Set();
+  return result.tracks.map(track => {
+    if (!track || !Number.isInteger(track.pid) || track.pid < 1 || track.pid > 8190
+      || seen.has(track.pid) || !Object.hasOwn(mimeTypes, track.codec)
+      || typeof track.language !== 'string' || !/^(?:[a-z]{3})?$/.test(track.language)) {
+      throw new Error('Ungültige SAT>IP-Tonspur.');
+    }
+    seen.add(track.pid);
+    return {...track, supported:Boolean(mediaSource?.isTypeSupported(mimeTypes[track.codec]))};
+  });
+}
+
+export function chooseSatAudio(tracks, preference, legacy) {
+  const compatible = tracks.filter(track => track.supported);
+  return compatible.find(track => preference && track.codec === preference.codec
+      && track.language === preference.language)
+    || compatible.find(track => legacy === 'ac3' && track.codec === 'ac3')
+    || compatible[0];
+}
+
+export async function loadSatAudio(url, signal, mediaSource) {
+  const target = new URL(url, location.href);
+  if (target.origin !== location.origin) throw new Error('Ungültige Streamquelle.');
+  target.searchParams.set('audio', 'tracks');
+  const response = await fetch(target, {signal, credentials:'same-origin', mode:'same-origin',
+    cache:'no-store', redirect:'error'});
+  if (!response.ok) throw new Error(`Tonspuren konnten nicht geladen werden (HTTP ${response.status}).`);
+  return satAudioTracks(await response.json(), mediaSource);
+}
+
+export function filterSatChannels(channels, search) {
+  const query = search.trim().toLocaleLowerCase();
+  return channels.filter(channel => channel.name.replaceAll('_', ' ').toLocaleLowerCase().includes(query));
+}
+
 export function receiverCommands(device) {
   if (device?.type !== 'ENIGMA2' || typeof device.sets !== 'string') return new Set();
   return new Set(device.sets.split(/\s+/).map(entry => entry.split(':', 1)[0])
@@ -79,7 +120,11 @@ export function createSatStreamLoader(mpegts) {
         const response = await fetch(url, {signal:this.controller.signal, credentials:'same-origin',
           mode:'same-origin', cache:'no-store', redirect:'error'});
         if (this.aborted) return;
-        if (response.status === 422) throw new Error('SATIP_AC3_UNAVAILABLE');
+        if (response.status === 422) {
+          const message = await response.text();
+          throw new Error(['SATIP_AUDIO_UNAVAILABLE', 'SATIP_AC3_UNAVAILABLE'].includes(message)
+            ? message : 'Stream HTTP 422');
+        }
         if (!response.ok || !response.body) throw new Error(`Stream HTTP ${response.status}`);
         this.reader = response.body.getReader();
         this._status = mpegts.LoaderStatus.kBuffering;

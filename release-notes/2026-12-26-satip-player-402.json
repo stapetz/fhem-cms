@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-26",
+  "version": "1.57.4-dev",
+  "title": "SAT>IP-Tonwahl und Playerbedienung",
+  "changes": [
+    "Direkte SAT>IP-Player ermitteln Tonspuren und vorhandene Sprachangaben aus der aktuellen PMT und bieten die Auswahl im Livebetrieb an.",
+    "Der Player bevorzugt unterstuetzte Codecs, merkt die Auswahl in der Sitzung und kennzeichnet nicht unterstuetzte Spuren; vorhandene AC-3-Konfigurationen bleiben kompatibel.",
+    "Die SAT>IP-Senderauswahl bietet eine Teilstringsuche, ohne beim Suchen umzuschalten.",
+    "Vollbildrueckkehr setzt zuvor laufende Wiedergabe ohne Playerneustart fort und erhaelt ausdrueckliche Pause."
+  ]
+}

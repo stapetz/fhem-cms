@@ -1,10 +1,64 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { FhemClient } from '../www/fhem-cms/js/fhem-client.js';
-import { createSatStreamLoader, discoverSatDevices, satDiscoveryDevices } from '../www/fhem-cms/js/sat-receiver.js';
+import { chooseSatAudio, createSatStreamLoader, discoverSatDevices, filterSatChannels,
+  loadSatAudio, satAudioTracks, satDiscoveryDevices } from '../www/fhem-cms/js/sat-receiver.js';
 
 const device = {host:'192.168.178.23', port:81, friendlyName:'EyeTV',
   satipCap:'DVBS2-4', tuners:[{type:'DVBS2', count:4}]};
+
+test('audio selection checks actual MIME support and preserves a session preference', () => {
+  const result = {status:'done', tracks:[
+    {pid:102, codec:'mpeg', language:'deu'}, {pid:103, codec:'ac3', language:'deu'},
+    {pid:104, codec:'aac', language:'eng'}]};
+  const desktop = satAudioTracks(result, {isTypeSupported:type => type === 'audio/mpeg'});
+  assert.equal(chooseSatAudio(desktop, null, 'ac3').pid, 102);
+  assert.equal(desktop[1].supported, false);
+  const apple = satAudioTracks(result, {isTypeSupported:() => true});
+  assert.equal(chooseSatAudio(apple, null, 'ac3').pid, 103);
+  assert.equal(chooseSatAudio(apple, {codec:'aac', language:'eng'}, 'ac3').pid, 104);
+  assert.equal(chooseSatAudio(satAudioTracks(result, null)), undefined);
+  assert.equal(chooseSatAudio([]), undefined);
+  assert.equal(chooseSatAudio([{pid:202, codec:'ac3', language:'deu', supported:true}],
+    {codec:'ac3', language:'deu'}).pid, 202);
+});
+
+test('audio metadata rejects duplicates, invalid codecs, languages and PIDs', () => {
+  const track = {pid:102, codec:'mpeg', language:''};
+  for (const tracks of [[track, track], [{...track, pid:8191}], [{...track, pid:'102'}],
+    [{...track, language:'<x>'}], [{...track, codec:'constructor'}], Array(129).fill(track)]) {
+    assert.throws(() => satAudioTracks({status:'done', tracks}), /Ungültige/);
+  }
+  assert.throws(() => satAudioTracks({status:'running', tracks:[]}), /Ungültige/);
+});
+
+test('loads audio metadata with bounded same-origin requests and explicit errors', async t => {
+  globalThis.location = new URL('http://localhost/');
+  t.after(() => { delete globalThis.location; });
+  const controller = new AbortController();
+  const mock = t.mock.method(globalThis, 'fetch', async (url, options) => {
+    assert.equal(url.searchParams.get('channel'), '0');
+    assert.equal(url.searchParams.get('audio'), 'tracks');
+    assert.equal(options.signal, controller.signal);
+    assert.equal(options.cache, 'no-store');
+    assert.equal(options.redirect, 'error');
+    return new Response('{"status":"done","tracks":[{"pid":102,"codec":"mpeg","language":""}]}');
+  });
+  const tracks = await loadSatAudio('/stream?channel=0', controller.signal, {isTypeSupported:() => true});
+  assert.equal(tracks[0].supported, true);
+  await assert.rejects(loadSatAudio('http://other/stream', controller.signal), /Ungültige/);
+  mock.mock.mockImplementation(async () => new Response('error', {status:502}));
+  await assert.rejects(loadSatAudio('/stream', controller.signal), /HTTP 502/);
+});
+
+test('channel search matches substrings case-insensitively without changing the source list', () => {
+  const channels = [{id:'0', name:'RTL_HD'}, {id:'1', name:'Super RTL'}, {id:'2', name:'ZDF'}];
+  assert.deepEqual(filterSatChannels(channels, ' rtl ').map(channel => channel.id), ['0', '1']);
+  assert.deepEqual(filterSatChannels(channels, 'l h').map(channel => channel.id), ['0']);
+  assert.equal(filterSatChannels(channels, 'unknown').length, 0);
+  assert.equal(filterSatChannels(channels, '').length, 3);
+  assert.equal(channels.length, 3);
+});
 
 test('SAT>IP loader reports missing AC-3 without falling back', async t => {
   globalThis.location = new URL('http://localhost/');
@@ -18,6 +72,23 @@ test('SAT>IP loader reports missing AC-3 without falling back', async t => {
   await loader.read({url:'/stream'}, {from:0});
   assert.equal(failure.kind, 'exception');
   assert.equal(failure.info.msg, 'SATIP_AC3_UNAVAILABLE');
+});
+
+test('SAT>IP loader distinguishes missing selected audio from other HTTP 422 errors', async t => {
+  globalThis.location = new URL('http://localhost/');
+  t.after(() => { delete globalThis.location; });
+  const mock = t.mock.method(globalThis, 'fetch',
+    async () => new Response('SATIP_AUDIO_UNAVAILABLE', {status:422}));
+  const mpegts = {BaseLoader:class {}, LoaderStatus:{kError:1}, LoaderErrors:{EXCEPTION:'exception'}};
+  const Loader = createSatStreamLoader(mpegts);
+  const loader = new Loader();
+  let message;
+  loader._onError = (_kind, info) => { message = info.msg; };
+  await loader.read({url:'/stream'}, {from:0});
+  assert.equal(message, 'SATIP_AUDIO_UNAVAILABLE');
+  mock.mock.mockImplementation(async () => new Response('invalid', {status:422}));
+  await loader.read({url:'/stream'}, {from:0});
+  assert.equal(message, 'Stream HTTP 422');
 });
 
 test('SAT>IP discovery posts with CSRF and polls using same-origin requests', async t => {

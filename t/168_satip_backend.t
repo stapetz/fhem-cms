@@ -265,6 +265,36 @@ sub BlockingCall { $blockingArguments = [@_]; return {pid => 123}; }
     my ($parsedDolby, $dolbyError) = FHEMCMS_SatDolbyPmt($make_pmt->(1), $service);
     is($dolbyError, undef, 'identifies DVB AC-3 descriptor in a validated PMT');
     is_deeply([@{$parsedDolby}{qw(pid pcr)}], [103, 101], 'retains audio and PCR PIDs');
+    my ($audioInfo, $audioError) = FHEMCMS_SatAudioPmt($make_pmt->(1), $service, 'tracks');
+    is($audioError, undef, 'lists PMT audio without selecting or transcoding');
+    is_deeply($audioInfo->{tracks}, [
+        {pid => 102, codec => 'mpeg', language => ''},
+        {pid => 103, codec => 'ac3', language => ''},
+    ], 'lists all supported MPEG and DVB Dolby PIDs');
+    my ($mpegAudio, $mpegError) = FHEMCMS_SatAudioPmt($make_pmt->(1), $service, 102);
+    is($mpegError, undef, 'selects the requested MPEG audio PID');
+    my ($mpegPmt, $mpegPmtError) = FHEMCMS::SatPsi::pmt($mpegAudio->{section});
+    is($mpegPmtError, undef, 'selected MPEG PMT retains a valid CRC');
+    is_deeply($mpegPmt->{audio}, [102], 'selected PMT contains only the chosen MPEG track');
+    (undef, $audioError) = FHEMCMS_SatAudioPmt($make_pmt->(1), $service, 999);
+    is($audioError, 'SATIP_AUDIO_UNAVAILABLE', 'missing selected PID never falls back');
+    my $languages = pack('CCa3C', 0x0a, 4, 'deu', 0);
+    my $languageBody = pack('nn', 0xe065, 0xf000) . pack('Cnn', 0x1b, 0xe065, 0xf000)
+        . pack('Cnn', 0x0f, 0xe066, 0xf000 | length($languages)) . $languages
+        . pack('CnnCC', 6, 0xe067, 0xf002, 0x7a, 0);
+    my $languageLength = length($languageBody) + 9;
+    my $languagePmt = pack('CCCnCCC', 2, 0xb0 | ($languageLength >> 8), $languageLength & 255,
+        42, 0xc1, 0, 0) . $languageBody;
+    $languagePmt .= pack('N', FHEMCMS::SatPsi::crc32($languagePmt));
+    ($audioInfo, $audioError) = FHEMCMS_SatAudioPmt($languagePmt, $service, 'tracks');
+    is($audioError, undef, 'parses AAC and E-AC-3 audio descriptors');
+    is_deeply($audioInfo->{tracks}, [
+        {pid => 102, codec => 'aac', language => 'deu'},
+        {pid => 103, codec => 'eac3', language => ''},
+    ], 'preserves confirmed ISO-639 language and codec');
+    my ($eac3, $eac3Error) = FHEMCMS_SatAudioPmt($languagePmt, $service, 103);
+    is($eac3Error, undef, 'selects DVB E-AC-3');
+    is(ord(substr($eac3->{section}, 17, 1)), 0x87, 'signals the selected E-AC-3 track to mpegts.js');
     my $badCrc = $make_pmt->(1);
     substr($badCrc, -1, 1) = chr(ord(substr($badCrc, -1, 1)) ^ 1);
     (undef, $dolbyError) = FHEMCMS_SatDolbyPmt($badCrc, $service);
@@ -333,6 +363,44 @@ sub BlockingCall { $blockingArguments = [@_]; return {pid => 123}; }
     like($responses[0], qr/422 Unprocessable Entity.*SATIP_AC3_UNAVAILABLE/s, 'missing AC-3 is explicitly reported');
     is(scalar(@upstreams), 1, 'does not fall back to the standard audio track');
     close($server3);
+    for my $selection ('tracks', '102', '999') {
+        @upstreams = ();
+        @responses = ();
+        FHEMCMS_SatStreamEndpoint("/fhemcms-sat-stream/CMS/sat2?channel=0&audio=$selection");
+        socketpair(my $probeClient, my $probeServer, AF_UNIX, SOCK_STREAM, PF_UNSPEC) or die $!;
+        $upstreams[0]{conn} = $probeClient;
+        FHEMCMS_SatConnected($upstreams[0], undef);
+        FHEMCMS_SatStreamWrite($upstreams[0]);
+        sysread($probeServer, $request, 8192);
+        syswrite($probeServer, "HTTP/1.1 200 OK\r\nContent-Type: video/mp2t\r\n\r\n" . $pmtPacket x 3);
+        my $id = $upstreams[0]{satId};
+        FHEMCMS_SatStreamRead($upstreams[0]);
+        if ($selection eq 'tracks') {
+            like($responses[0], qr{200 OK.*Content-Type: application/json}s, 'metadata returns JSON instead of video');
+            my ($json) = $responses[0] =~ /\r\n\r\n(.*)\z/s;
+            is_deeply(JSON::PP->new->decode($json)->{tracks},
+                [{pid => 102, codec => 'mpeg', language => ''}, {pid => 103, codec => 'ac3', language => ''}],
+                'metadata endpoint returns exact track shape');
+            ok(!exists($main::FHEMCMS_SAT_STREAMS{$id}), 'metadata releases its stream slot');
+            is(scalar(@upstreams), 1, 'metadata does not open a playback connection');
+        } elsif ($selection eq '102') {
+            is(scalar(@upstreams), 2, 'explicit audio PID reconnects for playback');
+            like($upstreams[1]{url}, qr/pids=0,17,100,101,102\z/, 'player selection overrides legacy AC-3 preference');
+            FHEMCMS_SatStreamClose($id);
+        } else {
+            like($responses[0], qr/422 Unprocessable Entity.*SATIP_AUDIO_UNAVAILABLE/s,
+                'unknown PID is rejected after PMT validation');
+            is(scalar(@upstreams), 1, 'unknown PID never falls back');
+        }
+        close($probeServer);
+    }
+    for my $invalid ('audio=8191', 'audio=0', 'audio=102&audio=103', 'audio=abc', 'audio=102%26src=2') {
+        @responses = ();
+        @upstreams = ();
+        FHEMCMS_SatStreamEndpoint("/fhemcms-sat-stream/CMS/sat2?channel=0&$invalid");
+        like($responses[0], qr/404 Not Found/, 'rejects malformed audio query');
+        is(scalar(@upstreams), 0, 'invalid audio query opens no receiver connection');
+    }
 }
 {
     no warnings qw(redefine once);

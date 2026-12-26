@@ -10,13 +10,21 @@ FHEM-Server übernimmt die technische Kommunikation und den Streaming-Proxy;
 ein zusätzlicher eigenständiger Dienst ist nicht vorgesehen.
 Enigma2 bleibt über das bestehende FHEM-Device angebunden.
 
-Für die direkte SAT>IP-Wiedergabe ist im Widgetdialog eine optionale
-AC-3-Tonspur vorgesehen. Standard bleibt die bisherige erste Tonspur. Bei
-AC-3-Auswahl ermittelt das Backend die Spur anhand der aktuellen PMT, ohne
-erneuten Sendersuchlauf oder serverseitige Umwandlung. Fehlende AC-3-Spuren
-und fehlende MediaSource-Unterstützung werden gemeldet; ein automatischer
-Rückfall erfolgt nicht. Die Wiedergabe auf iPad und iPhone ist noch
-geräteabhängig zu prüfen. Das FHEM-Device bleibt unverändert.
+Die Tonwahl für direkte SAT>IP-Wiedergabe erfolgt im Live-Player, nicht im
+Konfigurationsdialog. Das Backend ermittelt MPEG-/AAC-/AC-3-/E-AC-3-Spuren
+und vorhandene Sprachangaben aus der aktuellen PMT, ohne erneuten Suchlauf
+oder Umwandlung. `audio=tracks` am Streamendpunkt liefert die Metadaten,
+`audio=<pid>` wählt eine erneut validierte Spur und reduziert die ausgegebene
+PMT auf diese Auswahl. Der Player bevorzugt vom Browser unterstützte Codecs,
+kennzeichnet nicht unterstützte Spuren und merkt Sprache/Codec nur je Widget
+in der Sitzung. Eine MIME-Freigabe garantiert nicht jede Codecprofilvariante.
+Vorhandenes `satipAudio` bleibt als nachrangige Startpräferenz kompatibel;
+fehlende explizit ausgewählte PIDs werden ohne Rückfall gemeldet.
+Die Senderauswahl erhält eine Teilstringsuche; Suchen allein schaltet nicht um.
+Vollbildrückkehr soll laufende Wiedergabe ohne erneuten Start fortsetzen und
+ausdrückliche Pause erhalten. Stefan bestätigte die bisherige AC-3-Wiedergabe
+von „Das Erste“ auf dem iPad; die neue Live-Tonwahl und Vollbildkorrektur bleiben
+geräteabhängig abzunehmen. Das LR-FHEM-Device bleibt unverändert.
 
 Für den HTTP-Abruf von Gerätebeschreibungen hat Stefan abweichend von der
 unten wiedergegebenen ursprünglichen Vorgabe `HttpUtils_Connect` mit begrenzten

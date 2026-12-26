@@ -575,6 +575,11 @@ sub FHEMCMS_SatIPHttpSource {
 
 sub FHEMCMS_SatDolbyPmt {
     my ($bytes, $channel) = @_;
+    return FHEMCMS_SatAudioPmt($bytes, $channel, 'ac3');
+}
+
+sub FHEMCMS_SatAudioPmt {
+    my ($bytes, $channel, $selection) = @_;
     my ($section, $error) = FHEMCMS::SatPsi::section($bytes);
     return (undef, $error) if (defined($error));
     return (undef, 'Ungueltige SAT>IP-PMT') if ($section->{table} != 2
@@ -590,6 +595,8 @@ sub FHEMCMS_SatDolbyPmt {
     return (undef, $programError) if (defined($programError));
     return (undef, 'Verschluesselte SAT>IP-PMT') if (grep { $_->[0] == 9 } @{$programDescriptors});
     my ($audio, $audioEntry, $videoEntry);
+    my @tracks;
+    my %seen;
     while (length($body)) {
         return (undef, 'Ungueltige SAT>IP-PMT') if (length($body) < 5);
         my ($type, $pid, $size) = unpack('Cnn', substr($body, 0, 5));
@@ -600,18 +607,37 @@ sub FHEMCMS_SatDolbyPmt {
         my ($descriptors, $descriptorError) = FHEMCMS::SatPsi::descriptors(substr($entry, 5));
         return (undef, $descriptorError) if (defined($descriptorError));
         return (undef, 'Verschluesselte SAT>IP-PMT') if (grep { $_->[0] == 9 } @{$descriptors});
+        return (undef, 'Doppelte SAT>IP-PMT-PID') if ($seen{$pid}++);
         $videoEntry = $entry if ($channel->{kind} eq 'tv' && $pid == $channel->{vpid}
             && ($type == 1 || $type == 2 || $type == 0x1b || $type == 0x24));
-        if (!defined($audio) && ($type == 0x81 || ($type == 6 && grep { $_->[0] == 0x6a } @{$descriptors}))) {
+        my $codec = $type == 3 || $type == 4 ? 'mpeg'
+            : $type == 0x0f || $type == 0x11 ? 'aac'
+            : $type == 0x81 || ($type == 6 && grep { $_->[0] == 0x6a } @{$descriptors}) ? 'ac3'
+            : $type == 0x87 || ($type == 6 && grep { $_->[0] == 0x7a } @{$descriptors}) ? 'eac3' : undef;
+        next if (!defined($codec));
+        my $language = '';
+        for my $descriptor (@{$descriptors}) {
+            next if ($descriptor->[0] != 0x0a);
+            return (undef, 'Ungueltige SAT>IP-Sprachangabe') if (length($descriptor->[1]) % 4);
+            my $candidate = substr($descriptor->[1], 0, 3);
+            $language = $candidate if ($candidate =~ /\A[a-z]{3}\z/);
+        }
+        push(@tracks, {pid => $pid, codec => $codec, language => $language});
+        return (undef, 'Zu viele SAT>IP-Tonspuren') if (@tracks > 128);
+        if (!defined($audio) && (($selection // '') eq 'ac3' && $codec eq 'ac3'
+            || defined($selection) && $selection =~ /\A[1-9][0-9]{0,3}\z/ && $selection == $pid)) {
             $audio = $pid;
             $audioEntry = $entry;
-            # mpegts.js recognises AC-3 as stream type 0x81, not DVB private type 0x06.
-            substr($audioEntry, 0, 1, "\x81");
+            # mpegts.js recognises ATSC Dolby stream types, not DVB private type 0x06.
+            substr($audioEntry, 0, 1, "\x81") if ($codec eq 'ac3');
+            substr($audioEntry, 0, 1, "\x87") if ($codec eq 'eac3');
         }
     }
-    return (undef, 'SATIP_AC3_UNAVAILABLE') if (!defined($audio));
     return (undef, 'SAT>IP-Videospur fehlt') if ($channel->{kind} eq 'tv' && !defined($videoEntry));
     return (undef, 'Ungueltige SAT>IP-PCR-PID') if (!$pcr || $pcr == 8191);
+    return ({tracks => \@tracks}, undef) if (($selection // '') eq 'tracks');
+    return (undef, ($selection // '') eq 'ac3' ? 'SATIP_AC3_UNAVAILABLE' : 'SATIP_AUDIO_UNAVAILABLE')
+        if (!defined($audio));
     my $payload = $prefix . ($videoEntry // '') . $audioEntry;
     my $length = length($payload) + 9;
     return (undef, 'Ungueltige SAT>IP-PMT') if ($length > 1021);
@@ -670,6 +696,8 @@ sub FHEMCMS_SatStreamEndpoint {
     my ($path) = @_;
     my ($rawPath, $query) = defined($path) && !ref($path) ? split(/\?/, $path, 2) : ('', '');
     my ($channel) = ($query // '') =~ /(?:^|&)channel=([A-Za-z0-9_.+-]{1,32})(?:&|$)/;
+    my @audioArgs = grep { /\Aaudio(?:=|\z)/ } split(/&/, $query // '');
+    my ($audio) = @audioArgs == 1 ? $audioArgs[0] =~ /\Aaudio=(standard|ac3|tracks|[1-9][0-9]{0,3})\z/ : ();
     my ($cms, $widgetId) = $rawPath =~ m{\A/fhemcms-sat-stream/([A-Za-z0-9_.-]{1,128})/([A-Za-z0-9_-]{1,64})\z};
     my ($method) = split(/\s+/, $FW_httpheader[0] // '');
     my $reject = sub {
@@ -685,6 +713,8 @@ sub FHEMCMS_SatStreamEndpoint {
         || !Authorized($FW_chash, 'cmd', 'get') || !Authorized($FW_chash, 'devicename', $cms)
         || !$defs{$cms} || ($defs{$cms}{TYPE} // '') ne 'FHEMCMS'
         || keys(%FHEMCMS_SAT_STREAMS) >= 2 || ($attr{global}{proxy} // '') ne '');
+    return $reject->() if (@audioArgs && (!defined($audio) || @audioArgs > 1
+        || $audio =~ /\A[0-9]+\z/ && $audio > 8190));
     my ($dirError, $dir) = FHEMCMS_CreateDataDir($cms, 1);
     return $reject->() if (defined($dirError));
     my ($config, $configError) = FHEMCMS_ReadVersion5State($dir, 1);
@@ -700,11 +730,14 @@ sub FHEMCMS_SatStreamEndpoint {
             Log3($cms, 3, 'FHEMCMS: SAT>IP-Sender nicht verfuegbar: ' . ($error // 'ungueltige Auswahl'));
             return $reject->();
         }
-        my $probe = ($live->{satipAudio} // 'standard') eq 'ac3';
+        my $selection = $audio // $live->{satipAudio} // 'standard';
+        my $probe = $selection ne 'standard';
         $source = FHEMCMS_SatIPHttpSource($live->{satipHost}, $channels->[$channel], $probe);
         $source->{probeChannel} = $channels->[$channel] if ($source && $probe);
+        $source->{audioSelection} = $selection if ($source && $probe);
         Log3($cms, 3, 'FHEMCMS: Ungueltige SAT>IP-Transponderdaten') if (!$source);
     } else {
+        return $reject->() if (@audioArgs);
         return $reject->() if (!$widget || !Authorized($FW_chash, 'devicename', $widget->{device}));
         $source = FHEMCMS_SatStreamSource($widget->{device}, $widget->{streamMode}, $channel);
     }
@@ -857,11 +890,26 @@ sub FHEMCMS_SatStreamRead {
             return FHEMCMS_SatStreamProbeFail($state, $error) if (defined($error));
             for my $section (@{$sections}) {
                 my $channel = $state->{source}{probeChannel};
-                my ($dolby, $pmtError) = FHEMCMS_SatDolbyPmt($section, $channel);
+                my ($dolby, $pmtError) = FHEMCMS_SatAudioPmt($section, $channel, $state->{source}{audioSelection});
                 return FHEMCMS_SatStreamProbeFail($state, $pmtError) if (defined($pmtError));
+                if ($state->{source}{audioSelection} eq 'tracks') {
+                    my $body = JSON::PP->new->utf8->encode({status => 'done', tracks => $dolby->{tracks}});
+                    my $client = $state->{client};
+                    my $headers = $state->{headers};
+                    delete($client->{'.fhemcmsSatId'});
+                    delete($client->{inform});
+                    delete($state->{client});
+                    FHEMCMS_SatStreamClose($state->{id});
+                    my $response = "HTTP/1.1 200 OK\r\n${headers}Content-Type: application/json; charset=utf-8\r\n"
+                        . "X-Content-Type-Options: nosniff\r\nContent-Length: " . length($body)
+                        . "\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n$body";
+                    TcpServer_Close($client, 1, 1)
+                        if (!FW_addToWritebuffer($client, $response, 'FHEMCMS_SatRejectDone', 0, 1));
+                    return;
+                }
                 my $source = FHEMCMS_SatIPHttpSource($state->{source}{host},
                     {%{$channel}, apid => $dolby->{pid}}, 0, $dolby->{pcr});
-                return FHEMCMS_SatStreamProbeFail($state, 'Ungueltige AC-3-Spur') if (!$source);
+                return FHEMCMS_SatStreamProbeFail($state, 'Ungueltige Tonspur') if (!$source);
                 delete($selectlist{$upstream});
                 HttpUtils_Close($upstream);
                 $state->{source} = $source;
@@ -893,8 +941,9 @@ sub FHEMCMS_SatStreamProbeFail {
     Log3($state->{cms}, 3, "FHEMCMS: SAT>IP-Stream: $error");
     my $client = $state->{client};
     my $headers = $state->{headers};
-    my $status = $error eq 'SATIP_AC3_UNAVAILABLE' ? '422 Unprocessable Entity' : '502 Bad Gateway';
-    my $body = $error eq 'SATIP_AC3_UNAVAILABLE' ? 'SATIP_AC3_UNAVAILABLE' : 'SATIP_STREAM_ERROR';
+    my $unavailable = $error eq 'SATIP_AC3_UNAVAILABLE' || $error eq 'SATIP_AUDIO_UNAVAILABLE';
+    my $status = $unavailable ? '422 Unprocessable Entity' : '502 Bad Gateway';
+    my $body = $unavailable ? $error : 'SATIP_STREAM_ERROR';
     delete($client->{'.fhemcmsSatId'});
     delete($client->{inform});
     delete($state->{client});
