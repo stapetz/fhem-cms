@@ -23,6 +23,8 @@ my $satWidget = {id => 'sat2', type => 'sat-receiver', sourceType => 'satip',
 is(FHEMCMS_ValidateConfig(config_for_sat($satWidget), 5), undef, 'accepts SAT>IP without FHEM device');
 is(FHEMCMS_ValidateConfig(config_for_sat({%{$satWidget}, satipScan => 'a' x 64}), 5), undef,
     'accepts immutable SAT>IP scan reference');
+is(FHEMCMS_ValidateConfig(config_for_sat({%{$satWidget}, satipAudio => 'ac3'}), 5), undef,
+    'accepts AC-3 for SAT>IP');
 for my $invalid (
     {%{$satWidget}, satipHost => '8.8.8.8'},
     {%{$satWidget}, satipHost => '192.168.001.1'},
@@ -32,6 +34,8 @@ for my $invalid (
     {%{$satWidget}, mediaMode => 'unknown'},
     {%{$satWidget}, device => 'Receiver'},
     {%{$satWidget}, streamMode => 'original'},
+    {%{$satWidget}, satipAudio => 'invalid'},
+    {%{$legacyWidget}, satipAudio => 'ac3'},
     {%{$legacyWidget}, sourceType => 'invalid'},
     {%{$legacyWidget}, sourceType => 'enigma2', satipHost => '192.168.178.23'},
 ) {
@@ -221,6 +225,114 @@ sub BlockingCall { $blockingArguments = [@_]; return {pid => 123}; }
     FHEMCMS_SatStreamClose($upstream->{satId});
     ok(!exists($selectlist{$upstream}), 'releases upstream selection entry on close');
     close($server);
+}
+{
+    no warnings qw(redefine once);
+    my (@upstreams, @responses);
+    my $published = {%{$satWidget}, satipScan => 'a' x 64, satipAudio => 'ac3'};
+    my $service = {%{$tv}, mtype => '8psk', fec => '23'};
+    local *main::FHEMCMS_CreateDataDir = sub { return (undef, '/test'); };
+    local *main::FHEMCMS_ReadVersion5State = sub { return ({live => config_for_sat($published)}, undef); };
+    local *main::FHEMCMS_SatLiveChannels = sub { return ($published, [$service], undef); };
+    local *main::HttpUtils_Connect = sub { push(@upstreams, $_[0]); return undef; };
+    local *main::FW_addToWritebuffer = sub { push(@responses, $_[1]); return 1; };
+    local $defs{CMS} = {TYPE => 'FHEMCMS'};
+    local $FW_chash = {};
+    local @FW_httpheader = ('GET /fhemcms-sat-stream/CMS/sat2?channel=0 HTTP/1.1');
+    my $make_pmt = sub {
+        my ($ac3) = @_;
+        my $body = pack('nn', 0xe065, 0xf000)
+            . pack('Cnn', 0x1b, 0xe065, 0xf000)
+            . pack('Cnn', 3, 0xe066, 0xf000);
+        $body .= pack('CnnCCC', 6, 0xe067, 0xf003, 0x6a, 1, 0) if ($ac3);
+        my $length = length($body) + 9;
+        my $pmt = pack('CCCnCCC', 2, 0xb0 | ($length >> 8), $length & 255, 42, 0xc1, 0, 0) . $body;
+        return $pmt . pack('N', FHEMCMS::SatPsi::crc32($pmt));
+    };
+    my $packet = sub {
+        my ($pid, $payload) = @_;
+        return pack('CCCC', 0x47, 0x40 | ($pid >> 8), $pid & 255, 0x10)
+            . "\0" . $payload . ("\xff" x (183 - length($payload)));
+    };
+    FHEMCMS_SatStreamEndpoint('/fhemcms-sat-stream/CMS/sat2?channel=0');
+    like($upstreams[0]{url}, qr/pids=0,17,100\z/, 'AC-3 probe requests only PSI before streaming');
+    socketpair(my $client, my $server, AF_UNIX, SOCK_STREAM, PF_UNSPEC) or die $!;
+    $upstreams[0]{conn} = $client;
+    FHEMCMS_SatConnected($upstreams[0], undef);
+    FHEMCMS_SatStreamWrite($upstreams[0]);
+    sysread($server, my $request, 8192);
+    my $pmtPacket = $packet->(100, $make_pmt->(1));
+    my ($parsedDolby, $dolbyError) = FHEMCMS_SatDolbyPmt($make_pmt->(1), $service);
+    is($dolbyError, undef, 'identifies DVB AC-3 descriptor in a validated PMT');
+    is_deeply([@{$parsedDolby}{qw(pid pcr)}], [103, 101], 'retains audio and PCR PIDs');
+    my $badCrc = $make_pmt->(1);
+    substr($badCrc, -1, 1) = chr(ord(substr($badCrc, -1, 1)) ^ 1);
+    (undef, $dolbyError) = FHEMCMS_SatDolbyPmt($badCrc, $service);
+    like($dolbyError, qr/Pruefsumme/, 'rejects corrupted PMT');
+    (undef, $dolbyError) = FHEMCMS_SatDolbyPmt($make_pmt->(1), {%{$service}, serviceId => 43});
+    like($dolbyError, qr/PMT/, 'rejects PMT for another service');
+    my $largeDescriptors = pack('CC', 0x40, 200) . ('x' x 200);
+    my $largeBody = pack('nn', 0xe070, 0xf000 | length($largeDescriptors)) . $largeDescriptors
+        . pack('Cnn', 0x1b, 0xe065, 0xf000)
+        . pack('CnnCCC', 6, 0xe067, 0xf003, 0x6a, 1, 0);
+    my $largeLength = length($largeBody) + 9;
+    my $largePmt = pack('CCCnCCC', 2, 0xb0 | ($largeLength >> 8), $largeLength & 255, 42, 0xc1, 0, 0)
+        . $largeBody;
+    $largePmt .= pack('N', FHEMCMS::SatPsi::crc32($largePmt));
+    my ($largeDolby, $largeError) = FHEMCMS_SatDolbyPmt($largePmt, $service);
+    is($largeError, undef, 'accepts a multi-packet replacement PMT');
+    is($largeDolby->{pcr}, 112, 'preserves a separate PCR PID');
+    like(FHEMCMS_SatIPHttpSource('192.168.178.23', {%{$service}, apid => 103}, 0, 112)->{reference},
+        qr/pids=0,17,100,101,103,112\z/, 'requests the separate PCR PID');
+    my $packetState = {tsBuffer => '', source => $httpSource, pmtPid => 100, dolbyPmt => $largeDolby->{section}};
+    my ($rewritten, $rewriteError) = FHEMCMS_SatStreamPackets($packetState, $pmtPacket x 3);
+    is($rewriteError, undef, 'rewrites multi-packet PMTs');
+    my %sectionState;
+    my @assembled;
+    for (my $offset = 0; $offset < length($rewritten); $offset += 188) {
+        my ($sections, $error) = FHEMCMS::SatPsi::packets(\%sectionState, substr($rewritten, $offset, 188));
+        is($error, undef, 'replacement PMT continuity is valid');
+        push(@assembled, @{$sections});
+    }
+    is_deeply(\@assembled, [($largeDolby->{section}) x 3], 'fragmented PMTs reconstruct and repeat correctly');
+    syswrite($server, "HTTP/1.1 200 OK\r\nContent-Type: video/mp2t\r\n\r\n" . $pmtPacket x 3);
+    FHEMCMS_SatStreamRead($upstreams[0]);
+    is(scalar(@responses), 0, 'does not send a success response before selecting a track');
+    is(scalar(@upstreams), 2, 'reconnects after finding AC-3');
+    like($upstreams[1]{url}, qr/pids=0,17,100,101,103\z/, 'requests the AC-3 PID instead of MPEG audio');
+    socketpair(my $client2, my $server2, AF_UNIX, SOCK_STREAM, PF_UNSPEC) or die $!;
+    $upstreams[1]{conn} = $client2;
+    FHEMCMS_SatConnected($upstreams[1], undef);
+    FHEMCMS_SatStreamWrite($upstreams[1]);
+    sysread($server2, $request, 8192);
+    syswrite($server2, "HTTP/1.1 200 OK\r\nContent-Type: video/mp2t\r\n\r\n" . $pmtPacket x 3);
+    FHEMCMS_SatStreamRead($upstreams[1]);
+    like($responses[0], qr{HTTP/1\.1 200 OK}, 'starts the selected stream');
+    my ($body) = $responses[0] =~ /\r\n\r\n(.*)\z/s;
+    my $selectedPmt = substr($body, 5, length($make_pmt->(1)) - 5);
+    my ($pmt, $pmtError) = FHEMCMS::SatPsi::pmt($selectedPmt);
+    is($pmtError, undef, 'replacement PMT has valid checksum');
+    is(ord(substr($selectedPmt, 17, 1)), 0x81, 'PMT identifies DVB AC-3 in the format understood by mpegts.js');
+    is(unpack('n', substr($selectedPmt, 18, 2)) & 0x1fff, 103, 'PMT advertises the AC-3 audio PID');
+    is_deeply($pmt->{audio}, [], 'PMT does not advertise an MPEG audio track');
+    is_deeply($pmt->{video}, [101], 'replacement PMT preserves the selected video');
+    FHEMCMS_SatStreamClose($upstreams[1]{satId});
+    close($server);
+    close($server2);
+    @upstreams = ();
+    @responses = ();
+    FHEMCMS_SatStreamEndpoint('/fhemcms-sat-stream/CMS/sat2?channel=0');
+    socketpair(my $client3, my $server3, AF_UNIX, SOCK_STREAM, PF_UNSPEC) or die $!;
+    $upstreams[0]{conn} = $client3;
+    FHEMCMS_SatConnected($upstreams[0], undef);
+    FHEMCMS_SatStreamWrite($upstreams[0]);
+    sysread($server3, $request, 8192);
+    my $noAc3 = $packet->(100, $make_pmt->(0));
+    syswrite($server3, "HTTP/1.1 200 OK\r\nContent-Type: video/mp2t\r\n\r\n" . $noAc3 x 3);
+    FHEMCMS_SatStreamRead($upstreams[0]);
+    like($responses[0], qr/422 Unprocessable Entity.*SATIP_AC3_UNAVAILABLE/s, 'missing AC-3 is explicitly reported');
+    is(scalar(@upstreams), 1, 'does not fall back to the standard audio track');
+    close($server3);
 }
 {
     no warnings qw(redefine once);

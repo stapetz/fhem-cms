@@ -10,6 +10,14 @@ FHEM-Server übernimmt die technische Kommunikation und den Streaming-Proxy;
 ein zusätzlicher eigenständiger Dienst ist nicht vorgesehen.
 Enigma2 bleibt über das bestehende FHEM-Device angebunden.
 
+Für die direkte SAT>IP-Wiedergabe ist im Widgetdialog eine optionale
+AC-3-Tonspur vorgesehen. Standard bleibt die bisherige erste Tonspur. Bei
+AC-3-Auswahl ermittelt das Backend die Spur anhand der aktuellen PMT, ohne
+erneuten Sendersuchlauf oder serverseitige Umwandlung. Fehlende AC-3-Spuren
+und fehlende MediaSource-Unterstützung werden gemeldet; ein automatischer
+Rückfall erfolgt nicht. Die Wiedergabe auf iPad und iPhone ist noch
+geräteabhängig zu prüfen. Das FHEM-Device bleibt unverändert.
+
 Für den HTTP-Abruf von Gerätebeschreibungen hat Stefan abweichend von der
 unten wiedergegebenen ursprünglichen Vorgabe `HttpUtils_Connect` mit begrenzten
 nicht blockierenden Lesevorgängen freigegeben. Grund ist das fehlende harte

@@ -1,10 +1,24 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { FhemClient } from '../www/fhem-cms/js/fhem-client.js';
-import { discoverSatDevices, satDiscoveryDevices } from '../www/fhem-cms/js/sat-receiver.js';
+import { createSatStreamLoader, discoverSatDevices, satDiscoveryDevices } from '../www/fhem-cms/js/sat-receiver.js';
 
 const device = {host:'192.168.178.23', port:81, friendlyName:'EyeTV',
   satipCap:'DVBS2-4', tuners:[{type:'DVBS2', count:4}]};
+
+test('SAT>IP loader reports missing AC-3 without falling back', async t => {
+  globalThis.location = new URL('http://localhost/');
+  t.after(() => { delete globalThis.location; });
+  t.mock.method(globalThis, 'fetch', async () => new Response('SATIP_AC3_UNAVAILABLE', {status:422}));
+  const mpegts = {BaseLoader:class {}, LoaderStatus:{kError:1}, LoaderErrors:{EXCEPTION:'exception'}};
+  const Loader = createSatStreamLoader(mpegts);
+  const loader = new Loader();
+  let failure;
+  loader._onError = (kind, info) => { failure = {kind, info}; };
+  await loader.read({url:'/stream'}, {from:0});
+  assert.equal(failure.kind, 'exception');
+  assert.equal(failure.info.msg, 'SATIP_AC3_UNAVAILABLE');
+});
 
 test('SAT>IP discovery posts with CSRF and polls using same-origin requests', async t => {
   const requests = [];

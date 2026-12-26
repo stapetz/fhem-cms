@@ -157,6 +157,7 @@ export class FHEMCMSSatReceiver extends LitElement {
     const previous = changed.get('config');
     if ((this.playing || this.loading) && previous && (previous.id !== this.config?.id || previous.device !== this.config?.device
       || previous.sourceType !== this.config?.sourceType || previous.satipScan !== this.config?.satipScan
+      || previous.satipAudio !== this.config?.satipAudio
       || previous.satipHost !== this.config?.satipHost
       || (previous.streamMode || 'transcoded') !== (this.config?.streamMode || 'transcoded'))) {
       this.stopStream();
@@ -214,10 +215,15 @@ export class FHEMCMSSatReceiver extends LitElement {
       if (revision !== this.playRevision) return;
       if (!this.canOperate || reference !== (this.reference || '')) { this.stopStream(); return; }
       const features = mpegts.getFeatureList();
+      const mediaSource = globalThis.MediaSource || globalThis.ManagedMediaSource;
+      const ac3 = this.config.sourceType === 'satip' && this.config.satipAudio === 'ac3';
+      if (ac3 && !mediaSource?.isTypeSupported('audio/mp4; codecs="ac-3"')) {
+        throw new Error('Dieser Browser unterstützt AC-3 über MediaSource nicht.');
+      }
       const satFormatSupported = this.config.sourceType === 'satip' && features.networkStreamIO
-        && typeof MediaSource !== 'undefined' && (this.satMode === 'radio'
-          ? MediaSource.isTypeSupported('audio/mpeg') || MediaSource.isTypeSupported('audio/mp4; codecs="mp4a.40.2"')
-          : MediaSource.isTypeSupported('video/mp4; codecs="avc1.42E01E"'));
+        && mediaSource && (this.satMode === 'radio'
+          ? ac3 || mediaSource.isTypeSupported('audio/mpeg') || mediaSource.isTypeSupported('audio/mp4; codecs="mp4a.40.2"')
+          : mediaSource.isTypeSupported('video/mp4; codecs="avc1.42E01E"'));
       if (!features.mseLivePlayback && !satFormatSupported) throw new Error('Dieser Browser unterstützt den Livestream nicht.');
       const video = this.shadowRoot.querySelector('video');
       const player = mpegts.createPlayer({type:'mpegts', isLive:true, url},
@@ -225,10 +231,12 @@ export class FHEMCMSSatReceiver extends LitElement {
           liveBufferLatencyChasing:true, customLoader:createSatStreamLoader(mpegts)});
       this.player = player;
       this.activeChannel = targetChannel;
-      player.on(mpegts.Events.ERROR, () => {
+      player.on(mpegts.Events.ERROR, (type, detail, info) => {
         if (revision !== this.playRevision) return;
         this.stopStream();
-        this.message = 'Stream nicht verfügbar oder Audio-/Videoformat wird nicht unterstützt.';
+        this.message = info?.msg === 'SATIP_AC3_UNAVAILABLE'
+          ? 'Für diesen Sender ist keine AC-3-Tonspur verfügbar.'
+          : 'Stream nicht verfügbar oder Audio-/Videoformat wird nicht unterstützt.';
       });
       player.attachMediaElement(video);
       video.muted = false;
@@ -387,7 +395,7 @@ export class FHEMCMSSatReceiver extends LitElement {
     const selected = await openDevicePicker({services:this.services, title:'Sat-Receiver wählen',
       accept:device => device.type === 'ENIGMA2', signal:this.pickerAbort.signal});
     if (!selected || !this.isConnected || !this.shadowRoot.querySelector('[data-dialog]')?.open) return;
-    const {satipHost, satipName, satipCap, satipScan, sourceType, ...draft} = this.draft;
+    const {satipHost, satipName, satipCap, satipScan, satipAudio, sourceType, ...draft} = this.draft;
     this.draft = {...draft, device:selected.name};
     this.formError = '';
     await this.updateComplete;
@@ -419,11 +427,15 @@ export class FHEMCMSSatReceiver extends LitElement {
         showTitle:this.draft.showTitle !== false};
       if (this.draft.satipScan) widget.satipScan = this.draft.satipScan;
       else delete widget.satipScan;
+      const satipAudio = this.draft.satipAudio || 'standard';
+      if (!['standard', 'ac3'].includes(satipAudio)) throw new Error('Ungültiger SAT>IP-Audiomodus.');
+      if (satipAudio === 'ac3') widget.satipAudio = satipAudio;
+      else delete widget.satipAudio;
     } else {
       if (this.draft.sourceType === 'satip' || !isValidName(this.draft.device)) throw new Error('Bitte einen Sat-Receiver auswählen.');
       const streamMode = this.draft.streamMode || 'transcoded';
       if (!['transcoded', 'original'].includes(streamMode)) throw new Error('Ungültiger Streammodus.');
-      const {satipHost, satipName, satipCap, satipScan, sourceType, ...base} = this.config;
+      const {satipHost, satipName, satipCap, satipScan, satipAudio, sourceType, ...base} = this.config;
       widget = {...base, device:this.draft.device, streamMode, showTitle:this.draft.showTitle !== false};
     }
     if (title) widget.title = title; else delete widget.title;
@@ -602,6 +614,13 @@ export class FHEMCMSSatReceiver extends LitElement {
             </div>
             </fieldset>` : html`
             <p>SAT&gt;IP-Receiver auswählen. Die Wiedergabe hängt von den unterstützten Browserformaten ab.</p>
+            <fieldset><legend>Tonspur</legend><div class="segments">
+              <label><input type="radio" name="satipAudio" value="standard"
+                .checked=${(this.draft.satipAudio || 'standard') === 'standard'}
+                @change=${() => { this.draft = {...this.draft, satipAudio:'standard'}; }}>Standard</label>
+              <label><input type="radio" name="satipAudio" value="ac3" .checked=${this.draft.satipAudio === 'ac3'}
+                @change=${() => { this.draft = {...this.draft, satipAudio:'ac3'}; }}>Dolby Digital (AC-3)</label>
+            </div><p>AC-3 erfordert eine passende Tonspur und Browserunterstützung; es wird kein Ton umgewandelt.</p></fieldset>
             ${this.draft.sourceType === 'satip' ? html`
               <p>Gewählter SAT&gt;IP-Receiver: <strong>${this.draft.satipName}</strong> (${this.draft.satipHost})</p>` : ''}
             <button type="button" ?disabled=${this.discoveryBusy} @click=${() => this.discover()}>Netzwerk durchsuchen</button>

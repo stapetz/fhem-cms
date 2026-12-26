@@ -29,6 +29,25 @@ Ein isolierter Test mit dem EyeTV und dem Widget zeigte bei Das Erste HD
 1280 × 720 Bildpunkte und messbares Audio. Bayern 1 scheiterte im verwendeten
 Testbrowser am nicht unterstützten HE-AAC-Format; das Widget meldete den Fehler.
 Die Tonausgabe auf Endgeräten und der vollständige FHEM-Proxy bleiben zu prüfen.
+Gerätebefund vom 26.12.2026: Bei der direkten EyeTV-Wiedergabe von „Das Erste
+HD“ meldet das iPad ein nicht unterstütztes Video- oder Tonformat; über das
+LR-FHEM-Device funktioniert die Wiedergabe. Der untersuchte EyeTV-Stream enthält
+H.264 und MPEG-1 Audio Layer II; der Player bezeichnet diese Audiospur als
+`mp3`. Die PMT nennt zusätzlich eine AC-3-Spur. Ob das iPad diese über den
+verwendeten MediaSource-Player wiedergeben kann, ist nicht geprüft. Die
+gespeicherte Senderliste enthält aktuell nur die erste Audio-PID.
+Für direkte SAT>IP-Receiver bietet der Konfigurationsdialog nun Standardton
+(bisheriges Verhalten) oder AC-3. Bei AC-3 liest das Backend vor dem Start die
+aktuelle PMT, wählt eine ausgewiesene AC-3-PID und fordert die benötigten PIDs
+erneut an. Die an den Player ausgegebene PMT enthält nur die gewählte Audio-
+und gegebenenfalls die Video-Spur. Eine DVB-AC-3-Spur erhält in dieser PMT
+den vom gebündelten Player erkannten Streamtyp `0x81`; die Audiodaten bleiben
+unverändert. Fehlt AC-3, erscheint eine Fehlermeldung
+ohne Rückfall; ein Browser ohne AC-3-MediaSource-Unterstützung meldet dies
+ebenfalls. Eine Tonumwandlung oder zusätzliche Serverinstallation erfolgt
+nicht. Auswahl, PMT und Fehlerpfade werden mit Mocks geprüft; die AC-3-
+Wiedergabe auf iPad/iPhone und der reale FHEM-Proxy bleiben offen, da derzeit
+kein lokaler Testserver mit passendem Backend verfügbar ist.
 Erster lokaler Backend-Baustein (Refs #402): `POST /fhemcms-sat-discover`
 startet nach CMS-Berechtigungs- und CSRF-Prüfung einen asynchronen Auftrag;
 `GET` fragt dessen Status ab (`cms`, `op=start|status`, optional `host`).

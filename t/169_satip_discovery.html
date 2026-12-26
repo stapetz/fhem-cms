@@ -75,6 +75,9 @@ try {
   check(widget.collectWidget().device === 'Receiver', 'FHEM-Auswahl bleibt nach Rückwechsel erhalten');
   root.querySelector('[name=sourceChoice][value=satip]').click();
   await widget.updateComplete;
+  check(root.querySelector('[name=satipAudio][value=standard]').checked, 'Standardton ist vorausgewählt');
+  root.querySelector('[name=satipAudio][value=ac3]').click();
+  await widget.updateComplete;
   [...root.querySelectorAll('button')].find(button => button.textContent.trim() === 'Netzwerk durchsuchen').click();
   await until(() => root.querySelector('.discovery-list').textContent.includes('EyeTV Netstream'));
   check(calls.length === 2 && calls[0].op === 'start' && calls[0].host === undefined, 'SSDP');
@@ -90,7 +93,8 @@ try {
   await widget.updateComplete;
   const selected = widget.collectWidget();
   check(selected.sourceType === 'satip' && selected.satipHost === device.host
-    && selected.satipName === device.friendlyName && selected.satipCap === device.satipCap,
+    && selected.satipName === device.friendlyName && selected.satipCap === device.satipCap
+    && selected.satipAudio === 'ac3',
   'SAT>IP-Quelle wird übernommen');
   check(!('device' in selected) && !('streamMode' in selected), 'Enigma2-Felder werden entfernt');
   check(devicesOf(selected).length === 0, 'SAT>IP benötigt kein FHEM-Device');
@@ -101,6 +105,10 @@ try {
     'Gespeicherte SAT>IP-Auswahl bleibt beim erneuten Öffnen erhalten');
   check(root.querySelector('[name=sourceChoice][value=satip]').checked && !root.querySelector('.device-field'),
     'Gespeicherte IP-Quelle wird richtig angezeigt');
+  check(root.querySelector('[name=satipAudio][value=ac3]').checked, 'AC-3 bleibt beim erneuten Öffnen ausgewählt');
+  root.querySelector('[name=satipAudio][value=standard]').click();
+  await widget.updateComplete;
+  check(!('satipAudio' in widget.collectWidget()), 'Standard benötigt kein neues gespeichertes Feld');
   check(root.textContent.includes('unterstützten Browserformaten'), 'Formateinschränkung erklärt');
   const startScan = [...root.querySelectorAll('button')].find(button => button.textContent.trim() === 'Sendersuchlauf starten');
   check(startScan && !startScan.disabled, 'Suchlauf für gespeicherten Receiver verfügbar');
@@ -142,6 +150,7 @@ try {
   const createPlayer = mpegts.createPlayer;
   const isTypeSupported = MediaSource.isTypeSupported;
   try {
+    live.config = {...live.config, satipAudio:'standard'};
     live.satMode = 'tv';
     live.channelOverride = '0';
     await live.updateComplete;
@@ -162,6 +171,18 @@ try {
     MediaSource.isTypeSupported = () => false;
     await live.startStream();
     check(!live.playing && live.message.includes('unterstützt'), 'Nicht unterstütztes Format wird angezeigt');
+    live.config = {...live.config, satipAudio:'ac3'};
+    await live.updateComplete;
+    await live.startStream();
+    check(!live.playing && live.message.includes('AC-3'), 'Fehlende AC-3-MediaSource-Unterstützung wird angezeigt');
+    let errorHandler;
+    MediaSource.isTypeSupported = type => type === 'audio/mp4; codecs="ac-3"';
+    mpegts.createPlayer = () => ({on(event, handler) { errorHandler = handler; }, attachMediaElement(){}, load(){},
+      play:async () => {}, pause(){}, unload(){}, detachMediaElement(){}, destroy(){}});
+    await live.startStream();
+    check(live.playing, 'AC-3-Radio startet ohne AAC-Unterstützung');
+    errorHandler('NetworkError', 'Exception', {msg:'SATIP_AC3_UNAVAILABLE'});
+    check(!live.playing && live.message.includes('keine AC-3-Tonspur'), 'Fehlende AC-3-Spur wird erklärt');
   } finally {
     live.stopStream();
     mpegts.getFeatureList = getFeatureList;

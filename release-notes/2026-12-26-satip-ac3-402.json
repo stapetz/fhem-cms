@@ -1,0 +1,10 @@
+{
+  "date": "2026-12-26",
+  "version": "1.57.4-dev",
+  "title": "AC-3-Tonspur fuer SAT>IP",
+  "changes": [
+    "Direkte SAT>IP-Receiver bieten optional Dolby-Digital-Ton statt Standardton.",
+    "Fehlende AC-3-Spuren und fehlende Browserunterstuetzung werden gemeldet.",
+    "Die Wiedergabe erfordert einen kompatiblen Browser; Ton wird nicht umgewandelt."
+  ]
+}

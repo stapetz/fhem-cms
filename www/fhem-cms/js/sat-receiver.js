@@ -79,6 +79,7 @@ export function createSatStreamLoader(mpegts) {
         const response = await fetch(url, {signal:this.controller.signal, credentials:'same-origin',
           mode:'same-origin', cache:'no-store', redirect:'error'});
         if (this.aborted) return;
+        if (response.status === 422) throw new Error('SATIP_AC3_UNAVAILABLE');
         if (!response.ok || !response.body) throw new Error(`Stream HTTP ${response.status}`);
         this.reader = response.body.getReader();
         this._status = mpegts.LoaderStatus.kBuffering;

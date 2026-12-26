@@ -1282,7 +1282,7 @@ sub FHEMCMS_ValidateConfig {
                 $err = $widgetExact->($widget, 'Widget',
                     $satip ? ['id', 'type', 'grid', 'sourceType', 'satipHost', 'satipName', 'satipCap']
                         : ['id', 'type', 'device', 'grid'],
-                    $satip ? ['title', 'showTitle', 'mediaMode', 'satipScan']
+                    $satip ? ['title', 'showTitle', 'mediaMode', 'satipScan', 'satipAudio']
                         : ['title', 'showTitle', 'streamMode', 'sourceType', 'mediaMode']);
                 return $err if ($err);
                 if ($satip) {
@@ -1296,6 +1296,9 @@ sub FHEMCMS_ValidateConfig {
                     return 'Ungueltige SAT>IP-Suchlaufkennung' if (exists($widget->{satipScan})
                         && (!defined($widget->{satipScan}) || ref($widget->{satipScan})
                             || $widget->{satipScan} !~ /\A[0-9a-f]{64}\z/));
+                    return 'Ungueltiger SAT>IP-Audiomodus' if (exists($widget->{satipAudio})
+                        && (!defined($widget->{satipAudio}) || ref($widget->{satipAudio})
+                            || $widget->{satipAudio} !~ /\A(?:standard|ac3)\z/));
                 } else {
                     return 'Ungueltiges Receiver-Device' if (!$isName->($widget->{device}));
                     return 'Ungueltiger Receiver-Streammodus' if (exists($widget->{streamMode})
