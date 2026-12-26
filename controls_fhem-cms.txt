@@ -1,4 +1,4 @@
-UPD 2026-12-24_15:28:45 273312 FHEM/01_FHEMCMS.pm
+UPD 2026-12-26_08:43:37 273591 FHEM/01_FHEMCMS.pm
 UPD 2026-11-29_01:00:01 12916 FHEM/lib/FHEMCMS/Admin.pm
 UPD 2026-12-14_09:44:53 41703 FHEM/lib/FHEMCMS/Assets.pm
 UPD 2026-11-29_12:57:27 8156 FHEM/lib/FHEMCMS/FTUI.pm
@@ -14,7 +14,7 @@ UPD 2026-12-25_10:30:44 17958 FHEM/lib/FHEMCMS/SatPsi.pm
 UPD 2026-12-24_23:35:42 11544 FHEM/lib/FHEMCMS/SatRtsp.pm
 UPD 2026-12-25_10:30:44 5737 FHEM/lib/FHEMCMS/SatScan.pm
 UPD 2026-12-25_21:34:56 21035 FHEM/lib/FHEMCMS/SatScanJobs.pm
-UPD 2026-12-25_21:34:56 38336 FHEM/lib/FHEMCMS/SatStream.pm
+UPD 2026-12-26_08:43:37 45785 FHEM/lib/FHEMCMS/SatStream.pm
 UPD 2026-12-14_09:44:53 7212 FHEM/lib/FHEMCMS/ServiceIcons.pm
 UPD 2026-11-20_07:19:21 29073 FHEM/lib/FHEMCMS/Weather.pm
 UPD 2026-12-04_22:06:02 6191 FHEM/lib/FHEMCMS/WidgetTree.pm
@@ -37,7 +37,7 @@ UPD 2026-12-16_16:29:06 29910 www/fhem-cms/components/cms-link.js
 UPD 2026-12-24_14:12:36 131018 www/fhem-cms/components/cms-network-map.js
 UPD 2026-12-01_12:00:57 7763 www/fhem-cms/components/cms-pin-badge.js
 UPD 2026-12-06_19:48:44 34222 www/fhem-cms/components/cms-reading-groups.js
-UPD 2026-12-25_21:34:56 36067 www/fhem-cms/components/cms-sat-receiver.js
+UPD 2026-12-26_08:43:37 37572 www/fhem-cms/components/cms-sat-receiver.js
 UPD 2026-12-16_17:36:23 24484 www/fhem-cms/components/cms-select.js
 UPD 2026-12-16_17:36:23 23182 www/fhem-cms/components/cms-slider.js
 UPD 2026-12-06_08:54:49 22675 www/fhem-cms/components/cms-slideshow.js
@@ -158,7 +158,7 @@ UPD 2026-12-15_22:48:49 19300 www/fhem-cms/js/placeholder-picker.js
 UPD 2026-12-06_13:55:34 9975 www/fhem-cms/js/reading-groups.js
 UPD 2026-12-04_22:07:37 5464 www/fhem-cms/js/reading-picker.js
 UPD 2026-12-14_09:44:53 45595 www/fhem-cms/js/richtext.js
-UPD 2026-12-24_15:28:45 6284 www/fhem-cms/js/sat-receiver.js
+UPD 2026-12-26_08:43:37 6363 www/fhem-cms/js/sat-receiver.js
 UPD 2026-11-14_22:54:32 1419 www/fhem-cms/js/select-commands.js
 UPD 2026-11-29_01:00:01 253 www/fhem-cms/js/set-command.js
 UPD 2026-12-06_12:34:01 3920 www/fhem-cms/js/slider-commands.js
