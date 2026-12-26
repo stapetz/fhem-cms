@@ -10,6 +10,13 @@
 - Vollbildrueckkehr setzt zuvor laufende Wiedergabe ohne Playerneustart fort
   und erhaelt ausdrueckliche Pause.
 
+2026-12-26 - 1.57.4-dev: Durchsuchbare SAT>IP-Senderwahl
+- SAT>IP-Sender werden in einem einzigen durchsuchbaren Auswahlfeld mit
+  automatisch gefilterter Trefferliste gewaehlt.
+- Pfeiltasten, Enter, Escape und direkte Auswahl werden unterstuetzt; die Suche
+  allein schaltet nicht um.
+- LR-Senderwahl und Live-Tonwahl bleiben unveraendert.
+
 2026-12-26 - 1.57.4-dev: AC-3-Tonspur fuer SAT>IP
 - Direkte SAT>IP-Receiver bieten optional Dolby-Digital-Ton statt Standardton.
 - Fehlende AC-3-Spuren und fehlende Browserunterstuetzung werden gemeldet.
