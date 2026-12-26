@@ -8,14 +8,45 @@ Die Bestandsaufnahme und Gruppierung der Widget-Konfigurationsdialoge steht in
 
 ## DiSEqC, NIT und Satellitenexport (26.12.2026, Refs #407)
 
-`attr <CMS> diseqcSources 1,2` ist der neue Standard ohne gesetztes Attribut.
-Eindeutige explizite Quellenlisten (beispielsweise `1,3` oder `1,2,3,4`) und
-`auto` sind möglich; `auto` prüft Quellen 1 bis 4, nicht alle Satelliten.
+**Korrektur #408:** Einstellungen gehören in die Widgetoberfläche, nicht in
+Attribute am CMS-Device. Das in #407 neu eingeführte `diseqcSources`-Attribut
+wird nicht mehr registriert oder für Suchläufe ausgewertet. Vorhandene andere
+CMS-Attribute bleiben unberührt. Ein eventuell noch gespeichertes
+`diseqcSources` wird nicht ungefragt gelöscht.
+
+DiSEqC-Quellen stehen als Checkboxen und automatische Vierquellenprüfung im
+SAT-Widgetdialog. `satipSources` (Standard `1,2`) und `satipSatellites`
+(Standard `[192]`) werden mit der Widgetkonfiguration gespeichert.
+Eindeutige explizite Quellenlisten (beispielsweise `1,3`) und `auto` sind möglich;
+`auto` prüft Quellen 1 bis 4, nicht alle Satelliten.
 Nur im Widget ausgewählte Satelliten werden geprüft. Am bestehenden Multischalter
 wurde 19,2° auf Quellen 1 und 3 gefunden; für dessen vollständige Prüfung muss
-Stefan nach dem Update `attr CMS_Wizard_Test diseqcSources auto` setzen.
-Das Attribut wird nicht automatisch am Server geändert. Ein laufender Scan
-behält die beim Start gewählten Quellen.
+Stefan im Widget die automatische Vierquellenprüfung oder Quellen 1 und 3 wählen.
+Quellenänderungen vor einem Suchlauf zuerst speichern und den Dialog erneut öffnen.
+Ein laufender Scan behält die beim Start gespeicherten Quellen.
+
+Gemeinsame Receiverprofile liegen in `fhem-cms-data/@sat-receivers/`, getrennt
+von CMS-Verzeichnissen (kein gültiger CMS-Name, daher keine Verwechslung bei
+der Administration/Bereinigung). Profile sind an die private Receiver-IP
+gebunden und unveränderlich versioniert; maximal 256 Versionen je Receiver,
+je maximal 1 MiB und 10.000 Sender. Alle berechtigten CMS auf demselben
+FHEM-Server können verfügbare Versionen für ihren gespeicherten Receiver laden.
+Neue Suchläufe bieten Senderliste und Sucheinstellungen als neue Version an.
+Bereits bestehende Listen lassen sich ausdrücklich bereitstellen, ohne ihre
+Originaldatei zu verändern; erforderliche neue Metadaten bekommen eine eigene
+Profilkennung. Gespeicherte Receivereinstellungen können auch ohne Suchlauf
+als ausdrücklich gekennzeichnetes Einstellungsprofil bereitgestellt werden.
+
+`profiles` ist lesend; `settings`, `share` und `adopt` erfordern set-Berechtigung,
+CMS-Zugriff und CSRF. Übernahme einer Senderliste kopiert einen unveränderlichen
+Snapshot ins Ziel-CMS, damit bestehende Stream-/Listenbindungen erhalten bleiben.
+Die Oberfläche übernimmt Quellen und Satelliten in ihren Entwurf.
+Reine Einstellungsprofile ändern die vorhandene Senderlistenreferenz nicht.
+Erst Widget speichern und veröffentlichen aktiviert die Auswahl.
+Andere Widgets bleiben auf ihrer bisherigen Version. Kein automatischer
+Listenwechsel, keine zweite Receiververbindung, keine fremde CMS-Konfigurationsänderung.
+Gemeinsame Profile sind nicht Bestandteil einzelner CMS-Snapshots; übernommene
+Senderlistenkopien und Widgeteinstellungen bleiben dagegen im bisherigen CMS-Datenbestand.
 
 Die erste HTTP-Phase fordert `pids=0,16,17` an. Innerhalb von zwei Sekunden
 müssen synchronisierte TS-Pakete eintreffen; danach erhält die Tabellenphase

@@ -6,7 +6,6 @@ use JSON::PP ();
 use MIME::Base64 qw(encode_base64 decode_base64);
 
 our (%defs, %attr, %FHEMCMS_SAT_SCAN_JOBS);
-$attr{cms}{diseqcSources} = 'auto';
 $defs{cms} = {TYPE => 'FHEMCMS'};
 my @workers;
 sub FHEMCMS_ValidName { return defined($_[0]) && !ref($_[0]) && $_[0] =~ /\A[A-Za-z0-9_-]+\z/; }
@@ -24,7 +23,7 @@ sub complete {
     FHEMCMS_SatScanDone($result);
 }
 
-is(FHEMCMS_SatScanStart('cms', 'sat-1', '192.168.1.2', [192]), undef, 'starts scan with a worker');
+is(FHEMCMS_SatScanStart('cms', 'sat-1', '192.168.1.2', [192], 0, 'auto'), undef, 'starts scan with a worker');
 is(scalar(@workers), 1, 'schedules first transponder only');
 is($FHEMCMS_SAT_SCAN_JOBS{cms}{status}, 'running', 'reports running state');
 like(FHEMCMS_SatScanStart('cms', 'sat-1', '192.168.1.2', [192]), qr/bereits/, 'rejects overlapping scan');
@@ -36,7 +35,7 @@ complete(undef, [], []);
 complete(undef, [], []);
 is($FHEMCMS_SAT_SCAN_JOBS{cms}{status}, 'done', 'finishes after all sources');
 is(scalar(@{$FHEMCMS_SAT_SCAN_JOBS{cms}{scan}{warnings}}), 1, 'preserves source failure');
-is(FHEMCMS_SatScanStart('cms', 'sat-1', '192.168.1.2', [192]), undef, 'allows a rescan');
+is(FHEMCMS_SatScanStart('cms', 'sat-1', '192.168.1.2', [192], 0, 'auto'), undef, 'allows a rescan');
 complete('Kein Signal', undef, undef);
 complete('Kein Signal', undef, undef);
 complete('Kein Signal', undef, undef);
@@ -88,7 +87,7 @@ like(FHEMCMS_SatScanStart('cms', 'sat-1', '8.8.8.8', [192]), qr/Adresse/, 'rejec
     ok(!-e $cancelPath, 'HTTP cancellation removes temporary file');
     is(scalar(@http), 2, 'cancellation does not start another transponder');
 
-    delete($attr{cms}{diseqcSources});
+    $attr{cms}{diseqcSources} = 'auto';
     is(FHEMCMS_SatScanStart('cms', 'sat-1', '192.168.1.2', [192, 282]), undef,
         'production job starts with default sources');
     my $workerCountBeforeNoTs = scalar(@workers);
@@ -99,7 +98,7 @@ like(FHEMCMS_SatScanStart('cms', 'sat-1', '8.8.8.8', [192]), qr/Adresse/, 'rejec
     ok(!grep({ $_->{src} > 2 } @{$FHEMCMS_SAT_SCAN_JOBS{cms}{scan}{queue}}),
         'production default excludes sources three and four');
     is(FHEMCMS_SatScanCancel('cms'), undef, 'default-source job cancels cleanly');
-    $attr{cms}{diseqcSources} = 'auto';
+    delete($attr{cms}{diseqcSources});
 
     is(FHEMCMS_SatScanStart('cms', 'sat-1', '192.168.1.2', [192]), undef,
         'starts HTTP scan for fallback');

@@ -15,6 +15,7 @@ export class FHEMCMSSatReceiver extends LitElement {
     channelOverride:{state:true}, discoveryDevices:{state:true}, discoveryMessage:{state:true},
     discoveryBusy:{state:true}, discoveryHost:{state:true}, sourceChoice:{state:true},
     scanBusy:{state:true}, scanMessage:{state:true}, scanSummary:{state:true}, scanPositions:{state:true},
+    receiverProfiles:{state:true}, profileChoice:{state:true}, profileBusy:{state:true}, profileMessage:{state:true},
     scanStatus:{state:true}, scanFailure:{state:true},
     satChannels:{state:true}, satMode:{state:true}, audioTracks:{state:true}, audioPid:{state:true},
     channelSearch:{state:true}, channelListOpen:{state:true}, channelIndex:{state:true},
@@ -122,6 +123,10 @@ export class FHEMCMSSatReceiver extends LitElement {
     this.scanFailure = false;
     this.scanSummary = null;
     this.scanPositions = [192];
+    this.receiverProfiles = [];
+    this.profileChoice = '';
+    this.profileBusy = false;
+    this.profileMessage = '';
     this.scanAbort = null;
     this.scanJob = null;
     this.epg = null;
@@ -160,6 +165,7 @@ export class FHEMCMSSatReceiver extends LitElement {
     this.stopStream();
     this.pickerAbort.abort();
     this.discoveryAbort?.abort();
+    this.profileAbort?.abort();
     this.satChannelsAbort?.abort();
     if (this.scanBusy && this.scanJob && this.services?.satScanAction) {
       this.services.satScanAction('cancel', this.config.id, undefined, undefined, this.scanJob).catch(error => {
@@ -557,7 +563,13 @@ export class FHEMCMSSatReceiver extends LitElement {
     this.scanFailure = false;
     this.scanPositions = [192];
     this.isNew = isNew;
+    this.profileAbort?.abort();
+    this.profileBusy = false;
+    this.receiverProfiles = [];
+    this.profileChoice = '';
+    this.profileMessage = '';
     this.draft = {...this.config};
+    this.scanPositions = [...(this.config.satipSatellites ?? [192])];
     this.sourceChoice = this.draft.sourceType === 'satip' ? 'satip' : 'enigma2';
     this.formError = '';
     await this.updateComplete;
@@ -602,7 +614,7 @@ export class FHEMCMSSatReceiver extends LitElement {
     const selected = await openDevicePicker({services:this.services, title:'Sat-Receiver wählen',
       accept:device => device.type === 'ENIGMA2', signal:this.pickerAbort.signal});
     if (!selected || !this.isConnected || !this.shadowRoot.querySelector('[data-dialog]')?.open) return;
-    const {satipHost, satipName, satipCap, satipScan, satipAudio, sourceType, ...draft} = this.draft;
+    const {satipHost, satipName, satipCap, satipScan, satipAudio, satipSources, satipSatellites, sourceType, ...draft} = this.draft;
     this.draft = {...draft, device:selected.name};
     this.formError = '';
     await this.updateComplete;
@@ -611,10 +623,14 @@ export class FHEMCMSSatReceiver extends LitElement {
 
   selectSatDevice(device) {
     if (!this.discoveryDevices.includes(device)) return;
-    const {device:previousDevice, streamMode, satipScan, ...draft} = this.draft;
+    const {device:previousDevice, streamMode, satipScan, satipSources, satipSatellites, ...draft} = this.draft;
     this.draft = {...draft, sourceType:'satip', satipHost:device.host,
       satipName:device.friendlyName, satipCap:device.satipCap};
     this.scanSummary = null;
+    this.receiverProfiles = [];
+    this.profileChoice = '';
+    this.profileAbort?.abort();
+    this.scanPositions = [192];
     this.formError = '';
     this.shadowRoot.querySelector('form')?.dispatchEvent(new Event('change', {bubbles:true}));
   }
@@ -634,6 +650,17 @@ export class FHEMCMSSatReceiver extends LitElement {
         showTitle:this.draft.showTitle !== false};
       if (this.draft.satipScan) widget.satipScan = this.draft.satipScan;
       else delete widget.satipScan;
+      const sources = this.draft.satipSources ?? '1,2';
+      if (typeof sources !== 'string' || !/^(?:auto|[1-4](?:,[1-4]){0,3})$/.test(sources)
+        || (sources !== 'auto' && new Set(sources.split(',')).size !== sources.split(',').length)) {
+        throw new Error('Bitte gültige DiSEqC-Quellen auswählen.');
+      }
+      widget.satipSources = sources;
+      if (!this.scanPositions.length || this.scanPositions.some(value => ![192, 130, 282].includes(value))
+        || new Set(this.scanPositions).size !== this.scanPositions.length) {
+        throw new Error('Bitte mindestens einen gültigen Satelliten auswählen.');
+      }
+      widget.satipSatellites = [...this.scanPositions];
       const satipAudio = this.draft.satipAudio || 'standard';
       if (!['standard', 'ac3'].includes(satipAudio)) throw new Error('Ungültiger SAT>IP-Audiomodus.');
       if (satipAudio === 'ac3') widget.satipAudio = satipAudio;
@@ -642,7 +669,7 @@ export class FHEMCMSSatReceiver extends LitElement {
       if (this.draft.sourceType === 'satip' || !isValidName(this.draft.device)) throw new Error('Bitte einen Sat-Receiver auswählen.');
       const streamMode = this.draft.streamMode || 'transcoded';
       if (!['transcoded', 'original'].includes(streamMode)) throw new Error('Ungültiger Streammodus.');
-      const {satipHost, satipName, satipCap, satipScan, satipAudio, sourceType, ...base} = this.config;
+      const {satipHost, satipName, satipCap, satipScan, satipAudio, satipSources, satipSatellites, sourceType, ...base} = this.config;
       widget = {...base, device:this.draft.device, streamMode, showTitle:this.draft.showTitle !== false};
     }
     if (title) widget.title = title; else delete widget.title;
@@ -656,7 +683,11 @@ export class FHEMCMSSatReceiver extends LitElement {
   }
 
   async startScan() {
-    if (this.scanBusy || !this.scanReady || !this.services?.satScanAction) return;
+    if (this.scanBusy || this.profileBusy || !this.scanReady || !this.services?.satScanAction) return;
+    if ((this.draft.satipSources ?? '1,2') !== (this.config.satipSources ?? '1,2')) {
+      this.scanMessage = 'DiSEqC-Quellen zuerst mit dem Widget speichern und den Dialog erneut öffnen.';
+      return;
+    }
     if (!this.scanPositions.length) { this.scanMessage = 'Bitte mindestens einen Satelliten auswählen.'; return; }
     const controller = new AbortController();
     this.scanAbort = controller;
@@ -738,6 +769,47 @@ export class FHEMCMSSatReceiver extends LitElement {
     }
   }
 
+  async receiverProfileAction(op) {
+    if (this.profileBusy || this.scanBusy || !this.scanReady || !this.services?.satScanAction) return;
+    this.profileBusy = true;
+    this.profileMessage = '';
+    const controller = new AbortController();
+    this.profileAbort = controller;
+    try {
+      if (op === 'profiles') {
+        const result = await this.services.satScanAction(op, this.config.id, undefined, controller.signal);
+        if (controller.signal.aborted) return;
+        this.receiverProfiles = result.items;
+        this.profileChoice = result.items[0]?.scanRef || '';
+        this.profileMessage = result.items.length ? `${result.items.length} Profilversion(en) verfügbar.`
+          : 'Noch keine gemeinsame Senderliste für diesen Receiver.';
+      } else if (op === 'adopt') {
+        const result = await this.services.satScanAction(op, this.config.id, undefined, controller.signal, undefined,
+          {scanRef:this.profileChoice});
+        if (controller.signal.aborted) return;
+        this.draft = {...this.draft, satipSources:result.result.sources ?? '1,2',
+          ...(result.result.settingsOnly ? {} : {satipScan:result.result.scanRef})};
+        this.scanPositions = result.result.satellites;
+        if (!result.result.settingsOnly) this.scanSummary = result.result;
+        this.profileMessage = 'Profil übernommen. Zum Anwenden Widget speichern und veröffentlichen.';
+        await this.updateComplete;
+        this.shadowRoot.querySelector('form')?.dispatchEvent(new Event('change', {bubbles:true}));
+      } else if (op === 'share' || op === 'settings') {
+        await this.services.satScanAction(op, this.config.id, undefined, controller.signal);
+        if (controller.signal.aborted) return;
+        this.profileMessage = op === 'share' ? 'Gespeicherte Senderliste für weitere Widgets und CMS bereitgestellt.'
+          : 'Gespeicherte Receivereinstellungen für weitere Widgets und CMS bereitgestellt.';
+      }
+    } catch (error) {
+      if (!controller.signal.aborted) this.profileMessage = error?.message || 'Receiverprofil konnte nicht verarbeitet werden.';
+    } finally {
+      if (this.profileAbort === controller) {
+        this.profileBusy = false;
+        this.profileAbort = null;
+      }
+    }
+  }
+
   async downloadChannels() {
     if (!this.canOperate) return;
     try {
@@ -758,6 +830,10 @@ export class FHEMCMSSatReceiver extends LitElement {
 
   async save(event) {
     event.preventDefault();
+    if (this.profileBusy) {
+      this.formError = 'Bitte die Verarbeitung des Receiverprofils abwarten.';
+      return;
+    }
     try {
       const widget = this.collectWidget();
       this.busy = true;
@@ -900,7 +976,7 @@ export class FHEMCMSSatReceiver extends LitElement {
           : this.loading ? 'Stream wird geladen …' : this.stale ? 'Daten möglicherweise veraltet' : '')}</p>
       </article>
       <dialog data-dialog aria-labelledby="sat-receiver-title" @cancel=${event => { if (this.scanBusy) event.preventDefault(); }}
-        @close=${() => this.discoveryAbort?.abort()}>
+        @close=${() => { this.discoveryAbort?.abort(); this.profileAbort?.abort(); }}>
         <form @submit=${event => this.save(event)}>
           <h2 id="sat-receiver-title">Sat-Receiver konfigurieren</h2>
           <details class="config-group" open><summary>Allgemein</summary><div class="config-group-fields">
@@ -914,9 +990,9 @@ export class FHEMCMSSatReceiver extends LitElement {
           <details class="config-group" open><summary>Datenquelle</summary><div class="config-group-fields">
             <fieldset><legend>Receiver auswählen</legend><div class="segments">
               <label><input type="radio" name="sourceChoice" value="enigma2" .checked=${this.sourceChoice === 'enigma2'}
-                ?disabled=${this.scanBusy} @change=${() => { this.discoveryAbort?.abort(); this.sourceChoice = 'enigma2'; }}>FHEM-Device</label>
+                ?disabled=${this.scanBusy || this.profileBusy} @change=${() => { this.discoveryAbort?.abort(); this.sourceChoice = 'enigma2'; }}>FHEM-Device</label>
               <label><input type="radio" name="sourceChoice" value="satip" .checked=${this.sourceChoice === 'satip'}
-                ?disabled=${this.scanBusy} @change=${() => { this.sourceChoice = 'satip'; }}>IP-Gerät (SAT&gt;IP)</label>
+                ?disabled=${this.scanBusy || this.profileBusy} @change=${() => { this.sourceChoice = 'satip'; }}>IP-Gerät (SAT&gt;IP)</label>
             </div></fieldset>
             ${this.sourceChoice === 'enigma2' ? html`
             <div class="device-field"><span id="sat-device-label">Sat-Receiver</span>
@@ -956,26 +1032,61 @@ export class FHEMCMSSatReceiver extends LitElement {
               ${!/^(?:.*,\s*)?DVBS2?-[1-9]/.test(this.draft.satipCap || '') ? html`
                 <p>Suchlauf derzeit nur für DVB-S/S2 verfügbar.</p>` : html`
                 ${!this.scanReady ? html`<p>Receiver zuerst speichern und den Dialog erneut öffnen.</p>` : ''}
-                <fieldset class="satellites"><legend>Satelliten für die Suche</legend>
+                <fieldset class="satellites" data-satellite-selection><legend>Satelliten für die Suche</legend>
                   ${[[192, 'Astra 19,2° Ost'], [130, 'Hotbird 13,0° Ost'], [282, 'Astra 28,2° Ost']].map(([value, name]) => html`
                     <label><input type="checkbox" .checked=${this.scanPositions.includes(value)} ?disabled=${this.scanBusy}
                       @change=${event => { this.scanPositions = event.target.checked
                         ? [...this.scanPositions, value] : this.scanPositions.filter(item => item !== value); }}>${name}</label>`)}
                 </fieldset>
-                <p>Auswahl, keine bestätigte Erkennung: Gewählte Satelliten werden auf den per
-                  FHEM-Attribut diseqcSources konfigurierten Quellen geprüft (Standard: 1,2; auto: 1 bis 4).</p>
-                <button type="button" ?disabled=${!this.scanReady || this.scanBusy || !this.scanPositions.length}
+                <fieldset class="satellites"><legend>DiSEqC-Quellen am Multischalter</legend>
+                  <label><input type="checkbox" name="satipSourcesAuto" .checked=${this.draft.satipSources === 'auto'}
+                    ?disabled=${this.scanBusy || this.profileBusy}
+                    @change=${event => { this.draft = {...this.draft, satipSources:event.target.checked ? 'auto' : '1,2'}; }}>
+                    Automatisch alle vier Quellen prüfen</label>
+                  ${[1, 2, 3, 4].map(value => html`<label><input type="checkbox" name="satipSource" value=${value}
+                    .checked=${(this.draft.satipSources ?? '1,2').split(',').includes(String(value))}
+                    ?disabled=${this.scanBusy || this.profileBusy || this.draft.satipSources === 'auto'}
+                    @change=${event => {
+                      const sources = (this.draft.satipSources ?? '1,2').split(',').filter(Boolean);
+                      this.draft = {...this.draft, satipSources:(event.target.checked
+                        ? [...sources, String(value)] : sources.filter(item => item !== String(value))).sort().join(',')};
+                    }}>Quelle ${value}</label>`)}
+                </fieldset>
+                <p>Quellen zuerst mit dem Widget speichern. Der Suchlauf verwendet die gespeicherten Einstellungen;
+                  die Auswahl ist keine bestätigte Erkennung des Satellitenempfangs.</p>
+                <button type="button" ?disabled=${!this.scanReady || this.scanBusy || this.profileBusy || !this.scanPositions.length}
                   @click=${() => this.startScan()}>${this.scanSummary ? 'Erneuten Suchlauf starten' : 'Sendersuchlauf starten'}</button>
                 ${this.scanBusy ? html`<button type="button" @click=${() => this.cancelScan()}>Suchlauf abbrechen</button>` : ''}
                 ${this.scanSummary ? html`<p>Suchlauf: ${this.scanSummary.scannedAt},
                   ${this.scanSummary.tvCount} TV- und ${this.scanSummary.radioCount} Radiosender.</p>` : ''}
                 ${this.renderScanProgress()}`}
             </div></details>` : ''}
+          ${this.sourceChoice === 'satip' && this.draft.sourceType === 'satip' ? html`
+            <details class="config-group" open><summary>Gemeinsame Receiverprofile</summary><div class="config-group-fields">
+              <p>Senderlisten und DiSEqC-Einstellungen dieses Receivers stehen allen CMS auf diesem FHEM-Server
+                zur Verfügung. Neue Versionen werden nur ausdrücklich übernommen; bestehende Widgets bleiben unverändert.</p>
+              <button type="button" ?disabled=${!this.scanReady || this.profileBusy || this.scanBusy}
+                @click=${() => this.receiverProfileAction('profiles')}>Verfügbare Profile laden</button>
+              ${this.receiverProfiles.length ? html`<label>Senderliste und Einstellungen<select
+                .value=${this.profileChoice} ?disabled=${this.profileBusy || this.scanBusy}
+                @change=${event => { this.profileChoice = event.target.value; }}>
+                ${this.receiverProfiles.map(profile => html`<option value=${profile.scanRef}>
+                  ${profile.scannedAt} – ${profile.settingsOnly ? 'Nur Einstellungen' : `${profile.tvCount} TV, ${profile.radioCount} Radio`}
+                  – Quellen ${profile.sources ?? '1,2'}
+                  – ${profile.scanRef.slice(0, 8)}</option>`)}
+              </select></label><button type="button" ?disabled=${!this.scanReady || !this.profileChoice || this.profileBusy || this.scanBusy}
+                @click=${() => this.receiverProfileAction('adopt')}>Profil ausdrücklich übernehmen</button>` : ''}
+              <button type="button" ?disabled=${!this.scanReady || !this.config.satipScan || this.profileBusy || this.scanBusy}
+                @click=${() => this.receiverProfileAction('share')}>Gespeicherte Senderliste bereitstellen</button>
+              <button type="button" ?disabled=${!this.scanReady || this.profileBusy || this.scanBusy}
+                @click=${() => this.receiverProfileAction('settings')}>Gespeicherte Receivereinstellungen bereitstellen</button>
+              <p role="status">${this.profileMessage}</p>
+            </div></details>` : ''}
           <p role="alert">${this.formError}</p>
           <div class="actions"><button class="danger" type="button" ?hidden=${this.isNew} ?disabled=${this.busy || this.scanBusy}
             @click=${() => this.deleteWidget()}>Widget löschen</button><button type="button" ?disabled=${this.busy || this.scanBusy}
             @click=${() => this.shadowRoot.querySelector('[data-dialog]').close()}>Abbrechen</button>
-            <button type="submit" ?disabled=${this.busy || this.scanBusy}>Speichern</button></div>
+            <button type="submit" ?disabled=${this.busy || this.scanBusy || this.profileBusy}>Speichern</button></div>
         </form>
       </dialog>`;
   }

@@ -22,8 +22,14 @@ Vorhandenes `satipAudio` bleibt als nachrangige Startpräferenz kompatibel;
 fehlende explizit ausgewählte PIDs werden ohne Rückfall gemeldet.
 ### Ergänzung: EPG im laufenden SAT>IP-Stream (Refs #404)
 
-Ergänzung #407: `diseqcSources` am CMS begrenzt Scanquellen (Standard `1,2`,
-explizite Liste oder `auto` für 1–4). Zwei Sekunden ohne TS überspringen nur
+Ergänzung #407, korrigiert durch #408: Scanquellen werden als `satipSources`
+im Widget gespeichert (Standard `1,2`, explizite Auswahl oder `auto` für 1–4),
+nicht als CMS-Attribut. `satipSatellites` speichert die Satellitenauswahl.
+Gemeinsame receivergebundene Profile bieten Einstellungen mit oder ohne
+Senderliste allen CMS desselben FHEM-Servers an. Neue Versionen werden
+je Widget ausdrücklich übernommen; Speichern und Veröffentlichen bleiben
+erforderlich, andere Widgets wechseln nicht automatisch.
+Zwei Sekunden ohne TS überspringen nur
 die Probe, nicht alle Referenzen dieser Quelle; Anschlussstatus bleibt unbekannt.
 NIT `0x41` ergänzt vollständige Transponderkandidaten getrennt von `0x40`.
 Nur die aktuelle, mit PAT/SDT passende NIT bestätigt den Satelliten.

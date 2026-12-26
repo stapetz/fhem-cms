@@ -220,6 +220,37 @@ test('last SAT-IP sender is saved with CSRF and a channel-list identity', async 
     {channel:'../3', scanRef:'a'.repeat(64)}), /Ungültige/);
 });
 
+test('receiver profiles are read-only offers and adoption is a CSRF-protected POST', async t => {
+  const client = new FhemClient('CMS', new URL('http://localhost:8083/fhem'));
+  client.csrfToken = 'token';
+  const profile = {scanRef:'a'.repeat(64), scannedAt:'2026-12-26T12:00:00Z',
+    tvCount:1, radioCount:0, sources:'1,3', satellites:[192, 282], settingsOnly:0};
+  let response = {status:'done', items:[profile]};
+  const requests = [];
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    requests.push({url:new URL(url), options});
+    return new Response(JSON.stringify(response));
+  });
+  assert.deepEqual((await client.satScanAction('profiles', 'sat1')).items, [profile]);
+  assert.equal(requests[0].options.method, undefined);
+  response = {status:'done', result:profile};
+  await client.satScanAction('adopt', 'sat1', undefined, undefined, undefined, {scanRef:profile.scanRef});
+  assert.equal(requests.at(-1).options.method, 'POST');
+  assert.equal(requests.at(-1).options.body.get('fwcsrf'), 'token');
+  assert.equal(requests.at(-1).options.body.get('scanRef'), profile.scanRef);
+  await assert.rejects(client.satScanAction('adopt', 'sat1', undefined, undefined, undefined,
+    {scanRef:'../bad'}), /Ungültige/);
+  response = {status:'done', items:[{...profile, sources:'1,1'}]};
+  await assert.rejects(client.satScanAction('profiles', 'sat1'), /Receiverkatalog/);
+  response = {status:'done', result:{...profile, satellites:[999]}};
+  await assert.rejects(client.satScanAction('adopt', 'sat1', undefined, undefined, undefined,
+    {scanRef:profile.scanRef}), /Receiverkonfiguration/);
+  response = {status:'done'};
+  await client.satScanAction('settings', 'sat1');
+  assert.equal(requests.at(-1).options.body.get('op'), 'settings');
+  assert.equal(requests.at(-1).options.method, 'POST');
+});
+
 test('SAT>IP playback accepts only valid indexed channel lists', async t => {
   const client = new FhemClient('CMS', new URL('http://localhost:8083/fhem'));
   const channels = [{id:'0', name:'TV', kind:'tv'}, {id:'1', name:'Radio', kind:'radio'}];

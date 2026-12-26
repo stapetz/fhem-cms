@@ -66,7 +66,7 @@ sub FHEMCMS_Initialize {
     $modHash->{SetFn} = 'FHEMCMS_Set';
     $modHash->{AttrFn} = 'FHEMCMS_Attr';
     $modHash->{FW_summaryFn} = 'FHEMCMS_Summary';
-    $modHash->{AttrList} = 'adminMenu:0,1 allowExternalLookups:0,1 diseqcSources dbLog fileLog historySource:auto,dblog,filelog ' . ($readingFnAttributes // '');
+    $modHash->{AttrList} = 'adminMenu:0,1 allowExternalLookups:0,1 dbLog fileLog historySource:auto,dblog,filelog ' . ($readingFnAttributes // '');
     $data{FWEXT}{'/fhemcms-assets'}{FUNC} = 'FHEMCMS_AssetDownload';
     $data{FWEXT}{'/fhemcms-images'}{FUNC} = 'FHEMCMS_AssetImage';
     $data{FWEXT}{'/fhemcms-admin'}{FUNC} = 'FHEMCMS_AdminEndpoint';
@@ -77,11 +77,6 @@ sub FHEMCMS_Initialize {
 
 sub FHEMCMS_Attr {
     my ($command, $name, $attribute, $value) = @_;
-    if ($command eq 'set' && $attribute eq 'diseqcSources') {
-        my (undef, $error) = FHEMCMS::SatScan::sources($value);
-        return $error if (defined($error));
-        return 'diseqcSources benoetigt einen Wert' if (!defined($value));
-    }
     return 'adminMenu erwartet 0 oder 1'
         if ($command eq 'set' && $attribute eq 'adminMenu'
             && (!defined($value) || $value !~ /\A[01]\z/));
@@ -1287,7 +1282,7 @@ sub FHEMCMS_ValidateConfig {
                 $err = $widgetExact->($widget, 'Widget',
                     $satip ? ['id', 'type', 'grid', 'sourceType', 'satipHost', 'satipName', 'satipCap']
                         : ['id', 'type', 'device', 'grid'],
-                    $satip ? ['title', 'showTitle', 'mediaMode', 'satipScan', 'satipAudio']
+                    $satip ? ['title', 'showTitle', 'mediaMode', 'satipScan', 'satipAudio', 'satipSources', 'satipSatellites']
                         : ['title', 'showTitle', 'streamMode', 'sourceType', 'mediaMode']);
                 return $err if ($err);
                 if ($satip) {
@@ -1298,6 +1293,15 @@ sub FHEMCMS_ValidateConfig {
                             || $widget->{satipName} =~ /[\x00-\x1f\x7f]/);
                     my (undef, $capError) = FHEMCMS_SatCapabilities($widget->{satipCap});
                     return $capError if (defined($capError));
+                    if (exists($widget->{satipSources})) {
+                        return 'Ungueltige SAT>IP-Quellenauswahl' if (!defined($widget->{satipSources}));
+                        my (undef, $sourceError) = FHEMCMS::SatScan::sources($widget->{satipSources});
+                        return $sourceError if (defined($sourceError));
+                    }
+                    if (exists($widget->{satipSatellites})) {
+                        my (undef, $selectionError) = FHEMCMS::SatScan::new($widget->{satipSatellites}, [1]);
+                        return $selectionError if (defined($selectionError));
+                    }
                     return 'Ungueltige SAT>IP-Suchlaufkennung' if (exists($widget->{satipScan})
                         && (!defined($widget->{satipScan}) || ref($widget->{satipScan})
                             || $widget->{satipScan} !~ /\A[0-9a-f]{64}\z/));
@@ -4694,10 +4698,14 @@ downloaded from jsDelivr after
 
 <a id="FHEMCMS"></a>
 <h3>FHEMCMS</h3>
-<p>SAT&gt;IP: <code>attr &lt;name&gt; diseqcSources 1,2</code> waehlt die
-DiSEqC-Quellen fuer neue Suchlaeufe (Standard ohne Attribut: 1,2).
-Eindeutige Listen von 1 bis 4 oder <code>auto</code> sind moeglich;
-<code>auto</code> prueft alle vier Quellen, nur fuer ausgewaehlte Satelliten.
+<p>SAT&gt;IP: DiSEqC-Quellen und Satelliten werden im Konfigurationsdialog des
+Receiverwidgets eingestellt und mit dem Widget gespeichert (Standardquellen: 1,2).
+Einzelne Quellen von 1 bis 4 oder die automatische Pruefung aller vier Quellen
+sind moeglich, nur fuer ausgewaehlte Satelliten. Kein CMS-Attribut ist erforderlich.
+Gemeinsame Receiverprofile bieten gespeicherte Einstellungen und Senderlisten
+allen CMS auf demselben FHEM-Server an. Die Uebernahme erfolgt ausdruecklich
+je Widget und wird erst durch Speichern und Veroeffentlichen angewendet;
+andere Widgets bleiben unveraendert. Reine Einstellungsprofile ersetzen keine Senderliste.
 Zwei Sekunden ohne TS-Daten beweisen keinen unbeschalteten Anschluss.
 Bestehende Senderlisten bleiben erhalten. Im Live-Player stehen Satellitenfilter
 und ein ausdruecklicher Download <code>eyetv_channels.json</code> bereit.

@@ -7,14 +7,15 @@ use MIME::Base64 qw(encode_base64 decode_base64);
 
 require './FHEM/01_FHEMCMS.pm';
 our (%defs, %attr, %FW_webArgs, @FW_httpheader, $FW_chash, $FW_wname, %FHEMCMS_SAT_SCAN_JOBS);
-my $dir = tempdir(CLEANUP => 1);
+my $root = tempdir(CLEANUP => 1);
+my $dir = "$root/cms";
+mkdir($dir) or die $!;
 my $widget = {id => 'sat1', type => 'sat-receiver', sourceType => 'satip',
-    satipHost => '192.168.1.2', satipCap => 'DVBS2-4'};
+    satipHost => '192.168.1.2', satipCap => 'DVBS2-4', satipSources => 'auto'};
 my $state = {live => {pages => [{widgets => [$widget]}]}, draft => undef};
 my @workers;
 my $allowSet = 1;
 $defs{cms} = {TYPE => 'FHEMCMS'};
-$attr{cms}{diseqcSources} = 'auto';
 $defs{WEB} = {CSRFTOKEN => 'secret'};
 $FW_wname = 'WEB';
 $FW_chash = {};
@@ -36,6 +37,24 @@ sub finish_worker {
         cms => $worker->{cms}, token => $worker->{token}, error => $error,
         channels => $channels, transponders => defined($error) ? undef : []}), ''));
 }
+
+for my $schema (5, 6, 7) {
+    my $validated = {%{$widget}, satipName => 'Test receiver', satipSources => '1,3',
+        satipSatellites => [192, 282], grid => {col => 1, row => 2, w => 8, h => 7}};
+    my $config = {schemaVersion => $schema, settings => {layoutMode => 'grid', gridColumns => 12},
+        navigation => {orientation => 'horizontal', grid => {col => 1, row => 1, w => 12, h => 1}},
+        pages => [{id => 'start', title => 'Start', widgets => [$validated]}]};
+    is(FHEMCMS_ValidateConfig($config, $schema), undef, "schema $schema persists widget sources and satellites");
+    $validated->{satipSources} = '1,1';
+    like(FHEMCMS_ValidateConfig($config, $schema), qr/doppelte/, "schema $schema rejects duplicate source");
+    $validated->{satipSources} = 'auto';
+    $validated->{satipSatellites} = [192, 192];
+    like(FHEMCMS_ValidateConfig($config, $schema), qr/Doppelte/, "schema $schema rejects duplicate satellite");
+    delete($validated->{satipSources});
+    delete($validated->{satipSatellites});
+    is(FHEMCMS_ValidateConfig($config, $schema), undef, "schema $schema keeps legacy widgets valid");
+}
+ok(!FHEMCMS_ValidName('@sat-receivers'), 'shared catalog cannot be mistaken for a CMS cleanup target');
 
 {
     no warnings qw(redefine once);
@@ -91,8 +110,70 @@ sub finish_worker {
     $response = request('GET', op => 'export');
     is($response->{channels}[0]{satellite}, '19.2E', 'download export includes satellite');
     like($response->{channels}[0]{stream_url}, qr/\?src=1&/, 'export stream URL retains correct source');
-    is(FHEMCMS_Attr('set', 'cms', 'diseqcSources', 'auto'), undef, 'FHEM attribute accepts auto');
-    like(FHEMCMS_Attr('set', 'cms', 'diseqcSources', '1,1'), qr/doppelte/, 'FHEM attribute rejects duplicates');
+    $response = request('GET', op => 'profiles');
+    is($response->{items}[0]{sources}, 'auto', 'shared profile retains widget source selection');
+    is($response->{items}[0]{scanRef}, $ref, 'scan offers its immutable version to other widgets');
+    like(FHEMCMS_SatCatalogSave($dir, $widget->{satipHost}, $ref, {%{$saved}, sources => '1'}),
+        qr/anderen Daten/, 'existing shared revision cannot be overwritten');
+    {
+        my ($catalogDir, $catalogError) = FHEMCMS_SatCatalogDir($dir, 0);
+        is($catalogError, undef, 'shared directory resolves independently of CMS name');
+        my $linkRef = 'e' x 64;
+        symlink($file, "$catalogDir/" . Digest::SHA::sha256_hex($widget->{satipHost}) . "-$linkRef.json") or die $!;
+        my (undef, $linkError) = FHEMCMS_SatCatalogRead($dir, $widget->{satipHost}, $linkRef);
+        like($linkError, qr/Symlink/, 'profile reader never follows symlink');
+        unlink("$catalogDir/" . Digest::SHA::sha256_hex($widget->{satipHost}) . "-$linkRef.json") or die $!;
+    }
+    $response = request('POST', op => 'adopt', scanRef => $ref);
+    like($response->{error}, qr/CSRF/, 'profile adoption needs CSRF');
+    $response = request('POST', op => 'adopt', scanRef => '../bad', fwcsrf => 'secret');
+    like($response->{error}, qr/Profilkennung/, 'profile identity rejects path traversal');
+    {
+        local $widget->{id} = 'sat2';
+        $response = request('POST', widget => 'sat2', op => 'adopt', scanRef => $ref, fwcsrf => 'secret');
+        is($response->{result}{sources}, 'auto', 'other widget explicitly adopts source settings with list');
+        ok(-f "$dir/sat-channels-sat2-$ref.json", 'adoption creates an immutable local senderlist');
+        is($widget->{satipScan}, $ref, 'endpoint never edits widget configuration');
+    }
+    {
+        my $otherDir = "$root/other";
+        mkdir($otherDir) or die $!;
+        $defs{other} = {TYPE => 'FHEMCMS'};
+        local *main::FHEMCMS_CreateDataDir = sub { return (undef, $otherDir); };
+        $response = request('GET', cms => 'other', op => 'profiles');
+        is($response->{items}[0]{scanRef}, $ref, 'another CMS sees receiver profiles on the same server');
+        $response = request('POST', cms => 'other', op => 'adopt', scanRef => $ref, fwcsrf => 'secret');
+        is($response->{status}, 'done', 'another CMS explicitly adopts shared profile');
+        ok(-f "$otherDir/sat-channels-sat1-$ref.json", 'another CMS owns its playback snapshot');
+        local $widget->{satipHost} = '192.168.1.3';
+        $response = request('POST', cms => 'other', op => 'adopt', scanRef => $ref, fwcsrf => 'secret');
+        ok($response->{error}, 'profile is bound to actual receiver, not just its version');
+    }
+    $response = request('POST', op => 'settings', fwcsrf => 'secret');
+    is($response->{status}, 'done', 'settings can be shared independently of channel list');
+    $response = request('GET', op => 'profiles');
+    my ($settings) = grep { $_->{settingsOnly} } @{$response->{items}};
+    ok($settings, 'catalog explicitly labels settings-only profile');
+    $response = request('POST', op => 'adopt', scanRef => $settings->{scanRef}, fwcsrf => 'secret');
+    is($response->{result}{settingsOnly}, 1, 'settings-only adoption keeps existing senderlist');
+    ok(!-e "$dir/sat-channels-sat1-$settings->{scanRef}.json", 'settings adoption creates no empty senderlist');
+    $response = request('POST', op => 'share', fwcsrf => 'secret');
+    is($response->{status}, 'done', 'existing senderlist can be explicitly shared again');
+    my $originalRef = $widget->{satipScan};
+    my $legacyPath = "$dir/sat-channels-sat1-" . ('f' x 64) . '.json';
+    my %legacy = %{$saved};
+    delete($legacy{sources});
+    is(FHEMCMS_WizardAtomicWrite($legacyPath, JSON::PP->new->utf8->canonical->encode(\%legacy)), undef,
+        'legacy-list fixture saved without source settings');
+    $widget->{satipScan} = 'f' x 64;
+    $response = request('POST', op => 'share', fwcsrf => 'secret');
+    is($response->{status}, 'done', 'legacy list shared without changing its bytes');
+    isnt($response->{result}{scanRef}, $widget->{satipScan}, 'legacy metadata receives separate immutable shared identity');
+    $widget->{satipScan} = $originalRef;
+    $allowSet = 0;
+    $response = request('POST', op => 'adopt', scanRef => $ref, fwcsrf => 'secret');
+    like($response->{error}, qr/Berechtigung/, 'shared profile adoption requires set authorization');
+    $allowSet = 1;
     $response = request('POST', op => 'remember', channel => '0', scanRef => $ref);
     like($response->{error}, qr/CSRF/, 'remembering a sender requires CSRF');
     $response = request('POST', op => 'remember', channel => '1', scanRef => $ref, fwcsrf => 'secret');

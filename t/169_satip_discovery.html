@@ -32,7 +32,8 @@ const device = {host:'192.168.178.23', port:81, friendlyName:'EyeTV Netstream',
   satipCap:'DVBS2-4', tuners:[{type:'DVBS2', count:4}]};
 const calls = [];
 const scanCalls = [];
-const scanResult = {scanRef:'a'.repeat(64), scannedAt:'2026-12-24T12:00:00Z', tvCount:2, radioCount:1};
+const scanResult = {scanRef:'a'.repeat(64), scannedAt:'2026-12-24T12:00:00Z', tvCount:2, radioCount:1,
+  sources:'auto', satellites:[192, 282], settingsOnly:0};
 const widget = document.createElement('cms-sat-receiver');
 widget.config = {id:'sat1', type:'sat-receiver', device:'Receiver',
   grid:{col:1,row:2,w:8,h:7}};
@@ -44,6 +45,8 @@ widget.services = {
   },
   satScanAction:async (op, widgetId, positions) => {
     scanCalls.push({op, widgetId, positions});
+    if (op === 'profiles') return {status:'done', items:[scanResult]};
+    if (op === 'adopt' || op === 'share') return {status:'done', result:scanResult};
     return op === 'start' ? {status:'running', job:'b'.repeat(64)}
       : scanCalls.filter(call => call.op === 'status').length === 1
       ? {status:'running', completed:18, total:211, tvCount:14, radioCount:11,
@@ -114,7 +117,7 @@ try {
   check(!root.querySelector('[name=satipAudio]'), 'Altwert erzeugt keine Konfigurationsoption');
   check(widget.collectWidget().satipAudio === 'ac3', 'Bestehende AC-3-Konfiguration bleibt kompatibel');
   check(root.textContent.includes('unterstützten Browserformaten'), 'Formateinschränkung erklärt');
-  const satelliteLabels = [...root.querySelectorAll('.satellites label')];
+  const satelliteLabels = [...root.querySelectorAll('[data-satellite-selection] label')];
   check(satelliteLabels.length === 3 && satelliteLabels[2].textContent.includes('Astra 28,2°'),
     'Astra 28,2 ist neben den bisherigen Satelliten auswählbar');
   const satelliteLabel = satelliteLabels[0];
@@ -127,6 +130,17 @@ try {
     'Checkbox und Satellitenname stehen in derselben Zeile');
   check(!satelliteLabels[1].querySelector('input').checked
     && root.textContent.includes('keine bestätigte Erkennung'), 'Hotbird ist kein bestätigter Anschluss');
+  check(widget.collectWidget().satipSources === '1,2'
+    && root.querySelectorAll('[name=satipSource]').length === 4, 'Sources are configured in widget, default one and two');
+  root.querySelector('[name=satipSourcesAuto]').click();
+  await widget.updateComplete;
+  check(widget.collectWidget().satipSources === 'auto'
+    && [...root.querySelectorAll('[name=satipSource]')].every(input => input.disabled),
+    'Automatic source selection saves in widget and disables individual choices');
+  await widget.startScan();
+  check(scanCalls.length === 0 && widget.scanMessage.includes('zuerst'),
+    'Unsaved source changes never start scan with old settings');
+  widget.config = {...widget.config, satipSources:'auto'};
   satelliteLabels[2].querySelector('input').click();
   await widget.updateComplete;
   check(widget.scanPositions.includes(282) && !widget.scanPositions.includes(130),
@@ -158,12 +172,46 @@ try {
   check(widget.collectWidget().satipScan === scanResult.scanRef, 'Ergebnisreferenz wird beim Speichern übernommen');
   check(root.textContent.includes('Bitte Widget speichern'), 'Hinweis auf Speicherung des Ergebnisses');
   check(root.textContent.includes('Ein Transponder ohne Signal'), 'Teilprobleme bleiben nach Suchlauf sichtbar');
+  const oldReference = widget.config.satipScan;
+  await widget.receiverProfileAction('profiles');
+  await widget.updateComplete;
+  check(widget.receiverProfiles.length === 1 && widget.config.satipScan === oldReference,
+    'Catalog offers receiver profiles without changing selected senderlist');
+  await widget.receiverProfileAction('adopt');
+  await widget.updateComplete;
+  check(widget.draft.satipSources === 'auto' && widget.scanPositions.includes(282)
+    && widget.config.satipScan === oldReference && widget.profileMessage.includes('veröffentlichen'),
+    'Explicit adoption transfers settings to draft and requires save/publish');
+  const profileServices = widget.services;
+  widget.services = {...profileServices, satScanAction:async () => ({status:'done',
+    result:{...scanResult, scanRef:'f'.repeat(64), sources:'1,3', satellites:[282], settingsOnly:1}})};
+  const draftReference = widget.draft.satipScan;
+  await widget.receiverProfileAction('adopt');
+  check(widget.draft.satipScan === draftReference && widget.draft.satipSources === '1,3'
+    && widget.collectWidget().satipSatellites[0] === 282,
+    'Settings-only profile retains existing list and persists selected satellites');
+  widget.services = profileServices;
   widget.scanFailure = true;
   widget.scanMessage = 'Kein Transponder konnte erfolgreich durchsucht werden';
   await widget.updateComplete;
   check(root.querySelector('.scan-progress [role=alert]').textContent.includes('Kein Transponder')
     && !root.querySelector('progress'), 'Gesamtfehler bleibt ein sichtbarer Fehler ohne laufenden Balken');
+  let finishProfiles;
+  let profileSignal;
+  widget.services = {...profileServices, satScanAction:async (op, id, positions, signal) => {
+    profileSignal = signal;
+    return new Promise(resolve => { finishProfiles = resolve; });
+  }};
+  const pendingProfiles = widget.receiverProfileAction('profiles');
+  await widget.updateComplete;
+  check(root.querySelector('[name=sourceChoice]').disabled && root.querySelector('[type=submit]').disabled,
+    'Pending profile operation prevents source switch and save');
   root.querySelector('[data-dialog]').close();
+  await until(() => profileSignal.aborted);
+  finishProfiles({status:'done',items:[]});
+  await pendingProfiles;
+  check(widget.receiverProfiles.length === 1 && !widget.profileBusy,
+    'Closing dialog aborts profile request and ignores stale response');
   const lr = document.createElement('cms-sat-receiver');
   const lrCommands = [];
   lr.config = {id:'lr', type:'sat-receiver', device:'Receiver', grid:{col:1,row:1,w:8,h:5}};

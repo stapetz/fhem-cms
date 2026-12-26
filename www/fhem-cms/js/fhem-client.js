@@ -870,12 +870,14 @@ export class FhemClient {
 
   async satScanAction(op, widgetId, positions, signal, job, selection) {
     if (this.demoMode) throw new Error('SAT>IP-Suchlauf ist in der Demo deaktiviert');
-    if (!['start', 'status', 'summary', 'channels', 'export', 'cancel', 'remember'].includes(op) || typeof widgetId !== 'string'
+    if (!['start', 'status', 'summary', 'channels', 'export', 'cancel', 'remember', 'profiles', 'share', 'adopt', 'settings'].includes(op) || typeof widgetId !== 'string'
       || !/^[A-Za-z0-9_-]{1,64}$/.test(widgetId)
       || (['status', 'cancel'].includes(op) && (typeof job !== 'string' || !/^[0-9a-f]{64}$/.test(job)))
       || (op === 'remember' && (!selection || typeof selection.channel !== 'string'
         || !/^(?:0|[1-9][0-9]{0,4})$/.test(selection.channel)
         || typeof selection.scanRef !== 'string' || !/^[0-9a-f]{64}$/.test(selection.scanRef)))
+      || (op === 'adopt' && (!selection || typeof selection.scanRef !== 'string'
+        || !/^[0-9a-f]{64}$/.test(selection.scanRef)))
       || (op === 'start' && (!Array.isArray(positions) || !positions.length || positions.length > 3
         || new Set(positions).size !== positions.length || positions.some(value => ![192, 130, 282].includes(value))))) {
       throw new Error('Ungültige SAT>IP-Suchlaufanfrage');
@@ -885,7 +887,7 @@ export class FhemClient {
     const params = new URLSearchParams({cms:this.cmsDevice, widget:widgetId, op});
     if (job !== undefined) params.set('job', job);
     let options = {credentials:'same-origin', cache:'no-store', redirect:'error', signal};
-    if (op === 'start' || op === 'cancel' || op === 'remember') {
+    if (['start', 'cancel', 'remember', 'share', 'adopt', 'settings'].includes(op)) {
       const token = await this.token();
       if (token) params.set('fwcsrf', token);
       if (op === 'start') params.set('positions', positions.join(','));
@@ -893,6 +895,7 @@ export class FhemClient {
         params.set('channel', selection.channel);
         params.set('scanRef', selection.scanRef);
       }
+      if (op === 'adopt') params.set('scanRef', selection.scanRef);
       url.searchParams.set('cms', this.cmsDevice);
       params.delete('cms');
       options = {...options, method:'POST', body:params};
@@ -904,6 +907,19 @@ export class FhemClient {
     const result = await this.parseJsonResult(await response.text(), 'Ungültige Antwort des SAT>IP-Suchlaufs');
     if (!result || typeof result !== 'object' || Array.isArray(result)) throw new Error('Ungültige Antwort des SAT>IP-Suchlaufs');
     if (result.error) throw new Error(String(result.error));
+    if (op === 'profiles' && (!Array.isArray(result.items) || result.items.length > 256
+      || result.items.some(item => !item || !/^[0-9a-f]{64}$/.test(item.scanRef)
+        || typeof item.scannedAt !== 'string' || !Number.isSafeInteger(item.tvCount) || item.tvCount < 0
+        || !Number.isSafeInteger(item.radioCount) || item.radioCount < 0
+        || (item.sources !== undefined && (typeof item.sources !== 'string'
+          || !/^(?:auto|[1-4](?:,[1-4]){0,3})$/.test(item.sources)
+          || (item.sources !== 'auto' && new Set(item.sources.split(',')).size !== item.sources.split(',').length)))
+        || !Array.isArray(item.satellites) || !item.satellites.length
+        || item.satellites.length > 3 || new Set(item.satellites).size !== item.satellites.length
+        || ![0, 1].includes(item.settingsOnly)
+        || item.satellites.some(value => ![192, 130, 282].includes(value))))) {
+      throw new Error('Ungültiger SAT>IP-Receiverkatalog');
+    }
     if (op === 'channels' && (!Array.isArray(result.channels) || result.channels.length > 10000
       || result.channels.some((channel, index) => !channel || channel.id !== String(index)
         || typeof channel.name !== 'string' || !channel.name.trim() || channel.name.length > 256
@@ -939,6 +955,17 @@ export class FhemClient {
       || !Number.isSafeInteger(result.result.tvCount) || result.result.tvCount < 0
       || !Number.isSafeInteger(result.result.radioCount) || result.result.radioCount < 0)) {
       throw new Error('Ungültiges Ergebnis des SAT>IP-Suchlaufs');
+    }
+    if (op === 'adopt' && (!result.result || ![0, 1].includes(result.result.settingsOnly)
+      || typeof result.result.sources !== 'string'
+      || !/^(?:auto|[1-4](?:,[1-4]){0,3})$/.test(result.result.sources)
+      || (result.result.sources !== 'auto'
+        && new Set(result.result.sources.split(',')).size !== result.result.sources.split(',').length)
+      || !Array.isArray(result.result.satellites) || !result.result.satellites.length
+      || result.result.satellites.length > 3
+      || new Set(result.result.satellites).size !== result.result.satellites.length
+      || result.result.satellites.some(value => ![192, 130, 282].includes(value)))) {
+      throw new Error('Ungültige übernommene SAT>IP-Receiverkonfiguration');
     }
     return result;
   }

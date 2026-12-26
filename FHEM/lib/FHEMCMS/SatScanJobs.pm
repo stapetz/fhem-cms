@@ -20,14 +20,14 @@ our $FHEMCMS_SAT_SCAN_SEQUENCE;
 $FHEMCMS_SAT_SCAN_SEQUENCE //= 0;
 
 sub FHEMCMS_SatScanStart {
-    my ($cms, $widget, $host, $positions, $persist) = @_;
+    my ($cms, $widget, $host, $positions, $persist, $sourceValue) = @_;
     return 'Ungueltiges CMS-Device' if (!FHEMCMS_ValidName($cms)
         || ref($defs{$cms}) ne 'HASH' || ($defs{$cms}{TYPE} // '') ne 'FHEMCMS');
     return 'Ungueltige Widget-ID' if (!defined($widget) || ref($widget)
         || $widget !~ /\A[A-Za-z0-9_-]{1,64}\z/);
     return 'Ungueltige private SAT>IP-Adresse' if (!FHEMCMS_NetworkProbePrivateIp($host));
     return 'Asynchroner SAT>IP-Suchlauf ist nicht verfuegbar' if (!defined(&BlockingCall));
-    my ($sources, $sourceError) = FHEMCMS::SatScan::sources($attr{$cms}{diseqcSources});
+    my ($sources, $sourceError) = FHEMCMS::SatScan::sources($sourceValue);
     return $sourceError if (defined($sourceError));
     my ($scan, $error) = FHEMCMS::SatScan::new($positions, $sources);
     return $error if (defined($error));
@@ -51,7 +51,8 @@ sub FHEMCMS_SatScanStart {
     binmode($cancelHandle, ':raw');
     my $job = {cms => $cms, widget => $widget, host => $host, token => $token,
         status => 'running', started => Time::HiRes::time(), scan => $scan,
-        cancelHandle => $cancelHandle, cancelPath => $cancelPath, persist => $persist};
+        cancelHandle => $cancelHandle, cancelPath => $cancelPath, persist => $persist,
+        sources => $sourceValue // '1,2'};
     $FHEMCMS_SAT_SCAN_JOBS{$cms} = $job;
     FHEMCMS_SatScanNext($job);
     return ($job->{status} eq 'error' ? $job->{error} : undef);
@@ -83,6 +84,7 @@ sub FHEMCMS_SatScanSave {
     } sort keys %{$job->{scan}{channels}};
     my $result = {scannedAt => POSIX::strftime('%Y-%m-%dT%H:%M:%SZ', gmtime()),
         source => {type => 'satip', host => $job->{host}},
+        sources => $job->{sources},
         satellites => [sort { $a <=> $b } keys %{$job->{scan}{positions}}],
         tvCount => scalar(grep { $_->{kind} eq 'tv' } @channels),
         radioCount => scalar(grep { $_->{kind} eq 'radio' } @channels),
@@ -92,6 +94,8 @@ sub FHEMCMS_SatScanSave {
     my $path = File::Spec->catfile($dir, "sat-channels-$job->{widget}-$job->{token}.json");
     return 'SAT>IP-Senderliste existiert bereits' if (-e $path || -l $path);
     $error = FHEMCMS_WizardAtomicWrite($path, $json);
+    return $error if (defined($error));
+    $error = FHEMCMS_SatCatalogSave($dir, $job->{host}, $job->{token}, $result);
     return $error if (defined($error));
     $job->{result} = {map { $_ => $result->{$_} } qw(scannedAt tvCount radioCount)};
     $job->{result}{scanRef} = $job->{token};
@@ -103,6 +107,104 @@ sub FHEMCMS_SatScanSavedSummary {
     my ($data, $error) = FHEMCMS_SatScanReadSaved($dir, $widget);
     return (undef, $error) if (defined($error) || !defined($data));
     return ({scanRef => $widget->{satipScan}, map { $_ => $data->{$_} } qw(scannedAt tvCount radioCount)}, undef);
+}
+
+sub FHEMCMS_SatCatalogDir {
+    my ($cmsDir, $create) = @_;
+    # The shared namespace must not be mistaken for a CMS device by cleanup.
+    my $dir = File::Spec->catdir(File::Basename::dirname($cmsDir), '@sat-receivers');
+    return (undef, 'SAT>IP-Katalog darf kein Symlink sein') if (-l $dir);
+    if ($create && !-d $dir) {
+        return (undef, "SAT>IP-Katalog konnte nicht angelegt werden: $!") if (!mkdir($dir, 0750));
+    }
+    return ($dir, undef);
+}
+
+sub FHEMCMS_SatCatalogSave {
+    my ($cmsDir, $host, $ref, $data) = @_;
+    my ($dir, $error) = FHEMCMS_SatCatalogDir($cmsDir, 1);
+    return $error if (defined($error));
+    my $path = File::Spec->catfile($dir, sha256_hex($host) . "-$ref.json");
+    return 'SAT>IP-Profil darf kein Symlink sein' if (-l $path);
+    my $json = JSON::PP->new->utf8->canonical->encode($data);
+    return 'SAT>IP-Profil ist zu gross' if (length($json) > 1048576);
+    if (-e $path) {
+        my ($old, $readError) = FHEMCMS_ReadFile($path);
+        return $readError if (defined($readError));
+        return $old eq $json ? undef : 'SAT>IP-Profilversion existiert mit anderen Daten';
+    }
+    opendir(my $handle, $dir) or return "SAT>IP-Katalog konnte nicht gelesen werden: $!";
+    my $prefix = sha256_hex($host);
+    my @existing = grep { /\A\Q$prefix\E-[0-9a-f]{64}\.json\z/ } readdir($handle);
+    closedir($handle) or return "SAT>IP-Katalog konnte nicht geschlossen werden: $!";
+    return 'Zu viele SAT>IP-Profilversionen' if (@existing >= 256);
+    return FHEMCMS_WizardAtomicWrite($path, $json);
+}
+
+sub FHEMCMS_SatCatalogRead {
+    my ($cmsDir, $host, $ref) = @_;
+    return (undef, 'Ungueltige SAT>IP-Profilkennung') if (!defined($ref) || ref($ref)
+        || $ref !~ /\A[0-9a-f]{64}\z/);
+    my ($dir, $error) = FHEMCMS_SatCatalogDir($cmsDir, 0);
+    return (undef, $error) if (defined($error));
+    my $path = File::Spec->catfile($dir, sha256_hex($host) . "-$ref.json");
+    return (undef, 'SAT>IP-Profil darf kein Symlink sein') if (-l $path);
+    my ($text, $readError) = FHEMCMS_ReadFile($path);
+    return (undef, $readError) if (defined($readError));
+    return (undef, 'SAT>IP-Profil ist zu gross') if (length($text) > 1048576);
+    my $data = eval { JSON::PP->new->utf8->decode($text) };
+    return (undef, 'Ungueltiges SAT>IP-Profil') if ($@ || ref($data) ne 'HASH'
+        || ref($data->{source}) ne 'HASH' || ($data->{source}{host} // '') ne $host
+        || ($data->{source}{type} // '') ne 'satip' || ref($data->{channels}) ne 'ARRAY'
+        || @{$data->{channels}} > 10000 || ref($data->{satellites}) ne 'ARRAY'
+        || !@{$data->{satellites}} || @{$data->{satellites}} > 3
+        || grep { !defined($_) || ref($_) || $_ !~ /\A(?:192|130|282)\z/ } @{$data->{satellites}});
+    my (undef, $sourceError) = FHEMCMS::SatScan::sources($data->{sources});
+    return (undef, $sourceError) if (defined($sourceError));
+    my (undef, $selectionError) = FHEMCMS::SatScan::new($data->{satellites}, [1]);
+    return (undef, $selectionError) if (defined($selectionError));
+    return (undef, 'Ungueltiger SAT>IP-Profiltyp') if (exists($data->{settingsOnly})
+        && (!defined($data->{settingsOnly}) || ref($data->{settingsOnly})
+            || $data->{settingsOnly} !~ /\A[01]\z/
+            || $data->{settingsOnly} && (@{$data->{channels}} || $data->{tvCount} || $data->{radioCount})));
+    return (undef, 'Ungueltige SAT>IP-Profilzusammenfassung')
+        if (!defined($data->{scannedAt}) || ref($data->{scannedAt})
+            || $data->{scannedAt} !~ /\A[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z\z/
+            || grep { !defined($data->{$_}) || ref($data->{$_}) || $data->{$_} !~ /\A[0-9]{1,6}\z/ }
+                qw(tvCount radioCount));
+    for my $channel (@{$data->{channels}}) {
+        return (undef, 'Ungueltiger Sender im SAT>IP-Profil') if (ref($channel) ne 'HASH'
+            || !defined($channel->{name}) || ref($channel->{name}) || $channel->{name} !~ /\S/
+            || length($channel->{name}) > 256 || $channel->{name} =~ /[\x00-\x1f\x7f]/
+            || !defined($channel->{kind}) || ref($channel->{kind}) || $channel->{kind} !~ /\A(?:tv|radio)\z/
+            || !defined($channel->{position}) || ref($channel->{position})
+            || $channel->{position} !~ /\A(?:192|130|282)\z/
+            || !FHEMCMS_SatIPHttpSource($host, $channel, 0));
+    }
+    return (undef, 'SAT>IP-Profilzaehler passen nicht zur Senderliste')
+        if ($data->{tvCount} != grep({ $_->{kind} eq 'tv' } @{$data->{channels}})
+            || $data->{radioCount} != grep({ $_->{kind} eq 'radio' } @{$data->{channels}}));
+    return ($data, undef);
+}
+
+sub FHEMCMS_SatCatalogList {
+    my ($cmsDir, $host) = @_;
+    my ($dir, $error) = FHEMCMS_SatCatalogDir($cmsDir, 0);
+    return (undef, $error) if (defined($error));
+    return ([], undef) if (!-e $dir);
+    opendir(my $handle, $dir) or return (undef, "SAT>IP-Katalog konnte nicht gelesen werden: $!");
+    my $prefix = sha256_hex($host);
+    my @refs = sort map { /\A\Q$prefix\E-([0-9a-f]{64})\.json\z/ ? $1 : () } readdir($handle);
+    closedir($handle) or return (undef, "SAT>IP-Katalog konnte nicht geschlossen werden: $!");
+    return (undef, 'Zu viele SAT>IP-Profilversionen') if (@refs > 256);
+    my @items;
+    for my $ref (@refs) {
+        my ($data, $readError) = FHEMCMS_SatCatalogRead($cmsDir, $host, $ref);
+        return (undef, $readError) if (defined($readError));
+        push(@items, {scanRef => $ref, (map { $_ => $data->{$_} }
+            qw(scannedAt tvCount radioCount sources satellites)), settingsOnly => $data->{settingsOnly} ? 1 : 0});
+    }
+    return ([sort { $b->{scannedAt} cmp $a->{scannedAt} || $a->{scanRef} cmp $b->{scanRef} } @items], undef);
 }
 
 sub FHEMCMS_SatScanReadSaved {
@@ -213,12 +315,65 @@ sub FHEMCMS_SatScanEndpoint {
         }
         elsif (defined($error)) {
             $result = {error => $error};
-        } elsif ($method eq 'POST' && defined($op) && ($op eq 'start' || $op eq 'cancel' || $op eq 'remember')) {
+        } elsif ($method eq 'GET' && defined($op) && $op eq 'profiles') {
+            my ($items, $readError) = FHEMCMS_SatCatalogList($dir, $widget->{satipHost});
+            $result = defined($readError) ? {error => $readError} : {status => 'done', items => $items};
+        } elsif ($method eq 'POST' && defined($op)
+            && $op =~ /\A(?:start|cancel|remember|share|adopt|settings)\z/) {
             my $expected = $defs{$FW_wname}{CSRFTOKEN};
             my $disabled = ($attr{$FW_wname}{csrfToken} // '') eq 'none';
             if (!Authorized($FW_chash, 'cmd', 'set') || (!$disabled
                 && (!defined($expected) || $expected eq '' || ($FW_webArgs{fwcsrf} // '') ne $expected))) {
                 $result = {error => 'POST mit gueltigem FHEMWEB-CSRF-Token und set-Berechtigung erforderlich'};
+            } elsif ($op eq 'settings') {
+                my $sources = $widget->{satipSources} // '1,2';
+                my $satellites = $widget->{satipSatellites} // [192];
+                my (undef, $sourceError) = FHEMCMS::SatScan::sources($sources);
+                my (undef, $selectionError) = FHEMCMS::SatScan::new($satellites, [1]);
+                $error = $sourceError // $selectionError;
+                if (!defined($error)) {
+                    my $data = {source => {type => 'satip', host => $widget->{satipHost}},
+                        scannedAt => POSIX::strftime('%Y-%m-%dT%H:%M:%SZ', gmtime()),
+                        sources => $sources, satellites => $satellites,
+                        settingsOnly => 1, tvCount => 0, radioCount => 0, channels => []};
+                    my $ref = sha256_hex(JSON::PP->new->utf8->canonical->encode($data));
+                    $error = FHEMCMS_SatCatalogSave($dir, $widget->{satipHost}, $ref, $data);
+                }
+                $result = defined($error) ? {error => $error} : {status => 'done'};
+            } elsif ($op eq 'share' || $op eq 'adopt') {
+                my $ref = $op eq 'share' ? $widget->{satipScan} : $FW_webArgs{scanRef};
+                my ($data, $readError) = $op eq 'share'
+                    ? FHEMCMS_SatScanReadSaved($dir, $widget)
+                    : FHEMCMS_SatCatalogRead($dir, $widget->{satipHost}, $ref);
+                $error = $readError // (!$data ? 'Keine Senderliste gespeichert' : undef);
+                if (!defined($error)) {
+                    if ($op eq 'share') {
+                        if (!defined($data->{sources})) {
+                            my %sources = map { $_->{src} => 1 } @{$data->{channels}};
+                            $data->{sources} = $widget->{satipSources} // (join(',', sort keys %sources) || '1,2');
+                            my (undef, $sourceError) = FHEMCMS::SatScan::sources($data->{sources});
+                            $error = $sourceError;
+                            $ref = sha256_hex(JSON::PP->new->utf8->canonical->encode($data));
+                        }
+                        $error //= FHEMCMS_SatCatalogSave($dir, $widget->{satipHost}, $ref, $data);
+                    } elsif (!$data->{settingsOnly}) {
+                        my $path = File::Spec->catfile($dir, "sat-channels-$widgetId-$ref.json");
+                        $error = -l $path ? 'SAT>IP-Senderliste darf kein Symlink sein' : undef;
+                        if (!defined($error)) {
+                            my $json = JSON::PP->new->utf8->canonical->encode($data);
+                            if (-e $path) {
+                                my ($old, $oldError) = FHEMCMS_ReadFile($path);
+                                $error = $oldError // ($old eq $json ? undef : 'Senderlistenversion existiert mit anderen Daten');
+                            } else {
+                                $error = FHEMCMS_WizardAtomicWrite($path, $json);
+                            }
+                        }
+                    }
+                }
+                $result = defined($error) ? {error => $error} : {status => 'done',
+                    result => {scanRef => $ref, (map { $_ => $data->{$_} }
+                        qw(scannedAt tvCount radioCount sources satellites)),
+                        settingsOnly => $data->{settingsOnly} ? 1 : 0}};
             } elsif ($op eq 'remember') {
                 my ($live, $channels, $readError) = FHEMCMS_SatLiveChannels($cms, $widgetId);
                 my $channel = $FW_webArgs{channel};
@@ -242,7 +397,8 @@ sub FHEMCMS_SatScanEndpoint {
                 my (undef, $capError) = FHEMCMS_SatCapabilities($widget->{satipCap});
                 $error = defined($capError) ? $capError : $widget->{satipCap} !~ /(?:^|,)\s*DVBS2?-[1-9]/
                     ? 'Nur DVB-S/S2-Suchlaeufe werden unterstuetzt'
-                    : FHEMCMS_SatScanStart($cms, $widgetId, $widget->{satipHost}, \@positions, 1);
+                    : FHEMCMS_SatScanStart($cms, $widgetId, $widget->{satipHost}, \@positions, 1,
+                        $widget->{satipSources});
                 $result = defined($error) ? {error => $error}
                     : {status => 'running', job => $FHEMCMS_SAT_SCAN_JOBS{$cms}{token}};
             } else {
