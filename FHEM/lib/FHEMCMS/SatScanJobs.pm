@@ -27,7 +27,9 @@ sub FHEMCMS_SatScanStart {
         || $widget !~ /\A[A-Za-z0-9_-]{1,64}\z/);
     return 'Ungueltige private SAT>IP-Adresse' if (!FHEMCMS_NetworkProbePrivateIp($host));
     return 'Asynchroner SAT>IP-Suchlauf ist nicht verfuegbar' if (!defined(&BlockingCall));
-    my ($scan, $error) = FHEMCMS::SatScan::new($positions);
+    my ($sources, $sourceError) = FHEMCMS::SatScan::sources($attr{$cms}{diseqcSources});
+    return $sourceError if (defined($sourceError));
+    my ($scan, $error) = FHEMCMS::SatScan::new($positions, $sources);
     return $error if (defined($error));
     for my $name (keys %FHEMCMS_SAT_SCAN_JOBS) {
         my $existing = $FHEMCMS_SAT_SCAN_JOBS{$name};
@@ -76,7 +78,9 @@ sub FHEMCMS_SatScanSave {
     my ($widget, $dir, $error) = FHEMCMS_SatScanWidget($job->{cms}, $job->{widget});
     return $error if (defined($error));
     return 'Receiver wurde waehrend des Suchlaufs geaendert' if ($widget->{satipHost} ne $job->{host});
-    my @channels = map { $job->{scan}{channels}{$_} } sort keys %{$job->{scan}{channels}};
+    my @channels = map { my $channel = $job->{scan}{channels}{$_};
+        +{%{$channel}, satellite => sprintf('%.1fE', $channel->{position} / 10)}
+    } sort keys %{$job->{scan}{channels}};
     my $result = {scannedAt => POSIX::strftime('%Y-%m-%dT%H:%M:%SZ', gmtime()),
         source => {type => 'satip', host => $job->{host}},
         satellites => [sort { $a <=> $b } keys %{$job->{scan}{positions}}],
@@ -138,7 +142,7 @@ sub FHEMCMS_SatLiveChannels {
     return (undef, undef, 'Veroeffentlichtes SAT>IP-Widget fehlt') if (@widgets != 1);
     my ($data, $readError) = FHEMCMS_SatScanReadSaved($dir, $widgets[0]);
     return (undef, undef, $readError // 'Keine Senderliste veroeffentlicht') if (!$data);
-    return ($widgets[0], $data->{channels}, undef);
+    return ($widgets[0], $data->{channels}, undef, $dir);
 }
 
 sub FHEMCMS_SatScanEndpoint {
@@ -153,8 +157,8 @@ sub FHEMCMS_SatScanEndpoint {
         $result = {error => 'Zugriff verweigert oder ungueltiger SAT>IP-Pfad'};
     } else {
         my ($widget, $dir, $error) = FHEMCMS_SatScanWidget($cms, $widgetId);
-        if ($method eq 'GET' && defined($op) && $op eq 'channels') {
-            my ($live, $channels, $channelError) = FHEMCMS_SatLiveChannels($cms, $widgetId);
+        if ($method eq 'GET' && defined($op) && ($op eq 'channels' || $op eq 'export')) {
+            my ($live, $channels, $channelError, $liveDir) = FHEMCMS_SatLiveChannels($cms, $widgetId);
             my @list;
             my $lastChannel;
             if (!defined($channelError)) {
@@ -168,10 +172,27 @@ sub FHEMCMS_SatScanEndpoint {
                         $channelError = 'Ungueltiger Sender in SAT>IP-Senderliste';
                         last;
                     }
-                    push(@list, {id => "$i", name => $channel->{name}, kind => $channel->{kind}});
+                    my $satellite = defined($channel->{position}) && !ref($channel->{position})
+                        && $channel->{position} =~ /\A(?:192|130|282)\z/
+                        ? sprintf('%.1fE', $channel->{position} / 10) : undef;
+                    if (defined($satellite) && (!defined($channel->{src}) || ref($channel->{src})
+                        || $channel->{src} !~ /\A[1-4]\z/)) {
+                        $channelError = 'Ungueltige DiSEqC-Quelle in Senderliste'; last;
+                    }
+                    if ($op eq 'export') {
+                        my $source = FHEMCMS_SatIPHttpSource($live->{satipHost}, $channel, 0);
+                        if (!$source || !defined($satellite)) {
+                            $channelError = 'Ungueltige SAT>IP-Exportdaten'; last;
+                        }
+                        push(@list, {%{$channel}, satellite => $satellite,
+                            stream_url => "http://$source->{host}:$source->{port}/$source->{reference}"});
+                    } else {
+                        push(@list, {id => "$i", name => $channel->{name}, kind => $channel->{kind},
+                            (defined($satellite) ? (satellite => $satellite, src => 0 + $channel->{src}) : ())});
+                    }
                 }
-                my $path = File::Spec->catfile($dir, "sat-last-channel-$widgetId.json");
-                if (!defined($channelError) && (-e $path || -l $path)) {
+                my $path = File::Spec->catfile($liveDir, "sat-last-channel-$widgetId.json");
+                if ($op eq 'channels' && !defined($channelError) && (-e $path || -l $path)) {
                     my ($text, $readError) = -l $path ? (undef, 'Letzter SAT>IP-Sender darf kein Symlink sein')
                         : FHEMCMS_ReadFile($path);
                     my $saved = !defined($readError) ? eval { JSON::PP->new->utf8->decode($text) } : undef;
@@ -304,6 +325,12 @@ sub FHEMCMS_SatScanNext {
             return if (!$current || $current != $job || ($current->{token} // '') ne $request->{token});
             delete($job->{http});
             if (defined($error) && ($job->{status} // '') eq 'running') {
+                if ($error eq 'Keine gueltigen TS-Pakete innerhalb von 2 Sekunden') {
+                    Log3($job->{cms}, 3, "FHEMCMS: SAT>IP-Probe: $error; Anschlussstatus unbekannt");
+                    FHEMCMS_SatScanDone(encode_base64(JSON::PP->new->utf8->encode({
+                        cms => $request->{cms}, token => $request->{token}, error => $error}), ''));
+                    return;
+                }
                 Log3($job->{cms}, 3, "FHEMCMS: SAT>IP-HTTP-Suchlauf fehlgeschlagen ($error), versuche RTSP");
                 FHEMCMS_SatScanStartWorker($job, $request);
                 return;

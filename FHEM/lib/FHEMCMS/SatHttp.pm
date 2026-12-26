@@ -54,7 +54,7 @@ sub FHEMCMS_SatHttpOpen {
     $request->{aligned} = 0;
     $request->{directWriteFn} = \&FHEMCMS_SatHttpWrite;
     $selectlist{$request} = $request;
-    InternalTimer(Time::HiRes::time() + ($request->{phase} ? 15 : 3),
+    InternalTimer(Time::HiRes::time() + ($request->{phase} ? 15 : 2),
         'FHEMCMS_SatHttpTimeout', $request, 0);
     return undef;
 }
@@ -129,6 +129,10 @@ sub FHEMCMS_SatHttpRead {
                 && substr($request->{body}, 188, 1) eq "\x47"
                 && substr($request->{body}, 376, 1) eq "\x47") {
                 $request->{aligned} = 1;
+                if (!$request->{phase}) {
+                    RemoveInternalTimer($request, 'FHEMCMS_SatHttpTimeout');
+                    InternalTimer(Time::HiRes::time() + 3, 'FHEMCMS_SatHttpTimeout', $request, 0);
+                }
                 last;
             }
             substr($request->{body}, 0, 1, '');
@@ -158,6 +162,8 @@ sub FHEMCMS_SatHttpRead {
 
 sub FHEMCMS_SatHttpTimeout {
     my ($request) = @_;
+    return FHEMCMS_SatHttpFinish($request, 'Keine gueltigen TS-Pakete innerhalb von 2 Sekunden')
+        if (!$request->{phase} && !$request->{aligned});
     FHEMCMS_SatHttpPhaseDone($request);
     return;
 }
@@ -183,8 +189,7 @@ sub FHEMCMS_SatHttpPhaseDone {
     my ($channels, $error) = FHEMCMS::SatPsi::channels(
         $request->{psi}, $request->{transponder}{position});
     return FHEMCMS_SatHttpFinish($request, $error) if (defined($error));
-    my $transponders = [map { @{$_->{transponders}} }
-        values %{$request->{psi}{nit}{sections}}];
+    my $transponders = FHEMCMS::SatPsi::transponders($request->{psi});
     FHEMCMS_SatHttpFinish($request, undef, $channels, $transponders);
     return;
 }

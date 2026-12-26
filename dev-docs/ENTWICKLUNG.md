@@ -6,6 +6,44 @@ Die bekannten, nach Abhängigkeiten geordneten Umsetzungsstories stehen in der [
 Die Bestandsaufnahme und Gruppierung der Widget-Konfigurationsdialoge steht in
 [WIDGET_DIALOGS.md](./WIDGET_DIALOGS.md) (Refs #165).
 
+## DiSEqC, NIT und Satellitenexport (26.12.2026, Refs #407)
+
+`attr <CMS> diseqcSources 1,2` ist der neue Standard ohne gesetztes Attribut.
+Eindeutige explizite Quellenlisten (beispielsweise `1,3` oder `1,2,3,4`) und
+`auto` sind möglich; `auto` prüft Quellen 1 bis 4, nicht alle Satelliten.
+Nur im Widget ausgewählte Satelliten werden geprüft. Am bestehenden Multischalter
+wurde 19,2° auf Quellen 1 und 3 gefunden; für dessen vollständige Prüfung muss
+Stefan nach dem Update `attr CMS_Wizard_Test diseqcSources auto` setzen.
+Das Attribut wird nicht automatisch am Server geändert. Ein laufender Scan
+behält die beim Start gewählten Quellen.
+
+Die erste HTTP-Phase fordert `pids=0,16,17` an. Innerhalb von zwei Sekunden
+müssen synchronisierte TS-Pakete eintreffen; danach erhält die Tabellenphase
+ihre normale Sammelzeit. Ohne TS wird nur diese Probe übersprungen, ausdrücklich
+mit unbekanntem Anschlussstatus. Weitere Starttransponder werden versucht;
+kein RTSP-Rückfall verlängert diese No-TS-Probe. Ein Syncbyte beweist keinen
+Satelliten. Zuordnung bleibt an PAT/SDT und aktuelle NIT `0x40` gebunden.
+Vollständige NIT-other-Netzwerke (`0x41`, maximal 16) liefern weitere
+Transponderkandidaten, ersetzen aber niemals die aktuelle NIT oder deren
+Empfangsbestätigung. Unvollständige Tabellen werden nicht als vollständige
+Transponderliste ausgegeben. Nur passende ausgewählte Ostpositionen werden
+auf der bestätigten Quelle weiterverfolgt.
+
+Neue Senderdateien enthalten zusätzlich `satellite` (`19.2E`, `28.2E` usw.)
+und die vorhandene `src`. Alte Dateien bleiben lesbar; das Frontend erhält
+die Satellitenbezeichnung aus der gespeicherten bestätigten Position.
+Der Player bietet einen Satellitenfilter ohne Umschaltbefehl.
+`Senderliste herunterladen` lädt ausdrücklich `eyetv_channels.json` je
+veröffentlichtem Widget über den autorisierten Exportpfad herunter. Die
+Exportfelder enthalten die Tuningdaten und die private Receiver-HTTP-
+`stream_url` mit korrekter Quelle. Diese URL ist kein browserkompatibler
+CMS-Proxy; für die Widgetwiedergabe bleibt der Same-Origin-Proxy maßgeblich.
+Es gibt keine globale, automatisch überschriebene Exportdatei.
+
+Externer `satellites.xml`-Fallback ist nach Stefans Entscheidung ein separater
+Schritt. URL, Berechtigungen, Größenlimit und Importvertrag bleiben offen.
+Reale DiSEqC-/Astra-28,2-Abnahme bleibt ausstehend.
+
 ## Astra-28,2-Suchlauf (26.12.2026, Refs #405)
 
 Geräteabnahme zu #405: Die veröffentlichte Senderliste enthält Position und

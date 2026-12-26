@@ -14,6 +14,7 @@ my $state = {live => {pages => [{widgets => [$widget]}]}, draft => undef};
 my @workers;
 my $allowSet = 1;
 $defs{cms} = {TYPE => 'FHEMCMS'};
+$attr{cms}{diseqcSources} = 'auto';
 $defs{WEB} = {CSRFTOKEN => 'secret'};
 $FW_wname = 'WEB';
 $FW_chash = {};
@@ -78,13 +79,20 @@ sub finish_worker {
     close($input);
     is($saved->{channels}[0]{name}, 'Test', 'persists scanned channel');
     is($saved->{source}{host}, '192.168.1.2', 'binds result to saved source');
+    is($saved->{channels}[0]{satellite}, '19.2E', 'persisted sender has readable confirmed satellite');
+    is($saved->{channels}[0]{src}, 1, 'persisted sender keeps DiSEqC source');
     ok(!exists($widget->{satipScan}), 'scan does not change published configuration');
     $response = request('GET', op => 'channels');
     like($response->{error}, qr/Keine Senderliste/, 'unpublished list is unavailable for playback');
     $widget->{satipScan} = $ref;
     $response = request('GET', op => 'channels');
-    is_deeply($response->{channels}, [{id => '0', name => 'Test', kind => 'tv'}],
+    is_deeply($response->{channels}, [{id => '0', name => 'Test', kind => 'tv', src => 1, satellite => '19.2E'}],
         'published channel list exposes only safe selection fields');
+    $response = request('GET', op => 'export');
+    is($response->{channels}[0]{satellite}, '19.2E', 'download export includes satellite');
+    like($response->{channels}[0]{stream_url}, qr/\?src=1&/, 'export stream URL retains correct source');
+    is(FHEMCMS_Attr('set', 'cms', 'diseqcSources', 'auto'), undef, 'FHEM attribute accepts auto');
+    like(FHEMCMS_Attr('set', 'cms', 'diseqcSources', '1,1'), qr/doppelte/, 'FHEM attribute rejects duplicates');
     $response = request('POST', op => 'remember', channel => '0', scanRef => $ref);
     like($response->{error}, qr/CSRF/, 'remembering a sender requires CSRF');
     $response = request('POST', op => 'remember', channel => '1', scanRef => $ref, fwcsrf => 'secret');
@@ -95,7 +103,7 @@ sub finish_worker {
     is($response->{status}, 'done', 'persists last played sender centrally');
     $response = request('GET', op => 'channels');
     is($response->{lastChannel}, '0', 'new browser receives remembered sender');
-    is_deeply($response->{channels}, [{id => '0', name => 'Test', kind => 'tv'}],
+    is_deeply($response->{channels}, [{id => '0', name => 'Test', kind => 'tv', src => 1, satellite => '19.2E'}],
         'remembering preserves published sender list');
     delete($widget->{satipScan});
     delete($FHEMCMS_SAT_SCAN_JOBS{cms});

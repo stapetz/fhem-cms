@@ -344,7 +344,7 @@ sub nit {
     my ($section, $error) = section($bytes);
     return (undef, $error) if (defined($error));
     my $body = $section->{body};
-    return (undef, 'Keine gueltige NIT-Sektion') if ($section->{table} != 0x40 || length($body) < 4);
+    return (undef, 'Keine gueltige NIT-Sektion') if (($section->{table} != 0x40 && $section->{table} != 0x41) || length($body) < 4);
     my $networkLength = unpack('n', substr($body, 0, 2)) & 0x0fff;
     return (undef, 'Ungueltige NIT-Netzwerkdeskriptoren') if (length($body) < $networkLength + 4);
     my (undef, $networkError) = descriptors(substr($body, 2, $networkLength));
@@ -392,8 +392,8 @@ sub collect {
     } elsif ($pid == 17 && $table == 0x42) {
         $kind = 'sdt';
         ($data, $error) = sdt($bytes);
-    } elsif ($pid == 16 && $table == 0x40) {
-        $kind = 'nit';
+    } elsif ($pid == 16 && ($table == 0x40 || $table == 0x41)) {
+        $kind = $table == 0x40 ? 'nit' : 'nitOther';
         ($data, $error) = nit($bytes);
     } elsif ($table == 2 && $state->{pids}{$pid}) {
         ($data, $error) = pmt($bytes);
@@ -406,10 +406,13 @@ sub collect {
     }
     return $error if (defined($error));
     return 'Ungueltige Sektionsnummer' if ($data->{number} > $data->{last});
-    my $current = $state->{$kind};
+    my $container = $kind eq 'nitOther' ? ($state->{nitOther} //= {}) : $state;
+    my $key = $kind eq 'nitOther' ? $section->{extension} : $kind;
+    return 'Zu viele fremde NIT-Netzwerke' if ($kind eq 'nitOther' && !exists($container->{$key}) && keys(%{$container}) >= 16);
+    my $current = $container->{$key};
     if (!$current || $current->{version} != $data->{version}
         || $current->{extension} != $section->{extension} || $current->{last} != $data->{last}) {
-        $current = $state->{$kind} = {version => $data->{version}, extension => $section->{extension},
+        $current = $container->{$key} = {version => $data->{version}, extension => $section->{extension},
             last => $data->{last}, sections => {}};
         if ($kind eq 'pat') {
             $state->{pids} = {};
@@ -426,6 +429,13 @@ sub collect {
         }
     }
     return undef;
+}
+
+sub transponders {
+    my ($state) = @_;
+    my @tables = ($state->{nit}, values %{$state->{nitOther} || {}});
+    return [map { map { @{$_->{transponders}} } values %{$_->{sections}} }
+        grep { $_ && scalar(keys %{$_->{sections}}) == $_->{last} + 1 } @tables];
 }
 
 sub channels {

@@ -98,6 +98,13 @@ my $otherTransport = pack('nnn', 124, 1, 0xf000 | length($outOfRange)) . $outOfR
     pack('nn', 0xf000, 0xf000 | (length($transport) + length($otherTransport))) . $transport . $otherTransport));
 is($error, undef, 'ignores unsupported tuning ranges without discarding valid NIT');
 is(scalar(@{$result->{transponders}}), 1, 'queues only tunable transponders');
+my $astra28Descriptor = pack('CC', 0x43, 11) . pack('H*', '0107730002828102200004');
+my $astra28Transport = pack('nnn', 999, 2, 0xf000 | length($astra28Descriptor)) . $astra28Descriptor;
+($result, $error) = FHEMCMS::SatPsi::nit(section(0x41, 2,
+    pack('nn', 0xf000, 0xf000 | length($astra28Transport)) . $astra28Transport));
+is_deeply($result->{transponders}[0], {freq => 10773, sr => 22000, pol => 'h',
+    msys => 'dvbs', mtype => 'qpsk', position => 282, east => 1, fec => '56',
+    transportId => 999, networkId => 2}, 'NIT-other decodes BCD 28.2E, QPSK and FEC without guessing src');
 my $badPosition = $satelliteDescriptor;
 substr($badPosition, 6, 2) = pack('H*', '1f92');
 $transport = pack('nnn', 123, 1, 0xf000 | length($badPosition)) . $badPosition;
@@ -109,6 +116,18 @@ my %scan;
 is(FHEMCMS::SatPsi::collect(\%scan, 0, $pat), undef, 'collects PAT');
 is(FHEMCMS::SatPsi::collect(\%scan, 17, $sdt), undef, 'collects SDT');
 is(FHEMCMS::SatPsi::collect(\%scan, 16, $nit), undef, 'collects NIT');
+my $nitOther = section(0x41, 2, pack('nn', 0xf000,
+    0xf000 | length(pack('nnn', 999, 2, 0xf000 | length($satelliteDescriptor)) . $satelliteDescriptor))
+    . pack('nnn', 999, 2, 0xf000 | length($satelliteDescriptor)) . $satelliteDescriptor);
+is(FHEMCMS::SatPsi::collect(\%scan, 16, $nitOther), undef, 'collects other-network NIT separately');
+is($scan{nit}{extension}, 1, 'other NIT never replaces actual NIT');
+is(scalar(@{FHEMCMS::SatPsi::transponders(\%scan)}), 2, 'complete actual and other NIT contribute tuning candidates');
+my %onlyOther;
+FHEMCMS::SatPsi::collect(\%onlyOther, 0, $pat);
+FHEMCMS::SatPsi::collect(\%onlyOther, 17, $sdt);
+FHEMCMS::SatPsi::collect(\%onlyOther, 16, $nitOther);
+(undef, $error) = FHEMCMS::SatPsi::channels(\%onlyOther, 192);
+like($error, qr/Unvollstaendige nit/, 'other NIT alone never proves current source position');
 (undef, $error) = FHEMCMS::SatPsi::channels(\%scan, 192);
 like($error, qr/PMT.*fehlt/, 'does not report incomplete channels');
 is(FHEMCMS::SatPsi::collect(\%scan, 100, $pmt), undef, 'collects matching PMT');

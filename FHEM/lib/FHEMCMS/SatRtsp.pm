@@ -162,7 +162,7 @@ sub scan_transponder {
             my ($found, $resultError) = FHEMCMS::SatPsi::channels(\%psi, $transponder->{position});
             if (!$resultError) {
                 $channels = $found;
-                $transponders = [map { @{$_->{transponders}} } values %{$psi{nit}{sections}}];
+                $transponders = FHEMCMS::SatPsi::transponders(\%psi);
                 last;
             }
         }

@@ -870,7 +870,7 @@ export class FhemClient {
 
   async satScanAction(op, widgetId, positions, signal, job, selection) {
     if (this.demoMode) throw new Error('SAT>IP-Suchlauf ist in der Demo deaktiviert');
-    if (!['start', 'status', 'summary', 'channels', 'cancel', 'remember'].includes(op) || typeof widgetId !== 'string'
+    if (!['start', 'status', 'summary', 'channels', 'export', 'cancel', 'remember'].includes(op) || typeof widgetId !== 'string'
       || !/^[A-Za-z0-9_-]{1,64}$/.test(widgetId)
       || (['status', 'cancel'].includes(op) && (typeof job !== 'string' || !/^[0-9a-f]{64}$/.test(job)))
       || (op === 'remember' && (!selection || typeof selection.channel !== 'string'
@@ -907,7 +907,9 @@ export class FhemClient {
     if (op === 'channels' && (!Array.isArray(result.channels) || result.channels.length > 10000
       || result.channels.some((channel, index) => !channel || channel.id !== String(index)
         || typeof channel.name !== 'string' || !channel.name.trim() || channel.name.length > 256
-        || /[\x00-\x1f\x7f]/.test(channel.name) || !['tv', 'radio'].includes(channel.kind)))) {
+        || /[\x00-\x1f\x7f]/.test(channel.name) || !['tv', 'radio'].includes(channel.kind)
+        || (channel.satellite !== undefined && (!['19.2E', '13.0E', '28.2E'].includes(channel.satellite)
+          || ![1, 2, 3, 4].includes(channel.src)))))) {
       throw new Error('Ungültige SAT>IP-Senderliste');
     }
     if (op === 'channels' && result.lastChannel !== undefined

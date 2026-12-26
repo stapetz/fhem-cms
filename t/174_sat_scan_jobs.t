@@ -5,7 +5,8 @@ use Digest::SHA qw(sha256_hex);
 use JSON::PP ();
 use MIME::Base64 qw(encode_base64 decode_base64);
 
-our (%defs, %FHEMCMS_SAT_SCAN_JOBS);
+our (%defs, %attr, %FHEMCMS_SAT_SCAN_JOBS);
+$attr{cms}{diseqcSources} = 'auto';
 $defs{cms} = {TYPE => 'FHEMCMS'};
 my @workers;
 sub FHEMCMS_ValidName { return defined($_[0]) && !ref($_[0]) && $_[0] =~ /\A[A-Za-z0-9_-]+\z/; }
@@ -86,6 +87,19 @@ like(FHEMCMS_SatScanStart('cms', 'sat-1', '8.8.8.8', [192]), qr/Adresse/, 'rejec
     is($FHEMCMS_SAT_SCAN_JOBS{cms}{status}, 'cancelled', 'HTTP cancellation completes');
     ok(!-e $cancelPath, 'HTTP cancellation removes temporary file');
     is(scalar(@http), 2, 'cancellation does not start another transponder');
+
+    delete($attr{cms}{diseqcSources});
+    is(FHEMCMS_SatScanStart('cms', 'sat-1', '192.168.1.2', [192, 282]), undef,
+        'production job starts with default sources');
+    my $workerCountBeforeNoTs = scalar(@workers);
+    my $httpCountBeforeNoTs = scalar(@http);
+    $http[-1]{callback}->(undef, 'Keine gueltigen TS-Pakete innerhalb von 2 Sekunden', undef);
+    is(scalar(@workers), $workerCountBeforeNoTs, 'no TS probe never starts RTSP fallback');
+    is(scalar(@http), $httpCountBeforeNoTs + 1, 'other reference probes remain queued');
+    ok(!grep({ $_->{src} > 2 } @{$FHEMCMS_SAT_SCAN_JOBS{cms}{scan}{queue}}),
+        'production default excludes sources three and four');
+    is(FHEMCMS_SatScanCancel('cms'), undef, 'default-source job cancels cleanly');
+    $attr{cms}{diseqcSources} = 'auto';
 
     is(FHEMCMS_SatScanStart('cms', 'sat-1', '192.168.1.2', [192]), undef,
         'starts HTTP scan for fallback');

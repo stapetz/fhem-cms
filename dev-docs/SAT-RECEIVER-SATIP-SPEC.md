@@ -22,6 +22,16 @@ Vorhandenes `satipAudio` bleibt als nachrangige Startpräferenz kompatibel;
 fehlende explizit ausgewählte PIDs werden ohne Rückfall gemeldet.
 ### Ergänzung: EPG im laufenden SAT>IP-Stream (Refs #404)
 
+Ergänzung #407: `diseqcSources` am CMS begrenzt Scanquellen (Standard `1,2`,
+explizite Liste oder `auto` für 1–4). Zwei Sekunden ohne TS überspringen nur
+die Probe, nicht alle Referenzen dieser Quelle; Anschlussstatus bleibt unbekannt.
+NIT `0x41` ergänzt vollständige Transponderkandidaten getrennt von `0x40`.
+Nur die aktuelle, mit PAT/SDT passende NIT bestätigt den Satelliten.
+Senderexport ergänzt `satellite` und `src`, ein Satellitenfilter schaltet
+nicht um. `eyetv_channels.json` ist ein expliziter Download je veröffentlichtem
+Widget mit Receiver-HTTP-Stream-URLs, keine globale Ersatzdatei.
+Der externe XML-Fallback wird separat spezifiziert; Geräteabnahme bleibt offen.
+
 Ergänzung #405: Astra 28,2° verwendet zusätzliche Europa-/UK-
 Starttransponder, wenn die erste Referenz nicht empfangen wird. Nur ausgewählte
 Satelliten bleiben im Suchlauf; Empfang muss weiterhin per SI bestätigt sein.

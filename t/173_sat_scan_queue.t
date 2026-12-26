@@ -4,6 +4,20 @@ use Test::More;
 use lib './FHEM/lib';
 use FHEMCMS::SatScan;
 
+my ($sources, $sourcesError) = FHEMCMS::SatScan::sources(undef);
+is_deeply($sources, [1, 2], 'default DiSEqC sources are one and two');
+($sources, $sourcesError) = FHEMCMS::SatScan::sources('auto');
+is_deeply($sources, [1, 2, 3, 4], 'auto probes all four sources');
+($sources, $sourcesError) = FHEMCMS::SatScan::sources('1,3');
+is_deeply($sources, [1, 3], 'explicit multischalter mapping accepted');
+for my $invalid ('1,1', '0,2', '1,5', '', '1, 2') {
+    (undef, $sourcesError) = FHEMCMS::SatScan::sources($invalid);
+    ok(defined($sourcesError), 'invalid DiSEqC sources rejected');
+}
+my ($restricted, $restrictedError) = FHEMCMS::SatScan::new([192, 282], [1, 2]);
+is($restrictedError, undef, 'restricted scan starts');
+ok(!grep({ $_->{src} > 2 } @{$restricted->{queue}}), 'restricted scan never tunes other sources');
+
 my ($state, $error) = FHEMCMS::SatScan::new([192]);
 is($error, undef, 'creates Astra scan with four source probes');
 my ($first, $nextError) = FHEMCMS::SatScan::next_transponder($state);

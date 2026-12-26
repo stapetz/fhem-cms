@@ -11,7 +11,7 @@ require "$FindBin::Bin/../FHEM/lib/FHEMCMS/SatHttp.pm";
 our %selectlist;
 my %timers;
 sub FHEMCMS_NetworkProbePrivateIp { return $_[0] eq '192.168.1.2'; }
-sub InternalTimer { $timers{$_[2]} = 1; return; }
+sub InternalTimer { $timers{$_[2]} = $_[0]; return; }
 sub RemoveInternalTimer { delete $timers{$_[0]}; return; }
 
 sub section {
@@ -54,6 +54,7 @@ my @result;
     my ($request, $error) = FHEMCMS_SatHttpStart('192.168.1.2', $transponder,
         sub { @result = @_; });
     is($error, undef, 'HTTP scan starts');
+    cmp_ok($timers{$request} - Time::HiRes::time(), '<=', 2, 'initial TS probe uses two-second deadline');
     is(scalar(keys %selectlist), 1, 'socket registered');
     FHEMCMS_SatHttpWrite($request);
     sysread($peers[0], my $query, 8192);
@@ -62,6 +63,7 @@ my @result;
         . ts(0, $pat) . ts(16, $nit) . ts(17, $sdt));
     FHEMCMS_SatHttpRead($request);
     is(scalar(keys %{$request->{psi}{pids}}), 1, 'PAT read despite Content-Length zero');
+    cmp_ok($timers{$request} - Time::HiRes::time(), '>', 2, 'valid TS extends deadline for table collection');
     FHEMCMS_SatHttpTimeout($request);
     is(scalar(@peers), 2, 'PMT phase opens a new connection');
     FHEMCMS_SatHttpWrite($request);
@@ -124,7 +126,7 @@ my @result;
     FHEMCMS_SatHttpWrite($incomplete);
     sysread($peers[-1], $query, 8192);
     FHEMCMS_SatHttpTimeout($incomplete);
-    like($result[1], qr/unvollstaendig/, 'timeout without header reports incomplete response');
+    like($result[1], qr/TS-Pakete innerhalb von 2 Sekunden/, 'timeout reports no TS, not disconnected source');
     is(scalar(keys %selectlist), 0, 'timed-out socket removed');
     is(scalar(keys %timers), 0, 'timed-out timer removed');
 

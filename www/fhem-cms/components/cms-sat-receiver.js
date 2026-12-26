@@ -19,6 +19,7 @@ export class FHEMCMSSatReceiver extends LitElement {
     satChannels:{state:true}, satMode:{state:true}, audioTracks:{state:true}, audioPid:{state:true},
     channelSearch:{state:true}, channelListOpen:{state:true}, channelIndex:{state:true},
     epg:{state:true}, epgMessage:{state:true},
+    satelliteFilter:{state:true},
   };
 
   static styles = css`
@@ -129,6 +130,7 @@ export class FHEMCMSSatReceiver extends LitElement {
     this.epgTimer = null;
     this.satChannels = [];
     this.satMode = 'tv';
+    this.satelliteFilter = '';
     this.satChannelsAbort = null;
     this.startupHandled = false;
     this.audioTracks = [];
@@ -274,6 +276,7 @@ export class FHEMCMSSatReceiver extends LitElement {
       const resume = !this.startupHandled;
       this.startupHandled = true;
       this.satChannels = result.channels;
+      if (!result.channels.some(channel => channel.satellite === this.satelliteFilter)) this.satelliteFilter = '';
       const restored = result.channels.find(channel => channel.id === result.lastChannel);
       const first = restored || result.channels.find(channel => channel.kind === this.satMode);
       if (restored) this.satMode = restored.kind;
@@ -735,6 +738,24 @@ export class FHEMCMSSatReceiver extends LitElement {
     }
   }
 
+  async downloadChannels() {
+    if (!this.canOperate) return;
+    try {
+      const result = await this.services.satScanAction('export', this.config.id);
+      if (!Array.isArray(result.channels) || result.channels.some(channel =>
+        !['19.2E', '13.0E', '28.2E'].includes(channel.satellite) || ![1, 2, 3, 4].includes(channel.src)
+        || typeof channel.stream_url !== 'string')) throw new Error('Ungültiger Senderlistenexport.');
+      const url = URL.createObjectURL(new Blob([JSON.stringify(result.channels, null, 2)], {type:'application/json'}));
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = 'eyetv_channels.json';
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (error) {
+      this.message = error?.message || 'Senderliste konnte nicht exportiert werden.';
+    }
+  }
+
   async save(event) {
     event.preventDefault();
     try {
@@ -767,7 +788,8 @@ export class FHEMCMSSatReceiver extends LitElement {
       : receiverCommands(device);
     const channels = satip ? this.satChannels.filter(channel => channel.kind === this.satMode)
       : receiverChannels(device).map(name => ({id:name, name}));
-    const visibleChannels = filterSatChannels(channels, this.channelSearch);
+    const visibleChannels = filterSatChannels(channels.filter(channel =>
+      !satip || !this.satelliteFilter || channel.satellite === this.satelliteFilter), this.channelSearch);
     const enabled = this.canOperate && !this.busy;
     const effectiveChannel = this.channelOverride ?? readings.channel;
     const currentChannel = channels.some(channel => channel.id === effectiveChannel) ? effectiveChannel : '';
@@ -797,6 +819,13 @@ export class FHEMCMSSatReceiver extends LitElement {
                   this.channelOverride = this.satChannels.find(channel => channel.kind === mode)?.id ?? null;
                 }}>${mode === 'tv' ? 'TV' : 'Radio'}</label>`)}
             </div></fieldset>` : ''}
+            ${satip && this.satChannels.some(channel => channel.satellite) ? html`
+              <label>Satellit<select aria-label="Sender nach Satellit filtern" .value=${this.satelliteFilter}
+                @change=${event => { this.satelliteFilter = event.target.value; this.channelIndex = -1; }}>
+                <option value="">Alle Satelliten</option>
+                ${[...new Set(this.satChannels.map(channel => channel.satellite).filter(Boolean))].map(satellite => html`
+                  <option value=${satellite}>${satellite}</option>`)}
+              </select></label>` : ''}
             <div @focusout=${event => {
               if (!event.currentTarget.contains(event.relatedTarget)) this.closeChannelList();
             }}>
@@ -822,7 +851,7 @@ export class FHEMCMSSatReceiver extends LitElement {
                   ?data-active=${index === this.channelIndex}
                   @pointerdown=${event => event.preventDefault()}
                   @click=${event => { event.stopPropagation(); void this.chooseChannel(channel.id); }}>
-                  ${channel.name.replaceAll('_', ' ')}</button>`)}
+                  ${channel.name.replaceAll('_', ' ')}${satip && channel.satellite ? ` · ${channel.satellite}` : ''}</button>`)}
                 ${!visibleChannels.length ? html`<p role="status">Keine passenden Sender</p>` : ''}
               </div>` : ''}
             </div>
@@ -847,6 +876,8 @@ export class FHEMCMSSatReceiver extends LitElement {
               ${[['channelDown','CH −'],['channelUp','CH +'],['mute','Stumm'],['volumeDown','Vol −'],['volumeUp','Vol +'],['toggle','Ein/Aus']].map(([command, label]) => html`
                 <button type="button" ?disabled=${!enabled || !commands.has(command)} @click=${() => this.send(command)}>${label}</button>`)}
             </div>
+            ${satip && this.services?.satScanAction ? html`<button type="button"
+              ?disabled=${!enabled} @click=${() => this.downloadChannels()}>Senderliste herunterladen</button>` : ''}
           </div>
         </div>
         <div class="info">
@@ -931,7 +962,8 @@ export class FHEMCMSSatReceiver extends LitElement {
                       @change=${event => { this.scanPositions = event.target.checked
                         ? [...this.scanPositions, value] : this.scanPositions.filter(item => item !== value); }}>${name}</label>`)}
                 </fieldset>
-                <p>Auswahl, keine bestätigte Erkennung: Gewählte Satelliten werden auf Quellpositionen 1 bis 4 geprüft.</p>
+                <p>Auswahl, keine bestätigte Erkennung: Gewählte Satelliten werden auf den per
+                  FHEM-Attribut diseqcSources konfigurierten Quellen geprüft (Standard: 1,2; auto: 1 bis 4).</p>
                 <button type="button" ?disabled=${!this.scanReady || this.scanBusy || !this.scanPositions.length}
                   @click=${() => this.startScan()}>${this.scanSummary ? 'Erneuten Suchlauf starten' : 'Sendersuchlauf starten'}</button>
                 ${this.scanBusy ? html`<button type="button" @click=${() => this.cancelScan()}>Suchlauf abbrechen</button>` : ''}

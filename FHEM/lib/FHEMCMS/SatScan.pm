@@ -3,8 +3,25 @@ package FHEMCMS::SatScan;
 use strict;
 use warnings;
 
+sub sources {
+    my ($value) = @_;
+    $value //= '1,2';
+    return ([1 .. 4], undef) if (!ref($value) && $value eq 'auto');
+    return (undef, 'diseqcSources erwartet eindeutige Quellen 1 bis 4 oder auto')
+        if (ref($value) || $value !~ /\A[1-4](?:,[1-4]){0,3}\z/);
+    my @sources = split(/,/, $value);
+    my %seen;
+    return (undef, 'diseqcSources enthaelt doppelte Quellen') if (grep { $seen{$_}++ } @sources);
+    return ([map { 0 + $_ } @sources], undef);
+}
+
 sub new {
-    my ($positions) = @_;
+    my ($positions, $sources) = @_;
+    $sources //= [1 .. 4];
+    return (undef, 'Ungueltige DiSEqC-Quellen') if (ref($sources) ne 'ARRAY' || !@{$sources}
+        || @{$sources} > 4 || grep { !defined($_) || ref($_) || $_ !~ /\A[1-4]\z/ } @{$sources});
+    my %sourceSeen;
+    return (undef, 'Doppelte DiSEqC-Quelle') if (grep { $sourceSeen{$_}++ } @{$sources});
     return (undef, 'Ungueltige Satellitenauswahl')
         if (ref($positions) ne 'ARRAY' || !@{$positions} || @{$positions} > 3
             || grep { !defined($_) || ref($_) || $_ !~ /\A(?:192|130|282)\z/ } @{$positions});
@@ -17,13 +34,13 @@ sub new {
     );
     my @queue;
     for my $position (@{$positions}) {
-        push(@queue, map { {%{$reference{$position}}, src => $_, position => 0 + $position} } (1 .. 4));
+        push(@queue, map { {%{$reference{$position}}, src => $_, position => 0 + $position} } @{$sources});
         if ($position == 282) {
             for my $alternative (
                 {freq => 11225, pol => 'h', msys => 'dvbs', mtype => 'qpsk', sr => 27500, fec => '23'},
                 {freq => 10773.3, pol => 'h', msys => 'dvbs2', mtype => '8psk', sr => 23000, fec => '34'},
             ) {
-                push(@queue, map { {%{$alternative}, src => $_, position => 282} } (1 .. 4));
+                push(@queue, map { {%{$alternative}, src => $_, position => 282} } @{$sources});
             }
         }
     }

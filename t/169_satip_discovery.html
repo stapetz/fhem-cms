@@ -208,8 +208,8 @@ try {
   live.services = {editing:false, satStreamUrl:(id, channel) => `/stream/${id}?channel=${channel}`,
     satScanAction:async (op, id) => {
       playbackCalls.push([op, id]);
-      return {status:'done', channels:[{id:'0', name:'TV Test', kind:'tv'},
-        {id:'1', name:'Radio Test', kind:'radio'}]};
+      return {status:'done', channels:[{id:'0', name:'TV Test', kind:'tv', satellite:'19.2E', src:1},
+        {id:'1', name:'Radio Test', kind:'radio', satellite:'28.2E', src:2}]};
     }};
   document.body.append(live);
   await until(() => live.satChannels.length === 2);
@@ -223,6 +223,36 @@ try {
   search.click();
   await live.updateComplete;
   check(live.shadowRoot.querySelectorAll('.channel-options [role=option]').length === 1, 'Senderliste filtert TV');
+  const satelliteFilter = live.shadowRoot.querySelector('[aria-label="Sender nach Satellit filtern"]');
+  check(satelliteFilter && satelliteFilter.options.length === 3, 'Confirmed satellites are available as filters');
+  satelliteFilter.value = '28.2E';
+  satelliteFilter.dispatchEvent(new Event('change', {bubbles:true}));
+  await live.updateComplete;
+  check(live.shadowRoot.querySelectorAll('.channel-options [role=option]').length === 0
+    && live.channelOverride === '0', 'Satellite filtering never retunes the receiver');
+  satelliteFilter.value = '';
+  satelliteFilter.dispatchEvent(new Event('change', {bubbles:true}));
+  await live.updateComplete;
+  const createObjectUrl = URL.createObjectURL;
+  const revokeObjectUrl = URL.revokeObjectURL;
+  const anchorClick = HTMLAnchorElement.prototype.click;
+  const exportServices = live.services;
+  let exportedBlob;
+  let downloadedName;
+  URL.createObjectURL = blob => { exportedBlob = blob; return 'blob:test'; };
+  URL.revokeObjectURL = () => {};
+  HTMLAnchorElement.prototype.click = function () { downloadedName = this.download; };
+  live.services = {...exportServices, satScanAction:async op => op === 'export'
+    ? {status:'done',channels:[{name:'TV Test', satellite:'19.2E', src:1, stream_url:'http://192.168.1.2/?src=1'}]}
+    : {status:'done',channels:live.satChannels}};
+  await live.downloadChannels();
+  check(downloadedName === 'eyetv_channels.json' && JSON.parse(await exportedBlob.text())[0].src === 1,
+    'Explicit JSON download retains satellite and source');
+  live.services = exportServices;
+  URL.createObjectURL = createObjectUrl;
+  setTimeout(() => { URL.revokeObjectURL = revokeObjectUrl; }, 1100);
+  HTMLAnchorElement.prototype.click = anchorClick;
+  await live.updateComplete;
   check(live.shadowRoot.querySelectorAll('.remote input[role=combobox]').length === 1
     && !live.shadowRoot.querySelector('select[aria-label="Sender auswählen"]'),
     'Senderwahl und Suche sind ein einziges Feld');
