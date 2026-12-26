@@ -23,6 +23,15 @@
 - Die Wiedergabe erfordert einen kompatiblen Browser; Ton wird nicht
   umgewandelt.
 
+2026-12-26 - 1.57.4-dev: Satellitenauswahl und LR-Sendersuche
+- Satellitencheckboxen stehen neben der Bezeichnung; Astra 28,2 Grad Ost ist
+  fuer den Suchlauf verfuegbar.
+- Nur ausgewaehlte Satelliten werden auf SAT>IP-Quellpositionen 1 bis 4
+  geprueft; die Auswahl ist keine bestaetigte Erkennung.
+- LR/Enigma2 nutzt dasselbe durchsuchbare Senderfeld wie SAT>IP; erst
+  Bestaetigen sendet den Senderbefehl.
+- Bestehende Senderlisten, Wiedergabe und Tonwahl bleiben erhalten.
+
 2026-12-25 - 1.57.4-dev: HTTP-Sendersuchlauf fuer SAT>IP
 - Der Suchlauf versucht bei kompatiblen SAT>IP-Receivern zuerst HTTP.
 - Bei HTTP-Fehlern bleibt der RTSP-Rueckfall erhalten.
