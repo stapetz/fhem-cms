@@ -282,7 +282,11 @@ try {
   const originalFetch = window.fetch;
   const streamUrls = [];
   const tracks = [{pid:102, codec:'mpeg', language:'deu'}, {pid:103, codec:'ac3', language:'deu'}];
+  const epgResult = {status:'done', current:{start:1800000000, duration:3600,
+    title:'Nachrichten <img src=x>', description:'Aktuelle Informationen'},
+    next:{start:1800003600, duration:1800, title:'Wetter', description:''}};
   window.fetch = async (url, options) => {
+    if (new URL(url).searchParams.get('epg') === 'now') return new Response(JSON.stringify(epgResult));
     check(new URL(url).searchParams.get('audio') === 'tracks' && options.cache === 'no-store',
       'Tonspuren werden ohne Cache abgefragt');
     return new Response(JSON.stringify({status:'done', tracks}));
@@ -298,12 +302,33 @@ try {
       play:async () => {}, pause(){}, unload(){}, detachMediaElement(){}, destroy(){}};
     };
     await live.startStream();
+    await until(() => live.epg?.status === 'done');
+    await live.updateComplete;
+    check(live.shadowRoot.querySelector('[data-epg-current]').textContent.includes('Nachrichten')
+      && live.shadowRoot.querySelector('[data-epg-next]').textContent.includes('Wetter'),
+      'SAT-IP zeigt Jetzt und Danach im normalen Player');
+    check(!live.shadowRoot.querySelector('.program img')
+      && live.shadowRoot.querySelector('[aria-label="Sendungsinformationen"]').textContent.includes('Aktuelle Informationen'),
+      'EPG-Text bleibt sicher und Beschreibung ist in der Steuerung zugänglich');
+    window.fetch = async () => new Response(JSON.stringify({status:'error', error:'EPG-Textkodierung nicht unterstützt'}));
+    await live.updateEpg(new URL(streamUrls.at(-1)), live.playRevision);
+    await live.updateComplete;
+    check(live.playing && !live.epg && live.epgMessage.includes('Textkodierung'),
+      'EPG-Fehler bleiben sichtbar und stoppen das Video nicht');
+    window.fetch = async (url, options) => {
+      if (new URL(url).searchParams.get('epg') === 'now') return new Response(JSON.stringify(epgResult));
+      check(new URL(url).searchParams.get('audio') === 'tracks' && options.cache === 'no-store',
+        'Tonspuren werden ohne Cache abgefragt');
+      return new Response(JSON.stringify({status:'done', tracks}));
+    };
     check(live.playing, 'SAT>IP startet bei unterstütztem Video auch ohne pauschale AAC-Freigabe');
     check(new URL(streamUrls.at(-1)).searchParams.get('audio') === '102', 'Browser wählt unterstützte MPEG-Spur');
     await live.updateComplete;
     check(live.shadowRoot.querySelector('[aria-label="Tonspur auswählen"] option[value="103"]').disabled,
       'Nicht unterstützte AC-3-Spur bleibt gekennzeichnet');
     live.stopStream();
+    check(!live.epg && !live.epgMessage && live.epgAbort.signal.aborted,
+      'Stoppen entfernt Sendungsdaten und beendet EPG-Abfrage');
     live.satMode = 'radio';
     live.channelOverride = '1';
     await live.updateComplete;

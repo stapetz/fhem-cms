@@ -20,6 +20,19 @@ kennzeichnet nicht unterstützte Spuren und merkt Sprache/Codec nur je Widget
 in der Sitzung. Eine MIME-Freigabe garantiert nicht jede Codecprofilvariante.
 Vorhandenes `satipAudio` bleibt als nachrangige Startpräferenz kompatibel;
 fehlende explizit ausgewählte PIDs werden ohne Rückfall gemeldet.
+### Ergänzung: EPG im laufenden SAT>IP-Stream (Refs #404)
+
+PID 18 liefert EIT present/following für den gewählten Service. Auswertung
+und autorisierte Metadatenabfrage verwenden ausschließlich den bestehenden
+Streamzustand; keine zusätzliche Tunersitzung oder Serverinstallation.
+Jetzt-/Danach-Titel stehen im Player, Beginn, Dauer und Kurzbeschreibung
+in der Receiversteuerung. Fehlende Daten und Parser-/Textfehler werden getrennt
+angezeigt, die Wiedergabe bleibt davon unabhängig. Stoppen und Senderwechsel
+entfernen alte Daten und beenden die Abfragen. Unterstützte Textkodierungen
+und offene Decoder-/Geräteabnahme stehen in der Entwicklungsdokumentation.
+Vollständiger Programmführer und erweiterte Beschreibungen bleiben außerhalb
+dieses Ausbaus.
+
 Die Senderauswahl bietet eine Teilstringsuche im einzigen Auswahlfeld mit
 gefilterter Trefferliste, Tastaturbedienung und Touch-Auswahl; Suchen allein
 schaltet nicht um. Dies gilt auch für LR/Enigma2: Erst Bestätigen sendet den

@@ -1,6 +1,6 @@
 import { LitElement, css, html, unsafeCSS } from '../js/fcui-runtime.js';
 import { isValidName } from '../js/fhem-client.js';
-import { chooseSatAudio, createSatStreamLoader, discoverSatDevices, filterSatChannels, loadSatAudio,
+import { chooseSatAudio, createSatStreamLoader, discoverSatDevices, filterSatChannels, loadSatAudio, loadSatEpg,
   receiverChannels, receiverCommands } from '../js/sat-receiver.js';
 import { openDevicePicker } from '../js/device-picker.js';
 import { showCmsModal } from '../js/modal-dialog.js';
@@ -18,6 +18,7 @@ export class FHEMCMSSatReceiver extends LitElement {
     scanStatus:{state:true}, scanFailure:{state:true},
     satChannels:{state:true}, satMode:{state:true}, audioTracks:{state:true}, audioPid:{state:true},
     channelSearch:{state:true}, channelListOpen:{state:true}, channelIndex:{state:true},
+    epg:{state:true}, epgMessage:{state:true},
   };
 
   static styles = css`
@@ -122,6 +123,10 @@ export class FHEMCMSSatReceiver extends LitElement {
     this.scanPositions = [192];
     this.scanAbort = null;
     this.scanJob = null;
+    this.epg = null;
+    this.epgMessage = '';
+    this.epgAbort = null;
+    this.epgTimer = null;
     this.satChannels = [];
     this.satMode = 'tv';
     this.satChannelsAbort = null;
@@ -336,6 +341,7 @@ export class FHEMCMSSatReceiver extends LitElement {
       if (revision !== this.playRevision) return;
       if (!this.canOperate) { this.stopStream(); return; }
       await player.play();
+      if (revision === this.playRevision && this.config.sourceType === 'satip') this.updateEpg(url, revision);
     } catch (error) {
       if (revision !== this.playRevision) return;
       this.stopStream();
@@ -344,6 +350,10 @@ export class FHEMCMSSatReceiver extends LitElement {
   }
 
   stopStream() {
+    clearTimeout(this.epgTimer);
+    this.epgAbort?.abort();
+    this.epg = null;
+    this.epgMessage = '';
     clearTimeout(this.restartTimer);
     clearTimeout(this.fullscreenTimer);
     this.fullscreenResume = false;
@@ -360,6 +370,31 @@ export class FHEMCMSSatReceiver extends LitElement {
       this.savedMuted = video.muted;
       this.savedVolume = video.volume;
       try { player.pause(); player.unload(); player.detachMediaElement(); player.destroy(); } catch {}
+    }
+  }
+
+  async updateEpg(url, revision) {
+    if (revision !== this.playRevision || !this.playing) return;
+    clearTimeout(this.epgTimer);
+    const controller = new AbortController();
+    this.epgAbort = controller;
+    const timeout = setTimeout(() => controller.abort(), 8000);
+    try {
+      const result = await loadSatEpg(url, controller.signal);
+      if (revision !== this.playRevision) return;
+      this.epg = result;
+      this.epgMessage = result.status === 'pending' ? 'Sendungsinformationen werden gelesen …'
+        : result.status === 'unavailable' ? 'Keine EPG-Daten verfügbar.' : '';
+    } catch (error) {
+      if (revision !== this.playRevision) return;
+      this.epg = null;
+      this.epgMessage = controller.signal.aborted ? 'EPG-Abfrage: Zeitüberschreitung.'
+        : error?.message || 'EPG konnte nicht gelesen werden.';
+    } finally {
+      clearTimeout(timeout);
+      if (revision === this.playRevision && this.playing) {
+        this.epgTimer = setTimeout(() => this.updateEpg(url, revision), 15000);
+      }
     }
   }
 
@@ -774,6 +809,15 @@ export class FHEMCMSSatReceiver extends LitElement {
                 ${track.language || 'Sprache unbekannt'} · ${track.codec === 'mpeg' ? 'MPEG-Audio' : track.codec.toUpperCase()}
                 · PID ${track.pid}${track.supported ? '' : ' · Nicht unterstützt'}</option>`)}
             </select></label>` : ''}
+            ${satip && (this.epg?.current || this.epg?.next) ? html`
+              <section aria-label="Sendungsinformationen">
+                ${[this.epg.current, this.epg.next].map((event, index) => event ? html`
+                  <p><strong>${index === 0 ? 'Jetzt' : 'Danach'}:
+                    ${event.title || 'Ohne Sendungstitel'}</strong><br>
+                    ${new Date(event.start * 1000).toLocaleTimeString('de-DE', {hour:'2-digit', minute:'2-digit'})}
+                    · ${Math.round(event.duration / 60)} Minuten</p>
+                  ${event.description ? html`<p>${event.description}</p>` : ''}` : '')}
+              </section>` : ''}
             <div class="remote-controls">
               ${[['channelDown','CH −'],['channelUp','CH +'],['mute','Stumm'],['volumeDown','Vol −'],['volumeUp','Vol +'],['toggle','Ein/Aus']].map(([command, label]) => html`
                 <button type="button" ?disabled=${!enabled || !commands.has(command)} @click=${() => this.send(command)}>${label}</button>`)}
@@ -783,7 +827,10 @@ export class FHEMCMSSatReceiver extends LitElement {
         <div class="info">
           <div class="program"><strong>${(channelName || readings.servicename || readings.channel
             || (this.config.sourceType === 'satip' ? this.config.satipName : '') || 'Kein Sender').replaceAll('_', ' ')}</strong>
-            <span>${readings.eventtitle || ''}${readings.eventtitle_next ? ` · Danach: ${readings.eventtitle_next}` : ''}</span></div>
+            ${satip ? html`
+              <span data-epg-current>${this.epg?.current ? `Jetzt: ${this.epg.current.title || 'Ohne Sendungstitel'}` : this.epgMessage}</span>
+              ${this.epg?.next ? html`<span data-epg-next>Danach: ${this.epg.next.title || 'Ohne Sendungstitel'}</span>` : ''}`
+              : html`<span>${readings.eventtitle || ''}${readings.eventtitle_next ? ` · Danach: ${readings.eventtitle_next}` : ''}</span>`}</div>
           ${this.playing ? html`<button type="button" class="remote-toggle" title="Stream stoppen" aria-label="Stream stoppen"
             @click=${() => this.stopStream()}>■</button>` : ''}
           <button type="button" class="remote-toggle" title="Receiversteuerung" aria-label="Receiversteuerung"

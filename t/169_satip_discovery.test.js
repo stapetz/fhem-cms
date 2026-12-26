@@ -2,10 +2,31 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { FhemClient } from '../www/fhem-cms/js/fhem-client.js';
 import { chooseSatAudio, createSatStreamLoader, discoverSatDevices, filterSatChannels,
-  loadSatAudio, satAudioTracks, satDiscoveryDevices } from '../www/fhem-cms/js/sat-receiver.js';
+  loadSatAudio, loadSatEpg, satAudioTracks, satDiscoveryDevices } from '../www/fhem-cms/js/sat-receiver.js';
 
 const device = {host:'192.168.178.23', port:81, friendlyName:'EyeTV',
   satipCap:'DVBS2-4', tuners:[{type:'DVBS2', count:4}]};
+
+test('EPG uses authorized same-origin metadata requests and validates events', async t => {
+  globalThis.location = new URL('http://localhost/fhem');
+  t.after(() => { delete globalThis.location; });
+  let result = {status:'done', current:{start:1800000000, duration:3600, title:'Jetzt', description:'Text'}};
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    assert.equal(url.searchParams.get('epg'), 'now');
+    assert.equal(url.searchParams.has('audio'), false);
+    assert.equal(options.mode, 'same-origin');
+    assert.equal(options.redirect, 'error');
+    return new Response(JSON.stringify(result));
+  });
+  assert.deepEqual(await loadSatEpg('/stream?channel=0&audio=103'), result);
+  result = {status:'unavailable'};
+  assert.deepEqual(await loadSatEpg('/stream'), result);
+  result = {status:'error', error:'Kodierung nicht unterstützt'};
+  await assert.rejects(loadSatEpg('/stream'), /Kodierung/);
+  result = {status:'done', current:{start:1, duration:-1, title:'X', description:''}};
+  await assert.rejects(loadSatEpg('/stream'), /Ungültige/);
+  await assert.rejects(loadSatEpg('http://elsewhere/stream'), /Streamquelle/);
+});
 
 test('audio selection checks actual MIME support and preserves a session preference', () => {
   const result = {status:'done', tracks:[

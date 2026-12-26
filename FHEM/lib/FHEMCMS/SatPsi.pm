@@ -3,6 +3,7 @@ package FHEMCMS::SatPsi;
 use strict;
 use warnings;
 use Encode qw(decode FB_CROAK);
+use Unicode::Normalize qw(NFC);
 
 sub crc32 {
     my ($bytes) = @_;
@@ -78,7 +79,9 @@ sub _extract {
         }
         last if (length($$buffer) < 3);
         my $size = ((ord(substr($$buffer, 1, 1)) & 15) << 8) | ord(substr($$buffer, 2, 1));
-        return (undef, 'Ungueltige MPEG-TS-Sektionslaenge') if ($size < 9 || $size > 1021);
+        my $table = ord(substr($$buffer, 0, 1));
+        my $limit = $table >= 0x4e && $table <= 0x6f ? 4093 : 1021;
+        return (undef, 'Ungueltige MPEG-TS-Sektionslaenge') if ($size < 9 || $size > $limit);
         last if (length($$buffer) < $size + 3);
         push(@complete, substr($$buffer, 0, $size + 3, ''));
     }
@@ -90,8 +93,9 @@ sub section {
     return (undef, 'Ungueltige PSI-Sektion') if (!defined($bytes) || ref($bytes) || length($bytes) < 12);
     my @header = unpack('C3', substr($bytes, 0, 3));
     my $size = (($header[1] & 15) << 8) | $header[2];
+    my $limit = $header[0] >= 0x4e && $header[0] <= 0x6f ? 4093 : 1021;
     return (undef, 'Ungueltige PSI-Sektionslaenge')
-        if (!($header[1] & 0x80) || $size < 9 || $size > 1021 || length($bytes) != $size + 3);
+        if (!($header[1] & 0x80) || $size < 9 || $size > $limit || length($bytes) != $size + 3);
     return (undef, 'Ungueltige PSI-Pruefsumme') if (crc32($bytes) != 0);
     return (undef, 'PSI-Sektion ist nicht aktuell') if (!(ord(substr($bytes, 5, 1)) & 1));
     return ({table => $header[0], extension => unpack('n', substr($bytes, 3, 2)),
@@ -123,6 +127,109 @@ sub name {
     my $text = eval { decode($encoding, $bytes, FB_CROAK) };
     return undef if ($@ || !defined($text) || $text !~ /\S/ || $text =~ /[\x00-\x1f\x7f]/);
     return $text;
+}
+
+sub epg_text {
+    my ($bytes) = @_;
+    return ('', undef) if ($bytes eq '');
+    my $selector = ord(substr($bytes, 0, 1));
+    my $encoding = 'ASCII';
+    if ($selector == 0x15) {
+        substr($bytes, 0, 1, '');
+        $encoding = 'UTF-8';
+    } elsif ($selector >= 1 && $selector <= 11 && $selector != 8) {
+        substr($bytes, 0, 1, '');
+        $encoding = 'iso-8859-' . ($selector + 4);
+    } elsif ($selector == 0x10 && length($bytes) >= 3 && ord(substr($bytes, 1, 1)) == 0) {
+        my $part = ord(substr($bytes, 2, 1));
+        return (undef, 'Nicht unterstuetzte EPG-Textkodierung') if ($part < 1 || $part > 15 || $part == 12);
+        substr($bytes, 0, 3, '');
+        $encoding = "iso-8859-$part";
+    } elsif ($selector < 0x20) {
+        return (undef, 'Nicht unterstuetzte EPG-Textkodierung');
+    } else {
+        my %accents = (0xc1 => 0x300, 0xc2 => 0x301, 0xc3 => 0x302, 0xc4 => 0x303,
+            0xc5 => 0x304, 0xc6 => 0x306, 0xc7 => 0x307, 0xc8 => 0x308,
+            0xca => 0x30a, 0xcb => 0x327, 0xcd => 0x30b, 0xce => 0x328, 0xcf => 0x30c);
+        my $text = '';
+        while (length($bytes)) {
+            my $byte = ord(substr($bytes, 0, 1, ''));
+            next if ($byte == 0x86 || $byte == 0x87);
+            if ($byte == 0x8a) { $text .= ' '; next; }
+            if (exists($accents{$byte})) {
+                return (undef, 'Ungueltige ISO-6937-Akzentfolge') if (!length($bytes));
+                my $base = substr($bytes, 0, 1, '');
+                return (undef, 'Ungueltige ISO-6937-Akzentfolge') if ($base !~ /\A[A-Za-z]\z/);
+                $text .= NFC($base . chr($accents{$byte}));
+            } elsif ($byte >= 0x20 && $byte <= 0x7e) {
+                $text .= chr($byte);
+            } elsif ($byte == 0xfb) {
+                $text .= chr(0xdf);
+            } elsif ($byte == 0xa0) {
+                $text .= ' ';
+            } else {
+                return (undef, 'Nicht unterstuetztes ISO-6937-Zeichen im EPG');
+            }
+        }
+        return ($text, undef);
+    }
+    $bytes =~ s/[\x86\x87]//g if ($encoding ne 'UTF-8');
+    $bytes =~ s/\x8a/ /g if ($encoding ne 'UTF-8');
+    my $text = eval { decode($encoding, $bytes, FB_CROAK) };
+    return (undef, 'Ungueltiger EPG-Text') if ($@ || !defined($text) || $text =~ /[\x00-\x1f\x7f-\x9f]/);
+    return ($text, undef);
+}
+
+sub eit {
+    my ($bytes, $service) = @_;
+    my ($section, $error) = section($bytes);
+    return (undef, $error) if (defined($error));
+    return (undef, 'Keine aktuelle EIT-Sektion') if ($section->{table} != 0x4e);
+    return (undef, undef) if ($section->{extension} != $service);
+    return (undef, 'Ungueltige EIT-Sektion') if (length($section->{body}) < 6
+        || $section->{number} > 1 || $section->{last} > 1 || $section->{number} > $section->{last});
+    my $body = substr($section->{body}, 6);
+    my @events;
+    while (length($body)) {
+        return (undef, 'Unvollstaendiges EPG-Ereignis') if (length($body) < 12 || @events >= 2);
+        my ($id, $mjd, @time) = unpack('nnC6n', substr($body, 0, 12, ''));
+        my $flags = pop(@time);
+        my @decimal;
+        for my $byte (@time) {
+            return (undef, 'Ungueltige EPG-Zeit') if (($byte >> 4) > 9 || ($byte & 15) > 9);
+            push(@decimal, ($byte >> 4) * 10 + ($byte & 15));
+        }
+        return (undef, 'Ungueltige EPG-Zeit') if ($decimal[0] > 23 || $decimal[1] > 59
+            || $decimal[2] > 59 || $decimal[4] > 59 || $decimal[5] > 59);
+        my $length = $flags & 0xfff;
+        return (undef, 'Ungueltige EPG-Deskriptorlaenge') if (length($body) < $length);
+        my ($descriptors, $descError) = descriptors(substr($body, 0, $length, ''));
+        return (undef, $descError) if (defined($descError));
+        my ($title, $description, $language) = ('', '', '');
+        for my $descriptor (@{$descriptors}) {
+            next if ($descriptor->[0] != 0x4d);
+            my $data = $descriptor->[1];
+            return (undef, 'Ungueltiger EPG-Sendungsdeskriptor') if (length($data) < 5);
+            my $lang = substr($data, 0, 3, '');
+            return (undef, 'Ungueltige EPG-Sprache') if ($lang !~ /\A[a-z]{3}\z/);
+            my $titleLength = ord(substr($data, 0, 1, ''));
+            return (undef, 'Ungueltiger EPG-Titel') if (length($data) < $titleLength + 1);
+            my ($eventTitle, $textError) = epg_text(substr($data, 0, $titleLength, ''));
+            return (undef, $textError) if (defined($textError));
+            my $textLength = ord(substr($data, 0, 1, ''));
+            return (undef, 'Ungueltige EPG-Beschreibung') if (length($data) != $textLength);
+            my ($eventText, $descriptionError) = epg_text($data);
+            return (undef, $descriptionError) if (defined($descriptionError));
+            if (!$language || $lang eq 'deu') {
+                ($title, $description, $language) = ($eventTitle, $eventText, $lang);
+            }
+        }
+        push(@events, {id => $id, start => ($mjd - 40587) * 86400
+            + $decimal[0] * 3600 + $decimal[1] * 60 + $decimal[2],
+            duration => $decimal[3] * 3600 + $decimal[4] * 60 + $decimal[5],
+            title => $title, description => $description, language => $language});
+    }
+    return ({version => $section->{version}, number => $section->{number}, events => \@events}, undef);
 }
 
 sub pat {

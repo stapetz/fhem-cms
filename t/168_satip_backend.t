@@ -57,7 +57,7 @@ my $tv = {src => 1, freq => '11494', pol => 'h', msys => 'dvbs2', sr => 22000,
     serviceId => 42, pmt => 100, vpid => 101, apid => 102, kind => 'tv'};
 my $httpSource = FHEMCMS_SatIPHttpSource('192.168.178.23', {%{$tv}, mtype => '8psk', fec => '23'});
 is($httpSource->{reference},
-    '?src=1&freq=11494&pol=h&ro=0.35&msys=dvbs2&mtype=8psk&plts=off&sr=22000&fec=23&specinv=0&pids=0,17,100,101,102',
+    '?src=1&freq=11494&pol=h&ro=0.35&msys=dvbs2&mtype=8psk&plts=off&sr=22000&fec=23&specinv=0&pids=0,17,100,18,101,102',
     'constructs validated HTTP TV stream');
 ok(!FHEMCMS_SatIPHttpSource('8.8.8.8', {%{$tv}, mtype => '8psk', fec => '23'}),
     'rejects public HTTP stream host');
@@ -72,7 +72,7 @@ ok(!FHEMCMS_SatIPHttpSource('192.168.178.23', {%{$tv}, mtype => '8psk', fec => '
 my $httpRadio = {%{$tv}, kind => 'radio', mtype => 'qpsk', msys => 'dvbs'};
 delete($httpRadio->{vpid});
 like(FHEMCMS_SatIPHttpSource('192.168.178.23', $httpRadio)->{reference},
-    qr/pids=0,17,100,102\z/, 'constructs radio stream without a video PID');
+    qr/pids=0,17,100,18,102\z/, 'constructs radio stream with EIT and without a video PID');
 ok(!FHEMCMS_SatIPHttpSource('192.168.178.23', {%{$httpRadio}, serviceId => '1&src=2'}),
     'rejects injected service id');
 my ($command, $commandError) = FHEMCMS_SatIPStreamCommand('192.168.178.23', $tv);
@@ -208,7 +208,7 @@ sub BlockingCall { $blockingArguments = [@_]; return {pid => 123}; }
     local $FW_chash = {};
     local @FW_httpheader = ('GET /fhemcms-sat-stream/CMS/sat2?channel=0 HTTP/1.1');
     FHEMCMS_SatStreamEndpoint('/fhemcms-sat-stream/CMS/sat2?channel=0');
-    like($upstream->{url}, qr{^http://192\.168\.178\.23:80/\?src=1.*pids=0,17,100,101,102$},
+    like($upstream->{url}, qr{^http://192\.168\.178\.23:80/\?src=1.*pids=0,17,100,18,101,102$},
         'streams only the published channel through the private HTTP source');
     socketpair(my $client, my $server, AF_UNIX, SOCK_STREAM, PF_UNSPEC) or die $!;
     $upstream->{conn} = $client;
@@ -319,7 +319,7 @@ sub BlockingCall { $blockingArguments = [@_]; return {pid => 123}; }
     is($largeError, undef, 'accepts a multi-packet replacement PMT');
     is($largeDolby->{pcr}, 112, 'preserves a separate PCR PID');
     like(FHEMCMS_SatIPHttpSource('192.168.178.23', {%{$service}, apid => 103}, 0, 112)->{reference},
-        qr/pids=0,17,100,101,103,112\z/, 'requests the separate PCR PID');
+        qr/pids=0,17,100,18,101,103,112\z/, 'requests the separate PCR PID');
     my $packetState = {tsBuffer => '', source => $httpSource, pmtPid => 100, dolbyPmt => $largeDolby->{section}};
     my ($rewritten, $rewriteError) = FHEMCMS_SatStreamPackets($packetState, $pmtPacket x 3);
     is($rewriteError, undef, 'rewrites multi-packet PMTs');
@@ -335,7 +335,7 @@ sub BlockingCall { $blockingArguments = [@_]; return {pid => 123}; }
     FHEMCMS_SatStreamRead($upstreams[0]);
     is(scalar(@responses), 0, 'does not send a success response before selecting a track');
     is(scalar(@upstreams), 2, 'reconnects after finding AC-3');
-    like($upstreams[1]{url}, qr/pids=0,17,100,101,103\z/, 'requests the AC-3 PID instead of MPEG audio');
+    like($upstreams[1]{url}, qr/pids=0,17,100,18,101,103\z/, 'requests the AC-3 PID instead of MPEG audio');
     socketpair(my $client2, my $server2, AF_UNIX, SOCK_STREAM, PF_UNSPEC) or die $!;
     $upstreams[1]{conn} = $client2;
     FHEMCMS_SatConnected($upstreams[1], undef);
@@ -391,7 +391,7 @@ sub BlockingCall { $blockingArguments = [@_]; return {pid => 123}; }
             is(scalar(@upstreams), 1, 'metadata does not open a playback connection');
         } elsif ($selection eq '102') {
             is(scalar(@upstreams), 2, 'explicit audio PID reconnects for playback');
-            like($upstreams[1]{url}, qr/pids=0,17,100,101,102\z/, 'player selection overrides legacy AC-3 preference');
+            like($upstreams[1]{url}, qr/pids=0,17,100,18,101,102\z/, 'player selection overrides legacy AC-3 preference');
             FHEMCMS_SatStreamClose($id);
         } else {
             like($responses[0], qr/422 Unprocessable Entity.*SATIP_AUDIO_UNAVAILABLE/s,

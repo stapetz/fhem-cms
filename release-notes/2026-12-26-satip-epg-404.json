@@ -1,0 +1,10 @@
+{
+  "date": "2026-12-26",
+  "version": "1.57.4-dev",
+  "title": "SAT-IP EPG Jetzt und Danach",
+  "changes": [
+    "Der laufende SAT-IP-Stream liefert aktuelle und naechste Sendung aus DVB-EIT ohne zusaetzlichen Tunerstream.",
+    "Sendungstitel stehen unter dem Video; Beginn, Dauer und Kurzbeschreibung sind in der Receiversteuerung zugaenglich.",
+    "Fehlende oder unlesbare EPG-Daten werden ausdruecklich angezeigt und stoppen die Wiedergabe nicht; Stoppen und Senderwechsel entfernen alte Informationen."
+  ]
+}

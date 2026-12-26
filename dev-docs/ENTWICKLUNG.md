@@ -6,6 +6,38 @@ Die bekannten, nach Abhängigkeiten geordneten Umsetzungsstories stehen in der [
 Die Bestandsaufnahme und Gruppierung der Widget-Konfigurationsdialoge steht in
 [WIDGET_DIALOGS.md](./WIDGET_DIALOGS.md) (Refs #165).
 
+## SAT>IP-EPG: Jetzt / Danach (26.12.2026, Refs #404)
+
+Der laufende HTTP-Stream fordert zusätzlich PID 18 an. EIT present/following
+für den gewählten Service wird CRC-geprüft und getrennt von den Medienpaketen
+ausgewertet; die EIT-Pakete werden nicht an den Browserplayer weitergereicht.
+Metadaten bleiben ausschließlich im begrenzten aktiven Streamzustand. Die
+autorisierte GET-Abfrage `epg=now` am bestehenden Streamendpoint liest diesen
+Zustand, öffnet keinen weiteren Receiverstream und bindet das Ergebnis an CMS,
+Widget, Sender, Receiverhost und veröffentlichte Senderlistenreferenz.
+
+Das Widget fragt während der Wiedergabe alle 15 Sekunden ab (acht Sekunden
+Abfragezeitlimit). Stoppen, Senderwechsel und Entfernen beenden die Abfragen
+und entfernen alte Sendungsinformationen. Aktueller und nächster Titel stehen
+unter dem Video; Beginn, Dauer und die DVB-Kurzbeschreibung sind in der
+Receiversteuerung zugänglich. Abgelaufene Ereignisse werden nicht als aktuell
+ausgegeben. Fehlende EIT und Lesefehler werden ausdrücklich angezeigt und
+stoppen das Video nicht. LR-Readings und Tonwahl bleiben unverändert.
+
+Textdecoder: ASCII, explizites UTF-8, gültige ISO-8859-Selektoren und
+lateinische ISO-6937-Akzentfolgen einschließlich Umlauten und scharfem S.
+Weitere ISO-6937-Sonderzeichen werden derzeit ausdrücklich als nicht
+unterstützt gemeldet, statt Zeichen zu raten. Erweiterte EIT-Beschreibungen,
+vollständiger Programmführer und EPG ohne laufenden Stream sind nicht Teil
+dieses Schritts. Reale EyeTV-/Safari-/iPad-Abnahme, insbesondere PID-18-Lieferung
+und die tatsächlich verwendeten Textkodierungen, steht aus.
+
+Kanban-Abgleich: Enigma2-Radioreferenzen werden backendseitig bereits in
+TV- und Radiobouquets gesucht. Die LR-Senderliste im Frontend besitzt aber
+noch keine eindeutige TV-/Radio-Kennzeichnung; #400/#401 bleiben deshalb offen.
+Der lokal geprüfte Discovery-/Suchlaufdialog aus #403 ist bereit zur Abnahme.
+Die komplette schrittübergreifende Abnahme aus #399 bleibt offen.
+
 ## SAT>IP-Erweiterung: Anforderungen
 
 Die beauftragten Anforderungen und Freigabeschritte für die SAT-Receiver-Erweiterung

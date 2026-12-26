@@ -36,6 +36,29 @@ export async function loadSatAudio(url, signal, mediaSource) {
   return satAudioTracks(await response.json(), mediaSource);
 }
 
+export async function loadSatEpg(url, signal) {
+  const target = new URL(url, location.href);
+  if (target.origin !== location.origin) throw new Error('Ungültige Streamquelle.');
+  target.searchParams.delete('audio');
+  target.searchParams.set('epg', 'now');
+  const response = await fetch(target, {signal, credentials:'same-origin', mode:'same-origin',
+    cache:'no-store', redirect:'error'});
+  if (!response.ok) throw new Error(`EPG konnte nicht geladen werden (HTTP ${response.status}).`);
+  const result = await response.json();
+  if (!result || !['done', 'pending', 'unavailable', 'error'].includes(result.status)
+    || (result.status === 'done' && !result.current && !result.next)
+    || (result.error !== undefined && (typeof result.error !== 'string' || result.error.length > 1024))
+    || ['current', 'next'].some(key => result[key] !== undefined && (!result[key]
+      || !Number.isSafeInteger(result[key].start) || !Number.isSafeInteger(result[key].duration)
+      || result[key].duration < 0 || result[key].duration > 359999
+      || ['title', 'description'].some(field => typeof result[key][field] !== 'string'
+        || result[key][field].length > 256 || /[\x00-\x1f\x7f-\x9f]/.test(result[key][field]))))) {
+    throw new Error('Ungültige SAT>IP-Sendungsinformationen.');
+  }
+  if (result.status === 'error') throw new Error(result.error || 'EPG konnte nicht gelesen werden.');
+  return result;
+}
+
 export function filterSatChannels(channels, search) {
   const query = search.trim().toLocaleLowerCase();
   return channels.filter(channel => channel.name.replaceAll('_', ' ').toLocaleLowerCase().includes(query));
