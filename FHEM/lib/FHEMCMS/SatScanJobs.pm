@@ -154,8 +154,9 @@ sub FHEMCMS_SatScanEndpoint {
     } else {
         my ($widget, $dir, $error) = FHEMCMS_SatScanWidget($cms, $widgetId);
         if ($method eq 'GET' && defined($op) && $op eq 'channels') {
-            my (undef, $channels, $channelError) = FHEMCMS_SatLiveChannels($cms, $widgetId);
+            my ($live, $channels, $channelError) = FHEMCMS_SatLiveChannels($cms, $widgetId);
             my @list;
+            my $lastChannel;
             if (!defined($channelError)) {
                 for my $i (0 .. $#{$channels}) {
                     my $channel = $channels->[$i];
@@ -169,18 +170,51 @@ sub FHEMCMS_SatScanEndpoint {
                     }
                     push(@list, {id => "$i", name => $channel->{name}, kind => $channel->{kind}});
                 }
+                my $path = File::Spec->catfile($dir, "sat-last-channel-$widgetId.json");
+                if (!defined($channelError) && (-e $path || -l $path)) {
+                    my ($text, $readError) = -l $path ? (undef, 'Letzter SAT>IP-Sender darf kein Symlink sein')
+                        : FHEMCMS_ReadFile($path);
+                    my $saved = !defined($readError) ? eval { JSON::PP->new->utf8->decode($text) } : undef;
+                    $channelError = $readError // ($@ || ref($saved) ne 'HASH'
+                        || !defined($saved->{key}) || ref($saved->{key}) || length($saved->{key}) > 128
+                        || !defined($saved->{host}) || ref($saved->{host})
+                        ? 'Ungueltiger gespeicherter SAT>IP-Sender' : undef);
+                    if (!defined($channelError) && $saved->{host} eq $live->{satipHost}) {
+                        for my $i (0 .. $#{$channels}) {
+                            my $key = join(':', map { $channels->[$i]{$_} // '' } qw(src position freq pol serviceId));
+                            $lastChannel = "$i" if ($key eq $saved->{key});
+                        }
+                    }
+                }
             }
             $result = defined($channelError) ? {error => $channelError}
-                : {status => 'done', channels => \@list};
+                : {status => 'done', channels => \@list, (defined($lastChannel) ? (lastChannel => $lastChannel) : ())};
         }
         elsif (defined($error)) {
             $result = {error => $error};
-        } elsif ($method eq 'POST' && defined($op) && ($op eq 'start' || $op eq 'cancel')) {
+        } elsif ($method eq 'POST' && defined($op) && ($op eq 'start' || $op eq 'cancel' || $op eq 'remember')) {
             my $expected = $defs{$FW_wname}{CSRFTOKEN};
             my $disabled = ($attr{$FW_wname}{csrfToken} // '') eq 'none';
             if (!Authorized($FW_chash, 'cmd', 'set') || (!$disabled
                 && (!defined($expected) || $expected eq '' || ($FW_webArgs{fwcsrf} // '') ne $expected))) {
                 $result = {error => 'POST mit gueltigem FHEMWEB-CSRF-Token und set-Berechtigung erforderlich'};
+            } elsif ($op eq 'remember') {
+                my ($live, $channels, $readError) = FHEMCMS_SatLiveChannels($cms, $widgetId);
+                my $channel = $FW_webArgs{channel};
+                $error = $readError;
+                $error //= 'Ungueltiger zuletzt gespielter SAT>IP-Sender' if (!defined($channel) || ref($channel)
+                    || $channel !~ /\A(?:0|[1-9][0-9]{0,4})\z/
+                    || defined($channels) && $channel >= @{$channels}
+                    || !defined($FW_webArgs{scanRef}) || ref($FW_webArgs{scanRef})
+                    || defined($live) && $FW_webArgs{scanRef} ne ($live->{satipScan} // ''));
+                if (!defined($error)) {
+                    my $path = File::Spec->catfile($dir, "sat-last-channel-$widgetId.json");
+                    $error = -l $path ? 'Letzter SAT>IP-Sender darf kein Symlink sein'
+                        : FHEMCMS_WizardAtomicWrite($path, JSON::PP->new->utf8->canonical->encode({
+                            host => $live->{satipHost},
+                            key => join(':', map { $channels->[$channel]{$_} // '' } qw(src position freq pol serviceId))}));
+                }
+                $result = defined($error) ? {error => $error} : {status => 'done'};
             } elsif ($op eq 'start') {
                 my $positions = $FW_webArgs{positions};
                 my @positions = defined($positions) && !ref($positions) ? split(/,/, $positions, -1) : ();

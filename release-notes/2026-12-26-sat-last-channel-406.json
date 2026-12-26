@@ -1,0 +1,10 @@
+{
+  "date": "2026-12-26",
+  "version": "1.57.4-dev",
+  "title": "Letzten SAT-IP-Sender zentral wiederherstellen",
+  "changes": [
+    "Der zuletzt gestartete SAT-IP-Sender wird zentral je CMS und Widget gespeichert und auch auf anderen Browsern wiederhergestellt.",
+    "Beim Live-Seitenaufruf wird die Wiedergabe des gespeicherten Senders versucht; bei Browserblockade bleibt der Play-Button verfuegbar.",
+    "Senderidentitaet und TV-/Radio-Modus bleiben erhalten; Vorschauen starten und speichern nichts."
+  ]
+}

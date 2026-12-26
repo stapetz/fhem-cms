@@ -85,6 +85,18 @@ sub finish_worker {
     $response = request('GET', op => 'channels');
     is_deeply($response->{channels}, [{id => '0', name => 'Test', kind => 'tv'}],
         'published channel list exposes only safe selection fields');
+    $response = request('POST', op => 'remember', channel => '0', scanRef => $ref);
+    like($response->{error}, qr/CSRF/, 'remembering a sender requires CSRF');
+    $response = request('POST', op => 'remember', channel => '1', scanRef => $ref, fwcsrf => 'secret');
+    like($response->{error}, qr/letzter|zuletzt/, 'rejects nonexistent sender');
+    $response = request('POST', op => 'remember', channel => '0', scanRef => 'b' x 64, fwcsrf => 'secret');
+    like($response->{error}, qr/letzter|zuletzt/, 'rejects stale channel list reference');
+    $response = request('POST', op => 'remember', channel => '0', scanRef => $ref, fwcsrf => 'secret');
+    is($response->{status}, 'done', 'persists last played sender centrally');
+    $response = request('GET', op => 'channels');
+    is($response->{lastChannel}, '0', 'new browser receives remembered sender');
+    is_deeply($response->{channels}, [{id => '0', name => 'Test', kind => 'tv'}],
+        'remembering preserves published sender list');
     delete($widget->{satipScan});
     delete($FHEMCMS_SAT_SCAN_JOBS{cms});
     $state->{draft} = {pages => [{widgets => [{%{$widget}, satipScan => $ref}]}]};

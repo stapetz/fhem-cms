@@ -329,6 +329,44 @@ try {
     live.stopStream();
     check(!live.epg && !live.epgMessage && live.epgAbort.signal.aborted,
       'Stoppen entfernt Sendungsdaten und beendet EPG-Abfrage');
+    const savedServices = live.services;
+    const remembered = [];
+    const resumeServices = {...savedServices, satScanAction:async (op, id, positions, signal, job, selection) => {
+      if (op === 'remember') { remembered.push(selection); return {status:'done'}; }
+      return {status:'done', channels:[{id:'0', name:'TV Test', kind:'tv'},
+        {id:'1', name:'Radio Test', kind:'radio'}], lastChannel:'1'};
+    }};
+    const resumedWidget = document.createElement('cms-sat-receiver');
+    resumedWidget.config = live.config;
+    resumedWidget.services = resumeServices;
+    resumedWidget.viewOnly = true;
+    document.body.append(resumedWidget);
+    await until(() => resumedWidget.playing && resumedWidget.activeChannel === '1');
+    check(resumedWidget.satMode === 'radio' && resumedWidget.channelOverride === '1',
+      'Zentral gespeicherter Radiosender wird beim neuen Aufruf wiederhergestellt und gestartet');
+    await until(() => remembered.length > 0);
+    check(remembered.at(-1).channel === '1' && remembered.at(-1).scanRef === live.config.satipScan,
+      'Nur gestarteter Sender wird mit Senderlistenreferenz gespeichert');
+    resumedWidget.stopStream();
+    await resumedWidget.loadSatChannels();
+    check(!resumedWidget.playing, 'Erneutes Laden der Senderliste überschreibt keinen ausdrücklichen Stop');
+    resumedWidget.remove();
+    mpegts.createPlayer = () => ({on(){}, attachMediaElement(){}, load(){},
+      play:async () => { throw new DOMException('Autoplay blocked', 'NotAllowedError'); },
+      pause(){}, unload(){}, detachMediaElement(){}, destroy(){}});
+    const rememberedBefore = remembered.length;
+    const blockedWidget = document.createElement('cms-sat-receiver');
+    blockedWidget.config = live.config;
+    blockedWidget.services = resumeServices;
+    blockedWidget.viewOnly = true;
+    document.body.append(blockedWidget);
+    await until(() => blockedWidget.message.includes('Bitte Play drücken'));
+    check(!blockedWidget.playing && blockedWidget.channelOverride === '1' && blockedWidget.message.includes('Bitte Play drücken')
+      && remembered.length === rememberedBefore,
+      'Browserblockade behält letzten Sender und Play-Button ohne ihn neu zu speichern');
+    blockedWidget.remove();
+    mpegts.createPlayer = source => { streamUrls.push(source.url); return {on(){}, attachMediaElement(){}, load(){},
+      play:async () => {}, pause(){}, unload(){}, detachMediaElement(){}, destroy(){}}; };
     live.satMode = 'radio';
     live.channelOverride = '1';
     await live.updateComplete;
@@ -431,12 +469,14 @@ try {
   }
   live.remove();
   const preview = document.createElement('cms-sat-receiver');
+  const callsBeforePreview = playbackCalls.length;
   preview.config = {...selected, satipScan:scanResult.scanRef};
   preview.viewOnly = true;
   preview.services = {...live.services, editing:true};
   document.body.append(preview);
   await preview.updateComplete;
-  check(playbackCalls.length === 1 && !preview.canOperate, 'Editorvorschau lädt keine Sender und startet keinen Stream');
+  check(playbackCalls.length === callsBeforePreview && !preview.canOperate,
+    'Editorvorschau lädt keine Sender, speichert keine Auswahl und startet keinen Stream');
   preview.remove();
   check(window.fixtureErrors.length === 0, `Browserfehler: ${window.fixtureErrors.join('; ')}`);
   document.querySelector('#result').textContent = JSON.stringify({checks});

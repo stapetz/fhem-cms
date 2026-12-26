@@ -203,6 +203,23 @@ test('SAT>IP scan validates progress and accepts older status responses', async 
   }
 });
 
+test('last SAT-IP sender is saved with CSRF and a channel-list identity', async t => {
+  const client = new FhemClient('CMS', new URL('http://localhost:8083/fhem'));
+  client.csrfToken = 'token';
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    assert.equal(options.method, 'POST');
+    assert.equal(options.body.get('op'), 'remember');
+    assert.equal(options.body.get('channel'), '3');
+    assert.equal(options.body.get('scanRef'), 'a'.repeat(64));
+    assert.equal(options.body.get('fwcsrf'), 'token');
+    return new Response(JSON.stringify({status:'done'}));
+  });
+  await client.satScanAction('remember', 'sat1', undefined, undefined, undefined,
+    {channel:'3', scanRef:'a'.repeat(64)});
+  await assert.rejects(client.satScanAction('remember', 'sat1', undefined, undefined, undefined,
+    {channel:'../3', scanRef:'a'.repeat(64)}), /Ungültige/);
+});
+
 test('SAT>IP playback accepts only valid indexed channel lists', async t => {
   const client = new FhemClient('CMS', new URL('http://localhost:8083/fhem'));
   const channels = [{id:'0', name:'TV', kind:'tv'}, {id:'1', name:'Radio', kind:'radio'}];

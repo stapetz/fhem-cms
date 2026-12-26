@@ -130,6 +130,7 @@ export class FHEMCMSSatReceiver extends LitElement {
     this.satChannels = [];
     this.satMode = 'tv';
     this.satChannelsAbort = null;
+    this.startupHandled = false;
     this.audioTracks = [];
     this.audioPid = null;
     this.audioChannel = '';
@@ -216,6 +217,7 @@ export class FHEMCMSSatReceiver extends LitElement {
       this.audioPid = null;
       this.audioChannel = '';
       this.audioPreference = null;
+      this.startupHandled = false;
     }
     if (changed.has('config') || changed.has('services') || changed.has('viewOnly') || changed.has('stale')) {
       const previous = changed.get('config');
@@ -269,10 +271,18 @@ export class FHEMCMSSatReceiver extends LitElement {
     try {
       const result = await this.services.satScanAction('channels', this.config.id, undefined, controller.signal);
       if (controller.signal.aborted) return;
+      const resume = !this.startupHandled;
+      this.startupHandled = true;
       this.satChannels = result.channels;
-      const first = result.channels.find(channel => channel.kind === this.satMode);
+      const restored = result.channels.find(channel => channel.id === result.lastChannel);
+      const first = restored || result.channels.find(channel => channel.kind === this.satMode);
+      if (restored) this.satMode = restored.kind;
       this.channelOverride = first?.id ?? null;
       this.message = first ? '' : 'Keine Sender für diesen Modus gefunden.';
+      if (restored && resume) {
+        await this.updateComplete;
+        if (!controller.signal.aborted && this.canOperate) await this.startStream();
+      }
     } catch (error) {
       if (!controller.signal.aborted) this.message = error?.message || 'Senderliste konnte nicht geladen werden.';
     }
@@ -341,11 +351,26 @@ export class FHEMCMSSatReceiver extends LitElement {
       if (revision !== this.playRevision) return;
       if (!this.canOperate) { this.stopStream(); return; }
       await player.play();
-      if (revision === this.playRevision && this.config.sourceType === 'satip') this.updateEpg(url, revision);
+      if (revision === this.playRevision && this.config.sourceType === 'satip') {
+        this.updateEpg(url, revision);
+        void this.rememberChannel(targetChannel, revision);
+      }
     } catch (error) {
       if (revision !== this.playRevision) return;
       this.stopStream();
-      this.message = error?.message || 'Stream konnte nicht gestartet werden.';
+      this.message = error?.name === 'NotAllowedError'
+        ? 'Automatischer Start wurde vom Browser blockiert. Bitte Play drücken.'
+        : error?.message || 'Stream konnte nicht gestartet werden.';
+    }
+  }
+
+  async rememberChannel(channel, revision) {
+    if (!this.services?.satScanAction) return;
+    try {
+      await this.services.satScanAction('remember', this.config.id, undefined, undefined, undefined,
+        {channel, scanRef:this.config.satipScan});
+    } catch (error) {
+      if (revision === this.playRevision) this.message = error?.message || 'Letzter Sender konnte nicht gespeichert werden.';
     }
   }
 

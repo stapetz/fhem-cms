@@ -868,11 +868,14 @@ export class FhemClient {
     return result;
   }
 
-  async satScanAction(op, widgetId, positions, signal, job) {
+  async satScanAction(op, widgetId, positions, signal, job, selection) {
     if (this.demoMode) throw new Error('SAT>IP-Suchlauf ist in der Demo deaktiviert');
-    if (!['start', 'status', 'summary', 'channels', 'cancel'].includes(op) || typeof widgetId !== 'string'
+    if (!['start', 'status', 'summary', 'channels', 'cancel', 'remember'].includes(op) || typeof widgetId !== 'string'
       || !/^[A-Za-z0-9_-]{1,64}$/.test(widgetId)
       || (['status', 'cancel'].includes(op) && (typeof job !== 'string' || !/^[0-9a-f]{64}$/.test(job)))
+      || (op === 'remember' && (!selection || typeof selection.channel !== 'string'
+        || !/^(?:0|[1-9][0-9]{0,4})$/.test(selection.channel)
+        || typeof selection.scanRef !== 'string' || !/^[0-9a-f]{64}$/.test(selection.scanRef)))
       || (op === 'start' && (!Array.isArray(positions) || !positions.length || positions.length > 3
         || new Set(positions).size !== positions.length || positions.some(value => ![192, 130, 282].includes(value))))) {
       throw new Error('Ungültige SAT>IP-Suchlaufanfrage');
@@ -882,10 +885,14 @@ export class FhemClient {
     const params = new URLSearchParams({cms:this.cmsDevice, widget:widgetId, op});
     if (job !== undefined) params.set('job', job);
     let options = {credentials:'same-origin', cache:'no-store', redirect:'error', signal};
-    if (op === 'start' || op === 'cancel') {
+    if (op === 'start' || op === 'cancel' || op === 'remember') {
       const token = await this.token();
       if (token) params.set('fwcsrf', token);
       if (op === 'start') params.set('positions', positions.join(','));
+      if (op === 'remember') {
+        params.set('channel', selection.channel);
+        params.set('scanRef', selection.scanRef);
+      }
       url.searchParams.set('cms', this.cmsDevice);
       params.delete('cms');
       options = {...options, method:'POST', body:params};
@@ -902,6 +909,10 @@ export class FhemClient {
         || typeof channel.name !== 'string' || !channel.name.trim() || channel.name.length > 256
         || /[\x00-\x1f\x7f]/.test(channel.name) || !['tv', 'radio'].includes(channel.kind)))) {
       throw new Error('Ungültige SAT>IP-Senderliste');
+    }
+    if (op === 'channels' && result.lastChannel !== undefined
+      && !result.channels.some(channel => channel.id === result.lastChannel)) {
+      throw new Error('Ungültiger zuletzt gespielter SAT>IP-Sender');
     }
     if (!['idle', 'running', 'cancelling', 'cancelled', 'done'].includes(result.status)) {
       throw new Error('Ungültiger Status des SAT>IP-Suchlaufs');

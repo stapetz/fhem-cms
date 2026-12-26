@@ -2,6 +2,15 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createSchema5WidgetServices, createWidgetServices } from '../www/fhem-cms/js/widget-services.js';
 
+test('SAT-IP selection identity is forwarded through shared widget services', async () => {
+  const calls = [];
+  const client = {satScanAction:async (...args) => { calls.push(args); return {status:'done'}; }};
+  const services = createSchema5WidgetServices(client);
+  const selection = {channel:'3', scanRef:'a'.repeat(64)};
+  await services.satScanAction('remember', 'sat1', undefined, undefined, undefined, selection);
+  assert.deepEqual(calls, [['remember', 'sat1', undefined, undefined, undefined, selection]]);
+});
+
 test('write notifications follow successful command and target calls only', async () => {
   const notifications = [];
   let reject = false;

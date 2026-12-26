@@ -22,6 +22,23 @@ DVB-S2/8PSK, SR 23000, FEC 3/4 (UK-Beam). Referenzen:
 Nur ausgewählte Satelliten werden geprüft. Bestehende Listen werden nicht
 automatisch verändert; realer Empfang dieser Referenzen bleibt abzunehmen.
 
+## Letzten SAT>IP-Sender wiederherstellen (26.12.2026, Refs #406)
+
+Der zuletzt gestartete SAT>IP-Sender wird zentral je CMS/Widget in
+`sat-last-channel-<widget>.json` atomar gespeichert. Die POST-Aktion `remember`
+benötigt set-Berechtigung und CSRF; Sender und Listenreferenz werden gegen
+die veröffentlichte Konfiguration geprüft. Gespeichert werden Receiverhost
+und Senderidentität (Quelle, Position, Frequenz, Polarisation, Service-ID),
+nicht der nach erneutem Suchlauf veränderliche Listenindex.
+Beim nächsten Live-Aufruf wird ein noch vorhandener Sender inklusive TV-/Radio-
+Modus wiederhergestellt und die Wiedergabe versucht. Bei Browserblockade bleibt
+der Sender ausgewählt und Play verfügbar; kein stummer Ersatzstart.
+Der automatische Versuch erfolgt einmal je Widgetinitialisierung; ein
+ausdrücklicher Stop wird durch spätere Senderlisten-/Statusupdates nicht aufgehoben.
+Vorschauen bleiben nebenwirkungsfrei. Ohne gespeicherten Sender bleibt der
+bisherige manuelle Erststart erhalten. LR verwendet weiterhin den aktuellen,
+zentralen FHEM-Gerätezustand; dieser Ausbau betrifft direkte SAT>IP-Widgets.
+
 ## SAT>IP-EPG: Jetzt / Danach (26.12.2026, Refs #404)
 
 Der laufende HTTP-Stream fordert zusätzlich PID 18 an. EIT present/following

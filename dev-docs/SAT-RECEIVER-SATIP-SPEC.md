@@ -27,6 +27,12 @@ Starttransponder, wenn die erste Referenz nicht empfangen wird. Nur ausgewählte
 Satelliten bleiben im Suchlauf; Empfang muss weiterhin per SI bestätigt sein.
 Details und offene Geräteabnahme stehen in der Entwicklungsdokumentation.
 
+Ergänzung #406: Der letzte gestartete SAT>IP-Sender wird zentral je CMS/Widget
+mit stabiler Senderidentität gespeichert. Ein neuer Live-Aufruf stellt ihn
+einschließlich TV-/Radio-Modus wieder her und versucht die Wiedergabe;
+Browserblockaden lassen den Play-Button verfügbar. Vorschauen bleiben
+nebenwirkungsfrei. Ein ausdrücklicher Stop bleibt bei späteren Updates erhalten.
+
 PID 18 liefert EIT present/following für den gewählten Service. Auswertung
 und autorisierte Metadatenabfrage verwenden ausschließlich den bestehenden
 Streamzustand; keine zusätzliche Tunersitzung oder Serverinstallation.
