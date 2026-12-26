@@ -61,6 +61,12 @@ is($httpSource->{reference},
     'constructs validated HTTP TV stream');
 ok(!FHEMCMS_SatIPHttpSource('8.8.8.8', {%{$tv}, mtype => '8psk', fec => '23'}),
     'rejects public HTTP stream host');
+for my $src (3, 4) {
+    like(FHEMCMS_SatIPHttpSource('192.168.178.23', {%{$tv}, src => $src, mtype => '8psk', fec => '23'})->{reference},
+        qr/\?src=$src&/, 'plays channels discovered on additional source positions');
+}
+ok(!FHEMCMS_SatIPHttpSource('192.168.178.23', {%{$tv}, src => 5, mtype => '8psk', fec => '23'}),
+    'rejects source positions outside the supported scan range');
 ok(!FHEMCMS_SatIPHttpSource('192.168.178.23', {%{$tv}, mtype => '8psk', fec => '23&src=2'}),
     'rejects injected tuning parameters');
 my $httpRadio = {%{$tv}, kind => 'radio', mtype => 'qpsk', msys => 'dvbs'};

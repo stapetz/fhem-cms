@@ -6,17 +6,18 @@ use warnings;
 sub new {
     my ($positions) = @_;
     return (undef, 'Ungueltige Satellitenauswahl')
-        if (ref($positions) ne 'ARRAY' || !@{$positions} || @{$positions} > 2
-            || grep { !defined($_) || ref($_) || $_ !~ /\A(?:192|130)\z/ } @{$positions});
+        if (ref($positions) ne 'ARRAY' || !@{$positions} || @{$positions} > 3
+            || grep { !defined($_) || ref($_) || $_ !~ /\A(?:192|130|282)\z/ } @{$positions});
     my %selected;
     return (undef, 'Doppelte Satellitenauswahl') if (grep { $selected{$_}++ } @{$positions});
     my %reference = (
         192 => {freq => 11494, pol => 'h', msys => 'dvbs2', mtype => '8psk', sr => 22000, fec => '23'},
         130 => {freq => 11054, pol => 'h', msys => 'dvbs', mtype => 'qpsk', sr => 27500, fec => '56'},
+        282 => {freq => 11778, pol => 'v', msys => 'dvbs', mtype => 'qpsk', sr => 27500, fec => '23'},
     );
     my @queue;
     for my $position (@{$positions}) {
-        push(@queue, map { {%{$reference{$position}}, src => $_, position => 0 + $position} } (1, 2));
+        push(@queue, map { {%{$reference{$position}}, src => $_, position => 0 + $position} } (1 .. 4));
     }
     my %known = map { join(':', @{$_}{qw(src position freq pol msys mtype sr)}) => 1 } @queue;
     return ({queue => \@queue, seen => {}, known => \%known, channels => {}, completed => 0, successful => 0,

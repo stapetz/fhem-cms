@@ -22,12 +22,18 @@ Vorhandenes `satipAudio` bleibt als nachrangige Startpräferenz kompatibel;
 fehlende explizit ausgewählte PIDs werden ohne Rückfall gemeldet.
 Die Senderauswahl bietet eine Teilstringsuche im einzigen Auswahlfeld mit
 gefilterter Trefferliste, Tastaturbedienung und Touch-Auswahl; Suchen allein
-schaltet nicht um. Stefan bestätigte die Live-Tonwahl nach Videostart auch in
+schaltet nicht um. Dies gilt auch für LR/Enigma2: Erst Bestätigen sendet den
+validierten FHEM-Senderbefehl. Satellitencheckboxen stehen neben der Bezeichnung.
+Der Suchlauf prüft nur ausgewählte Satelliten (Astra 19,2°, Hotbird 13,0°,
+Astra 28,2° Ost) auf Quellpositionen 1 bis 4; die Vorauswahl bestätigt keinen
+Anschluss. Astra 28,2° beginnt auf 11778 MHz V, DVB-S/QPSK, SR 27500, FEC 2/3
+und verfolgt passende NIT-Transponder; echte Empfangsprüfung bleibt offen.
+Stefan bestätigte die Live-Tonwahl nach Videostart auch in
 Safari und auf dem iPad.
 Vollbildrückkehr soll laufende Wiedergabe ohne erneuten Start fortsetzen und
 ausdrückliche Pause erhalten. Stefan bestätigte die bisherige AC-3-Wiedergabe
 von „Das Erste“ auf dem iPad; die neue Live-Tonwahl und Vollbildkorrektur bleiben
-geräteabhängig abzunehmen. Das LR-FHEM-Device bleibt unverändert.
+geräteabhängig abzunehmen. LR-Wiedergabe und -Ton bleiben unverändert.
 
 Für den HTTP-Abruf von Gerätebeschreibungen hat Stefan abweichend von der
 unten wiedergegebenen ursprünglichen Vorgabe `HttpUtils_Connect` mit begrenzten

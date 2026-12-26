@@ -110,18 +110,73 @@ try {
   check(!root.querySelector('[name=satipAudio]'), 'Altwert erzeugt keine Konfigurationsoption');
   check(widget.collectWidget().satipAudio === 'ac3', 'Bestehende AC-3-Konfiguration bleibt kompatibel');
   check(root.textContent.includes('unterstützten Browserformaten'), 'Formateinschränkung erklärt');
+  const satelliteLabels = [...root.querySelectorAll('.satellites label')];
+  check(satelliteLabels.length === 3 && satelliteLabels[2].textContent.includes('Astra 28,2°'),
+    'Astra 28,2 ist neben den bisherigen Satelliten auswählbar');
+  const satelliteLabel = satelliteLabels[0];
+  const checkboxBounds = satelliteLabel.querySelector('input').getBoundingClientRect();
+  const textRange = document.createRange();
+  textRange.selectNodeContents(satelliteLabel.lastChild);
+  const textBounds = textRange.getBoundingClientRect();
+  check(getComputedStyle(satelliteLabel).display === 'flex'
+    && Math.abs(checkboxBounds.top + checkboxBounds.height / 2 - textBounds.top - textBounds.height / 2) < 12,
+    'Checkbox und Satellitenname stehen in derselben Zeile');
+  check(!satelliteLabels[1].querySelector('input').checked
+    && root.textContent.includes('keine bestätigte Erkennung'), 'Hotbird ist kein bestätigter Anschluss');
+  satelliteLabels[2].querySelector('input').click();
+  await widget.updateComplete;
+  check(widget.scanPositions.includes(282) && !widget.scanPositions.includes(130),
+    'Zweiter Astra kann ohne Hotbird ausgewählt werden');
   const startScan = [...root.querySelectorAll('button')].find(button => button.textContent.trim() === 'Sendersuchlauf starten');
   check(startScan && !startScan.disabled, 'Suchlauf für gespeicherten Receiver verfügbar');
   startScan.click();
   await until(() => !widget.scanBusy);
   await widget.updateComplete;
   check(scanCalls.length === 2 && scanCalls[0].op === 'start' && scanCalls[0].widgetId === 'sat1'
-    && scanCalls[0].positions[0] === 192 && scanCalls[1].op === 'status', 'Suchlauf gestartet und abgefragt');
+    && scanCalls[0].positions[0] === 192 && scanCalls[0].positions[1] === 282
+    && scanCalls[1].op === 'status', 'Suchlauf startet nur für ausgewählte Satelliten');
   check(root.textContent.includes('2 TV- und 1 Radiosender'), 'Suchergebnis angezeigt');
   check(widget.collectWidget().satipScan === scanResult.scanRef, 'Ergebnisreferenz wird beim Speichern übernommen');
   check(root.textContent.includes('Bitte Widget speichern'), 'Hinweis auf Speicherung des Ergebnisses');
   check(root.textContent.includes('Ein Transponder ohne Signal'), 'Teilprobleme bleiben nach Suchlauf sichtbar');
   root.querySelector('[data-dialog]').close();
+  const lr = document.createElement('cms-sat-receiver');
+  const lrCommands = [];
+  lr.config = {id:'lr', type:'sat-receiver', device:'Receiver', grid:{col:1,row:1,w:8,h:5}};
+  lr.data = [{name:'Receiver', type:'ENIGMA2', sets:'channel:RTL,Super_RTL,ZDF channelUp channelDown',
+    readings:{channel:'ZDF', channelList:'RTL,Super_RTL,ZDF'}}];
+  lr.viewOnly = true;
+  lr.services = {editing:false, setCommand:async (...args) => { lrCommands.push(args); }};
+  document.body.append(lr);
+  await lr.updateComplete;
+  lr.shadowRoot.querySelector('[aria-label=Receiversteuerung]').click();
+  await lr.updateComplete;
+  const lrInput = lr.shadowRoot.querySelector('[role=combobox]');
+  check(lrInput && lrInput.value === 'ZDF' && !lr.shadowRoot.querySelector('select'),
+    'LR nutzt dasselbe kombinierte Senderfeld');
+  lrInput.click();
+  lrInput.value = 'rtl';
+  lrInput.dispatchEvent(new Event('input', {bubbles:true}));
+  await lr.updateComplete;
+  check(lr.shadowRoot.querySelectorAll('[role=option]').length === 2 && lrCommands.length === 0,
+    'LR-Teilstringsuche filtert ohne Receiverbefehl');
+  lrInput.dispatchEvent(new KeyboardEvent('keydown', {key:'ArrowDown',bubbles:true}));
+  await lr.updateComplete;
+  lrInput.dispatchEvent(new KeyboardEvent('keydown', {key:'Enter',bubbles:true}));
+  await until(() => !lr.busy);
+  await lr.updateComplete;
+  check(lr.channelOverride === 'RTL' && lrCommands.length === 1
+    && JSON.stringify(lrCommands[0]) === JSON.stringify(['Receiver', 'channel', 'RTL']),
+    'LR-Auswahl sendet erst bei Bestätigung den korrekten FHEM-Befehl');
+  lrInput.click();
+  lrInput.value = 'unknown';
+  lrInput.dispatchEvent(new Event('input', {bubbles:true}));
+  await lr.updateComplete;
+  lrInput.dispatchEvent(new KeyboardEvent('keydown', {key:'Escape',bubbles:true}));
+  await lr.updateComplete;
+  check(!lr.channelListOpen && lrInput.value === 'RTL' && lrCommands.length === 1,
+    'LR-Abbrechen erhält Sender ohne weiteren Befehl');
+  lr.remove();
   const live = document.createElement('cms-sat-receiver');
   live.config = {...selected, satipScan:scanResult.scanRef};
   live.viewOnly = true;

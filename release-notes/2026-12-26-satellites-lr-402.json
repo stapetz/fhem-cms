@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-26",
+  "version": "1.57.4-dev",
+  "title": "Satellitenauswahl und LR-Sendersuche",
+  "changes": [
+    "Satellitencheckboxen stehen neben der Bezeichnung; Astra 28,2 Grad Ost ist fuer den Suchlauf verfuegbar.",
+    "Nur ausgewaehlte Satelliten werden auf SAT>IP-Quellpositionen 1 bis 4 geprueft; die Auswahl ist keine bestaetigte Erkennung.",
+    "LR/Enigma2 nutzt dasselbe durchsuchbare Senderfeld wie SAT>IP; erst Bestaetigen sendet den Senderbefehl.",
+    "Bestehende Senderlisten, Wiedergabe und Tonwahl bleiben erhalten."
+  ]
+}

@@ -56,8 +56,10 @@ sub finish_worker {
     my $channel = {name => 'Test', serviceId => 42, kind => 'tv', pmt => 100, vpid => 101, apid => 102};
     finish_worker(undef, [$channel]);
     $response = request('GET', op => 'status', job => $job);
-    is_deeply([@{$response}{qw(status completed total tvCount)}], ['running', 1, 2, 1],
+    is_deeply([@{$response}{qw(status completed total tvCount)}], ['running', 1, 4, 1],
         'reports live scan progress');
+    finish_worker('Kein Signal', undef);
+    finish_worker('Kein Signal', undef);
     finish_worker('Kein Signal', undef);
     $response = request('GET', op => 'status', job => $job);
     is($response->{status}, 'done', 'finishes scan');
@@ -91,6 +93,8 @@ sub finish_worker {
     $state->{draft} = undef;
     $response = request('POST', op => 'start', positions => '192', fwcsrf => 'secret');
     $job = $response->{job};
+    finish_worker('Verbindung fehlgeschlagen', undef);
+    finish_worker('Verbindung fehlgeschlagen', undef);
     finish_worker('Verbindung fehlgeschlagen', undef);
     finish_worker('Verbindung fehlgeschlagen', undef);
     $response = request('GET', op => 'status', job => $job);

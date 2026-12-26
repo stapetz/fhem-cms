@@ -86,11 +86,11 @@ sub scan_transponder {
         return (undef, "Transponderfeld $field fehlt") if (!defined($transponder->{$field}) || ref($transponder->{$field}));
     }
     return (undef, 'Ungueltige Transponderparameter')
-        if ($transponder->{src} !~ /\A[12]\z/ || $transponder->{freq} !~ /\A1[0-2][0-9]{3}(?:\.[0-9]{1,3})?\z/
+        if ($transponder->{src} !~ /\A[1-4]\z/ || $transponder->{freq} !~ /\A1[0-2][0-9]{3}(?:\.[0-9]{1,3})?\z/
             || $transponder->{pol} !~ /\A[hv]\z/ || $transponder->{msys} !~ /\A(?:dvbs|dvbs2)\z/
             || $transponder->{mtype} !~ /\A(?:qpsk|8psk)\z/
             || $transponder->{sr} !~ /\A[1-9][0-9]{3,4}\z/
-            || $transponder->{position} !~ /\A(?:192|130)\z/
+            || $transponder->{position} !~ /\A(?:192|130|282)\z/
             || !defined($duration) || ref($duration) || $duration !~ /\A[1-9][0-9]?\z/ || $duration > 30);
     my ($rtp, $rtcp, $socketError) = _udp_pair();
     return (undef, $socketError) if (defined($socketError));

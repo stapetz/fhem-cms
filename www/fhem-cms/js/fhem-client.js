@@ -873,8 +873,8 @@ export class FhemClient {
     if (!['start', 'status', 'summary', 'channels', 'cancel'].includes(op) || typeof widgetId !== 'string'
       || !/^[A-Za-z0-9_-]{1,64}$/.test(widgetId)
       || (['status', 'cancel'].includes(op) && (typeof job !== 'string' || !/^[0-9a-f]{64}$/.test(job)))
-      || (op === 'start' && (!Array.isArray(positions) || !positions.length || positions.length > 2
-        || new Set(positions).size !== positions.length || positions.some(value => ![192, 130].includes(value))))) {
+      || (op === 'start' && (!Array.isArray(positions) || !positions.length || positions.length > 3
+        || new Set(positions).size !== positions.length || positions.some(value => ![192, 130, 282].includes(value))))) {
       throw new Error('Ungültige SAT>IP-Suchlaufanfrage');
     }
     const url = new URL(this.endpoint);

@@ -325,7 +325,7 @@ sub channels {
     my ($state, $position) = @_;
     return (undef, 'Ungueltiger Suchlaufzustand') if (ref($state) ne 'HASH');
     return (undef, 'Ungueltige Satellitenposition')
-        if (!defined($position) || ref($position) || $position !~ /\A(?:192|130)\z/);
+        if (!defined($position) || ref($position) || $position !~ /\A(?:192|130|282)\z/);
     for my $kind (qw(pat sdt nit)) {
         my $table = $state->{$kind};
         return (undef, "Unvollstaendige $kind-Tabelle")

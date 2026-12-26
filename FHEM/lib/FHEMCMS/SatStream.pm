@@ -539,7 +539,7 @@ sub FHEMCMS_SatIPHttpSource {
     for my $field (qw(src freq pol msys mtype sr kind serviceId pmt apid)) {
         return undef if (!defined($channel->{$field}) || ref($channel->{$field}));
     }
-    return undef if ($channel->{src} !~ /\A[12]\z/
+    return undef if ($channel->{src} !~ /\A[1-4]\z/
         || $channel->{freq} !~ /\A1[0-2][0-9]{3}(?:\.[0-9]{1,3})?\z/
         || $channel->{pol} !~ /\A[hv]\z/ || $channel->{msys} !~ /\A(?:dvbs|dvbs2)\z/
         || $channel->{mtype} !~ /\A(?:qpsk|8psk)\z/ || $channel->{sr} !~ /\A[1-9][0-9]{3,4}\z/

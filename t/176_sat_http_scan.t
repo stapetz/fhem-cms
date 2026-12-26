@@ -148,4 +148,17 @@ close($_) for @peers;
 
 my ($invalid, $error) = FHEMCMS_SatHttpStart('8.8.8.8', $transponder, sub {});
 like($error, qr/private/, 'public address rejected');
+{
+    no warnings qw(redefine once);
+    my $opened;
+    local *main::FHEMCMS_SatHttpOpen = sub { $opened = $_[0]; return undef; };
+    my ($request, $openError) = FHEMCMS_SatHttpStart('192.168.1.2',
+        {%{$transponder}, src => 4, position => 282, freq => 11778, pol => 'v',
+            msys => 'dvbs', mtype => 'qpsk', sr => 27500, fec => '23'}, sub {});
+    is($openError, undef, 'HTTP scan accepts Astra 28.2 on source four');
+    is($opened->{transponder}{src}, 4, 'HTTP scan retains selected source');
+    (undef, $openError) = FHEMCMS_SatHttpStart('192.168.1.2',
+        {%{$transponder}, src => 5, position => 282}, sub {});
+    like($openError, qr/Transponderparameter/, 'HTTP scan rejects unsupported source');
+}
 done_testing();

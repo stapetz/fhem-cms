@@ -23,7 +23,17 @@ Quellen, Receiverzuordnung und Berechtigungen sind vor der Umsetzung zu klären;
 beide Erweiterungen sind noch nicht implementiert.
 Satellitenpositionen sollen anhand empfangener SI-Daten nachgewiesen und
 andernfalls als unbekannt angezeigt werden; ein Signal allein bestätigt die
-Zuordnung nicht. Schritt 1 beschränkt den Suchlauf zunächst auf DVB-S/S2;
+Zuordnung nicht. Die Checkboxen sind eine manuelle Auswahl, keine automatische
+Erkennung angeschlossener Satelliten. Zur Auswahl stehen Astra 19,2° Ost,
+Hotbird 13,0° Ost und Astra 28,2° Ost; Checkbox und Name stehen nebeneinander.
+Nur ausgewählte Satelliten werden auf den SAT>IP-Quellpositionen 1 bis 4
+geprüft. Weitere Transponder werden aus passender NIT übernommen. Bestehende
+Senderlisten bleiben unverändert; es wird kein Suchlauf automatisch gestartet.
+Für Astra 28,2° dient 11778 MHz V, DVB-S/QPSK, SR 27500, FEC 2/3 als
+Starttransponder (Quellen: [SatExpat](https://en.satexpat.com/tp/28.2e/11778V)
+und [Satellite Frequency](https://www.satellitefrequency.com/automatic-channel-scan-astra-28-2e-uk/),
+geprüft am 26.12.2026). Empfang und NIT-Abdeckung am realen Receiver bleiben
+abzunehmen. Schritt 1 beschränkt den Suchlauf zunächst auf DVB-S/S2;
 DVB-C/T wird erkannt, aber ein entsprechender Suchlauf ausdrücklich als nicht
 unterstützt ausgewiesen. Frequenzlisten und Empfangsparameter dafür sind offen.
 Stefan wünscht für die SAT>IP-Wiedergabe keine zusätzliche Installation auf dem
@@ -69,8 +79,10 @@ Eine zusätzliche Serverinstallation oder Tonumwandlung erfolgt nicht.
 Die SAT>IP-Senderauswahl bietet eine Teilstringsuche ohne Beachtung der
 Groß-/Kleinschreibung direkt im einzigen Sender-Auswahlfeld mit gefilterter
 Trefferliste. Pfeiltasten markieren Treffer, Enter oder Antippen bestätigt,
-Escape oder Verlassen bricht ab; Suchen allein schaltet nicht um. LR bleibt
-unverändert. Stefan bestätigte die Live-Tonwahl nach dem Start des Videos
+Escape oder Verlassen bricht ab; Suchen allein schaltet nicht um. Dieselbe
+Senderwahl gilt auch für LR/Enigma2; erst die Bestätigung sendet den validierten
+FHEM-Senderbefehl. Die Wiedergabe- und Tonpfade bleiben unverändert.
+Stefan bestätigte die Live-Tonwahl nach dem Start des Videos
 auch in Safari und auf dem iPad; dafür ist keine weitere Änderung nötig.
 Bei nativer Vollbildrückkehr setzt das Widget eine vom Browser pausierte,
 zuvor laufende Wiedergabe ohne Playerneustart fort. Eine ausdrückliche Pause

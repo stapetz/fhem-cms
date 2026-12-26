@@ -70,6 +70,8 @@ export class FHEMCMSSatReceiver extends LitElement {
     .segments { display:flex; flex-wrap:wrap; gap:8px; }
     .segments label { display:flex; align-items:center; gap:8px; min-height:48px; }
     .segments input { width:20px; height:20px; min-height:20px; }
+    .satellites label { display:flex; align-items:center; gap:8px; min-height:48px; }
+    .satellites input[type=checkbox] { flex:none; margin:0; }
     .device-field { display:grid; gap:4px; }
     .device-field button { width:100%; text-align:left; padding:8px; }
     .discovery-list { margin:0; padding-left:1.5rem; }
@@ -429,6 +431,7 @@ export class FHEMCMSSatReceiver extends LitElement {
     try {
       if (command === 'channel') {
         this.channelOverride = value;
+        await this.services.setCommand(this.config.device, command, value);
       } else if (command === 'channelUp' || command === 'channelDown') {
         const channels = receiverChannels(this.device);
         const current = this.channelOverride ?? this.device?.readings?.channel;
@@ -656,7 +659,7 @@ export class FHEMCMSSatReceiver extends LitElement {
       : receiverCommands(device);
     const channels = satip ? this.satChannels.filter(channel => channel.kind === this.satMode)
       : receiverChannels(device).map(name => ({id:name, name}));
-    const visibleChannels = satip ? filterSatChannels(channels, this.channelSearch) : channels;
+    const visibleChannels = filterSatChannels(channels, this.channelSearch);
     const enabled = this.canOperate && !this.busy;
     const effectiveChannel = this.channelOverride ?? readings.channel;
     const currentChannel = channels.some(channel => channel.id === effectiveChannel) ? effectiveChannel : '';
@@ -686,7 +689,7 @@ export class FHEMCMSSatReceiver extends LitElement {
                   this.channelOverride = this.satChannels.find(channel => channel.kind === mode)?.id ?? null;
                 }}>${mode === 'tv' ? 'TV' : 'Radio'}</label>`)}
             </div></fieldset>` : ''}
-            ${satip ? html`<div @focusout=${event => {
+            <div @focusout=${event => {
               if (!event.currentTarget.contains(event.relatedTarget)) this.closeChannelList();
             }}>
               <label>Sender<input type="text" role="combobox" aria-label="Sender auswählen"
@@ -714,16 +717,7 @@ export class FHEMCMSSatReceiver extends LitElement {
                   ${channel.name.replaceAll('_', ' ')}</button>`)}
                 ${!visibleChannels.length ? html`<p role="status">Keine passenden Sender</p>` : ''}
               </div>` : ''}
-            </div>` : html`<label>Sender<select aria-label="Sender auswählen" .value=${currentChannel} ?disabled=${!enabled || !channels.length}
-              @click=${event => event.stopPropagation()}
-              @change=${event => {
-                event.stopPropagation();
-                const selected = event.target.value;
-                setTimeout(() => void this.send('channel', selected), 50);
-              }}>
-              <option value="">Sender auswählen</option>
-              ${channels.map(channel => html`<option value=${channel.id} ?selected=${channel.id === currentChannel}>${channel.name.replaceAll('_', ' ')}</option>`)}
-            </select></label>`}
+            </div>
             ${satip ? html`<label>Tonspur<select aria-label="Tonspur auswählen" .value=${String(this.audioPid ?? '')}
               ?disabled=${!enabled || this.loading || !this.audioTracks.length}
               @change=${event => void this.selectAudio(Number(event.target.value))}>
@@ -811,12 +805,13 @@ export class FHEMCMSSatReceiver extends LitElement {
               ${!/^(?:.*,\s*)?DVBS2?-[1-9]/.test(this.draft.satipCap || '') ? html`
                 <p>Suchlauf derzeit nur für DVB-S/S2 verfügbar.</p>` : html`
                 ${!this.scanReady ? html`<p>Receiver zuerst speichern und den Dialog erneut öffnen.</p>` : ''}
-                <fieldset><legend>Satelliten für die Suche</legend>
-                  ${[[192, 'Astra 19,2° Ost'], [130, 'Hotbird 13,0° Ost']].map(([value, name]) => html`
+                <fieldset class="satellites"><legend>Satelliten für die Suche</legend>
+                  ${[[192, 'Astra 19,2° Ost'], [130, 'Hotbird 13,0° Ost'], [282, 'Astra 28,2° Ost']].map(([value, name]) => html`
                     <label><input type="checkbox" .checked=${this.scanPositions.includes(value)} ?disabled=${this.scanBusy}
                       @change=${event => { this.scanPositions = event.target.checked
                         ? [...this.scanPositions, value] : this.scanPositions.filter(item => item !== value); }}>${name}</label>`)}
                 </fieldset>
+                <p>Auswahl, keine bestätigte Erkennung: Gewählte Satelliten werden auf Quellpositionen 1 bis 4 geprüft.</p>
                 <button type="button" ?disabled=${!this.scanReady || this.scanBusy || !this.scanPositions.length}
                   @click=${() => this.startScan()}>${this.scanSummary ? 'Erneuten Suchlauf starten' : 'Sendersuchlauf starten'}</button>
                 ${this.scanBusy ? html`<button type="button" @click=${() => this.cancelScan()}>Suchlauf abbrechen</button>` : ''}

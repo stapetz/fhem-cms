@@ -177,4 +177,14 @@ close($cancelServer);
 }
 waitpid($cancelChild, 0);
 is($? >> 8, 0, 'cancelled scan sends TEARDOWN');
+{
+    no warnings qw(redefine once);
+    local *FHEMCMS::SatRtsp::_udp_pair = sub { return (undef, undef, 'TEST_SOCKET'); };
+    my (undef, $error) = FHEMCMS::SatRtsp::scan_transponder('127.0.0.1',
+        {src => 4, freq => 11778, pol => 'v', msys => 'dvbs', mtype => 'qpsk', sr => 27500, position => 282}, 5);
+    is($error, 'TEST_SOCKET', 'RTSP validates Astra 28.2 and source four before opening sockets');
+    (undef, $error) = FHEMCMS::SatRtsp::scan_transponder('127.0.0.1',
+        {src => 5, freq => 11778, pol => 'v', msys => 'dvbs', mtype => 'qpsk', sr => 27500, position => 282}, 5);
+    like($error, qr/Transponderparameter/, 'RTSP rejects source five');
+}
 done_testing();

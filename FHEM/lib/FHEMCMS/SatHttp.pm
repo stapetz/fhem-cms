@@ -20,14 +20,14 @@ sub FHEMCMS_SatHttpStart {
             if (!defined($transponder->{$field}) || ref($transponder->{$field}));
     }
     return (undef, 'Ungueltige Transponderparameter')
-        if ($transponder->{src} !~ /\A[12]\z/
+        if ($transponder->{src} !~ /\A[1-4]\z/
             || $transponder->{freq} !~ /\A1[0-2][0-9]{3}(?:\.[0-9]{1,3})?\z/
             || $transponder->{pol} !~ /\A[hv]\z/
             || $transponder->{msys} !~ /\A(?:dvbs|dvbs2)\z/
             || $transponder->{mtype} !~ /\A(?:qpsk|8psk)\z/
             || $transponder->{sr} !~ /\A[1-9][0-9]{3,4}\z/
             || $transponder->{fec} !~ /\A(?:12|23|34|56|78|89|910)\z/
-            || $transponder->{position} !~ /\A(?:192|130)\z/);
+            || $transponder->{position} !~ /\A(?:192|130|282)\z/);
     my $request = {host => $host, transponder => {%{$transponder}}, callback => $callback,
         psi => {}, packets => {}, phase => 0};
     my $error = FHEMCMS_SatHttpOpen($request, [0, 16, 17]);

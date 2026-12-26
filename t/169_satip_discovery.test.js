@@ -143,7 +143,8 @@ test('SAT>IP scan uses CSRF, validates inputs and returns saved result', async t
   const result = {scanRef:'a'.repeat(64), scannedAt:'2026-12-24T12:00:00Z', tvCount:2, radioCount:1};
   t.mock.method(globalThis, 'fetch', async (url, options) => {
     requests.push({url:new URL(url), options});
-    return new Response(JSON.stringify(requests.length === 1 ? {status:'running', job:'b'.repeat(64)} : {status:'done', result}));
+    return new Response(JSON.stringify(options.body?.get('op') === 'start'
+      ? {status:'running', job:'b'.repeat(64)} : {status:'done', result}));
   });
   const client = new FhemClient('CMS', new URL('http://localhost:8083/fhem'));
   client.csrfToken = 'token';
@@ -154,6 +155,9 @@ test('SAT>IP scan uses CSRF, validates inputs and returns saved result', async t
   assert.equal(requests[0].options.body.get('positions'), '192,130');
   assert.equal(requests[0].options.body.get('fwcsrf'), 'token');
   assert.deepEqual((await client.satScanAction('status', 'sat1', undefined, undefined, 'b'.repeat(64))).result, result);
+  await client.satScanAction('start', 'sat1', [192, 130, 282]);
+  assert.equal(requests.at(-1).options.body.get('positions'), '192,130,282');
+  await assert.rejects(client.satScanAction('start', 'sat1', [999]), /Ungültige/);
   await assert.rejects(client.satScanAction('start', '../x', [192]), /Ungültige/);
   await assert.rejects(client.satScanAction('start', 'sat1', [192, 192]), /Ungültige/);
 });
