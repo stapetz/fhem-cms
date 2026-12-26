@@ -48,14 +48,23 @@ is_deeply($first, {src => 1, position => 130, freq => 11054, pol => 'h',
     msys => 'dvbs', mtype => 'qpsk', sr => 27500, fec => '56'}, 'uses DVB-S/QPSK for Hotbird reference');
 ($state, $error) = FHEMCMS::SatScan::new([282]);
 is($error, undef, 'accepts Astra 28.2 East');
-is_deeply([map { $_->{src} } @{$state->{queue}}], [1, 2, 3, 4], 'checks all four possible source positions');
-is_deeply([map { $_->{position} } @{$state->{queue}}], [(282) x 4], 'only scans the selected satellite');
+is_deeply([map { $_->{src} } @{$state->{queue}}], [(1, 2, 3, 4) x 3], 'checks three references on all four possible source positions');
+is_deeply([map { $_->{position} } @{$state->{queue}}], [(282) x 12], 'only scans the selected satellite');
 ($first) = FHEMCMS::SatScan::next_transponder($state);
 is_deeply($first, {src => 1, position => 282, freq => 11778, pol => 'v',
     msys => 'dvbs', mtype => 'qpsk', sr => 27500, fec => '23'}, 'uses verified Astra 28.2 reference');
+for (1 .. 4) {
+    is(FHEMCMS::SatScan::record($state, undef, undef, 'RTSP-SETUP: RTSP-Verbindung wurde geschlossen'),
+        undef, 'failed first reference does not end satellite scan');
+    ($first) = FHEMCMS::SatScan::next_transponder($state);
+}
+is($first->{freq}, 11225, 'continues with alternative Europe-beam reference');
+is(FHEMCMS::SatScan::record($state, [$channel], [], undef), undef,
+    'alternative reference can discover channels after four failures');
+is((values %{$state->{channels}})[0]{position}, 282, 'retains Astra 28.2 position in found channel');
 ($state, $error) = FHEMCMS::SatScan::new([192, 130, 282]);
 is($error, undef, 'accepts all three supported satellites');
-is(scalar(@{$state->{queue}}), 12, 'schedules four probes per selected satellite');
+is(scalar(@{$state->{queue}}), 20, 'schedules additional Astra 28 references without expanding unselected satellites');
 (undef, $error) = FHEMCMS::SatScan::new([999]);
 like($error, qr/Satellitenauswahl/, 'rejects unsupported orbital positions');
 done_testing();

@@ -22,6 +22,11 @@ Vorhandenes `satipAudio` bleibt als nachrangige Startpräferenz kompatibel;
 fehlende explizit ausgewählte PIDs werden ohne Rückfall gemeldet.
 ### Ergänzung: EPG im laufenden SAT>IP-Stream (Refs #404)
 
+Ergänzung #405: Astra 28,2° verwendet zusätzliche Europa-/UK-
+Starttransponder, wenn die erste Referenz nicht empfangen wird. Nur ausgewählte
+Satelliten bleiben im Suchlauf; Empfang muss weiterhin per SI bestätigt sein.
+Details und offene Geräteabnahme stehen in der Entwicklungsdokumentation.
+
 PID 18 liefert EIT present/following für den gewählten Service. Auswertung
 und autorisierte Metadatenabfrage verwenden ausschließlich den bestehenden
 Streamzustand; keine zusätzliche Tunersitzung oder Serverinstallation.

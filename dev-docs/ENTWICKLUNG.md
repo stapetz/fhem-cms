@@ -6,6 +6,22 @@ Die bekannten, nach Abhängigkeiten geordneten Umsetzungsstories stehen in der [
 Die Bestandsaufnahme und Gruppierung der Widget-Konfigurationsdialoge steht in
 [WIDGET_DIALOGS.md](./WIDGET_DIALOGS.md) (Refs #165).
 
+## Astra-28,2-Suchlauf (26.12.2026, Refs #405)
+
+Geräteabnahme zu #405: Die veröffentlichte Senderliste enthält Position und
+Quelle je Sender, aber ausschließlich 19,2° auf Quellen 1 und 3. Der
+Suchlaufzustand bestätigt vier fehlgeschlagene Astra-28,2-Proben auf 11778 V
+(`RTSP-SETUP: RTSP-Verbindung wurde geschlossen`). Die Ursache des
+Empfangsfehlers ist nicht bestimmt; der einzelne Starttransponder hat bislang
+die NIT-Erschließung des gesamten Satelliten verhindert.
+Zusätzliche Starttransponder für 28,2° auf Quellen 1–4: 11225 H,
+DVB-S/QPSK, SR 27500, FEC 2/3 (Europa-Beam) und 10773,3 H,
+DVB-S2/8PSK, SR 23000, FEC 3/4 (UK-Beam). Referenzen:
+[KingOfSat Positionsliste](https://en.kingofsat.net/pos-28.2E) und
+[BBC-Transponder](https://en.kingofsat.net/tp503), geprüft am 26.12.2026.
+Nur ausgewählte Satelliten werden geprüft. Bestehende Listen werden nicht
+automatisch verändert; realer Empfang dieser Referenzen bleibt abzunehmen.
+
 ## SAT>IP-EPG: Jetzt / Danach (26.12.2026, Refs #404)
 
 Der laufende HTTP-Stream fordert zusätzlich PID 18 an. EIT present/following

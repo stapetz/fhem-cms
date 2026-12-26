@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-26",
+  "version": "1.57.4-dev",
+  "title": "Astra 28,2 mit mehreren Starttranspondern",
+  "changes": [
+    "Astra 28,2 prueft zusaetzlich einen Europa- und einen UK-Starttransponder auf Quellen 1 bis 4, damit ein einzelner Empfangsfehler nicht die gesamte NIT-Suche verhindert.",
+    "Nur ausgewaehlte Satelliten werden durchsucht; vorhandene Senderlisten bleiben bis zu einem expliziten neuen Suchlauf unveraendert."
+  ]
+}

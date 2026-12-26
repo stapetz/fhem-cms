@@ -18,6 +18,14 @@ sub new {
     my @queue;
     for my $position (@{$positions}) {
         push(@queue, map { {%{$reference{$position}}, src => $_, position => 0 + $position} } (1 .. 4));
+        if ($position == 282) {
+            for my $alternative (
+                {freq => 11225, pol => 'h', msys => 'dvbs', mtype => 'qpsk', sr => 27500, fec => '23'},
+                {freq => 10773.3, pol => 'h', msys => 'dvbs2', mtype => '8psk', sr => 23000, fec => '34'},
+            ) {
+                push(@queue, map { {%{$alternative}, src => $_, position => 282} } (1 .. 4));
+            }
+        }
     }
     my %known = map { join(':', @{$_}{qw(src position freq pol msys mtype sr)}) => 1 } @queue;
     return ({queue => \@queue, seen => {}, known => \%known, channels => {}, completed => 0, successful => 0,
