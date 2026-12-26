@@ -67,7 +67,11 @@ DVB-Dolby erhält den vom Player erkannten Streamtyp `0x81` beziehungsweise
 zu HTTP 422 ohne Rückfall. Bestehende Aufrufe ohne `audio` behalten ihr Verhalten.
 Eine zusätzliche Serverinstallation oder Tonumwandlung erfolgt nicht.
 Die SAT>IP-Senderauswahl bietet eine Teilstringsuche ohne Beachtung der
-Groß-/Kleinschreibung; Suchen allein schaltet nicht um. LR bleibt unverändert.
+Groß-/Kleinschreibung direkt im einzigen Sender-Auswahlfeld mit gefilterter
+Trefferliste. Pfeiltasten markieren Treffer, Enter oder Antippen bestätigt,
+Escape oder Verlassen bricht ab; Suchen allein schaltet nicht um. LR bleibt
+unverändert. Stefan bestätigte die Live-Tonwahl nach dem Start des Videos
+auch in Safari und auf dem iPad; dafür ist keine weitere Änderung nötig.
 Bei nativer Vollbildrückkehr setzt das Widget eine vom Browser pausierte,
 zuvor laufende Wiedergabe ohne Playerneustart fort. Eine ausdrückliche Pause
 im Vollbild beziehungsweise eine schon vor dem Eintritt bestehende Pause

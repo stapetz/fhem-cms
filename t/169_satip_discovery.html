@@ -139,20 +139,35 @@ try {
   check(live.canOperate && live.channelOverride === '0', 'Erster TV-Sender ist ausgewählt');
   live.shadowRoot.querySelector('[aria-label=Receiversteuerung]').click();
   await live.updateComplete;
-  check(live.shadowRoot.querySelector('select').options.length === 2, 'Senderliste filtert TV');
-  const search = live.shadowRoot.querySelector('[aria-label="Sender suchen"]');
+  const search = live.shadowRoot.querySelector('[role=combobox]');
+  search.focus();
+  search.click();
+  await live.updateComplete;
+  check(live.shadowRoot.querySelectorAll('.channel-options [role=option]').length === 1, 'Senderliste filtert TV');
+  check(live.shadowRoot.querySelectorAll('.remote input[role=combobox]').length === 1
+    && !live.shadowRoot.querySelector('select[aria-label="Sender auswählen"]'),
+    'Senderwahl und Suche sind ein einziges Feld');
   search.value = 'unknown';
   search.dispatchEvent(new Event('input', {bubbles:true}));
   await live.updateComplete;
-  check(live.shadowRoot.querySelector('select').disabled
-    && live.shadowRoot.querySelector('select').textContent.includes('Keine passenden Sender'),
+  check(!search.disabled && live.shadowRoot.querySelector('.channel-options').textContent.includes('Keine passenden Sender'),
     'Leere Suchtreffer sind sichtbar');
   check(live.channelOverride === '0', 'Suche schaltet nicht um');
   search.value = 'v t';
   search.dispatchEvent(new Event('input', {bubbles:true}));
   await live.updateComplete;
-  check(!live.shadowRoot.querySelector('select').disabled
-    && live.shadowRoot.querySelector('select').options.length === 2, 'Teilstring findet Sender');
+  check(live.shadowRoot.querySelectorAll('.channel-options [role=option]').length === 1, 'Teilstring findet Sender');
+  search.dispatchEvent(new KeyboardEvent('keydown', {key:'ArrowDown', bubbles:true}));
+  await live.updateComplete;
+  check(search.getAttribute('aria-activedescendant') === 'sat-channel-0', 'Pfeiltaste markiert einen Treffer');
+  search.dispatchEvent(new KeyboardEvent('keydown', {key:'Enter', bubbles:true}));
+  await live.updateComplete;
+  check(!live.channelListOpen && search.value === 'TV Test', 'Enter bestätigt die Auswahl im selben Feld');
+  search.click();
+  await live.updateComplete;
+  search.dispatchEvent(new KeyboardEvent('keydown', {key:'Escape', bubbles:true}));
+  await live.updateComplete;
+  check(!live.channelListOpen && live.channelOverride === '0', 'Escape erhält Sender und schließt die Liste');
   search.value = '';
   search.dispatchEvent(new Event('input', {bubbles:true}));
   await live.updateComplete;
@@ -161,7 +176,27 @@ try {
   await live.updateComplete;
   check(live.channelOverride === '1' && live.shadowRoot.querySelector('.radio-view').textContent.includes('Radio Test'),
     'Radiomodus zeigt ausgewählten Sender');
-  check(live.shadowRoot.querySelector('select').options.length === 2, 'Senderliste filtert Radio');
+  search.click();
+  await live.updateComplete;
+  check(live.shadowRoot.querySelectorAll('.channel-options [role=option]').length === 1, 'Senderliste filtert Radio');
+  const pointer = new PointerEvent('pointerdown', {bubbles:true,cancelable:true,pointerType:'touch'});
+  live.shadowRoot.querySelector('.channel-options [role=option]').dispatchEvent(pointer);
+  check(pointer.defaultPrevented, 'Touch-Auswahl erhält den Fokus bis zur Bestätigung');
+  live.shadowRoot.querySelector('.channel-options [role=option]').click();
+  await live.updateComplete;
+  check(!live.channelListOpen && search.value === 'Radio Test', 'Direkte Auswahl schließt die Trefferliste');
+  search.click();
+  await live.updateComplete;
+  live.shadowRoot.querySelector('[aria-label="Receiversteuerung"]').focus();
+  search.dispatchEvent(new FocusEvent('focusout', {bubbles:true,
+    relatedTarget:live.shadowRoot.querySelector('[aria-label="Receiversteuerung"]')}));
+  await live.updateComplete;
+  check(!live.channelListOpen, 'Verlassen des Feldes schließt die Liste');
+  search.click();
+  await live.updateComplete;
+  search.dispatchEvent(new KeyboardEvent('keydown', {key:'Tab',bubbles:true}));
+  await live.updateComplete;
+  check(!live.channelListOpen && search.value === 'Radio Test', 'Tab bricht die Suche ab und erhält den Sender');
   const getFeatureList = mpegts.getFeatureList;
   const createPlayer = mpegts.createPlayer;
   const isTypeSupported = MediaSource.isTypeSupported;

@@ -16,7 +16,7 @@ export class FHEMCMSSatReceiver extends LitElement {
     discoveryBusy:{state:true}, discoveryHost:{state:true}, sourceChoice:{state:true},
     scanBusy:{state:true}, scanMessage:{state:true}, scanSummary:{state:true}, scanPositions:{state:true},
     satChannels:{state:true}, satMode:{state:true}, audioTracks:{state:true}, audioPid:{state:true},
-    channelSearch:{state:true},
+    channelSearch:{state:true}, channelListOpen:{state:true}, channelIndex:{state:true},
   };
 
   static styles = css`
@@ -48,6 +48,10 @@ export class FHEMCMSSatReceiver extends LitElement {
     .remote[hidden] { display:none; }
     .remote label, .remote button, .remote select { font-size:.875rem; }
     .remote-controls { display:grid; grid-template-columns:repeat(3,minmax(48px,1fr)); gap:4px; }
+    .channel-options { display:grid; max-height:240px; overflow:auto; gap:4px; }
+    .channel-options button { text-align:left; }
+    .channel-options [data-active] { outline:2px solid var(--cms-accent,#8fd0a8); outline-offset:-2px; }
+    .channel-options p { margin:8px; }
     button, select, input { min-width:0; min-height:48px; font:inherit; color:inherit;
       border:1px solid var(--cms-border,#43564a); border-radius:8px; background:var(--cms-surface-raised,#2a3b32); }
     button { cursor:pointer; padding:6px; }
@@ -119,6 +123,8 @@ export class FHEMCMSSatReceiver extends LitElement {
     this.savedVolume = 0.3;
     this.savedMuted = false;
     this.channelSearch = '';
+    this.channelListOpen = false;
+    this.channelIndex = -1;
     this.fullscreenActive = false;
     this.fullscreenResume = false;
     this.fullscreenTimer = null;
@@ -357,6 +363,40 @@ export class FHEMCMSSatReceiver extends LitElement {
     this.audioPid = pid;
     this.audioPreference = {codec:track.codec, language:track.language};
     if (restart) await this.startStream();
+  }
+
+  closeChannelList() {
+    this.channelListOpen = false;
+    this.channelSearch = '';
+    this.channelIndex = -1;
+  }
+
+  async chooseChannel(id) {
+    this.closeChannelList();
+    await this.send('channel', id);
+  }
+
+  channelKeydown(event, channels) {
+    if (event.isComposing) return;
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      event.stopPropagation();
+      this.closeChannelList();
+    } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      event.preventDefault();
+      this.channelListOpen = true;
+      if (!channels.length) return;
+      const direction = event.key === 'ArrowDown' ? 1 : -1;
+      this.channelIndex = this.channelIndex < 0 ? direction > 0 ? 0 : channels.length - 1
+        : (this.channelIndex + direction + channels.length) % channels.length;
+      void this.updateComplete.then(() => {
+        this.shadowRoot.querySelector('.channel-options [data-active]')?.scrollIntoView({block:'nearest'});
+      });
+    } else if (event.key === 'Enter' && this.channelListOpen) {
+      event.preventDefault();
+      const channel = channels[this.channelIndex] || (channels.length === 1 ? channels[0] : null);
+      if (channel) void this.chooseChannel(channel.id);
+    } else if (event.key === 'Tab') this.closeChannelList();
   }
 
   async send(command, value) {
@@ -642,24 +682,48 @@ export class FHEMCMSSatReceiver extends LitElement {
               ${['tv', 'radio'].map(mode => html`<label><input type="radio" name="satMode" .checked=${this.satMode === mode}
                 ?disabled=${!this.satChannels.some(channel => channel.kind === mode)} @change=${() => {
                   this.satMode = mode;
+                  this.closeChannelList();
                   this.channelOverride = this.satChannels.find(channel => channel.kind === mode)?.id ?? null;
                 }}>${mode === 'tv' ? 'TV' : 'Radio'}</label>`)}
             </div></fieldset>` : ''}
-            ${satip ? html`<label>Sender suchen<input type="search" aria-label="Sender suchen"
-              .value=${this.channelSearch} ?disabled=${!enabled || !channels.length}
-              @input=${event => { this.channelSearch = event.target.value; }}></label>` : ''}
-            <label>Sender<select aria-label="Sender auswählen" .value=${currentChannel} ?disabled=${!enabled || !visibleChannels.length}
+            ${satip ? html`<div @focusout=${event => {
+              if (!event.currentTarget.contains(event.relatedTarget)) this.closeChannelList();
+            }}>
+              <label>Sender<input type="text" role="combobox" aria-label="Sender auswählen"
+                aria-autocomplete="list" aria-expanded=${String(this.channelListOpen)} aria-controls="sat-channel-options"
+                aria-activedescendant=${this.channelListOpen && visibleChannels[this.channelIndex]
+                  ? `sat-channel-${visibleChannels[this.channelIndex].id}` : ''}
+                autocomplete="off" placeholder="Sender auswählen oder suchen"
+                .value=${this.channelListOpen ? this.channelSearch : (channelName || '').replaceAll('_', ' ')}
+                ?disabled=${!enabled || !channels.length}
+                @focus=${() => { this.channelListOpen = true; }}
+                @click=${event => { event.stopPropagation(); this.channelListOpen = true; }}
+                @input=${event => {
+                  this.channelSearch = event.target.value;
+                  this.channelIndex = -1;
+                  this.channelListOpen = true;
+                }}
+                @keydown=${event => this.channelKeydown(event, visibleChannels)}></label>
+              ${this.channelListOpen ? html`<div class="channel-options" id="sat-channel-options" role="listbox"
+                aria-label="Sender">
+                ${visibleChannels.map((channel, index) => html`<button type="button" role="option" tabindex="-1"
+                  id=${`sat-channel-${channel.id}`} aria-selected=${String(channel.id === currentChannel)}
+                  ?data-active=${index === this.channelIndex}
+                  @pointerdown=${event => event.preventDefault()}
+                  @click=${event => { event.stopPropagation(); void this.chooseChannel(channel.id); }}>
+                  ${channel.name.replaceAll('_', ' ')}</button>`)}
+                ${!visibleChannels.length ? html`<p role="status">Keine passenden Sender</p>` : ''}
+              </div>` : ''}
+            </div>` : html`<label>Sender<select aria-label="Sender auswählen" .value=${currentChannel} ?disabled=${!enabled || !channels.length}
               @click=${event => event.stopPropagation()}
               @change=${event => {
                 event.stopPropagation();
                 const selected = event.target.value;
                 setTimeout(() => void this.send('channel', selected), 50);
               }}>
-              <option value="">${visibleChannels.length ? 'Sender auswählen' : 'Keine passenden Sender'}</option>
-              ${currentChannel && !visibleChannels.some(channel => channel.id === currentChannel)
-                ? html`<option value=${currentChannel} hidden>${channelName.replaceAll('_', ' ')}</option>` : ''}
-              ${visibleChannels.map(channel => html`<option value=${channel.id} ?selected=${channel.id === currentChannel}>${channel.name.replaceAll('_', ' ')}</option>`)}
-            </select></label>
+              <option value="">Sender auswählen</option>
+              ${channels.map(channel => html`<option value=${channel.id} ?selected=${channel.id === currentChannel}>${channel.name.replaceAll('_', ' ')}</option>`)}
+            </select></label>`}
             ${satip ? html`<label>Tonspur<select aria-label="Tonspur auswählen" .value=${String(this.audioPid ?? '')}
               ?disabled=${!enabled || this.loading || !this.audioTracks.length}
               @change=${event => void this.selectAudio(Number(event.target.value))}>
@@ -681,7 +745,10 @@ export class FHEMCMSSatReceiver extends LitElement {
           ${this.playing ? html`<button type="button" class="remote-toggle" title="Stream stoppen" aria-label="Stream stoppen"
             @click=${() => this.stopStream()}>■</button>` : ''}
           <button type="button" class="remote-toggle" title="Receiversteuerung" aria-label="Receiversteuerung"
-            aria-expanded=${String(this.controlsOpen)} ?disabled=${!enabled} @click=${() => { this.controlsOpen = !this.controlsOpen; }}>☰</button>
+            aria-expanded=${String(this.controlsOpen)} ?disabled=${!enabled} @click=${() => {
+              this.closeChannelList();
+              this.controlsOpen = !this.controlsOpen;
+            }}>☰</button>
         </div>
         <p class="status" role="status">${this.message || (this.config.sourceType === 'satip'
           ? (!this.config.satipScan ? 'Keine Senderliste veröffentlicht' : this.loading ? 'Stream wird geladen …' : '')

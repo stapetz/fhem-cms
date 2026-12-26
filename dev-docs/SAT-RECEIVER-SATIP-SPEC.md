@@ -20,7 +20,10 @@ kennzeichnet nicht unterstützte Spuren und merkt Sprache/Codec nur je Widget
 in der Sitzung. Eine MIME-Freigabe garantiert nicht jede Codecprofilvariante.
 Vorhandenes `satipAudio` bleibt als nachrangige Startpräferenz kompatibel;
 fehlende explizit ausgewählte PIDs werden ohne Rückfall gemeldet.
-Die Senderauswahl erhält eine Teilstringsuche; Suchen allein schaltet nicht um.
+Die Senderauswahl bietet eine Teilstringsuche im einzigen Auswahlfeld mit
+gefilterter Trefferliste, Tastaturbedienung und Touch-Auswahl; Suchen allein
+schaltet nicht um. Stefan bestätigte die Live-Tonwahl nach Videostart auch in
+Safari und auf dem iPad.
 Vollbildrückkehr soll laufende Wiedergabe ohne erneuten Start fortsetzen und
 ausdrückliche Pause erhalten. Stefan bestätigte die bisherige AC-3-Wiedergabe
 von „Das Erste“ auf dem iPad; die neue Live-Tonwahl und Vollbildkorrektur bleiben
