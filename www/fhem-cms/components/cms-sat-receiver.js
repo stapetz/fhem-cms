@@ -48,7 +48,7 @@ export class FHEMCMSSatReceiver extends LitElement {
     .sender-filters { display:flex; align-items:center; flex-wrap:wrap; gap:8px; flex:none; }
     .sender-filters label { display:flex; align-items:center; gap:6px; min-height:48px; }
     .sender-filters select { min-height:48px; max-width:100%; }
-    .sender-filters [hidden] { display:none; }
+    .sender-filters[hidden], .sender-filters [hidden] { display:none; }
     .start { position:absolute; inset:0; display:grid; place-items:center; }
     .start[hidden] { display:none; }
     .start button { background:rgba(0,0,0,.7); color:#fff; }
@@ -516,7 +516,9 @@ export class FHEMCMSSatReceiver extends LitElement {
       event.preventDefault();
       const channel = channels[this.channelIndex] || (channels.length === 1 ? channels[0] : null);
       if (channel) void this.chooseChannel(channel.id);
-    } else if (event.key === 'Tab') this.closeChannelList();
+    } else if (event.key === 'Tab' && !(event.shiftKey && this.config.sourceType === 'satip')) {
+      this.closeChannelList();
+    }
   }
 
   async send(command, value) {
@@ -961,6 +963,17 @@ export class FHEMCMSSatReceiver extends LitElement {
             <div @focusout=${event => {
               if (!event.currentTarget.contains(event.relatedTarget)) this.closeChannelList();
             }}>
+              ${satip ? html`<div class="sender-filters" aria-label="Senderfilter" ?hidden=${!this.channelListOpen}>
+                <label>Typ<select aria-label="Sendertyp filtern" .value=${this.satMode}
+                  @change=${event => { this.satMode = event.target.value; this.channelIndex = -1; }}>
+                  <option value="all">Alle</option><option value="tv">TV</option><option value="radio">Radio</option>
+                </select></label>
+                <label ?hidden=${this.satMode === 'radio'}>Qualität<select aria-label="Senderqualität filtern"
+                  .value=${this.hdOnly ? 'hd' : 'all'} @change=${event => { this.hdOnly = event.target.value === 'hd'; this.channelIndex = -1; }}>
+                  <option value="all">Alle</option><option value="hd">HD &amp; UHD</option></select></label>
+                <label><input type="checkbox" aria-label="Nur freie Sender (FTA)" .checked=${this.ftaOnly}
+                  @change=${event => { this.ftaOnly = event.target.checked; this.channelIndex = -1; }}>Nur freie Sender (FTA)</label>
+              </div>` : ''}
               <label>Sender<input type="text" role="combobox" aria-label="Sender auswählen"
                 aria-autocomplete="list" aria-expanded=${String(this.channelListOpen)} aria-controls="sat-channel-options"
                 aria-activedescendant=${this.channelListOpen && visibleChannels[this.channelIndex]
@@ -976,17 +989,6 @@ export class FHEMCMSSatReceiver extends LitElement {
                   this.channelListOpen = true;
                 }}
                 @keydown=${event => this.channelKeydown(event, visibleChannels)}></label>
-              ${satip ? html`<div class="sender-filters" aria-label="Senderfilter" ?hidden=${!this.channelListOpen}>
-                <label>Typ<select aria-label="Sendertyp filtern" .value=${this.satMode}
-                  @change=${event => { this.satMode = event.target.value; this.channelIndex = -1; }}>
-                  <option value="all">Alle</option><option value="tv">TV</option><option value="radio">Radio</option>
-                </select></label>
-                <label ?hidden=${this.satMode === 'radio'}>Qualität<select aria-label="Senderqualität filtern"
-                  .value=${this.hdOnly ? 'hd' : 'all'} @change=${event => { this.hdOnly = event.target.value === 'hd'; this.channelIndex = -1; }}>
-                  <option value="all">Alle</option><option value="hd">HD &amp; UHD</option></select></label>
-                <label><input type="checkbox" aria-label="Nur freie Sender (FTA)" .checked=${this.ftaOnly}
-                  @change=${event => { this.ftaOnly = event.target.checked; this.channelIndex = -1; }}>Nur freie Sender (FTA)</label>
-              </div>` : ''}
               ${this.channelListOpen ? html`<div class="channel-options" id="sat-channel-options" role="listbox"
                 aria-label="Sender">
                 ${visibleChannels.map((channel, index) => html`<button type="button" role="option" tabindex="-1"

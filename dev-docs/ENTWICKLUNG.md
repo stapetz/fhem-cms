@@ -70,12 +70,14 @@ Alte unveränderliche Listen werden nicht verändert: Fehlende Qualität und
 Verschlüsselung bleiben unbekannt (im Export null statt erfundener Werte).
 Für neue Klassifizierung ist ein neuer ausdrücklich gestarteter Suchlauf nötig.
 
-Korrektur #410 (27.12.2026): Direkt über der Senderauswahlliste in der
+Korrektur #410 (27.12.2026): Direkt über dem Suchfeld und der Senderauswahlliste in der
 Receiversteuerung, nicht im Kachelkopf, stehen kombinierbare Filter Alle/TV/Radio,
 Alle/HD & UHD und Nur freie Sender (FTA). Satellitenfilter und Teilstringsuche
 bleiben kombinierbar. Filter ändern keine aktuelle Senderauswahl und starten
 keine Wiedergabe. FTA zeigt nur ausdrücklich `encrypted:false`; Altlisten mit
 unbekanntem Status werden nicht als bestätigt frei dargestellt.
+Die Filter erscheinen nur bei geöffneter Senderauswahl und sind vom Suchfeld
+aus mit Umschalt+Tab erreichbar, ohne die Liste zu schließen.
 Bestätigen einer Senderauswahl per Klick, Touch oder Enter startet die
 Wiedergabe unmittelbar, auch wenn der Player vorher gestoppt war oder derselbe
 Sender erneut gewählt wird. Ein bereits laufender gleicher Sender erzeugt

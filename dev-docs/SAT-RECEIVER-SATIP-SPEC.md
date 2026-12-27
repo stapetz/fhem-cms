@@ -33,7 +33,7 @@ Stream- und Tonspurzugriff vor Receiverkontakt im Front- und Backend sperren.
 Export ergänzt `service_id`, `type`, `quality`, Boolean `encrypted` und
 die Receiver-URL mit PIDs 0, 17, PMT und vorhandenen Video-/Audio-PIDs.
 Altlisten nicht verändern, fehlende Metadaten unbekannt lassen.
-Korrektur #410: In der Receiversteuerung direkt über der Optionsliste
+Korrektur #410: In der Receiversteuerung direkt über Suchfeld und Optionsliste
 (nicht im Widgetkopf): Alle/TV/Radio, Alle/HD & UHD, Nur freie Sender (FTA),
 kombinierbar mit Satellit und Suche ohne Umschaltaktion.
 HD-/UHD-Badges und zugängliches Schloss; Pay-TV-Hinweis nennt fehlende

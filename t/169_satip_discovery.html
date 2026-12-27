@@ -284,17 +284,27 @@ try {
     'Sender filters belong to closed receiver controls, never the tile header');
   live.shadowRoot.querySelector('[aria-label=Receiversteuerung]').click();
   await live.updateComplete;
+  const filters = live.shadowRoot.querySelector('.sender-filters');
+  check(filters.hidden && getComputedStyle(filters).display === 'none',
+    'Filters are actually hidden before the sender search opens');
   const search = live.shadowRoot.querySelector('[role=combobox]');
   search.focus();
   search.click();
   await live.updateComplete;
+  search.dispatchEvent(new KeyboardEvent('keydown', {key:'Tab', shiftKey:true, bubbles:true}));
+  check(live.channelListOpen, 'Shift-Tab from the search keeps preceding filters available to keyboard users');
   const typeFilter = live.shadowRoot.querySelector('[aria-label="Sendertyp filtern"]');
   typeFilter.focus();
   await live.updateComplete;
   check(live.channelListOpen && !live.shadowRoot.querySelector('.sender-filters').hidden
-    && live.shadowRoot.querySelector('.sender-filters').nextElementSibling?.classList.contains('channel-options')
     && selectionStarts.length === 0,
-    `Filter focus keeps list open directly below filters without starting playback: open=${live.channelListOpen}, hidden=${live.shadowRoot.querySelector('.sender-filters').hidden}, next=${live.shadowRoot.querySelector('.sender-filters').nextElementSibling?.className}, starts=${selectionStarts.length}`);
+    'Filter focus keeps the sender list open without starting playback');
+  const filtersRect = filters.getBoundingClientRect();
+  const searchRect = search.getBoundingClientRect();
+  const optionsRect = live.shadowRoot.querySelector('.channel-options').getBoundingClientRect();
+  check(getComputedStyle(filters).display !== 'none' && filtersRect.height > 0
+    && filtersRect.bottom <= searchRect.top + 1 && searchRect.bottom <= optionsRect.top + 1,
+    'Visible filters are above both search field and results without overlap');
   search.focus();
   search.click();
   await live.updateComplete;
@@ -348,6 +358,7 @@ try {
   search.dispatchEvent(new KeyboardEvent('keydown', {key:'Enter', bubbles:true}));
   await live.updateComplete;
   check(!live.channelListOpen && search.value === 'TV Test', 'Enter bestätigt die Auswahl im selben Feld');
+  check(getComputedStyle(filters).display === 'none', 'Filters disappear after confirmed selection');
   await until(() => selectionStarts.length === 1);
   check(selectionStarts[0] === '0', 'Enter selection starts stopped sender immediately');
   search.click();
