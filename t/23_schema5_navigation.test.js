@@ -23,6 +23,14 @@ class Element {
   removeAttribute(name) { delete this.attributes[name]; }
   addEventListener(name, callback) { this.listeners[name] = callback; }
   fire(name, event = {}) { return this.listeners[name]?.({ preventDefault() {}, ...event }); }
+  querySelector(selector) {
+    if (selector === '.cms-navedit-title input') {
+      return this.children.find(child => child.className === 'cms-navedit-title')?.children[0];
+    }
+    return null;
+  }
+  focus(options) { this.focusOptions = options; }
+  scrollIntoView(options) { this.scrollOptions = options; }
 }
 
 const perl = `
@@ -172,6 +180,10 @@ test('navigation panel manages pages, order, shared sizes and files against real
     add.children[1].children[0].value = '';
     add.children[2].fire('click');
     assert.equal(rows().length, 3);
+    const newTitle = rows()[2].children[2].children[0];
+    assert.deepEqual(newTitle.focusOptions, {preventScroll: true});
+    assert.deepEqual(newTitle.scrollOptions, {block: 'center'});
+    assert.match(rows()[2].children[2].children[1].textContent, /Neue Seiten konfigurieren.*Dialog speichern.*Noch nicht gespeichert/);
     assert.equal(writes, 0, 'all edits stay local until saving');
 
     // Anzeigen-Flag: Punkt verstecken (Parkplatz)
