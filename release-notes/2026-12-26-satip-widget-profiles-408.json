@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-26",
+  "version": "1.57.4-dev",
+  "title": "SAT-IP-Einstellungen im Widget und gemeinsame Receiverprofile",
+  "changes": [
+    "DiSEqC-Quellen und Satellitenauswahl werden im SAT-Widget eingestellt und gespeichert; das neue diseqcSources-CMS-Attribut wird nicht mehr verwendet.",
+    "Receivergebundene Einstellungen und Senderlisten stehen als gemeinsame Profilversionen allen CMS auf demselben FHEM-Server zur Verfuegung.",
+    "Profile werden ausdruecklich je Widget uebernommen und erst nach Speichern und Veroeffentlichen angewendet. Andere Widgets behalten ihre bisherigen Listen.",
+    "Bestehende Listen koennen ohne Aenderung der Originaldatei bereitgestellt werden; reine Einstellungsprofile erhalten die vorhandene Senderliste."
+  ]
+}

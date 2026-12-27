@@ -6,6 +6,202 @@ Die bekannten, nach Abhängigkeiten geordneten Umsetzungsstories stehen in der [
 Die Bestandsaufnahme und Gruppierung der Widget-Konfigurationsdialoge steht in
 [WIDGET_DIALOGS.md](./WIDGET_DIALOGS.md) (Refs #165).
 
+## SDT-Klassifizierung und Senderfilter (26.12.2026, Refs #409)
+
+CI-Korrektur vom 27.12.2026: Auch der RTSP/RTP-Integrationstest prüft die
+vollständige Senderstruktur mit `type`, `quality` und echtem JSON-Boolean
+`encrypted`; der bisherige Vergleich erwartete noch das alte Format.
+
+SDT `0x42` auf PID 17 wertet `free_CA_mode` aus Bit 12 des Statusfeldes
+als echtes JSON-Boolean `encrypted` aus. PMT-CA-Deskriptoren verhindern
+zusätzlich eine falsche FTA-Kennzeichnung. Die Klassifizierung stammt
+ausschließlich aus dem Service-Descriptor `0x48`, nicht aus Sendernamen:
+`0x01/0x16` TV/SD, `0x19` TV/HD, `0x1f` TV/UHD, `0x02/0x0a`
+Radio/Audio und `0x0c` Daten. Andere Service-Typen werden verworfen,
+auch der bisher als TV akzeptierte Typ `0x11` gemäß diesem Auftrag.
+Ungültige oder nach DVB-Dekodierung und Trimmen leere Namen werden verworfen.
+Die gemeinsame DVB-Textdekodierung unterstützt die bereits für EPG vorhandenen
+Zeichensätze; unbekannte Kodierungen werden nicht geraten.
+
+**Bewusste Bestandsänderung:** Verschlüsselte Sender bleiben in neuen Listen
+erhalten und werden nicht mehr vom Parser ausgeschlossen. Ihre tatsächlichen
+vorhandenen PIDs werden gespeichert, fehlende Video-/Audio-PIDs nicht erfunden.
+Wiedergabe und Tonspurproben sind im Widget und autorisierten Backend gesperrt,
+bevor eine Receiververbindung geöffnet wird. Hinweis:
+„Dieser Sender ist verschlüsselt (Pay-TV) und kann vom EyeTV Netstream 4Sat
+nicht entschlüsselt werden.“ Datendienste sind ebenfalls nicht abspielbar.
+`satipIncludeData` ist nach ausdrücklicher Klärung eine gespeicherte
+Widgetoption (JSON-Boolean, Standard false), **kein** FHEM-Attribut.
+Die Option wird an HTTP- und RTSP-Scanner sowie gemeinsame Receiverprofile
+mit und ohne Senderliste weitergereicht. Änderung vor Suchlauf zuerst speichern.
+
+Der Export `eyetv_channels.json` ergänzt `service_id`, `type`, `quality`
+(SD/HD/UHD bzw. Audio) und das Boolean `encrypted`. Interne bestehende
+Felder bleiben erhalten. Datendienste haben keine Qualitätsangabe.
+Die direkte Receiver-URL enthält PID 0, 17, PMT und vorhandene Video-/Audio-PIDs;
+PID 18 ist nur im tatsächlichen CMS-Wiedergabepfad für EPG erforderlich.
+Alte unveränderliche Listen werden nicht verändert: Fehlende Qualität und
+Verschlüsselung bleiben unbekannt (im Export null statt erfundener Werte).
+Für neue Klassifizierung ist ein neuer ausdrücklich gestarteter Suchlauf nötig.
+
+Korrektur #410 (27.12.2026): Direkt über dem Suchfeld und der Senderauswahlliste in der
+Receiversteuerung, nicht im Kachelkopf, stehen kombinierbare Filter Alle/TV/Radio,
+Alle/HD & UHD und Nur freie Sender (FTA). Satellitenfilter und Teilstringsuche
+bleiben kombinierbar. Filter ändern keine aktuelle Senderauswahl und starten
+keine Wiedergabe. FTA zeigt nur ausdrücklich `encrypted:false`; Altlisten mit
+unbekanntem Status werden nicht als bestätigt frei dargestellt.
+Die Filter erscheinen nur bei geöffneter Senderauswahl und sind vom Suchfeld
+aus mit Umschalt+Tab erreichbar, ohne die Liste zu schließen.
+Bestätigen einer Senderauswahl per Klick, Touch oder Enter startet die
+Wiedergabe unmittelbar, auch wenn der Player vorher gestoppt war oder derselbe
+Sender erneut gewählt wird. Ein bereits laufender gleicher Sender erzeugt
+keinen zweiten Stream. Senderwechsel beendet den alten Player und startet
+genau den gewählten Sender; überholte Auswahlfortsetzungen werden verworfen.
+LR startet erst nach erfolgreichem FHEM-Senderbefehl, weiterhin genau ein
+Befehl pro Bestätigung. Fehler, ungültige Auswahl, Pay-TV, Datendienste und
+Settings-Vorschau starten keinen Ersatzstream. Browser-Autoplayblockaden
+bleiben sichtbar; die Play-Schaltfläche bleibt als manueller Weg verfügbar.
+HD/UHD erhalten kleine Textbadges, Pay-TV ein zugängliches Schloss und
+dezente graue Schrift. Radio wird unabhängig vom eingestellten Listenfilter
+am ausgewählten Sender erkannt und an ein echtes `<audio>`-Element im
+kompakten Radiofeld angehängt, nicht an einen leeren Videoplayer.
+Bestehende LR-Widgets bleiben unverändert; deren TV-/Radio-Metadaten fehlen weiterhin.
+Echte EyeTV-/Safari-/iPad-Abnahme bleibt nach Update offen.
+
+## DiSEqC, NIT und Satellitenexport (26.12.2026, Refs #407)
+
+**Korrektur #408:** Einstellungen gehören in die Widgetoberfläche, nicht in
+Attribute am CMS-Device. Das in #407 neu eingeführte `diseqcSources`-Attribut
+wird nicht mehr registriert oder für Suchläufe ausgewertet. Vorhandene andere
+CMS-Attribute bleiben unberührt. Ein eventuell noch gespeichertes
+`diseqcSources` wird nicht ungefragt gelöscht.
+
+DiSEqC-Quellen stehen als Checkboxen und automatische Vierquellenprüfung im
+SAT-Widgetdialog. `satipSources` (Standard `1,2`) und `satipSatellites`
+(Standard `[192]`) werden mit der Widgetkonfiguration gespeichert.
+Eindeutige explizite Quellenlisten (beispielsweise `1,3`) und `auto` sind möglich;
+`auto` prüft Quellen 1 bis 4, nicht alle Satelliten.
+Nur im Widget ausgewählte Satelliten werden geprüft. Am bestehenden Multischalter
+wurde 19,2° auf Quellen 1 und 3 gefunden; für dessen vollständige Prüfung muss
+Stefan im Widget die automatische Vierquellenprüfung oder Quellen 1 und 3 wählen.
+Quellenänderungen vor einem Suchlauf zuerst speichern und den Dialog erneut öffnen.
+Ein laufender Scan behält die beim Start gespeicherten Quellen.
+
+Gemeinsame Receiverprofile liegen in `fhem-cms-data/@sat-receivers/`, getrennt
+von CMS-Verzeichnissen (kein gültiger CMS-Name, daher keine Verwechslung bei
+der Administration/Bereinigung). Profile sind an die private Receiver-IP
+gebunden und unveränderlich versioniert; maximal 256 Versionen je Receiver,
+je maximal 1 MiB und 10.000 Sender. Alle berechtigten CMS auf demselben
+FHEM-Server können verfügbare Versionen für ihren gespeicherten Receiver laden.
+Neue Suchläufe bieten Senderliste und Sucheinstellungen als neue Version an.
+Bereits bestehende Listen lassen sich ausdrücklich bereitstellen, ohne ihre
+Originaldatei zu verändern; erforderliche neue Metadaten bekommen eine eigene
+Profilkennung. Gespeicherte Receivereinstellungen können auch ohne Suchlauf
+als ausdrücklich gekennzeichnetes Einstellungsprofil bereitgestellt werden.
+
+`profiles` ist lesend; `settings`, `share` und `adopt` erfordern set-Berechtigung,
+CMS-Zugriff und CSRF. Übernahme einer Senderliste kopiert einen unveränderlichen
+Snapshot ins Ziel-CMS, damit bestehende Stream-/Listenbindungen erhalten bleiben.
+Die Oberfläche übernimmt Quellen und Satelliten in ihren Entwurf.
+Reine Einstellungsprofile ändern die vorhandene Senderlistenreferenz nicht.
+Erst Widget speichern und veröffentlichen aktiviert die Auswahl.
+Andere Widgets bleiben auf ihrer bisherigen Version. Kein automatischer
+Listenwechsel, keine zweite Receiververbindung, keine fremde CMS-Konfigurationsänderung.
+Gemeinsame Profile sind nicht Bestandteil einzelner CMS-Snapshots; übernommene
+Senderlistenkopien und Widgeteinstellungen bleiben dagegen im bisherigen CMS-Datenbestand.
+
+Die erste HTTP-Phase fordert `pids=0,16,17` an. Innerhalb von zwei Sekunden
+müssen synchronisierte TS-Pakete eintreffen; danach erhält die Tabellenphase
+ihre normale Sammelzeit. Ohne TS wird nur diese Probe übersprungen, ausdrücklich
+mit unbekanntem Anschlussstatus. Weitere Starttransponder werden versucht;
+kein RTSP-Rückfall verlängert diese No-TS-Probe. Ein Syncbyte beweist keinen
+Satelliten. Zuordnung bleibt an PAT/SDT und aktuelle NIT `0x40` gebunden.
+Vollständige NIT-other-Netzwerke (`0x41`, maximal 16) liefern weitere
+Transponderkandidaten, ersetzen aber niemals die aktuelle NIT oder deren
+Empfangsbestätigung. Unvollständige Tabellen werden nicht als vollständige
+Transponderliste ausgegeben. Nur passende ausgewählte Ostpositionen werden
+auf der bestätigten Quelle weiterverfolgt.
+
+Neue Senderdateien enthalten zusätzlich `satellite` (`19.2E`, `28.2E` usw.)
+und die vorhandene `src`. Alte Dateien bleiben lesbar; das Frontend erhält
+die Satellitenbezeichnung aus der gespeicherten bestätigten Position.
+Der Player bietet einen Satellitenfilter ohne Umschaltbefehl.
+`Senderliste herunterladen` lädt ausdrücklich `eyetv_channels.json` je
+veröffentlichtem Widget über den autorisierten Exportpfad herunter. Die
+Exportfelder enthalten die Tuningdaten und die private Receiver-HTTP-
+`stream_url` mit korrekter Quelle. Diese URL ist kein browserkompatibler
+CMS-Proxy; für die Widgetwiedergabe bleibt der Same-Origin-Proxy maßgeblich.
+Es gibt keine globale, automatisch überschriebene Exportdatei.
+
+Externer `satellites.xml`-Fallback ist nach Stefans Entscheidung ein separater
+Schritt. URL, Berechtigungen, Größenlimit und Importvertrag bleiben offen.
+Reale DiSEqC-/Astra-28,2-Abnahme bleibt ausstehend.
+
+## Astra-28,2-Suchlauf (26.12.2026, Refs #405)
+
+Geräteabnahme zu #405: Die veröffentlichte Senderliste enthält Position und
+Quelle je Sender, aber ausschließlich 19,2° auf Quellen 1 und 3. Der
+Suchlaufzustand bestätigt vier fehlgeschlagene Astra-28,2-Proben auf 11778 V
+(`RTSP-SETUP: RTSP-Verbindung wurde geschlossen`). Die Ursache des
+Empfangsfehlers ist nicht bestimmt; der einzelne Starttransponder hat bislang
+die NIT-Erschließung des gesamten Satelliten verhindert.
+Zusätzliche Starttransponder für 28,2° auf Quellen 1–4: 11225 H,
+DVB-S/QPSK, SR 27500, FEC 2/3 (Europa-Beam) und 10773,3 H,
+DVB-S2/8PSK, SR 23000, FEC 3/4 (UK-Beam). Referenzen:
+[KingOfSat Positionsliste](https://en.kingofsat.net/pos-28.2E) und
+[BBC-Transponder](https://en.kingofsat.net/tp503), geprüft am 26.12.2026.
+Nur ausgewählte Satelliten werden geprüft. Bestehende Listen werden nicht
+automatisch verändert; realer Empfang dieser Referenzen bleibt abzunehmen.
+
+## Letzten SAT>IP-Sender wiederherstellen (26.12.2026, Refs #406)
+
+Der zuletzt gestartete SAT>IP-Sender wird zentral je CMS/Widget in
+`sat-last-channel-<widget>.json` atomar gespeichert. Die POST-Aktion `remember`
+benötigt set-Berechtigung und CSRF; Sender und Listenreferenz werden gegen
+die veröffentlichte Konfiguration geprüft. Gespeichert werden Receiverhost
+und Senderidentität (Quelle, Position, Frequenz, Polarisation, Service-ID),
+nicht der nach erneutem Suchlauf veränderliche Listenindex.
+Beim nächsten Live-Aufruf wird ein noch vorhandener Sender inklusive TV-/Radio-
+Modus wiederhergestellt und die Wiedergabe versucht. Bei Browserblockade bleibt
+der Sender ausgewählt und Play verfügbar; kein stummer Ersatzstart.
+Der automatische Versuch erfolgt einmal je Widgetinitialisierung; ein
+ausdrücklicher Stop wird durch spätere Senderlisten-/Statusupdates nicht aufgehoben.
+Vorschauen bleiben nebenwirkungsfrei. Ohne gespeicherten Sender bleibt der
+bisherige manuelle Erststart erhalten. LR verwendet weiterhin den aktuellen,
+zentralen FHEM-Gerätezustand; dieser Ausbau betrifft direkte SAT>IP-Widgets.
+
+## SAT>IP-EPG: Jetzt / Danach (26.12.2026, Refs #404)
+
+Der laufende HTTP-Stream fordert zusätzlich PID 18 an. EIT present/following
+für den gewählten Service wird CRC-geprüft und getrennt von den Medienpaketen
+ausgewertet; die EIT-Pakete werden nicht an den Browserplayer weitergereicht.
+Metadaten bleiben ausschließlich im begrenzten aktiven Streamzustand. Die
+autorisierte GET-Abfrage `epg=now` am bestehenden Streamendpoint liest diesen
+Zustand, öffnet keinen weiteren Receiverstream und bindet das Ergebnis an CMS,
+Widget, Sender, Receiverhost und veröffentlichte Senderlistenreferenz.
+
+Das Widget fragt während der Wiedergabe alle 15 Sekunden ab (acht Sekunden
+Abfragezeitlimit). Stoppen, Senderwechsel und Entfernen beenden die Abfragen
+und entfernen alte Sendungsinformationen. Aktueller und nächster Titel stehen
+unter dem Video; Beginn, Dauer und die DVB-Kurzbeschreibung sind in der
+Receiversteuerung zugänglich. Abgelaufene Ereignisse werden nicht als aktuell
+ausgegeben. Fehlende EIT und Lesefehler werden ausdrücklich angezeigt und
+stoppen das Video nicht. LR-Readings und Tonwahl bleiben unverändert.
+
+Textdecoder: ASCII, explizites UTF-8, gültige ISO-8859-Selektoren und
+lateinische ISO-6937-Akzentfolgen einschließlich Umlauten und scharfem S.
+Weitere ISO-6937-Sonderzeichen werden derzeit ausdrücklich als nicht
+unterstützt gemeldet, statt Zeichen zu raten. Erweiterte EIT-Beschreibungen,
+vollständiger Programmführer und EPG ohne laufenden Stream sind nicht Teil
+dieses Schritts. Reale EyeTV-/Safari-/iPad-Abnahme, insbesondere PID-18-Lieferung
+und die tatsächlich verwendeten Textkodierungen, steht aus.
+
+Kanban-Abgleich: Enigma2-Radioreferenzen werden backendseitig bereits in
+TV- und Radiobouquets gesucht. Die LR-Senderliste im Frontend besitzt aber
+noch keine eindeutige TV-/Radio-Kennzeichnung; #400/#401 bleiben deshalb offen.
+Der lokal geprüfte Discovery-/Suchlaufdialog aus #403 ist bereit zur Abnahme.
+Die komplette schrittübergreifende Abnahme aus #399 bleibt offen.
+
 ## SAT>IP-Erweiterung: Anforderungen
 
 Die beauftragten Anforderungen und Freigabeschritte für die SAT-Receiver-Erweiterung
@@ -145,7 +341,7 @@ des Sendersuchlaufs. Der Dialog unterscheidet nun direkt zwischen FHEM-Device
 und SAT>IP-Gerät; Netzwerksuche und manuelle Adresse stehen nur bei SAT>IP bereit.
 Enigma2-Auswahl und -Speicherung bleiben bestehen.
 Ein weiterer isolierter Baustein setzt MPEG-TS-Sektionen zusammen und prüft
-PAT, PMT, SDT und NIT einschließlich CRC. Er verwirft verschlüsselte Sender und
+PAT, PMT, SDT und NIT einschließlich CRC. Zum damaligen Stand verwirft er verschlüsselte Sender (durch #409 ersetzt) und
 bestätigt eine Satellitenposition nur anhand passender Transport- und
 Netzwerkkennungen. Nicht ausdrücklich als UTF-8 gekennzeichnete Nicht-ASCII-
 Sendernamen werden noch nicht übernommen. Der Baustein ist mit synthetischen
@@ -197,7 +393,7 @@ mit TEARDOWN. Wartende BlockingCalls benötigen keine Tunerfreigabe. Der Endpunk
 Das Netzwerkziel stammt ausschließlich aus der gespeicherten Widgetquelle.
 Nach dem Speichern des Receivers kann im erneut geöffneten Dialog ein
 DVB-S/S2-Suchlauf für Astra und/oder Hotbird gestartet und abgebrochen werden.
-Der Dialog zeigt Fortschritt, Fehler und Anzahl der gefundenen FTA-Sender; zum
+Der Dialog zeigt Fortschritt, Fehler und Anzahl der gefundenen Sender (ab #409 auch Pay-TV); zum
 Übernehmen der Ergebnisreferenz ist anschließend Speichern erforderlich.
 
 Abweichend vom ursprünglichen öffentlichen Dateipfad legt der aktuelle

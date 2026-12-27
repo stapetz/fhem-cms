@@ -2,10 +2,31 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { FhemClient } from '../www/fhem-cms/js/fhem-client.js';
 import { chooseSatAudio, createSatStreamLoader, discoverSatDevices, filterSatChannels,
-  loadSatAudio, satAudioTracks, satDiscoveryDevices } from '../www/fhem-cms/js/sat-receiver.js';
+  loadSatAudio, loadSatEpg, satAudioTracks, satDiscoveryDevices } from '../www/fhem-cms/js/sat-receiver.js';
 
 const device = {host:'192.168.178.23', port:81, friendlyName:'EyeTV',
   satipCap:'DVBS2-4', tuners:[{type:'DVBS2', count:4}]};
+
+test('EPG uses authorized same-origin metadata requests and validates events', async t => {
+  globalThis.location = new URL('http://localhost/fhem');
+  t.after(() => { delete globalThis.location; });
+  let result = {status:'done', current:{start:1800000000, duration:3600, title:'Jetzt', description:'Text'}};
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    assert.equal(url.searchParams.get('epg'), 'now');
+    assert.equal(url.searchParams.has('audio'), false);
+    assert.equal(options.mode, 'same-origin');
+    assert.equal(options.redirect, 'error');
+    return new Response(JSON.stringify(result));
+  });
+  assert.deepEqual(await loadSatEpg('/stream?channel=0&audio=103'), result);
+  result = {status:'unavailable'};
+  assert.deepEqual(await loadSatEpg('/stream'), result);
+  result = {status:'error', error:'Kodierung nicht unterstützt'};
+  await assert.rejects(loadSatEpg('/stream'), /Kodierung/);
+  result = {status:'done', current:{start:1, duration:-1, title:'X', description:''}};
+  await assert.rejects(loadSatEpg('/stream'), /Ungültige/);
+  await assert.rejects(loadSatEpg('http://elsewhere/stream'), /Streamquelle/);
+});
 
 test('audio selection checks actual MIME support and preserves a session preference', () => {
   const result = {status:'done', tracks:[
@@ -182,6 +203,54 @@ test('SAT>IP scan validates progress and accepts older status responses', async 
   }
 });
 
+test('last SAT-IP sender is saved with CSRF and a channel-list identity', async t => {
+  const client = new FhemClient('CMS', new URL('http://localhost:8083/fhem'));
+  client.csrfToken = 'token';
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    assert.equal(options.method, 'POST');
+    assert.equal(options.body.get('op'), 'remember');
+    assert.equal(options.body.get('channel'), '3');
+    assert.equal(options.body.get('scanRef'), 'a'.repeat(64));
+    assert.equal(options.body.get('fwcsrf'), 'token');
+    return new Response(JSON.stringify({status:'done'}));
+  });
+  await client.satScanAction('remember', 'sat1', undefined, undefined, undefined,
+    {channel:'3', scanRef:'a'.repeat(64)});
+  await assert.rejects(client.satScanAction('remember', 'sat1', undefined, undefined, undefined,
+    {channel:'../3', scanRef:'a'.repeat(64)}), /Ungültige/);
+});
+
+test('receiver profiles are read-only offers and adoption is a CSRF-protected POST', async t => {
+  const client = new FhemClient('CMS', new URL('http://localhost:8083/fhem'));
+  client.csrfToken = 'token';
+  const profile = {scanRef:'a'.repeat(64), scannedAt:'2026-12-26T12:00:00Z',
+    tvCount:1, radioCount:0, sources:'1,3', satellites:[192, 282], settingsOnly:0};
+  let response = {status:'done', items:[profile]};
+  const requests = [];
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    requests.push({url:new URL(url), options});
+    return new Response(JSON.stringify(response));
+  });
+  assert.deepEqual((await client.satScanAction('profiles', 'sat1')).items, [profile]);
+  assert.equal(requests[0].options.method, undefined);
+  response = {status:'done', result:profile};
+  await client.satScanAction('adopt', 'sat1', undefined, undefined, undefined, {scanRef:profile.scanRef});
+  assert.equal(requests.at(-1).options.method, 'POST');
+  assert.equal(requests.at(-1).options.body.get('fwcsrf'), 'token');
+  assert.equal(requests.at(-1).options.body.get('scanRef'), profile.scanRef);
+  await assert.rejects(client.satScanAction('adopt', 'sat1', undefined, undefined, undefined,
+    {scanRef:'../bad'}), /Ungültige/);
+  response = {status:'done', items:[{...profile, sources:'1,1'}]};
+  await assert.rejects(client.satScanAction('profiles', 'sat1'), /Receiverkatalog/);
+  response = {status:'done', result:{...profile, satellites:[999]}};
+  await assert.rejects(client.satScanAction('adopt', 'sat1', undefined, undefined, undefined,
+    {scanRef:profile.scanRef}), /Receiverkonfiguration/);
+  response = {status:'done'};
+  await client.satScanAction('settings', 'sat1');
+  assert.equal(requests.at(-1).options.body.get('op'), 'settings');
+  assert.equal(requests.at(-1).options.method, 'POST');
+});
+
 test('SAT>IP playback accepts only valid indexed channel lists', async t => {
   const client = new FhemClient('CMS', new URL('http://localhost:8083/fhem'));
   const channels = [{id:'0', name:'TV', kind:'tv'}, {id:'1', name:'Radio', kind:'radio'}];
@@ -189,6 +258,27 @@ test('SAT>IP playback accepts only valid indexed channel lists', async t => {
   assert.deepEqual((await client.satScanAction('channels', 'sat1')).channels, channels);
   channels[1].id = '../1';
   await assert.rejects(client.satScanAction('channels', 'sat1'), /Senderliste/);
+});
+
+test('SAT-IP channel classification validates real booleans and type-specific quality', async t => {
+  const client = new FhemClient('CMS', new URL('http://localhost:8083/fhem'));
+  let channels = [
+    {id:'0',name:'HD',kind:'tv',type:'tv',quality:'hd',encrypted:false},
+    {id:'1',name:'Pay UHD',kind:'tv',type:'tv',quality:'uhd',encrypted:true},
+    {id:'2',name:'Radio',kind:'radio',type:'radio',quality:'audio',encrypted:false},
+    {id:'3',name:'Data',kind:'data',type:'data',encrypted:false},
+    {id:'4',name:'Legacy',kind:'tv'},
+  ];
+  t.mock.method(globalThis, 'fetch', async () => new Response(JSON.stringify({status:'done',channels})));
+  assert.equal((await client.satScanAction('channels', 'sat1')).channels.length, 5);
+  for (const invalid of [
+    {kind:'tv',quality:'audio'}, {kind:'tv',quality:'4k'}, {kind:'radio',quality:'hd'},
+    {kind:'data',quality:'hd'}, {kind:'tv',encrypted:1}, {kind:'tv',encrypted:'false'},
+    {kind:'tv',type:'radio'},
+  ]) {
+    channels = [{id:'0',name:'Bad',...invalid}];
+    await assert.rejects(client.satScanAction('channels', 'sat1'), /Senderliste/);
+  }
 });
 
 test('FHEMWEB routes SAT>IP POSTs to extensions instead of consuming XHR commands', async t => {

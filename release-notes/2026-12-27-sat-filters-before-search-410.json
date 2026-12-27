@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-27",
+  "version": "1.57.4-dev",
+  "title": "SAT-Senderfilter oberhalb der Suche",
+  "changes": [
+    "Typ-, Qualitaets- und FTA-Filter stehen in der geoeffneten SAT-IP-Senderauswahl ueber dem Suchfeld und den Treffern.",
+    "Bei geschlossener Senderliste sind die Filter ausgeblendet; Umschalt+Tab vom Suchfeld erreicht sie ohne die Liste zu schliessen."
+  ]
+}

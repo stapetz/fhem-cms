@@ -1278,10 +1278,12 @@ sub FHEMCMS_ValidateConfig {
                 $err = $widgetExact->($widget, 'Widget',
                     $satip ? ['id', 'type', 'grid', 'sourceType', 'satipHost', 'satipName', 'satipCap']
                         : ['id', 'type', 'device', 'grid'],
-                    $satip ? ['title', 'showTitle', 'mediaMode', 'satipScan', 'satipAudio']
+                    $satip ? ['title', 'showTitle', 'mediaMode', 'satipScan', 'satipAudio', 'satipSources', 'satipSatellites', 'satipIncludeData']
                         : ['title', 'showTitle', 'streamMode', 'sourceType', 'mediaMode']);
                 return $err if ($err);
                 if ($satip) {
+                    return 'Ungueltige SAT>IP-Datendienstoption' if (exists($widget->{satipIncludeData})
+                        && !JSON::PP::is_bool($widget->{satipIncludeData}));
                     return 'Ungueltige SAT>IP-Adresse' if (!FHEMCMS_NetworkProbePrivateIp($widget->{satipHost}));
                     return 'Ungueltiger SAT>IP-Name'
                         if (!defined($widget->{satipName}) || ref($widget->{satipName})
@@ -1289,6 +1291,15 @@ sub FHEMCMS_ValidateConfig {
                             || $widget->{satipName} =~ /[\x00-\x1f\x7f]/);
                     my (undef, $capError) = FHEMCMS_SatCapabilities($widget->{satipCap});
                     return $capError if (defined($capError));
+                    if (exists($widget->{satipSources})) {
+                        return 'Ungueltige SAT>IP-Quellenauswahl' if (!defined($widget->{satipSources}));
+                        my (undef, $sourceError) = FHEMCMS::SatScan::sources($widget->{satipSources});
+                        return $sourceError if (defined($sourceError));
+                    }
+                    if (exists($widget->{satipSatellites})) {
+                        my (undef, $selectionError) = FHEMCMS::SatScan::new($widget->{satipSatellites}, [1]);
+                        return $selectionError if (defined($selectionError));
+                    }
                     return 'Ungueltige SAT>IP-Suchlaufkennung' if (exists($widget->{satipScan})
                         && (!defined($widget->{satipScan}) || ref($widget->{satipScan})
                             || $widget->{satipScan} !~ /\A[0-9a-f]{64}\z/));
@@ -4681,6 +4692,23 @@ downloaded from jsDelivr after
 
 <a id="FHEMCMS"></a>
 <h3>FHEMCMS</h3>
+<p>SAT&gt;IP: DiSEqC-Quellen und Satelliten werden im Konfigurationsdialog des
+Receiverwidgets eingestellt und mit dem Widget gespeichert (Standardquellen: 1,2).
+Einzelne Quellen von 1 bis 4 oder die automatische Pruefung aller vier Quellen
+sind moeglich, nur fuer ausgewaehlte Satelliten. Kein CMS-Attribut ist erforderlich.
+Gemeinsame Receiverprofile bieten gespeicherte Einstellungen und Senderlisten
+allen CMS auf demselben FHEM-Server an. Die Uebernahme erfolgt ausdruecklich
+je Widget und wird erst durch Speichern und Veroeffentlichen angewendet;
+andere Widgets bleiben unveraendert. Reine Einstellungsprofile ersetzen keine Senderliste.
+Die Widgetoption fuer Datendienste ist standardmaessig aus. Senderlisten
+kennzeichnen SD/HD/UHD, Radio und Pay-TV; Typ-, Qualitaets- und FTA-Filter
+sind mit Satellitenfilter und Suche kombinierbar. Verschluesselte Sender
+und Datendienste werden nicht wiedergegeben. Fehlende Metadaten alter Listen
+bleiben unbekannt; fuer deren Ermittlung einen neuen Suchlauf starten.
+Zwei Sekunden ohne TS-Daten beweisen keinen unbeschalteten Anschluss.
+Bestehende Senderlisten bleiben erhalten. Im Live-Player stehen Satellitenfilter
+und ein ausdruecklicher Download <code>eyetv_channels.json</code> bereit.
+Der Download enthaelt private Receiver-URLs und ersetzt nicht den CMS-Streamproxy.</p>
 <ul>
   <p>Grafische FHEM-Oberflaechen mit Seiten, Widgets und einer gemeinsamen
   Navigation. Jedes FHEMCMS-Device verwaltet eigene Inhalte, Entwuerfe und Bilder.

@@ -1,6 +1,7 @@
 use strict;
 use warnings;
 use Test::More;
+use JSON::PP ();
 use IO::Socket::INET;
 use Socket qw(AF_UNIX SOCK_STREAM PF_UNSPEC);
 use Time::HiRes ();
@@ -135,7 +136,10 @@ close($server);
         {src => 1, freq => 11494, pol => 'h', msys => 'dvbs2', mtype => '8psk', sr => 22000, position => 192}, 5);
     is($error, undef, 'scans a mock SAT>IP transport over RTSP and RTP');
     is_deeply($channels, [{name => 'Test', serviceId => 42, kind => 'tv',
+        type => 'tv', quality => 'sd', encrypted => JSON::PP::false,
         pmt => 100, apid => 102, vpid => 101}], 'returns SI-verified FTA television service');
+    ok(JSON::PP::is_bool($channels->[0]{encrypted}) && !$channels->[0]{encrypted},
+        'FTA classification remains a JSON boolean over RTSP');
     is($transponders->[0]{freq}, 11494, 'returns NIT tuning data for subsequent scans');
 }
 waitpid($child, 0);

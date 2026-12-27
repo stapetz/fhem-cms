@@ -63,7 +63,8 @@ my $sdt = section(0x42, 123, pack('nC', 1, 0xff)
     . pack('nCn', 42, 0xfc, 0x8000 | length($descriptor)) . $descriptor);
 ($result, $error) = FHEMCMS::SatPsi::sdt($sdt);
 is($error, undef, 'accepts SDT');
-is_deeply($result->{services}{42}, {type => 1, name => 'Test', scrambled => 0},
+is_deeply($result->{services}{42}, {type => 1, kind => 'tv', quality => 'sd',
+    name => 'Test', scrambled => 0, encrypted => JSON::PP::false},
     'extracts service type, name and free-to-air flag');
 my $scrambledSdt = section(0x42, 123, pack('nC', 1, 0xff)
     . pack('nCn', 42, 0xfc, 0x9000 | length($descriptor)) . $descriptor);
@@ -98,6 +99,13 @@ my $otherTransport = pack('nnn', 124, 1, 0xf000 | length($outOfRange)) . $outOfR
     pack('nn', 0xf000, 0xf000 | (length($transport) + length($otherTransport))) . $transport . $otherTransport));
 is($error, undef, 'ignores unsupported tuning ranges without discarding valid NIT');
 is(scalar(@{$result->{transponders}}), 1, 'queues only tunable transponders');
+my $astra28Descriptor = pack('CC', 0x43, 11) . pack('H*', '0107730002828102200004');
+my $astra28Transport = pack('nnn', 999, 2, 0xf000 | length($astra28Descriptor)) . $astra28Descriptor;
+($result, $error) = FHEMCMS::SatPsi::nit(section(0x41, 2,
+    pack('nn', 0xf000, 0xf000 | length($astra28Transport)) . $astra28Transport));
+is_deeply($result->{transponders}[0], {freq => 10773, sr => 22000, pol => 'h',
+    msys => 'dvbs', mtype => 'qpsk', position => 282, east => 1, fec => '56',
+    transportId => 999, networkId => 2}, 'NIT-other decodes BCD 28.2E, QPSK and FEC without guessing src');
 my $badPosition = $satelliteDescriptor;
 substr($badPosition, 6, 2) = pack('H*', '1f92');
 $transport = pack('nnn', 123, 1, 0xf000 | length($badPosition)) . $badPosition;
@@ -109,21 +117,66 @@ my %scan;
 is(FHEMCMS::SatPsi::collect(\%scan, 0, $pat), undef, 'collects PAT');
 is(FHEMCMS::SatPsi::collect(\%scan, 17, $sdt), undef, 'collects SDT');
 is(FHEMCMS::SatPsi::collect(\%scan, 16, $nit), undef, 'collects NIT');
+my $nitOther = section(0x41, 2, pack('nn', 0xf000,
+    0xf000 | length(pack('nnn', 999, 2, 0xf000 | length($satelliteDescriptor)) . $satelliteDescriptor))
+    . pack('nnn', 999, 2, 0xf000 | length($satelliteDescriptor)) . $satelliteDescriptor);
+is(FHEMCMS::SatPsi::collect(\%scan, 16, $nitOther), undef, 'collects other-network NIT separately');
+is($scan{nit}{extension}, 1, 'other NIT never replaces actual NIT');
+is(scalar(@{FHEMCMS::SatPsi::transponders(\%scan)}), 2, 'complete actual and other NIT contribute tuning candidates');
+my %onlyOther;
+FHEMCMS::SatPsi::collect(\%onlyOther, 0, $pat);
+FHEMCMS::SatPsi::collect(\%onlyOther, 17, $sdt);
+FHEMCMS::SatPsi::collect(\%onlyOther, 16, $nitOther);
+(undef, $error) = FHEMCMS::SatPsi::channels(\%onlyOther, 192);
+like($error, qr/Unvollstaendige nit/, 'other NIT alone never proves current source position');
 (undef, $error) = FHEMCMS::SatPsi::channels(\%scan, 192);
 like($error, qr/PMT.*fehlt/, 'does not report incomplete channels');
 is(FHEMCMS::SatPsi::collect(\%scan, 100, $pmt), undef, 'collects matching PMT');
 my ($channels, $channelError) = FHEMCMS::SatPsi::channels(\%scan, 192);
 is($channelError, undef, 'produces channels only for SI-confirmed satellite');
-is_deeply($channels, [{name => 'Test', serviceId => 42, kind => 'tv',
+is_deeply($channels, [{name => 'Test', serviceId => 42, kind => 'tv', type => 'tv',
+    quality => 'sd', encrypted => JSON::PP::false,
     pmt => 100, apid => 102, vpid => 101}], 'joins PAT, SDT and PMT data');
 (undef, $channelError) = FHEMCMS::SatPsi::channels(\%scan, 130);
 like($channelError, qr/nicht durch NIT bestaetigt/, 'rejects unconfirmed satellite assignment');
 FHEMCMS::SatPsi::collect(\%scan, 17, $scrambledSdt);
 ($channels, $channelError) = FHEMCMS::SatPsi::channels(\%scan, 192);
-is_deeply($channels, [], 'excludes services marked scrambled in SDT');
+ok($channels->[0]{encrypted}, 'retains services marked encrypted in SDT for Pay-TV display');
 FHEMCMS::SatPsi::collect(\%scan, 17, $sdt);
 FHEMCMS::SatPsi::collect(\%scan, 100, $encrypted);
 ($channels, $channelError) = FHEMCMS::SatPsi::channels(\%scan, 192);
-is_deeply($channels, [], 'excludes services marked scrambled in PMT');
+ok($channels->[0]{encrypted}, 'PMT conditional access also prevents false FTA classification');
+
+FHEMCMS::SatPsi::collect(\%scan, 100, $pmt);
+for my $case ([1, 'tv', 'sd'], [0x16, 'tv', 'sd'], [0x19, 'tv', 'hd'], [0x1f, 'tv', 'uhd'],
+    [2, 'radio', 'audio'], [0x0a, 'radio', 'audio'], [0x0c, 'data', undef], [0x11, undef, undef],
+    [0xff, undef, undef]) {
+    my ($type, $kind, $quality) = @{$case};
+    my $body = pack('CCC', $type, 0, 8) . '  Test  ';
+    my $desc = pack('CC', 0x48, length($body)) . $body;
+    my $table = section(0x42, 123, pack('nC', 1, 0xff)
+        . pack('nCn', 42, 0xfc, 0x8000 | length($desc)) . $desc);
+    is(FHEMCMS::SatPsi::collect(\%scan, 17, $table), undef, "collects service type $type");
+    ($channels, $channelError) = FHEMCMS::SatPsi::channels(\%scan, 192, 1);
+    is($channelError, undef, "classifies service type $type without guessing");
+    if (defined($kind)) {
+        is($channels->[0]{type}, $kind, "type $type has requested category");
+        is($channels->[0]{quality}, $quality, "type $type has requested quality");
+        is($channels->[0]{name}, 'Test', 'trims valid DVB sender name');
+        ok(JSON::PP::is_bool($channels->[0]{encrypted}) && !$channels->[0]{encrypted}, 'FTA is a JSON boolean');
+    } else {
+        is_deeply($channels, [], 'unsupported service types are discarded');
+    }
+    if ($type == 0x0c) {
+        ($channels, $channelError) = FHEMCMS::SatPsi::channels(\%scan, 192);
+        is_deeply($channels, [], 'data services are disabled by default');
+    }
+}
+my $emptyDesc = pack('CCCCC', 0x48, 3, 1, 0, 0);
+FHEMCMS::SatPsi::collect(\%scan, 17, section(0x42, 123, pack('nC', 1, 0xff)
+    . pack('nCn', 42, 0xfc, 0x8000 | length($emptyDesc)) . $emptyDesc));
+($channels, $channelError) = FHEMCMS::SatPsi::channels(\%scan, 192);
+is_deeply($channels, [], 'nameless service discarded even if its PAT and PMT exist');
+is(FHEMCMS::SatPsi::name("\x05 M\xfcnchen "), "M\x{fc}nchen", 'DVB ISO-8859 selector and trimming supported');
 
 done_testing();

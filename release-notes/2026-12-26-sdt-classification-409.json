@@ -1,0 +1,12 @@
+{
+  "date": "2026-12-26",
+  "version": "1.57.4-dev",
+  "title": "SAT-IP-Senderklassifizierung und kombinierte Filter",
+  "changes": [
+    "SDT-Service-Typen liefern SD-, HD-, UHD-TV, Radio und optionale Datendienste; ungueltige Sendernamen und nicht unterstuetzte Service-Typen werden verworfen.",
+    "Pay-TV bleibt mit echter Verschluesselungskennzeichnung in Senderlisten und JSON-Export sichtbar, wird aber vor jeder Streamanfrage im Widget und Backend gesperrt.",
+    "Senderlisten zeigen HD-/UHD-Badges und ein Schloss fuer Pay-TV; Typ-, Qualitaets-, FTA-, Satelliten- und Suchfilter lassen sich ohne Umschaltaktion kombinieren.",
+    "Radio verwendet eine kompakte Ansicht mit echtem Audioelement. Datendienste werden nur mit gespeicherter Widget-/Receiverprofiloption aufgenommen, nicht ueber ein CMS-Attribut.",
+    "Der JSON-Export ergaenzt service_id, type, quality und encrypted; alte Listen bleiben erhalten und fehlende Metadaten werden nicht geraten."
+  ]
+}

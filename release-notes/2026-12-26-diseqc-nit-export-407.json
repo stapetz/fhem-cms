@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-26",
+  "version": "1.57.4-dev",
+  "title": "DiSEqC-Quellen, NIT-Ermittlung und Satellitenexport",
+  "changes": [
+    "Das FHEM-Attribut diseqcSources begrenzt die Suchquellen: Standard 1,2, explizite Quellenliste oder auto fuer 1 bis 4.",
+    "Proben ohne gueltige TS-Synchronisation werden nach zwei Sekunden mit unbekanntem Anschlussstatus uebersprungen; weitere Starttransponder bleiben erhalten.",
+    "Vollstaendige NIT-other-Tabellen liefern weitere Transponderkandidaten, ohne die aktuelle Satellitenbestaetigung zu ersetzen.",
+    "Senderlisten enthalten Satellit und Quelle; der Player bietet Satellitenfilter und ausdruecklichen eyetv_channels.json-Download je Widget."
+  ]
+}

@@ -1,0 +1,10 @@
+{
+  "date": "2026-12-27",
+  "version": "1.57.4-dev",
+  "title": "SAT-Senderfilter in der Steuerung und direkter Auswahlstart",
+  "changes": [
+    "Typ-, Qualitaets- und FTA-Filter stehen direkt ueber der Senderliste in der Receiversteuerung statt im Widgetkopf.",
+    "Bestaetigte Senderauswahl startet sofort die Wiedergabe, auch aus gestopptem Zustand; ein laufender gleicher Sender erzeugt keinen Doppelstream.",
+    "Suche und Filter bleiben ohne Wiedergabeaktion. Pay-TV, Datendienste, ungueltige Auswahl und fehlgeschlagene LR-Befehle starten keinen Ersatzstream."
+  ]
+}

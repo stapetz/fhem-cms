@@ -32,7 +32,8 @@ const device = {host:'192.168.178.23', port:81, friendlyName:'EyeTV Netstream',
   satipCap:'DVBS2-4', tuners:[{type:'DVBS2', count:4}]};
 const calls = [];
 const scanCalls = [];
-const scanResult = {scanRef:'a'.repeat(64), scannedAt:'2026-12-24T12:00:00Z', tvCount:2, radioCount:1};
+const scanResult = {scanRef:'a'.repeat(64), scannedAt:'2026-12-24T12:00:00Z', tvCount:2, radioCount:1,
+  sources:'auto', satellites:[192, 282], settingsOnly:0};
 const widget = document.createElement('cms-sat-receiver');
 widget.config = {id:'sat1', type:'sat-receiver', device:'Receiver',
   grid:{col:1,row:2,w:8,h:7}};
@@ -44,6 +45,8 @@ widget.services = {
   },
   satScanAction:async (op, widgetId, positions) => {
     scanCalls.push({op, widgetId, positions});
+    if (op === 'profiles') return {status:'done', items:[scanResult]};
+    if (op === 'adopt' || op === 'share') return {status:'done', result:scanResult};
     return op === 'start' ? {status:'running', job:'b'.repeat(64)}
       : scanCalls.filter(call => call.op === 'status').length === 1
       ? {status:'running', completed:18, total:211, tvCount:14, radioCount:11,
@@ -114,7 +117,7 @@ try {
   check(!root.querySelector('[name=satipAudio]'), 'Altwert erzeugt keine Konfigurationsoption');
   check(widget.collectWidget().satipAudio === 'ac3', 'Bestehende AC-3-Konfiguration bleibt kompatibel');
   check(root.textContent.includes('unterstützten Browserformaten'), 'Formateinschränkung erklärt');
-  const satelliteLabels = [...root.querySelectorAll('.satellites label')];
+  const satelliteLabels = [...root.querySelectorAll('[data-satellite-selection] label')];
   check(satelliteLabels.length === 3 && satelliteLabels[2].textContent.includes('Astra 28,2°'),
     'Astra 28,2 ist neben den bisherigen Satelliten auswählbar');
   const satelliteLabel = satelliteLabels[0];
@@ -127,6 +130,19 @@ try {
     'Checkbox und Satellitenname stehen in derselben Zeile');
   check(!satelliteLabels[1].querySelector('input').checked
     && root.textContent.includes('keine bestätigte Erkennung'), 'Hotbird ist kein bestätigter Anschluss');
+  check(widget.collectWidget().satipSources === '1,2'
+    && root.querySelectorAll('[name=satipSource]').length === 4, 'Sources are configured in widget, default one and two');
+  check(root.querySelector('[name=satipIncludeData]') && widget.collectWidget().satipIncludeData === false,
+    'Data services are a widget option and disabled by default');
+  root.querySelector('[name=satipSourcesAuto]').click();
+  await widget.updateComplete;
+  check(widget.collectWidget().satipSources === 'auto'
+    && [...root.querySelectorAll('[name=satipSource]')].every(input => input.disabled),
+    'Automatic source selection saves in widget and disables individual choices');
+  await widget.startScan();
+  check(scanCalls.length === 0 && widget.scanMessage.includes('zuerst'),
+    'Unsaved source changes never start scan with old settings');
+  widget.config = {...widget.config, satipSources:'auto'};
   satelliteLabels[2].querySelector('input').click();
   await widget.updateComplete;
   check(widget.scanPositions.includes(282) && !widget.scanPositions.includes(130),
@@ -158,12 +174,48 @@ try {
   check(widget.collectWidget().satipScan === scanResult.scanRef, 'Ergebnisreferenz wird beim Speichern übernommen');
   check(root.textContent.includes('Bitte Widget speichern'), 'Hinweis auf Speicherung des Ergebnisses');
   check(root.textContent.includes('Ein Transponder ohne Signal'), 'Teilprobleme bleiben nach Suchlauf sichtbar');
+  const oldReference = widget.config.satipScan;
+  await widget.receiverProfileAction('profiles');
+  await widget.updateComplete;
+  check(widget.receiverProfiles.length === 1 && widget.config.satipScan === oldReference,
+    'Catalog offers receiver profiles without changing selected senderlist');
+  await widget.receiverProfileAction('adopt');
+  await widget.updateComplete;
+  check(widget.draft.satipSources === 'auto' && widget.scanPositions.includes(282)
+    && widget.config.satipScan === oldReference && widget.profileMessage.includes('veröffentlichen'),
+    'Explicit adoption transfers settings to draft and requires save/publish');
+  const profileServices = widget.services;
+  widget.services = {...profileServices, satScanAction:async () => ({status:'done',
+    result:{...scanResult, scanRef:'f'.repeat(64), sources:'1,3', satellites:[282], settingsOnly:1, includeData:true}})};
+  const draftReference = widget.draft.satipScan;
+  await widget.receiverProfileAction('adopt');
+  check(widget.draft.satipScan === draftReference && widget.draft.satipSources === '1,3'
+    && widget.collectWidget().satipSatellites[0] === 282,
+    'Settings-only profile retains existing list and persists selected satellites');
+  check(widget.collectWidget().satipIncludeData === true,
+    'Receiver profile transfers data-service option into saved widget config');
+  widget.services = profileServices;
   widget.scanFailure = true;
   widget.scanMessage = 'Kein Transponder konnte erfolgreich durchsucht werden';
   await widget.updateComplete;
   check(root.querySelector('.scan-progress [role=alert]').textContent.includes('Kein Transponder')
     && !root.querySelector('progress'), 'Gesamtfehler bleibt ein sichtbarer Fehler ohne laufenden Balken');
+  let finishProfiles;
+  let profileSignal;
+  widget.services = {...profileServices, satScanAction:async (op, id, positions, signal) => {
+    profileSignal = signal;
+    return new Promise(resolve => { finishProfiles = resolve; });
+  }};
+  const pendingProfiles = widget.receiverProfileAction('profiles');
+  await widget.updateComplete;
+  check(root.querySelector('[name=sourceChoice]').disabled && root.querySelector('[type=submit]').disabled,
+    'Pending profile operation prevents source switch and save');
   root.querySelector('[data-dialog]').close();
+  await until(() => profileSignal.aborted);
+  finishProfiles({status:'done',items:[]});
+  await pendingProfiles;
+  check(widget.receiverProfiles.length === 1 && !widget.profileBusy,
+    'Closing dialog aborts profile request and ignores stale response');
   const lr = document.createElement('cms-sat-receiver');
   const lrCommands = [];
   lr.config = {id:'lr', type:'sat-receiver', device:'Receiver', grid:{col:1,row:1,w:8,h:5}};
@@ -200,29 +252,93 @@ try {
   await lr.updateComplete;
   check(!lr.channelListOpen && lrInput.value === 'RTL' && lrCommands.length === 1,
     'LR-Abbrechen erhält Sender ohne weiteren Befehl');
+  let lrStarts = 0;
+  lr.startStream = async () => { lrStarts++; };
+  await lr.chooseChannel('ZDF');
+  check(lrStarts === 1 && lrCommands.length === 2, 'LR confirmation starts after exactly one successful channel command');
+  lr.services.setCommand = async () => { throw new Error('Receiver nicht erreichbar'); };
+  await lr.chooseChannel('RTL');
+  check(lrStarts === 1 && lr.message.includes('nicht erreichbar'), 'Failed LR channel command never starts playback');
   lr.remove();
   const live = document.createElement('cms-sat-receiver');
+  const startSelectedStream = live.startStream;
+  const selectionStarts = [];
+  live.startStream = async () => { selectionStarts.push(live.channelOverride); };
   live.config = {...selected, satipScan:scanResult.scanRef};
   live.viewOnly = true;
   const playbackCalls = [];
   live.services = {editing:false, satStreamUrl:(id, channel) => `/stream/${id}?channel=${channel}`,
     satScanAction:async (op, id) => {
       playbackCalls.push([op, id]);
-      return {status:'done', channels:[{id:'0', name:'TV Test', kind:'tv'},
-        {id:'1', name:'Radio Test', kind:'radio'}]};
+      return {status:'done', channels:[{id:'0', name:'TV Test', kind:'tv', satellite:'19.2E', src:1},
+        {id:'1', name:'Radio Test', kind:'radio', satellite:'28.2E', src:2}]};
     }};
   document.body.append(live);
   await until(() => live.satChannels.length === 2);
   await live.updateComplete;
   check(playbackCalls.length === 1 && playbackCalls[0][0] === 'channels', 'Live-Senderliste wird geladen');
   check(live.canOperate && live.channelOverride === '0', 'Erster TV-Sender ist ausgewählt');
+  check(live.shadowRoot.querySelector('.remote .sender-filters')
+    && !live.shadowRoot.querySelector('article > .sender-filters')
+    && live.shadowRoot.querySelector('.remote').hidden,
+    'Sender filters belong to closed receiver controls, never the tile header');
   live.shadowRoot.querySelector('[aria-label=Receiversteuerung]').click();
   await live.updateComplete;
+  const filters = live.shadowRoot.querySelector('.sender-filters');
+  check(filters.hidden && getComputedStyle(filters).display === 'none',
+    'Filters are actually hidden before the sender search opens');
   const search = live.shadowRoot.querySelector('[role=combobox]');
   search.focus();
   search.click();
   await live.updateComplete;
+  search.dispatchEvent(new KeyboardEvent('keydown', {key:'Tab', shiftKey:true, bubbles:true}));
+  check(live.channelListOpen, 'Shift-Tab from the search keeps preceding filters available to keyboard users');
+  const typeFilter = live.shadowRoot.querySelector('[aria-label="Sendertyp filtern"]');
+  typeFilter.focus();
+  await live.updateComplete;
+  check(live.channelListOpen && !live.shadowRoot.querySelector('.sender-filters').hidden
+    && selectionStarts.length === 0,
+    'Filter focus keeps the sender list open without starting playback');
+  const filtersRect = filters.getBoundingClientRect();
+  const searchRect = search.getBoundingClientRect();
+  const optionsRect = live.shadowRoot.querySelector('.channel-options').getBoundingClientRect();
+  check(getComputedStyle(filters).display !== 'none' && filtersRect.height > 0
+    && filtersRect.bottom <= searchRect.top + 1 && searchRect.bottom <= optionsRect.top + 1,
+    'Visible filters are above both search field and results without overlap');
+  search.focus();
+  search.click();
+  await live.updateComplete;
   check(live.shadowRoot.querySelectorAll('.channel-options [role=option]').length === 1, 'Senderliste filtert TV');
+  const satelliteFilter = live.shadowRoot.querySelector('[aria-label="Sender nach Satellit filtern"]');
+  check(satelliteFilter && satelliteFilter.options.length === 3, 'Confirmed satellites are available as filters');
+  satelliteFilter.value = '28.2E';
+  satelliteFilter.dispatchEvent(new Event('change', {bubbles:true}));
+  await live.updateComplete;
+  check(live.shadowRoot.querySelectorAll('.channel-options [role=option]').length === 0
+    && live.channelOverride === '0', 'Satellite filtering never retunes the receiver');
+  satelliteFilter.value = '';
+  satelliteFilter.dispatchEvent(new Event('change', {bubbles:true}));
+  await live.updateComplete;
+  const createObjectUrl = URL.createObjectURL;
+  const revokeObjectUrl = URL.revokeObjectURL;
+  const anchorClick = HTMLAnchorElement.prototype.click;
+  const exportServices = live.services;
+  let exportedBlob;
+  let downloadedName;
+  URL.createObjectURL = blob => { exportedBlob = blob; return 'blob:test'; };
+  URL.revokeObjectURL = () => {};
+  HTMLAnchorElement.prototype.click = function () { downloadedName = this.download; };
+  live.services = {...exportServices, satScanAction:async op => op === 'export'
+    ? {status:'done',channels:[{name:'TV Test', satellite:'19.2E', src:1, stream_url:'http://192.168.1.2/?src=1'}]}
+    : {status:'done',channels:live.satChannels}};
+  await live.downloadChannels();
+  check(downloadedName === 'eyetv_channels.json' && JSON.parse(await exportedBlob.text())[0].src === 1,
+    'Explicit JSON download retains satellite and source');
+  live.services = exportServices;
+  URL.createObjectURL = createObjectUrl;
+  setTimeout(() => { URL.revokeObjectURL = revokeObjectUrl; }, 1100);
+  HTMLAnchorElement.prototype.click = anchorClick;
+  await live.updateComplete;
   check(live.shadowRoot.querySelectorAll('.remote input[role=combobox]').length === 1
     && !live.shadowRoot.querySelector('select[aria-label="Sender auswählen"]'),
     'Senderwahl und Suche sind ein einziges Feld');
@@ -242,6 +358,9 @@ try {
   search.dispatchEvent(new KeyboardEvent('keydown', {key:'Enter', bubbles:true}));
   await live.updateComplete;
   check(!live.channelListOpen && search.value === 'TV Test', 'Enter bestätigt die Auswahl im selben Feld');
+  check(getComputedStyle(filters).display === 'none', 'Filters disappear after confirmed selection');
+  await until(() => selectionStarts.length === 1);
+  check(selectionStarts[0] === '0', 'Enter selection starts stopped sender immediately');
   search.click();
   await live.updateComplete;
   search.dispatchEvent(new KeyboardEvent('keydown', {key:'Escape', bubbles:true}));
@@ -250,11 +369,12 @@ try {
   search.value = '';
   search.dispatchEvent(new Event('input', {bubbles:true}));
   await live.updateComplete;
-  const radio = live.shadowRoot.querySelector('input[name=satMode]:not(:checked)');
-  radio.click();
+  const radio = live.shadowRoot.querySelector('[aria-label="Sendertyp filtern"]');
+  radio.value = 'radio';
+  radio.dispatchEvent(new Event('change', {bubbles:true}));
   await live.updateComplete;
-  check(live.channelOverride === '1' && live.shadowRoot.querySelector('.radio-view').textContent.includes('Radio Test'),
-    'Radiomodus zeigt ausgewählten Sender');
+  check(live.channelOverride === '0' && !live.shadowRoot.querySelector('.radio-view'),
+    'Radio filter never changes current channel or starts playback');
   search.click();
   await live.updateComplete;
   check(live.shadowRoot.querySelectorAll('.channel-options [role=option]').length === 1, 'Senderliste filtert Radio');
@@ -264,6 +384,11 @@ try {
   live.shadowRoot.querySelector('.channel-options [role=option]').click();
   await live.updateComplete;
   check(!live.channelListOpen && search.value === 'Radio Test', 'Direkte Auswahl schließt die Trefferliste');
+  await until(() => selectionStarts.length === 2);
+  check(selectionStarts[1] === '1', 'Direct radio selection starts audio without separate Play');
+  check(live.shadowRoot.querySelector('.radio-view').textContent.includes('Radio Test')
+    && live.shadowRoot.querySelector('video').hidden && !live.shadowRoot.querySelector('audio').hidden,
+    'Selected radio uses compact audio element instead of empty video');
   search.click();
   await live.updateComplete;
   live.shadowRoot.querySelector('[aria-label="Receiversteuerung"]').focus();
@@ -279,10 +404,15 @@ try {
   const getFeatureList = mpegts.getFeatureList;
   const createPlayer = mpegts.createPlayer;
   const isTypeSupported = MediaSource.isTypeSupported;
+  live.startStream = startSelectedStream;
   const originalFetch = window.fetch;
   const streamUrls = [];
   const tracks = [{pid:102, codec:'mpeg', language:'deu'}, {pid:103, codec:'ac3', language:'deu'}];
+  const epgResult = {status:'done', current:{start:1800000000, duration:3600,
+    title:'Nachrichten <img src=x>', description:'Aktuelle Informationen'},
+    next:{start:1800003600, duration:1800, title:'Wetter', description:''}};
   window.fetch = async (url, options) => {
+    if (new URL(url).searchParams.get('epg') === 'now') return new Response(JSON.stringify(epgResult));
     check(new URL(url).searchParams.get('audio') === 'tracks' && options.cache === 'no-store',
       'Tonspuren werden ohne Cache abgefragt');
     return new Response(JSON.stringify({status:'done', tracks}));
@@ -294,22 +424,87 @@ try {
     await live.updateComplete;
     mpegts.getFeatureList = () => ({mseLivePlayback:false, networkStreamIO:true});
     MediaSource.isTypeSupported = type => type.startsWith('video/mp4') || type === 'audio/mpeg';
-    mpegts.createPlayer = source => { streamUrls.push(source.url); return {on(){}, attachMediaElement(){}, load(){},
+    let radioWithoutVideo = false;
+    mpegts.createPlayer = source => { radioWithoutVideo ||= source.hasVideo === false; streamUrls.push(source.url); return {on(){}, attachMediaElement(){}, load(){},
       play:async () => {}, pause(){}, unload(){}, detachMediaElement(){}, destroy(){}};
     };
-    await live.startStream();
+    await live.chooseChannel('0');
+    check(live.playing && streamUrls.length === 1 && new URL(streamUrls[0]).searchParams.get('channel') === '0',
+      'Confirmed list selection creates and starts exactly one MPEG-TS player for selected sender');
+    await until(() => live.epg?.status === 'done');
+    await live.updateComplete;
+    check(live.shadowRoot.querySelector('[data-epg-current]').textContent.includes('Nachrichten')
+      && live.shadowRoot.querySelector('[data-epg-next]').textContent.includes('Wetter'),
+      'SAT-IP zeigt Jetzt und Danach im normalen Player');
+    check(!live.shadowRoot.querySelector('.program img')
+      && live.shadowRoot.querySelector('[aria-label="Sendungsinformationen"]').textContent.includes('Aktuelle Informationen'),
+      'EPG-Text bleibt sicher und Beschreibung ist in der Steuerung zugänglich');
+    window.fetch = async () => new Response(JSON.stringify({status:'error', error:'EPG-Textkodierung nicht unterstützt'}));
+    await live.updateEpg(new URL(streamUrls.at(-1)), live.playRevision);
+    await live.updateComplete;
+    check(live.playing && !live.epg && live.epgMessage.includes('Textkodierung'),
+      'EPG-Fehler bleiben sichtbar und stoppen das Video nicht');
+    window.fetch = async (url, options) => {
+      if (new URL(url).searchParams.get('epg') === 'now') return new Response(JSON.stringify(epgResult));
+      check(new URL(url).searchParams.get('audio') === 'tracks' && options.cache === 'no-store',
+        'Tonspuren werden ohne Cache abgefragt');
+      return new Response(JSON.stringify({status:'done', tracks}));
+    };
     check(live.playing, 'SAT>IP startet bei unterstütztem Video auch ohne pauschale AAC-Freigabe');
     check(new URL(streamUrls.at(-1)).searchParams.get('audio') === '102', 'Browser wählt unterstützte MPEG-Spur');
     await live.updateComplete;
     check(live.shadowRoot.querySelector('[aria-label="Tonspur auswählen"] option[value="103"]').disabled,
       'Nicht unterstützte AC-3-Spur bleibt gekennzeichnet');
     live.stopStream();
+    check(!live.epg && !live.epgMessage && live.epgAbort.signal.aborted,
+      'Stoppen entfernt Sendungsdaten und beendet EPG-Abfrage');
+    const savedServices = live.services;
+    const remembered = [];
+    const resumeServices = {...savedServices, satScanAction:async (op, id, positions, signal, job, selection) => {
+      if (op === 'remember') { remembered.push(selection); return {status:'done'}; }
+      return {status:'done', channels:[{id:'0', name:'TV Test', kind:'tv'},
+        {id:'1', name:'Radio Test', kind:'radio'}], lastChannel:'1'};
+    }};
+    const resumedWidget = document.createElement('cms-sat-receiver');
+    resumedWidget.config = live.config;
+    resumedWidget.services = resumeServices;
+    resumedWidget.viewOnly = true;
+    document.body.append(resumedWidget);
+    await until(() => resumedWidget.playing && resumedWidget.activeChannel === '1');
+    check(resumedWidget.satMode === 'radio' && resumedWidget.channelOverride === '1',
+      'Zentral gespeicherter Radiosender wird beim neuen Aufruf wiederhergestellt und gestartet');
+    await until(() => remembered.length > 0);
+    check(remembered.at(-1).channel === '1' && remembered.at(-1).scanRef === live.config.satipScan,
+      'Nur gestarteter Sender wird mit Senderlistenreferenz gespeichert');
+    resumedWidget.stopStream();
+    await resumedWidget.loadSatChannels();
+    check(!resumedWidget.playing, 'Erneutes Laden der Senderliste überschreibt keinen ausdrücklichen Stop');
+    resumedWidget.remove();
+    mpegts.createPlayer = () => ({on(){}, attachMediaElement(){}, load(){},
+      play:async () => { throw new DOMException('Autoplay blocked', 'NotAllowedError'); },
+      pause(){}, unload(){}, detachMediaElement(){}, destroy(){}});
+    const rememberedBefore = remembered.length;
+    const blockedWidget = document.createElement('cms-sat-receiver');
+    blockedWidget.config = live.config;
+    blockedWidget.services = resumeServices;
+    blockedWidget.viewOnly = true;
+    document.body.append(blockedWidget);
+    await until(() => blockedWidget.message.includes('Bitte Play drücken'));
+    check(!blockedWidget.playing && blockedWidget.channelOverride === '1' && blockedWidget.message.includes('Bitte Play drücken')
+      && remembered.length === rememberedBefore,
+      'Browserblockade behält letzten Sender und Play-Button ohne ihn neu zu speichern');
+    blockedWidget.remove();
+    radioWithoutVideo = false;
+    mpegts.createPlayer = source => { radioWithoutVideo ||= source.hasVideo === false; streamUrls.push(source.url); return {on(){}, attachMediaElement(){}, load(){},
+      play:async () => {}, pause(){}, unload(){}, detachMediaElement(){}, destroy(){}}; };
     live.satMode = 'radio';
     live.channelOverride = '1';
     await live.updateComplete;
     MediaSource.isTypeSupported = type => type === 'audio/mpeg';
     await live.startStream();
     check(live.playing, 'SAT>IP-Radio startet ohne Video-Unterstützung');
+    check(live.playerMedia === live.shadowRoot.querySelector('audio') && radioWithoutVideo,
+      'Radio player attaches to audio element, not hidden video');
     live.stopStream();
     MediaSource.isTypeSupported = () => false;
     live.audioChannel = '';
@@ -405,13 +600,107 @@ try {
     window.fetch = originalFetch;
   }
   live.remove();
+  const classified = document.createElement('cms-sat-receiver');
+  classified.config = {...selected, satipScan:scanResult.scanRef};
+  classified.viewOnly = true;
+  let blockedRequests = 0;
+  classified.services = {editing:false, satStreamUrl:() => { blockedRequests++; throw new Error('Unexpected stream'); }};
+  document.body.append(classified);
+  await classified.updateComplete;
+  classified.satChannels = [
+    {id:'0',name:'Free SD',kind:'tv',quality:'sd',encrypted:false,satellite:'19.2E'},
+    {id:'1',name:'Free HD',kind:'tv',quality:'hd',encrypted:false,satellite:'19.2E'},
+    {id:'2',name:'Pay UHD',kind:'tv',quality:'uhd',encrypted:true,satellite:'19.2E'},
+    {id:'3',name:'Radio',kind:'radio',quality:'audio',encrypted:false,satellite:'28.2E'},
+    {id:'4',name:'Data',kind:'data',encrypted:false,satellite:'19.2E'},
+    {id:'5',name:'Legacy',kind:'tv',satellite:'19.2E'},
+  ];
+  classified.channelOverride = '0';
+  classified.controlsOpen = true;
+  classified.channelListOpen = true;
+  await classified.updateComplete;
+  const classifiedRoot = classified.shadowRoot;
+  check(classifiedRoot.querySelectorAll('.channel-options [role=option]').length === 4
+    && classifiedRoot.querySelectorAll('.channel-badge').length === 2,
+    'SD, HD, UHD and legacy TV listed with quality badges');
+  check(classifiedRoot.querySelector('[data-encrypted]').textContent.includes('🔒')
+    && classifiedRoot.querySelector('[aria-label="Verschlüsselt (Pay-TV)"]'),
+    'Encrypted sender has lock and semantic accessible label');
+  const qualityFilter = classifiedRoot.querySelector('[aria-label="Senderqualität filtern"]');
+  qualityFilter.value = 'hd';
+  qualityFilter.dispatchEvent(new Event('change', {bubbles:true}));
+  await classified.updateComplete;
+  check(classifiedRoot.querySelectorAll('.channel-options [role=option]').length === 2,
+    'Quality filter keeps HD and UHD');
+  classifiedRoot.querySelector('[aria-label="Nur freie Sender (FTA)"]').click();
+  await classified.updateComplete;
+  check(classifiedRoot.querySelectorAll('.channel-options [role=option]').length === 1
+    && classified.channelOverride === '0' && blockedRequests === 0,
+    'Combined HD/FTA filters never retune or request a stream');
+  classified.ftaOnly = false;
+  classified.hdOnly = false;
+  classified.satMode = 'all';
+  await classified.updateComplete;
+  await classified.chooseChannel('2');
+  await classified.startStream();
+  check(classified.message.includes('Pay-TV') && classified.message.includes('nicht entschlüsselt')
+    && blockedRequests === 0 && !classified.playing, 'Pay-TV click and direct Play are blocked before any request');
+  await classified.chooseChannel('4');
+  await classified.startStream();
+  check(classified.message.includes('Datendienst') && blockedRequests === 0,
+    'Data list entry never starts audio or video');
+  classified.ftaOnly = true;
+  classified.satelliteFilter = '19.2E';
+  classified.channelSearch = 'Free';
+  classified.channelListOpen = true;
+  await classified.updateComplete;
+  check(classifiedRoot.querySelectorAll('.channel-options [role=option]').length === 2
+    && !classified.filteredSatChannels.some(channel => channel.name === 'Legacy'),
+    'Satellite, substring and FTA combine; unknown legacy status is not confirmed FTA');
+  classified.remove();
+  const immediate = document.createElement('cms-sat-receiver');
+  immediate.config = {...selected, satipScan:scanResult.scanRef};
+  immediate.viewOnly = true;
+  immediate.services = {editing:false};
+  document.body.append(immediate);
+  await immediate.updateComplete;
+  immediate.satMode = 'all';
+  immediate.satChannels = [{id:'0',name:'TV',kind:'tv'}, {id:'1',name:'Radio',kind:'radio'},
+    {id:'2',name:'Pay',kind:'tv',encrypted:true}];
+  immediate.channelOverride = '0';
+  const startedChannels = [];
+  immediate.startStream = async () => {
+    if (immediate.playing || immediate.loading) return;
+    startedChannels.push(immediate.channelOverride);
+    immediate.activeChannel = immediate.channelOverride;
+    immediate.playing = true;
+  };
+  await immediate.chooseChannel('0');
+  check(startedChannels.join(',') === '0', 'Selecting already chosen stopped sender starts once');
+  await immediate.chooseChannel('1');
+  check(startedChannels.join(',') === '0,1' && immediate.playing,
+    'Selecting another sender stops previous stream and starts new sender once');
+  await immediate.chooseChannel('1');
+  check(startedChannels.length === 2, 'Selecting already playing sender never creates duplicate stream');
+  await immediate.chooseChannel('2');
+  check(startedChannels.length === 2 && !immediate.playing && immediate.message.includes('Pay-TV'),
+    'Encrypted selection stops old stream but never starts replacement');
+  await immediate.chooseChannel('missing');
+  check(startedChannels.length === 2, 'Invalid list selection never starts current sender as fallback');
+  immediate.services = {editing:true};
+  await immediate.updateComplete;
+  await immediate.chooseChannel('0');
+  check(startedChannels.length === 2, 'Settings preview cannot start selection playback');
+  immediate.remove();
   const preview = document.createElement('cms-sat-receiver');
+  const callsBeforePreview = playbackCalls.length;
   preview.config = {...selected, satipScan:scanResult.scanRef};
   preview.viewOnly = true;
   preview.services = {...live.services, editing:true};
   document.body.append(preview);
   await preview.updateComplete;
-  check(playbackCalls.length === 1 && !preview.canOperate, 'Editorvorschau lädt keine Sender und startet keinen Stream');
+  check(playbackCalls.length === callsBeforePreview && !preview.canOperate,
+    'Editorvorschau lädt keine Sender, speichert keine Auswahl und startet keinen Stream');
   preview.remove();
   check(window.fixtureErrors.length === 0, `Browserfehler: ${window.fixtureErrors.join('; ')}`);
   document.querySelector('#result').textContent = JSON.stringify({checks});

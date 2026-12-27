@@ -3,6 +3,8 @@ package FHEMCMS::SatPsi;
 use strict;
 use warnings;
 use Encode qw(decode FB_CROAK);
+use Unicode::Normalize qw(NFC);
+use JSON::PP ();
 
 sub crc32 {
     my ($bytes) = @_;
@@ -78,7 +80,9 @@ sub _extract {
         }
         last if (length($$buffer) < 3);
         my $size = ((ord(substr($$buffer, 1, 1)) & 15) << 8) | ord(substr($$buffer, 2, 1));
-        return (undef, 'Ungueltige MPEG-TS-Sektionslaenge') if ($size < 9 || $size > 1021);
+        my $table = ord(substr($$buffer, 0, 1));
+        my $limit = $table >= 0x4e && $table <= 0x6f ? 4093 : 1021;
+        return (undef, 'Ungueltige MPEG-TS-Sektionslaenge') if ($size < 9 || $size > $limit);
         last if (length($$buffer) < $size + 3);
         push(@complete, substr($$buffer, 0, $size + 3, ''));
     }
@@ -90,8 +94,9 @@ sub section {
     return (undef, 'Ungueltige PSI-Sektion') if (!defined($bytes) || ref($bytes) || length($bytes) < 12);
     my @header = unpack('C3', substr($bytes, 0, 3));
     my $size = (($header[1] & 15) << 8) | $header[2];
+    my $limit = $header[0] >= 0x4e && $header[0] <= 0x6f ? 4093 : 1021;
     return (undef, 'Ungueltige PSI-Sektionslaenge')
-        if (!($header[1] & 0x80) || $size < 9 || $size > 1021 || length($bytes) != $size + 3);
+        if (!($header[1] & 0x80) || $size < 9 || $size > $limit || length($bytes) != $size + 3);
     return (undef, 'Ungueltige PSI-Pruefsumme') if (crc32($bytes) != 0);
     return (undef, 'PSI-Sektion ist nicht aktuell') if (!(ord(substr($bytes, 5, 1)) & 1));
     return ({table => $header[0], extension => unpack('n', substr($bytes, 3, 2)),
@@ -115,14 +120,114 @@ sub descriptors {
 sub name {
     my ($bytes) = @_;
     return undef if (!defined($bytes) || $bytes eq '');
+    my ($text, $error) = epg_text($bytes);
+    return undef if (defined($error) || !defined($text));
+    $text =~ s/\A\s+|\s+\z//g;
+    return undef if ($text !~ /\S/ || length($text) > 256 || $text =~ /[\x00-\x1f\x7f]/);
+    return $text;
+}
+
+sub epg_text {
+    my ($bytes) = @_;
+    return ('', undef) if ($bytes eq '');
+    my $selector = ord(substr($bytes, 0, 1));
     my $encoding = 'ASCII';
-    if (ord(substr($bytes, 0, 1)) == 0x15) {
+    if ($selector == 0x15) {
         substr($bytes, 0, 1, '');
         $encoding = 'UTF-8';
+    } elsif ($selector >= 1 && $selector <= 11 && $selector != 8) {
+        substr($bytes, 0, 1, '');
+        $encoding = 'iso-8859-' . ($selector + 4);
+    } elsif ($selector == 0x10 && length($bytes) >= 3 && ord(substr($bytes, 1, 1)) == 0) {
+        my $part = ord(substr($bytes, 2, 1));
+        return (undef, 'Nicht unterstuetzte EPG-Textkodierung') if ($part < 1 || $part > 15 || $part == 12);
+        substr($bytes, 0, 3, '');
+        $encoding = "iso-8859-$part";
+    } elsif ($selector < 0x20) {
+        return (undef, 'Nicht unterstuetzte EPG-Textkodierung');
+    } else {
+        my %accents = (0xc1 => 0x300, 0xc2 => 0x301, 0xc3 => 0x302, 0xc4 => 0x303,
+            0xc5 => 0x304, 0xc6 => 0x306, 0xc7 => 0x307, 0xc8 => 0x308,
+            0xca => 0x30a, 0xcb => 0x327, 0xcd => 0x30b, 0xce => 0x328, 0xcf => 0x30c);
+        my $text = '';
+        while (length($bytes)) {
+            my $byte = ord(substr($bytes, 0, 1, ''));
+            next if ($byte == 0x86 || $byte == 0x87);
+            if ($byte == 0x8a) { $text .= ' '; next; }
+            if (exists($accents{$byte})) {
+                return (undef, 'Ungueltige ISO-6937-Akzentfolge') if (!length($bytes));
+                my $base = substr($bytes, 0, 1, '');
+                return (undef, 'Ungueltige ISO-6937-Akzentfolge') if ($base !~ /\A[A-Za-z]\z/);
+                $text .= NFC($base . chr($accents{$byte}));
+            } elsif ($byte >= 0x20 && $byte <= 0x7e) {
+                $text .= chr($byte);
+            } elsif ($byte == 0xfb) {
+                $text .= chr(0xdf);
+            } elsif ($byte == 0xa0) {
+                $text .= ' ';
+            } else {
+                return (undef, 'Nicht unterstuetztes ISO-6937-Zeichen im EPG');
+            }
+        }
+        return ($text, undef);
     }
+    $bytes =~ s/[\x86\x87]//g if ($encoding ne 'UTF-8');
+    $bytes =~ s/\x8a/ /g if ($encoding ne 'UTF-8');
     my $text = eval { decode($encoding, $bytes, FB_CROAK) };
-    return undef if ($@ || !defined($text) || $text !~ /\S/ || $text =~ /[\x00-\x1f\x7f]/);
-    return $text;
+    return (undef, 'Ungueltiger EPG-Text') if ($@ || !defined($text) || $text =~ /[\x00-\x1f\x7f-\x9f]/);
+    return ($text, undef);
+}
+
+sub eit {
+    my ($bytes, $service) = @_;
+    my ($section, $error) = section($bytes);
+    return (undef, $error) if (defined($error));
+    return (undef, 'Keine aktuelle EIT-Sektion') if ($section->{table} != 0x4e);
+    return (undef, undef) if ($section->{extension} != $service);
+    return (undef, 'Ungueltige EIT-Sektion') if (length($section->{body}) < 6
+        || $section->{number} > 1 || $section->{last} > 1 || $section->{number} > $section->{last});
+    my $body = substr($section->{body}, 6);
+    my @events;
+    while (length($body)) {
+        return (undef, 'Unvollstaendiges EPG-Ereignis') if (length($body) < 12 || @events >= 2);
+        my ($id, $mjd, @time) = unpack('nnC6n', substr($body, 0, 12, ''));
+        my $flags = pop(@time);
+        my @decimal;
+        for my $byte (@time) {
+            return (undef, 'Ungueltige EPG-Zeit') if (($byte >> 4) > 9 || ($byte & 15) > 9);
+            push(@decimal, ($byte >> 4) * 10 + ($byte & 15));
+        }
+        return (undef, 'Ungueltige EPG-Zeit') if ($decimal[0] > 23 || $decimal[1] > 59
+            || $decimal[2] > 59 || $decimal[4] > 59 || $decimal[5] > 59);
+        my $length = $flags & 0xfff;
+        return (undef, 'Ungueltige EPG-Deskriptorlaenge') if (length($body) < $length);
+        my ($descriptors, $descError) = descriptors(substr($body, 0, $length, ''));
+        return (undef, $descError) if (defined($descError));
+        my ($title, $description, $language) = ('', '', '');
+        for my $descriptor (@{$descriptors}) {
+            next if ($descriptor->[0] != 0x4d);
+            my $data = $descriptor->[1];
+            return (undef, 'Ungueltiger EPG-Sendungsdeskriptor') if (length($data) < 5);
+            my $lang = substr($data, 0, 3, '');
+            return (undef, 'Ungueltige EPG-Sprache') if ($lang !~ /\A[a-z]{3}\z/);
+            my $titleLength = ord(substr($data, 0, 1, ''));
+            return (undef, 'Ungueltiger EPG-Titel') if (length($data) < $titleLength + 1);
+            my ($eventTitle, $textError) = epg_text(substr($data, 0, $titleLength, ''));
+            return (undef, $textError) if (defined($textError));
+            my $textLength = ord(substr($data, 0, 1, ''));
+            return (undef, 'Ungueltige EPG-Beschreibung') if (length($data) != $textLength);
+            my ($eventText, $descriptionError) = epg_text($data);
+            return (undef, $descriptionError) if (defined($descriptionError));
+            if (!$language || $lang eq 'deu') {
+                ($title, $description, $language) = ($eventTitle, $eventText, $lang);
+            }
+        }
+        push(@events, {id => $id, start => ($mjd - 40587) * 86400
+            + $decimal[0] * 3600 + $decimal[1] * 60 + $decimal[2],
+            duration => $decimal[3] * 3600 + $decimal[4] * 60 + $decimal[5],
+            title => $title, description => $description, language => $language});
+    }
+    return ({version => $section->{version}, number => $section->{number}, events => \@events}, undef);
 }
 
 sub pat {
@@ -174,6 +279,27 @@ sub pmt {
         scrambled => $scrambled ? 1 : 0}, undef);
 }
 
+sub service_class {
+    my ($type) = @_;
+    return {kind => 'tv', quality => 'sd'} if ($type == 1 || $type == 0x16);
+    return {kind => 'tv', quality => 'hd'} if ($type == 0x19);
+    return {kind => 'tv', quality => 'uhd'} if ($type == 0x1f);
+    return {kind => 'radio', quality => 'audio'} if ($type == 2 || $type == 0x0a);
+    return {kind => 'data'} if ($type == 0x0c);
+    return undef;
+}
+
+sub metadata_error {
+    my ($channel) = @_;
+    return 'Ungueltige Senderklassifizierung' if (exists($channel->{type})
+        && (!defined($channel->{type}) || ref($channel->{type}) || $channel->{type} ne $channel->{kind})
+        || exists($channel->{encrypted}) && !JSON::PP::is_bool($channel->{encrypted})
+        || exists($channel->{quality}) && (!defined($channel->{quality}) || ref($channel->{quality})
+            || ($channel->{kind} eq 'tv' ? $channel->{quality} !~ /\A(?:sd|hd|uhd)\z/
+                : $channel->{kind} eq 'radio' ? $channel->{quality} ne 'audio' : 1)));
+    return undef;
+}
+
 sub sdt {
     my ($bytes) = @_;
     my ($section, $error) = section($bytes);
@@ -200,8 +326,12 @@ sub sdt {
             my $nameLength = ord(substr($data, 2 + $providerLength, 1));
             return (undef, 'Ungueltiger Service-Name') if (length($data) != 3 + $providerLength + $nameLength);
             return (undef, 'Doppelter Service-Deskriptor') if exists($services{$id});
-            $services{$id} = {type => $type, name => name(substr($data, 3 + $providerLength, $nameLength)),
-                scrambled => ($flags & 0x1000) ? 1 : 0};
+            my $class = service_class($type);
+            my $name = name(substr($data, 3 + $providerLength, $nameLength));
+            next if (!$class || !defined($name));
+            $services{$id} = {type => $type, %{$class}, name => $name,
+                scrambled => ($flags & 0x1000) ? 1 : 0,
+                encrypted => (($flags & 0x1000) >> 12) ? JSON::PP::true : JSON::PP::false};
         }
     }
     return ({transportId => $section->{extension}, networkId => $network, version => $section->{version},
@@ -237,7 +367,7 @@ sub nit {
     my ($section, $error) = section($bytes);
     return (undef, $error) if (defined($error));
     my $body = $section->{body};
-    return (undef, 'Keine gueltige NIT-Sektion') if ($section->{table} != 0x40 || length($body) < 4);
+    return (undef, 'Keine gueltige NIT-Sektion') if (($section->{table} != 0x40 && $section->{table} != 0x41) || length($body) < 4);
     my $networkLength = unpack('n', substr($body, 0, 2)) & 0x0fff;
     return (undef, 'Ungueltige NIT-Netzwerkdeskriptoren') if (length($body) < $networkLength + 4);
     my (undef, $networkError) = descriptors(substr($body, 2, $networkLength));
@@ -285,8 +415,8 @@ sub collect {
     } elsif ($pid == 17 && $table == 0x42) {
         $kind = 'sdt';
         ($data, $error) = sdt($bytes);
-    } elsif ($pid == 16 && $table == 0x40) {
-        $kind = 'nit';
+    } elsif ($pid == 16 && ($table == 0x40 || $table == 0x41)) {
+        $kind = $table == 0x40 ? 'nit' : 'nitOther';
         ($data, $error) = nit($bytes);
     } elsif ($table == 2 && $state->{pids}{$pid}) {
         ($data, $error) = pmt($bytes);
@@ -299,10 +429,13 @@ sub collect {
     }
     return $error if (defined($error));
     return 'Ungueltige Sektionsnummer' if ($data->{number} > $data->{last});
-    my $current = $state->{$kind};
+    my $container = $kind eq 'nitOther' ? ($state->{nitOther} //= {}) : $state;
+    my $key = $kind eq 'nitOther' ? $section->{extension} : $kind;
+    return 'Zu viele fremde NIT-Netzwerke' if ($kind eq 'nitOther' && !exists($container->{$key}) && keys(%{$container}) >= 16);
+    my $current = $container->{$key};
     if (!$current || $current->{version} != $data->{version}
         || $current->{extension} != $section->{extension} || $current->{last} != $data->{last}) {
-        $current = $state->{$kind} = {version => $data->{version}, extension => $section->{extension},
+        $current = $container->{$key} = {version => $data->{version}, extension => $section->{extension},
             last => $data->{last}, sections => {}};
         if ($kind eq 'pat') {
             $state->{pids} = {};
@@ -321,8 +454,15 @@ sub collect {
     return undef;
 }
 
+sub transponders {
+    my ($state) = @_;
+    my @tables = ($state->{nit}, values %{$state->{nitOther} || {}});
+    return [map { map { @{$_->{transponders}} } values %{$_->{sections}} }
+        grep { $_ && scalar(keys %{$_->{sections}}) == $_->{last} + 1 } @tables];
+}
+
 sub channels {
-    my ($state, $position) = @_;
+    my ($state, $position, $includeData) = @_;
     return (undef, 'Ungueltiger Suchlaufzustand') if (ref($state) ne 'HASH');
     return (undef, 'Ungueltige Satellitenposition')
         if (!defined($position) || ref($position) || $position !~ /\A(?:192|130|282)\z/);
@@ -356,16 +496,18 @@ sub channels {
     my @channels;
     for my $id (sort { $a <=> $b } keys %programs) {
         my $service = $services{$id};
+        next if (!$service || !defined($service->{name}));
+        my $kind = $service->{kind};
+        next if ($kind eq 'data' && !$includeData);
         my $pmt = $state->{pmts}{$id};
         return (undef, "PMT fuer Service $id fehlt") if (!$pmt);
-        next if (!$service || !defined($service->{name}) || $service->{scrambled} || $pmt->{scrambled});
-        my $type = $service->{type};
-        my $kind = ($type == 1 || $type == 0x11 || $type == 0x16 || $type == 0x19) ? 'tv'
-            : ($type == 2 || $type == 0x0a) ? 'radio' : '';
-        next if (!$kind || !@{$pmt->{audio}} || ($kind eq 'tv' && !@{$pmt->{video}}));
+        my $encrypted = $service->{scrambled} || $pmt->{scrambled};
+        next if (!$encrypted && $kind ne 'data' && (!@{$pmt->{audio}} || ($kind eq 'tv' && !@{$pmt->{video}})));
         push(@channels, {name => $service->{name}, serviceId => 0 + $id, kind => $kind,
-            pmt => $programs{$id}, apid => $pmt->{audio}[0],
-            ($kind eq 'tv' ? (vpid => $pmt->{video}[0]) : ())});
+            type => $kind, ($kind ne 'data' ? (quality => $service->{quality}) : ()),
+            encrypted => $encrypted ? JSON::PP::true : JSON::PP::false,
+            pmt => $programs{$id}, (@{$pmt->{audio}} ? (apid => $pmt->{audio}[0]) : ()),
+            ($kind eq 'tv' && @{$pmt->{video}} ? (vpid => $pmt->{video}[0]) : ())});
     }
     return (\@channels, undef);
 }

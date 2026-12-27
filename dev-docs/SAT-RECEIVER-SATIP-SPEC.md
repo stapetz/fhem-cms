@@ -20,6 +20,70 @@ kennzeichnet nicht unterstützte Spuren und merkt Sprache/Codec nur je Widget
 in der Sitzung. Eine MIME-Freigabe garantiert nicht jede Codecprofilvariante.
 Vorhandenes `satipAudio` bleibt als nachrangige Startpräferenz kompatibel;
 fehlende explizit ausgewählte PIDs werden ohne Rückfall gemeldet.
+### Ergänzung: SDT-Klassifizierung, Export und Filter (Refs #409)
+
+SDT `0x42`: Bit 12 (`free_CA_mode`) als `encrypted`-Boolean; zusätzliche
+PMT-CA-Kennzeichnung verhindert falsches FTA. Descriptor `0x48`:
+`0x01/0x16` TV/SD, `0x19` TV/HD, `0x1f` TV/UHD, `0x02/0x0a` Radio/Audio,
+`0x0c` Daten; andere Typen und ungültige/leere DVB-Namen verwerfen.
+Verschlüsselte Dienste jetzt sichtbar speichern statt verwerfen, aber
+Stream- und Tonspurzugriff vor Receiverkontakt im Front- und Backend sperren.
+`satipIncludeData` ist eine gespeicherte Widget-/Receiverprofiloption
+(Standard false), kein CMS-Attribut; Dateneinträge sind nicht abspielbar.
+Export ergänzt `service_id`, `type`, `quality`, Boolean `encrypted` und
+die Receiver-URL mit PIDs 0, 17, PMT und vorhandenen Video-/Audio-PIDs.
+Altlisten nicht verändern, fehlende Metadaten unbekannt lassen.
+Korrektur #410: In der Receiversteuerung direkt über Suchfeld und Optionsliste
+(nicht im Widgetkopf): Alle/TV/Radio, Alle/HD & UHD, Nur freie Sender (FTA),
+kombinierbar mit Satellit und Suche ohne Umschaltaktion.
+HD-/UHD-Badges und zugängliches Schloss; Pay-TV-Hinweis nennt fehlende
+Entschlüsselung am EyeTV Netstream 4Sat. Gewähltes Radio an echtes
+Audioelement im kompakten Feld anhängen, unabhängig vom Listenfilter.
+Bestätigte Senderauswahl startet unmittelbar die Wiedergabe, auch aus
+gestopptem Zustand. Kein Doppelstream beim bereits laufenden gleichen Sender;
+Pay-TV-/Datensperren und nebenwirkungsfreie Suche/Filter bleiben erhalten.
+LR startet erst nach erfolgreichem Senderbefehl.
+
+Ergänzung #407, korrigiert durch #408: Scanquellen werden als `satipSources`
+im Widget gespeichert (Standard `1,2`, explizite Auswahl oder `auto` für 1–4),
+nicht als CMS-Attribut. `satipSatellites` speichert die Satellitenauswahl.
+Gemeinsame receivergebundene Profile bieten Einstellungen mit oder ohne
+Senderliste allen CMS desselben FHEM-Servers an. Neue Versionen werden
+je Widget ausdrücklich übernommen; Speichern und Veröffentlichen bleiben
+erforderlich, andere Widgets wechseln nicht automatisch.
+Zwei Sekunden ohne TS überspringen nur
+die Probe, nicht alle Referenzen dieser Quelle; Anschlussstatus bleibt unbekannt.
+NIT `0x41` ergänzt vollständige Transponderkandidaten getrennt von `0x40`.
+Nur die aktuelle, mit PAT/SDT passende NIT bestätigt den Satelliten.
+Senderexport ergänzt `satellite` und `src`, ein Satellitenfilter schaltet
+nicht um. `eyetv_channels.json` ist ein expliziter Download je veröffentlichtem
+Widget mit Receiver-HTTP-Stream-URLs, keine globale Ersatzdatei.
+Der externe XML-Fallback wird separat spezifiziert; Geräteabnahme bleibt offen.
+
+Ergänzung #405: Astra 28,2° verwendet zusätzliche Europa-/UK-
+Starttransponder, wenn die erste Referenz nicht empfangen wird. Nur ausgewählte
+Satelliten bleiben im Suchlauf; Empfang muss weiterhin per SI bestätigt sein.
+Details und offene Geräteabnahme stehen in der Entwicklungsdokumentation.
+
+Ergänzung #406: Der letzte gestartete SAT>IP-Sender wird zentral je CMS/Widget
+mit stabiler Senderidentität gespeichert. Ein neuer Live-Aufruf stellt ihn
+einschließlich TV-/Radio-Modus wieder her und versucht die Wiedergabe;
+Browserblockaden lassen den Play-Button verfügbar. Vorschauen bleiben
+nebenwirkungsfrei. Ein ausdrücklicher Stop bleibt bei späteren Updates erhalten.
+
+### Ergänzung: EPG im laufenden SAT>IP-Stream (Refs #404)
+
+PID 18 liefert EIT present/following für den gewählten Service. Auswertung
+und autorisierte Metadatenabfrage verwenden ausschließlich den bestehenden
+Streamzustand; keine zusätzliche Tunersitzung oder Serverinstallation.
+Jetzt-/Danach-Titel stehen im Player, Beginn, Dauer und Kurzbeschreibung
+in der Receiversteuerung. Fehlende Daten und Parser-/Textfehler werden getrennt
+angezeigt, die Wiedergabe bleibt davon unabhängig. Stoppen und Senderwechsel
+entfernen alte Daten und beenden die Abfragen. Unterstützte Textkodierungen
+und offene Decoder-/Geräteabnahme stehen in der Entwicklungsdokumentation.
+Vollständiger Programmführer und erweiterte Beschreibungen bleiben außerhalb
+dieses Ausbaus.
+
 Die Senderauswahl bietet eine Teilstringsuche im einzigen Auswahlfeld mit
 gefilterter Trefferliste, Tastaturbedienung und Touch-Auswahl; Suchen allein
 schaltet nicht um. Dies gilt auch für LR/Enigma2: Erst Bestätigen sendet den
@@ -75,13 +139,13 @@ Erweiterung des sat-receiver-Widgets (www/fhem-cms/components/cms-sat-receiver.j
 ### Story 3: Komfortabler Sendersuchlauf, Speicherung & erneuter Scan
 
 - Speicherung getrennt von config.json: Gefundene Sender werden unter www/fhem-cms/<CMS-Device>/sat-channels-<widgetId>.json gespeichert (inkl. scannedAt, source, satellites, tvCount, radioCount). Beim Löschen des Widgets wird diese Datei mit entfernt. In config.json stehen nur schlanke Verweise (sourceType: 'enigma2' | 'satip', device bzw. satipHost, satipName, satipCap, mediaMode: 'tv' | 'radio').
-- Neuer Backend-Endpunkt /fhemcms-sat-scan: Scannt die integrierte Transponder-Tabelle (Astra 19.2E / Hotbird 13.0E) schrittweise, liest PAT/SDT aus und speichert Sendername, Service-ID, Frequenz, Polarisation, Symbolrate, Modulation, Video-/Audio-PIDs, Satelliten-Position (src) und Typ (kind: 'tv' | 'radio') sowie Verschlüsselungsflag (Standardfilter: nur unverschlüsselte Sender / FTA).
+- Neuer Backend-Endpunkt /fhemcms-sat-scan: Scannt die Transponder schrittweise, liest PAT/SDT aus und speichert Sendername, Service-ID, Tuningdaten, vorhandene Video-/Audio-PIDs, DiSEqC-Quelle, Satellit und Typ (kind: 'tv' | 'radio' | 'data') sowie Qualität und Verschlüsselungsflag. Ab #409 Pay-TV sichtbar erhalten, Datendienste nur mit Widgetoption aufnehmen.
 - UI im Dialog: Fortschrittsanzeige während des Scans (Transponder X/Y, gefundene TV-/Radiosender) + Abbrechen-Button. Nach Abschluss Anzeige von Datum und Senderanzahl sowie Button "Erneuten Suchlauf starten".
 
 ### Story 4: Einheitliche TV- & Radio-Umschaltung (Enigma2 & SAT>IP)
 
 - Enigma2: sat-receiver.js und SatStream.pm werten zusätzlich Radio-Bouquets (bouquets.radio) aus und markieren Einträge mit kind: 'tv' | 'radio'.
-- Widget-UI: In der Fernbedienung oberhalb der Senderliste ein Segment-Umschalter [ TV | Radio ] (nur aktiv, wenn Sender des jeweiligen Typs vorhanden sind). Das Sender-Dropdown filtert nach dem gewählten Modus.
+- Widget-UI: Ab #410 kombinierbare Alle/TV/Radio-, Qualitäts- und FTA-Filter direkt über der Senderliste in der SAT>IP-Receiversteuerung. Filter ändern weder aktuellen Sender noch Wiedergabe; Bestätigung startet den Sender. Fehlende LR-Metadaten bleiben ein eigener Arbeitspunkt.
 - Radio-Darstellung: Im Radio-Modus zeigt das Widget anstelle eines schwarzen Videobildes eine ruhige Audio-Ansicht mit Radiosymbol, Sendername, aktueller Sendung und Lautstärke-/Stumm-Steuerung.
 
 ### Story 5: Live-Streaming-Proxy für SAT>IP (FHEMCMS::SatStream)

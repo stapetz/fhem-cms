@@ -534,19 +534,20 @@ sub FHEMCMS_SatStreamSource {
 }
 
 sub FHEMCMS_SatIPHttpSource {
-    my ($host, $channel, $probe, $pcr) = @_;
+    my ($host, $channel, $probe, $pcr, $export) = @_;
     return undef if (!FHEMCMS_NetworkProbePrivateIp($host) || ref($channel) ne 'HASH');
-    for my $field (qw(src freq pol msys mtype sr kind serviceId pmt apid)) {
+    for my $field (qw(src freq pol msys mtype sr kind serviceId pmt)) {
         return undef if (!defined($channel->{$field}) || ref($channel->{$field}));
     }
     return undef if ($channel->{src} !~ /\A[1-4]\z/
         || $channel->{freq} !~ /\A1[0-2][0-9]{3}(?:\.[0-9]{1,3})?\z/
         || $channel->{pol} !~ /\A[hv]\z/ || $channel->{msys} !~ /\A(?:dvbs|dvbs2)\z/
         || $channel->{mtype} !~ /\A(?:qpsk|8psk)\z/ || $channel->{sr} !~ /\A[1-9][0-9]{3,4}\z/
-        || $channel->{kind} !~ /\A(?:tv|radio)\z/
+        || $channel->{kind} !~ /\A(?:tv|radio|data)\z/
         || $channel->{serviceId} !~ /\A[1-9][0-9]{0,4}\z/ || $channel->{serviceId} > 65535);
-    my @fields = qw(pmt apid);
-    push(@fields, 'vpid') if ($channel->{kind} eq 'tv');
+    my @fields = ('pmt');
+    push(@fields, 'apid') if (exists($channel->{apid}) || !$channel->{encrypted} && $channel->{kind} ne 'data');
+    push(@fields, 'vpid') if (exists($channel->{vpid}) || !$channel->{encrypted} && $channel->{kind} eq 'tv');
     return undef if ($channel->{kind} eq 'radio' && exists($channel->{vpid}));
     my %seen;
     for my $field (@fields) {
@@ -558,9 +559,10 @@ sub FHEMCMS_SatIPHttpSource {
         || $channel->{fec} !~ /\A(?:12|23|34|56|78|89|910)\z/));
     return undef if (defined($pcr) && (ref($pcr) || $pcr !~ /\A[1-9][0-9]{0,3}\z/ || $pcr > 8190));
     my @pids = (0, 17, $channel->{pmt});
+    push(@pids, 18) if (!$probe && !$export);
     if (!$probe) {
-        push(@pids, $channel->{vpid}) if ($channel->{kind} eq 'tv');
-        push(@pids, $channel->{apid});
+        push(@pids, $channel->{vpid}) if ($channel->{kind} eq 'tv' && defined($channel->{vpid}));
+        push(@pids, $channel->{apid}) if (defined($channel->{apid}));
         push(@pids, $pcr) if (defined($pcr) && !grep { $_ == $pcr } @pids);
     }
     my $reference = "?src=$channel->{src}&freq=$channel->{freq}&pol=$channel->{pol}&ro=0.35"
@@ -570,7 +572,7 @@ sub FHEMCMS_SatIPHttpSource {
     my $pat = pack('CCCnCCCnn', 0, 0xb0, 13, 1, 0xc1, 0, 0,
         $channel->{serviceId}, 0xe000 | $channel->{pmt});
     $pat .= pack('N', FHEMCMS::SatPsi::crc32($pat));
-    return {host => $host, port => 80, reference => $reference, pat => $pat};
+    return {host => $host, port => 80, reference => $reference, pat => $pat, serviceId => $channel->{serviceId}};
 }
 
 sub FHEMCMS_SatDolbyPmt {
@@ -667,6 +669,28 @@ sub FHEMCMS_SatStreamPackets {
         my $packet = substr($state->{tsBuffer}, 0, 188, '');
         return (undef, 'Ungueltige MPEG-TS-Synchronisation') if (substr($packet, 0, 1) ne "\x47");
         my $pid = unpack('n', substr($packet, 1, 2)) & 0x1fff;
+        if ($pid == 18 && $state->{epgService}) {
+            my ($sections, $error) = FHEMCMS::SatPsi::packets($state->{epgPsi} //= {}, $packet);
+            if (!defined($error)) {
+                for my $section (@{$sections}) {
+                    next if (ord(substr($section, 0, 1)) != 0x4e);
+                    my ($eit, $eitError) = FHEMCMS::SatPsi::eit($section, $state->{epgService});
+                    if (defined($eitError)) { $error = $eitError; last; }
+                    next if (!$eit);
+                    if (!defined($state->{epgVersion}) || $state->{epgVersion} != $eit->{version}) {
+                        $state->{epgEvents} = {};
+                        $state->{epgVersion} = $eit->{version};
+                    }
+                    $state->{epgEvents}{$eit->{number}} = $eit->{events};
+                    delete($state->{epgError});
+                }
+            }
+            if (defined($error) && ($state->{epgError} // '') ne $error) {
+                Log3($state->{cms}, 3, "FHEMCMS: SAT>IP-EPG: $error");
+                $state->{epgError} = $error;
+            }
+            next;
+        }
         if ($pid == 0) {
             my $counter = $state->{patCounter} // 0;
             $state->{patCounter} = ($counter + 1) & 15;
@@ -696,6 +720,8 @@ sub FHEMCMS_SatStreamEndpoint {
     my ($path) = @_;
     my ($rawPath, $query) = defined($path) && !ref($path) ? split(/\?/, $path, 2) : ('', '');
     my ($channel) = ($query // '') =~ /(?:^|&)channel=([A-Za-z0-9_.+-]{1,32})(?:&|$)/;
+    my @epgArgs = grep { /\Aepg(?:=|\z)/ } split(/&/, $query // '');
+    my $epg = @epgArgs == 1 && $epgArgs[0] eq 'epg=now';
     my @audioArgs = grep { /\Aaudio(?:=|\z)/ } split(/&/, $query // '');
     my ($audio) = @audioArgs == 1 ? $audioArgs[0] =~ /\Aaudio=(standard|ac3|tracks|[1-9][0-9]{0,3})\z/ : ();
     my ($cms, $widgetId) = $rawPath =~ m{\A/fhemcms-sat-stream/([A-Za-z0-9_.-]{1,128})/([A-Za-z0-9_-]{1,64})\z};
@@ -712,7 +738,8 @@ sub FHEMCMS_SatStreamEndpoint {
     return $reject->() if (!defined($cms) || $method ne 'GET' || !FHEMCMS_ValidName($cms)
         || !Authorized($FW_chash, 'cmd', 'get') || !Authorized($FW_chash, 'devicename', $cms)
         || !$defs{$cms} || ($defs{$cms}{TYPE} // '') ne 'FHEMCMS'
-        || keys(%FHEMCMS_SAT_STREAMS) >= 2 || ($attr{global}{proxy} // '') ne '');
+        || (!$epg && keys(%FHEMCMS_SAT_STREAMS) >= 2) || ($attr{global}{proxy} // '') ne '');
+    return $reject->() if (@epgArgs && (!$epg || @audioArgs));
     return $reject->() if (@audioArgs && (!defined($audio) || @audioArgs > 1
         || $audio =~ /\A[0-9]+\z/ && $audio > 8190));
     my ($dirError, $dir) = FHEMCMS_CreateDataDir($cms, 1);
@@ -730,6 +757,26 @@ sub FHEMCMS_SatStreamEndpoint {
             Log3($cms, 3, 'FHEMCMS: SAT>IP-Sender nicht verfuegbar: ' . ($error // 'ungueltige Auswahl'));
             return $reject->();
         }
+        if ($channels->[$channel]{encrypted} || ($channels->[$channel]{kind} // '') eq 'data') {
+            Log3($cms, 3, 'FHEMCMS: Verschluesselter Sender oder Datendienst kann nicht wiedergegeben werden');
+            return $reject->();
+        }
+        if ($epg) {
+            my ($stream) = grep { $_->{cms} eq $cms && ($_->{widgetId} // '') eq $widgetId
+                && ($_->{channelId} // '') eq $channel && ($_->{scanRef} // '') eq $live->{satipScan}
+                && $_->{source}{host} eq $live->{satipHost} && $_->{epgService} }
+                sort { $b->{id} <=> $a->{id} } values %FHEMCMS_SAT_STREAMS;
+            my $now = time();
+            my @events = $stream ? sort { $a->{start} <=> $b->{start} }
+                map { @{$_} } values %{$stream->{epgEvents} || {}} : ();
+            my ($current) = grep { $_->{start} <= $now && $_->{start} + $_->{duration} > $now } @events;
+            my ($next) = grep { $_->{start} > $now } @events;
+            my $result = !$stream ? {status => 'unavailable'}
+                : $stream->{epgError} ? {status => 'error', error => $stream->{epgError}}
+                : {status => $current || $next ? 'done' : time() - $stream->{epgStarted} < 15 ? 'pending' : 'unavailable',
+                    (defined($current) ? (current => $current) : ()), (defined($next) ? (next => $next) : ())};
+            return ('application/json; charset=utf-8', JSON::PP->new->utf8->encode($result));
+        }
         my $selection = $audio // $live->{satipAudio} // 'standard';
         my $probe = $selection ne 'standard';
         $source = FHEMCMS_SatIPHttpSource($live->{satipHost}, $channels->[$channel], $probe);
@@ -737,7 +784,7 @@ sub FHEMCMS_SatStreamEndpoint {
         $source->{audioSelection} = $selection if ($source && $probe);
         Log3($cms, 3, 'FHEMCMS: Ungueltige SAT>IP-Transponderdaten') if (!$source);
     } else {
-        return $reject->() if (@audioArgs);
+        return $reject->() if (@audioArgs || @epgArgs);
         return $reject->() if (!$widget || !Authorized($FW_chash, 'devicename', $widget->{device}));
         $source = FHEMCMS_SatStreamSource($widget->{device}, $widget->{streamMode}, $channel);
     }
@@ -746,6 +793,15 @@ sub FHEMCMS_SatStreamEndpoint {
     my $id = ++$FHEMCMS_SAT_STREAM_SEQUENCE;
     my $state = {id => $id, cms => $cms, source => $source, client => $FW_chash,
         headers => $FW_headerlines // '', last => Time::HiRes::time()};
+    if ($satip) {
+        $state->{widgetId} = $widgetId;
+        $state->{channelId} = $channel;
+        $state->{scanRef} = $widget->{satipScan};
+        if (!$source->{probeChannel}) {
+            $state->{epgService} = $source->{serviceId};
+            $state->{epgStarted} = time();
+        }
+    }
     $state->{tsBuffer} = '' if ($satip);
     if ($source->{probeChannel}) {
         $state->{probeStarted} = Time::HiRes::time();
@@ -913,6 +969,8 @@ sub FHEMCMS_SatStreamRead {
                 delete($selectlist{$upstream});
                 HttpUtils_Close($upstream);
                 $state->{source} = $source;
+                $state->{epgService} = $channel->{serviceId};
+                $state->{epgStarted} = time();
                 $state->{dolbyPmt} = $dolby->{section};
                 $state->{pmtPid} = $channel->{pmt};
                 delete @{$state}{qw(probeStarted probeBuffer probePsi probeBytes probeAligned started)};
