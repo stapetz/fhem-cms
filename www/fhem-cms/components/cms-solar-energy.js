@@ -310,10 +310,8 @@ class FHEMCMSSolarEnergy extends HTMLElement {
         note.textContent = '− Entladen / + Laden';
       }
       const balance = this.$('[data-balance]');
-      balance.hidden = model.balance === 'balanced';
-      const balanceMessage = model.balance === 'unbalanced'
-        ? 'Energiebilanz weicht ab – keine Flussanimation'
-        : 'Energiebilanz unbekannt – PV, Haus, Netz und Speicher prüfen; keine Flussanimation';
+      balance.hidden = model.balance !== 'unknown';
+      const balanceMessage = 'Energiebilanz unbekannt – PV, Haus, Netz und Speicher prüfen; keine Flussanimation';
       if (balance.textContent !== balanceMessage) balance.textContent = balanceMessage;
       if (key === 'grid') note.textContent = '+ Einspeisung / − Bezug';
     }

@@ -13,6 +13,11 @@ import { devicesOf } from '../www/fhem-cms/js/widget-factory.js';
 import { blueprintDevices, remapBlueprintDevice } from '../www/fhem-cms/js/fcui-schema5-blueprints.js';
 import { setLiquidAppearance } from '../www/fhem-cms/js/fcui-schema5-appearance.js';
 const output = document.querySelector('#result');
+const browserErrors = [];
+const originalConsoleError = console.error;
+console.error = (...args) => { browserErrors.push(args.map(String).join(' ')); originalConsoleError(...args); };
+window.addEventListener('error', event => browserErrors.push(event.message));
+window.addEventListener('unhandledrejection', event => browserErrors.push(String(event.reason)));
 let checks = 0;
 const check = (condition, message) => { if (!condition) throw new Error(message); checks++; };
 const pause = (ms = 50) => new Promise(resolve => setTimeout(resolve, ms));
@@ -102,9 +107,9 @@ try {
   const unbalanced = snapshots();
   unbalanced.get('Grid')[0].readings.power = '1001';
   mounted.update(unbalanced, null);
-  check(!$('[data-balance]').hidden && $('[data-balance]').textContent.includes('weicht ab')
-    && [...host.shadowRoot.querySelectorAll('.energy')].every(line => line.hasAttribute('hidden')),
-  'an unbalanced measurement is shown without invented flows');
+  check($('[data-balance]').hidden && !host.shadowRoot.textContent.includes('Energiebilanz weicht ab')
+    && [...host.shadowRoot.querySelectorAll('.energy')].some(line => !line.hasAttribute('hidden')),
+  'valid mismatched measurements keep flow animation without a balance warning');
   mounted.update(snapshots(), null);
   check(getComputedStyle($('[data-edge="pv-home"] .energy')).animationName
     === (matchMedia('(prefers-reduced-motion: reduce)').matches ? 'none' : 'energy-flow'),
@@ -408,6 +413,7 @@ try {
   check(extraDay.value === '', 'manually cleared yield source remains empty');
   host.closeConfig(false);
   host.config = widget;
+  check(browserErrors.length === 0, `No console.error or pageerror: ${browserErrors.join('; ')}`);
   output.dataset.result = 'pass'; output.textContent = JSON.stringify({ checks, flowFontHeights });
 } catch (error) {
   output.dataset.result = 'fail'; output.textContent = `${error.message}\n${error.stack}`;

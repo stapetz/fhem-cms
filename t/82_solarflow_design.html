@@ -25,6 +25,11 @@ import { computeModel, batteryColor } from '../www/fhem-cms/components/cms-solar
 
 const output = document.querySelector('#result');
 const fixture = document.querySelector('#fixture');
+const browserErrors = [];
+const originalConsoleError = console.error;
+console.error = (...args) => { browserErrors.push(args.map(String).join(' ')); originalConsoleError(...args); };
+window.addEventListener('error', event => browserErrors.push(event.message));
+window.addEventListener('unhandledrejection', event => browserErrors.push(String(event.reason)));
 const checks = [];
 const check = (condition, message) => {
   if (!condition) throw new Error(message);
@@ -103,10 +108,11 @@ try {
   $('[data-source-dialog] .cms-close-button').click();
   check(!$('[data-source-dialog]').open, 'source dialog closes with the shared close button');
   host.data = snapshots({grid: '201'});
-  check(!$('[data-balance]').hidden && $('[data-balance]').textContent.includes('weicht ab')
-    && !host.shadowRoot.querySelector('animateMotion'), 'unbalanced data has no flow animation and shows a warning');
+  check($('[data-balance]').hidden && !host.shadowRoot.textContent.includes('Energiebilanz weicht ab')
+    && host.shadowRoot.querySelector('animateMotion'), 'unbalanced valid data keeps flows without balance warning');
+  const mismatchGraph = $('[data-station="pv"]');
   host.data = snapshots();
-  check($('[data-station="pv"]') !== graph, 'flow structure recovers after an unbalanced measurement');
+  check($('[data-station="pv"]') === mismatchGraph, 'small balance mismatch preserves flow structure');
   const recoveredGraph = $('[data-station="pv"]');
   host.data = snapshots({ pv: '1251', home: '801' });
   check($('[data-station="pv"]') === recoveredGraph, 'same flow structure preserves SVG nodes and animation');
@@ -239,6 +245,7 @@ try {
   grid.remove();
   const preview = createWidgetElement(config, {}, snapshots(), true);
   document.querySelector('#preview .grid-stack-item-content').append(preview);
+  check(browserErrors.length === 0, `No console.error or pageerror: ${browserErrors.join('; ')}`);
   output.dataset.result = 'pass';
   output.textContent = JSON.stringify({ checks: checks.length, messages: checks });
 } catch (error) {

@@ -18,19 +18,25 @@ test('power formatting uses W below 1000 and kW from 1000 without modifying inpu
     assert.deepEqual([formatted.value, formatted.unit], expected);
   }
 });
-test('both solar models suppress all animation for an unbalanced or unknown balance', () => {
+test('both solar models animate valid mismatched readings and suppress unknown sources', () => {
   for (const [type, model] of [['fhem-solarflow', computeModel], ['fhem-solar-energy', solarEnergyModel]]) {
     const candidate = {...config, type};
     for (const [grid, battery, balance] of [['1000', '500', 'balanced'], ['1001', '500', 'unbalanced'],
-      ['999', '500', 'unbalanced'], [undefined, '500', 'unknown']]) {
+      ['999', '500', 'unbalanced'], ['3000', '500', 'unbalanced'],
+      ['0', '500', 'unbalanced'], [undefined, '500', 'unknown']]) {
       const snapshot = data({PV: {power: '2500'}, Home: {load: '1000'},
         Grid: {power: grid}, Battery: {power: battery}});
       const result = model(candidate, snapshot);
       assert.equal(result.balance, balance);
-      if (balance !== 'balanced') {
+      if (balance === 'unknown') {
         if (result.edges) assert.ok(result.edges.every(edge => edge.power === 0));
         else assert.deepEqual(result.flows, {});
         assert.equal(result.values.pv, 2500);
+      } else {
+        if (result.edges) assert.ok(result.edges.some(edge => edge.power > 0));
+        else assert.ok(Object.values(result.flows).some(power => power > 0));
+        assert.deepEqual(result.values, {pv:2500,home:1000,grid:Number(grid),bat:500},
+          'mismatched readings are never rewritten to force a balanced sum');
       }
       for (const key of ['pv', 'home']) {
         const snapshot = data({PV: {power: key === 'pv' ? '-1' : '0'},

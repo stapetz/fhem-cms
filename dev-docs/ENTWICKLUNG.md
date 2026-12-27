@@ -6,6 +6,20 @@ Die bekannten, nach Abhängigkeiten geordneten Umsetzungsstories stehen in der [
 Die Bestandsaufnahme und Gruppierung der Widget-Konfigurationsdialoge steht in
 [WIDGET_DIALOGS.md](./WIDGET_DIALOGS.md) (Refs #165).
 
+## Solar: Messbilanz ohne Warnung und Animationssperre (27.12.2026, Refs #412)
+
+Nach ausdrücklicher Klärung entfällt der Hinweis „Energiebilanz weicht ab“
+vollständig in SolarFlow und Solar/Energiefluss. Es gibt weder eine
+20-Prozent-/10-Minuten-Regel noch eine zusätzliche Konfigurationsoption.
+Gültige normalisierte Messwerte erlauben unabhängig von ihrer Bilanzabweichung
+die bestehende Flussverteilung und Animation. Messwerte werden nicht umgeschrieben:
+Der Verteiler begrenzt jede Verbindung auf vorhandene Versorgung und Nachfrage,
+statt fehlende Leistung zum Ausgleich zu erfinden. Unbekannte/ungültige Quellen
+bleiben getrennt mit dem bestehenden Hinweis sichtbar und ohne Flussanimation.
+Bestehende Vorzeichen, Einheiten, Schwellwerte und reduzierte Bewegung bleiben
+erhalten. Der interne Bilanzstatus bleibt diagnostisch verfügbar, steuert aber
+nur noch bei `unknown` die Animationssperre. Bestandskonfiguration unverändert.
+
 ## Navigation: neue Seite konfigurieren und speichern (27.12.2026, Refs #411)
 
 „Neue Seite erstellen“ ergänzt weiterhin nur eine lokale Dialogzeile, ohne

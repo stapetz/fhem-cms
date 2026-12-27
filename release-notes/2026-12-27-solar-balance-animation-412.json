@@ -1,0 +1,10 @@
+{
+  "date": "2026-12-27",
+  "version": "1.57.4-dev",
+  "title": "Solarfluss trotz abweichender Messbilanz",
+  "changes": [
+    "Beide Solarwidgets zeigen bei abweichender Leistungsbilanz keinen Warnhinweis mehr und animieren weiterhin anhand gueltiger Messwerte.",
+    "Die gemessenen Leistungen bleiben unveraendert; der bestehende Flussverteiler erfindet keine Leistung zum Ausgleich.",
+    "Fehlende oder ungueltige Messwerte bleiben unbekannt und verhindern weiterhin eine unbestaetigte Flussanimation."
+  ]
+}
