@@ -41,8 +41,8 @@ UPD 2026-12-27_12:56:57 66995 www/fhem-cms/components/cms-sat-receiver.js
 UPD 2026-12-16_17:36:23 24484 www/fhem-cms/components/cms-select.js
 UPD 2026-12-16_17:36:23 23182 www/fhem-cms/components/cms-slider.js
 UPD 2026-12-06_08:54:49 22675 www/fhem-cms/components/cms-slideshow.js
-UPD 2026-12-02_22:20:18 35143 www/fhem-cms/components/cms-solar-energy.js
-UPD 2026-12-16_16:29:06 36986 www/fhem-cms/components/cms-solarflow.js
+UPD 2026-12-27_13:11:38 35040 www/fhem-cms/components/cms-solar-energy.js
+UPD 2026-12-27_13:11:38 36886 www/fhem-cms/components/cms-solarflow.js
 UPD 2026-12-23_23:07:48 5878 www/fhem-cms/components/cms-sparkline.js
 UPD 2026-12-16_17:36:23 37056 www/fhem-cms/components/cms-switch.js
 UPD 2026-12-01_19:27:33 42410 www/fhem-cms/components/cms-system-monitor.js
@@ -112,7 +112,7 @@ UPD 2026-12-04_22:07:33 19860 www/fhem-cms/js/fcui-schema5-layout.js
 UPD 2026-12-15_22:48:49 6957 www/fhem-cms/js/fcui-schema5-live.js
 UPD 2026-12-04_22:05:40 7482 www/fhem-cms/js/fcui-schema5-move-panel.js
 UPD 2026-11-20_07:19:20 6103 www/fhem-cms/js/fcui-schema5-navigation-fit.js
-UPD 2026-12-05_23:23:33 28422 www/fhem-cms/js/fcui-schema5-navigation.js
+UPD 2026-12-27_13:11:38 28905 www/fhem-cms/js/fcui-schema5-navigation.js
 UPD 2026-12-05_23:23:33 30912 www/fhem-cms/js/fcui-schema5-page-panel.js
 UPD 2026-12-02_22:20:51 10153 www/fhem-cms/js/fcui-schema5-settings-preview.js
 UPD 2026-12-04_22:04:27 117236 www/fhem-cms/js/fcui-schema5-setup-wizard.js
@@ -165,7 +165,7 @@ UPD 2026-12-06_12:34:01 3920 www/fhem-cms/js/slider-commands.js
 UPD 2026-12-02_22:20:52 6979 www/fhem-cms/js/slideshow-playback.js
 UPD 2026-12-02_22:20:51 3115 www/fhem-cms/js/slideshow-sources.js
 UPD 2026-11-14_22:55:38 4035 www/fhem-cms/js/solar-energy-suggestions.js
-UPD 2026-12-02_22:20:17 4964 www/fhem-cms/js/solar-energy.js
+UPD 2026-12-27_13:11:38 4963 www/fhem-cms/js/solar-energy.js
 UPD 2026-12-02_22:20:18 3432 www/fhem-cms/js/solar-power.js
 UPD 2026-11-13_10:18:31 909 www/fhem-cms/js/status-colors.js
 UPD 2026-11-29_01:00:02 14126 www/fhem-cms/js/system-monitor.js
