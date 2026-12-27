@@ -38,6 +38,10 @@ sichtbare Eingabe/Hinweis, Speicherung/Abbrechen und keine Browserfehler.
 
 ## SDT-Klassifizierung und Senderfilter (26.12.2026, Refs #409)
 
+CI-Korrektur vom 27.12.2026: Auch der RTSP/RTP-Integrationstest prüft die
+vollständige Senderstruktur mit `type`, `quality` und echtem JSON-Boolean
+`encrypted`; der bisherige Vergleich erwartete noch das alte Format.
+
 SDT `0x42` auf PID 17 wertet `free_CA_mode` aus Bit 12 des Statusfeldes
 als echtes JSON-Boolean `encrypted` aus. PMT-CA-Deskriptoren verhindern
 zusätzlich eine falsche FTA-Kennzeichnung. Die Klassifizierung stammt
