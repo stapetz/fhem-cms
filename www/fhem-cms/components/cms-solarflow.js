@@ -112,7 +112,7 @@ export const computeModel = (config, snapshots) => {
   const threshold = Number.isFinite(config.threshold) ? config.threshold : DEFAULT_THRESHOLD;
   const missingSupply = grid === null || bat === null;
   const balance = solarBalance(values, missingSupply);
-  const flows = balance === 'balanced' ? computeFlows(values) : {};
+  const flows = balance !== 'unknown' ? computeFlows(values) : {};
   const visible = { pv: true, home: true, grid: Boolean(sourceOf(config, 'grid')), bat: Boolean(sourceOf(config, 'battery')) };
   const edges = EDGES.filter((edge) => visible[edge.a] && visible[edge.b]).map((edge) => {
     const forward = flows[`${edge.a}>${edge.b}`] || 0;
@@ -636,10 +636,8 @@ class FHEMCMSSolarFlow extends HTMLElement {
     }
     const { grid, bat } = model.values;
     const balance = root.querySelector('[data-balance]');
-    balance.hidden = model.balance === 'balanced';
-    const balanceMessage = model.balance === 'unbalanced'
-      ? 'Energiebilanz weicht ab – keine Flussanimation'
-      : 'Energiebilanz unbekannt – PV, Haus, Netz und Speicher prüfen; keine Flussanimation';
+    balance.hidden = model.balance !== 'unknown';
+    const balanceMessage = 'Energiebilanz unbekannt – PV, Haus, Netz und Speicher prüfen; keine Flussanimation';
     if (balance.textContent !== balanceMessage) balance.textContent = balanceMessage;
     const sources = Object.fromEntries(['pv', 'home', 'grid', 'battery'].map(key => [key, sourceOf(this.widgetConfig, key)]));
     root.querySelector('[data-source-details]').textContent = solarSourceDetails(this.widgetConfig, this.snapshot, sources) || 'Keine Quellen ausgewählt.';

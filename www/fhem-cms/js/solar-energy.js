@@ -80,7 +80,7 @@ export function solarEnergyModel(config, snapshots) {
   const values = { pv: power('pv'), home: power('home'), grid: power('grid'), bat: power('battery') };
   const missingSupply = ['grid', 'bat'].some(key => values[key] === null);
   const balance = solarBalance(values, missingSupply);
-  const flows = balance === 'balanced' ? computeFlows(values) : {};
+  const flows = balance !== 'unknown' ? computeFlows(values) : {};
   const soc = read('soc');
   return { values, flows, balance, soc: soc === null ? null : Math.max(0, Math.min(100, soc)),
     status: solarReading(config.readings?.status, snapshots) };
