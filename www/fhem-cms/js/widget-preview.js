@@ -19,7 +19,7 @@ export const WIDGET_PREVIEWS = {
     {variant:'battery',device:'Vorschau',reading:'batteryPercent'}],
   'device-status-card': ['Zeigt bekannte Geräte- und Erreichbarkeitszustände als Symbol und Text. Unbekannte Werte werden nicht als erreichbar ausgegeben.',
     {variant:'device-status',device:'Vorschau',reading:'Activity'}],
-  'climate-card': ['Zeigt Temperatur und Luftfeuchtigkeit anhand der gewählten Readings. Ungültige oder fehlende Messwerte bleiben erkennbar.',
+  'climate-card': ['Zeigt Temperatur und Luftfeuchtigkeit anhand der gewählten Readings und optional den geloggten Temperaturverlauf. Ungültige oder fehlende Messwerte bleiben erkennbar.',
     {variant:'climate',device:'Vorschau',reading:'temperature',humidityReading:'humidity'}],
   'cover-card': ['Zeigt die Position einer Beschattung und bietet Auf, Stopp, Ab sowie einen Positionsregler. Die Befehle müssen am Gerät verfügbar sein.',
     {variant:'cover',device:'Vorschau',reading:'pct',positionCommand:'pct',upCommand:'up',stopCommand:'stop',downCommand:'down'}],

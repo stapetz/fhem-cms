@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-27",
+  "version": "1.59.0",
+  "title": "Raumklima und Sensorkarten",
+  "changes": [
+    "Die Raumklima-Karte zeigt optional den Verlauf des geloggten Temperatur-Readings.",
+    "Sensor-, Kontakt-, Batterie-, Geraetestatus- und Raumklimakarten lassen sich wieder speichern."
+  ]
+}

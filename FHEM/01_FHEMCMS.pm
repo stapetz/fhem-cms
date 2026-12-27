@@ -35,7 +35,7 @@ require File::Spec->catfile(File::Basename::dirname(File::Spec->rel2abs(__FILE__
 require File::Spec->catfile(File::Basename::dirname(File::Spec->rel2abs(__FILE__)), 'lib', 'FHEMCMS', 'SatStream.pm');
 require File::Spec->catfile(File::Basename::dirname(File::Spec->rel2abs(__FILE__)), 'lib', 'FHEMCMS', 'SatScanJobs.pm');
 
-our $FHEMCMS_VERSION = '1.58.0';
+our $FHEMCMS_VERSION = '1.59.0';
 our ($readingFnAttributes, $FW_ME);
 our (%attr, %data);
 our $FHEMCMS_MAX_CONFIG_BYTES = 1048576;
@@ -1355,7 +1355,10 @@ sub FHEMCMS_ValidateConfig {
                         [qw(id type variant device reading positionCommand upCommand stopCommand downCommand grid)],
                         ['title', 'subtitle', 'showTitle', 'icon']);
                 } else {
-                    $err = $widgetExact->($widget, 'Widget', ['id', 'type', 'variant', 'device', 'reading', 'grid'], ['title', 'subtitle', 'showTitle', 'showStatusText', 'unit', 'icon', 'openValue', 'closedValue', 'humidityReading']);
+                    my @optional = qw(title subtitle showTitle showStatusText unit icon openValue closedValue humidityReading);
+                    push @optional, qw(showSparkline range)
+                        if (defined($widget->{variant}) && !ref($widget->{variant}) && $widget->{variant} eq 'climate');
+                    $err = $widgetExact->($widget, 'Widget', ['id', 'type', 'variant', 'device', 'reading', 'grid'], \@optional);
                 }
             } elsif ($widget->{type} eq 'fhem-switch') {
                 $err = $widgetExact->($widget, 'Widget', ['id', 'type', 'device', 'reading', 'on', 'off', 'grid'],
@@ -1698,10 +1701,10 @@ sub FHEMCMS_ValidateConfig {
                             || length($widget->{unit}) < 1 || length($widget->{unit}) > 16
                             || $widget->{unit} =~ /[\x00-\x1f\x7f]/));
                 return 'Ungueltiger Wert fuer showSparkline'
-                    if ($widget->{type} eq 'fhem-value' && exists($widget->{showSparkline})
+                    if (exists($widget->{showSparkline})
                         && !$isBool->($widget->{showSparkline}));
                 return 'Ungueltiger Wert fuer range'
-                    if ($widget->{type} eq 'fhem-value' && exists($widget->{range})
+                    if (exists($widget->{range})
                         && !scalar(FHEMCMS_HistoryBounds($widget->{range}, time())));
                 return 'Ungueltiges Icon'
                     if (exists($widget->{icon})

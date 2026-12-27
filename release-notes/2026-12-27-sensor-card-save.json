@@ -1,0 +1,8 @@
+{
+  "date": "2026-12-27",
+  "version": "1.59.0",
+  "title": "Sensorkarten speichern",
+  "changes": [
+    "Sensor-, Kontakt-, Batterie-, Geraetestatus- und Raumklimakarten lassen sich wieder speichern."
+  ]
+}

@@ -188,7 +188,7 @@ class FHEMCMSValue extends HTMLElement {
               </div>
             </div>
           </details>
-          <details class="config-group"><summary>Verlauf</summary>
+          <details class="config-group" data-history-settings><summary>Verlauf</summary>
             <div class="config-group-fields">
               <label><input type="checkbox" name="showSparkline">Verlauf anzeigen</label>
               <label>Zeitraum
@@ -321,7 +321,9 @@ class FHEMCMSValue extends HTMLElement {
     icon.hidden = !url;
     this.setIconSrc(icon, url);
     const sparklineSlot = tile.querySelector('[data-sparkline-slot]');
-    const showSparkline = this.widgetConfig.type === 'fhem-value' && this.widgetConfig.showSparkline !== false;
+    const showSparkline = this.widgetConfig.type === 'fhem-value' ? this.widgetConfig.showSparkline !== false
+      : this.widgetConfig.type === 'smart-card' && this.widgetConfig.variant === 'climate'
+        && this.widgetConfig.showSparkline === true;
     sparklineSlot.hidden = !showSparkline;
     tile.toggleAttribute('data-has-sparkline', showSparkline);
     if (showSparkline) {
@@ -372,7 +374,8 @@ class FHEMCMSValue extends HTMLElement {
     form.elements.showTitle.checked = this.widgetConfig.showTitle !== false;
     this.showAlias();
     form.elements.unit.value = this.widgetConfig.unit || '';
-    form.elements.showSparkline.checked = this.widgetConfig.showSparkline !== false;
+    form.elements.showSparkline.checked = this.widgetConfig.type === 'fhem-value'
+      ? this.widgetConfig.showSparkline !== false : this.widgetConfig.showSparkline === true;
     form.elements.range.value = this.widgetConfig.range || '24h';
     this.setIcon(this.widgetConfig.icon || '');
     this.shadowRoot.querySelector('[data-icon-picker]').hidden = true;
@@ -709,6 +712,7 @@ class FHEMCMSSensorCard extends FHEMCMSValue {
       [data-climate-humidity] { font-size: clamp(.75rem, 3cqi, 1rem); line-height: 1.2; flex: none; text-align: center;
         overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
       [data-climate-humidity][hidden] { display: none; }
+      [data-history-settings][hidden] { display: none; }
       label[hidden] { display: none; }
       [data-status-option] { display: flex; align-items: center; gap: .5rem; }
       [data-status-option] input { width: auto; }
@@ -728,7 +732,7 @@ class FHEMCMSSensorCard extends FHEMCMSValue {
     stale.textContent = 'Daten möglicherweise veraltet';
     const humidity = document.createElement('div');
     humidity.dataset.climateHumidity = '';
-    tile.append(humidity, source, stale);
+    tile.append(humidity, source, stale, tile.querySelector('[data-sparkline-slot]'));
     const label = document.createElement('label');
     label.textContent = 'Untertitel (optional)';
     const subtitle = document.createElement('input');
@@ -767,6 +771,10 @@ class FHEMCMSSensorCard extends FHEMCMSValue {
     mapping.append(mappingHint);
     form.elements.reading.closest('label').after(mapping);
     const climate = this.widgetConfig?.variant === 'climate';
+    this.shadowRoot.querySelector('[data-history-settings]').hidden = !climate;
+    if (climate) {
+      form.elements.showSparkline.parentElement.lastChild.textContent = 'Temperaturverlauf anzeigen';
+    }
     const humidityField = document.createElement('label');
     humidityField.dataset.climateField = '';
     humidityField.hidden = !climate;
@@ -902,7 +910,8 @@ class FHEMCMSSensorCard extends FHEMCMSValue {
     preview.dataset.sensorPreviewCard = '';
     preview.setAttribute('view-only', '');
     preview.inert = true;
-    preview.services = { iconUrl: name => this.services.iconUrl(name) };
+    preview.services = { iconUrl: name => this.services.iconUrl(name),
+      ...(this.services.history ? {history: (...args) => this.services.history(...args)} : {}) };
     const presentation = this.services.sensorPreviewPresentation;
     const width = presentation?.width || 400;
     const height = presentation?.height || 220;
@@ -947,7 +956,9 @@ class FHEMCMSSensorCard extends FHEMCMSValue {
       title: form.elements.title.value.trim(), subtitle: form.elements.subtitle.value.trim(),
       unit: form.elements.unit.value.trim(), showTitle: form.elements.showTitle.checked, icon: this.icon,
       openValue: form.elements.openValue.value.trim(), closedValue: form.elements.closedValue.value.trim(),
-      humidityReading: form.elements.humidityReading.value, showStatusText: form.elements.showStatusText.checked };
+      humidityReading: form.elements.humidityReading.value, showStatusText: form.elements.showStatusText.checked,
+      showSparkline: this.widgetConfig.variant === 'climate' && form.elements.showSparkline.checked,
+      range: form.elements.range.value };
     const source = this.services.sensorPreviewPresentation?.source;
     const snapshot = Array.isArray(this.snapshot) ? this.snapshot : source?.snapshot;
     const live = device === this.widgetConfig.device && Array.isArray(snapshot);
@@ -972,6 +983,10 @@ class FHEMCMSSensorCard extends FHEMCMSValue {
 
   collectWidget() {
     const widget = super.collectWidget();
+    if (this.widgetConfig.variant !== 'climate') {
+      delete widget.showSparkline;
+      delete widget.range;
+    }
     const subtitle = this.shadowRoot.querySelector('[name="subtitle"]').value.trim();
     if (subtitle.length > 64 || /[\u0000-\u001f\u007f]/.test(subtitle)) {
       throw new Error('Der Untertitel ist ungültig (max. 64 Zeichen, keine Steuerzeichen)');

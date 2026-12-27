@@ -14,6 +14,17 @@ synthetischen Verlaufsdaten und vergrößert dafür nur die eigene Seitenfläche
 Bereits lokal gespeicherte Demoentwürfe bleiben erhalten; die neue
 Standardkonfiguration erscheint nach dem vorhandenen Demo-Reset.
 
+## Sensorkarten: Speichervertrag
+
+Raumklimakarten können optional das Temperatur-Reading als Sparkline zeigen.
+Vorhandene Karten ohne `showSparkline` bleiben unverändert; die Auswahl und der
+Zeitraum werden als `showSparkline` und `range` gespeichert. Der Verlauf nutzt
+die bestehende Historienabfrage und benötigt ein geloggtes Reading.
+Sensor-, Kontakt-, Batterie- und Gerätestatuskarten bieten keinen Verlauf.
+Der Browsertest `176_sensor_save_contract.html` prüft Anzeige, Vorschau,
+Speichern und Deaktivieren; der zugehörige Test übergibt die erzeugten
+Konfigurationen zusätzlich an die Perl-Validierung.
+
 ## Solar: Messbilanz ohne Warnung und Animationssperre (27.12.2026, Refs #412)
 
 Nach ausdrücklicher Klärung entfällt der Hinweis „Energiebilanz weicht ab“
