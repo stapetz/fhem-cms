@@ -1,0 +1,10 @@
+{
+  "date": "2026-12-24",
+  "version": "1.57.4-dev",
+  "title": "Netzwerkkarte: Hauptbox und Abstaende",
+  "changes": [
+    "Die eindeutig erkannte FritzSmart-Datenquelle erscheint ohne manuelle Auswahl als Hauptbox; vorhandene manuelle Zuordnungen behalten Vorrang.",
+    "IP-Adressen aus den Meshdaten werden in der Geraetekarte angezeigt, wenn keine Inventar- oder Detailadresse vorliegt.",
+    "Schmalere Geraetekarten und groessere Abstaende lockern den Netzwerkbaum auf."
+  ]
+}

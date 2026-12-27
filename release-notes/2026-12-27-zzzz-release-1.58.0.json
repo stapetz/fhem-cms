@@ -1,10 +1,11 @@
 {
   "date": "2026-12-27",
   "version": "1.58.0",
-  "title": "Sat-Receiver, Wertverlauf und Bedienung",
+  "title": "Sat-Receiver, Netzwerkkarte und Wertverlauf",
   "changes": [
     "S386 - Sat-Receiver-Widget mit Livestream und Steuerung.",
     "SAT>IP bietet Geraetesuche, Sendersuchlauf, DiSEqC-Quellen, gemeinsame Profile, EPG und Senderfilter.",
+    "Die Netzwerkkarte nutzt bestaetigte FRITZ!Box-Mesh-Uplinks, zeigt eine kompaktere Hierarchie und erlaubt die Auswahl der Hauptbox.",
     "Das Wert-Widget zeigt optional eine kompakte Verlaufskurve; die Demo enthaelt ein simuliertes Beispiel.",
     "Neue Navigationsseiten werden direkt im Dialog konfiguriert und gespeichert.",
     "Solarwidgets animieren gueltige Werte auch bei abweichender Leistungsbilanz."

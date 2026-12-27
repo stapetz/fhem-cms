@@ -486,8 +486,45 @@ Die Netzwerkkarte ist ein FCUI-Widget ohne FHEM-Geraetebefehle. Sie nimmt das ve
 `network.json`-Geräteobjekt an; die Vorschau markiert ihre Beispieldaten, echte
 Livekarten zeigen ohne Inventardaten einen Leerzustand. Karte, Zoom und Status
 bleiben in einer Ansicht; eine separate Vergrößerungsansicht gibt es nicht.
-Die Spaltenzahl folgt der Kachelbreite. Auf schmalen Ansichten scrollt der
-Kartenbereich vertikal, damit Gerätekarten lesbar bleiben. Zoomknöpfe,
+Bestätigte Verbindungen stehen als kompakter, eingerückter Baum in einzelnen
+Gerätezeilen; nicht zugeordnete Geräte folgen in einem getrennten Abschnitt.
+Die Gerätezeilen sind höchstens 300 px breit, mit 40 px Zeilenabstand und
+mindestens 70 px langen Verbindungsästen. Tiefere Bäume benötigen gegebenenfalls
+zusätzliche Breite, um lesbare Gerätezeilen und Bedienflächen zu erhalten.
+Geschwister und gleichrangige Wurzeln werden nach Namen und ID stabil sortiert;
+bestätigte Beziehungen und die priorisierte Hauptbox bleiben unverändert.
+Verbindungslinien und Legende bleiben auch sichtbar, wenn Widgetrahmen
+ausgeschaltet sind; sie verwenden daher nicht die Rahmenfarbe `--cms-frame`.
+Eine Hauptbox für den Internetzugang kann in den Widgeteinstellungen manuell
+ausgewählt werden. Ohne manuelle Auswahl gilt die eindeutig anhand der IP
+identifizierte FritzSmart-Datenquelle automatisch als Hauptbox. Dies ist eine
+Annahme: Die Datenquelle kann in anderen Installationen auch ein Repeater sein.
+Die Auswahl ist als manuelle Angabe beziehungsweise FritzSmart-Datenquelle
+gekennzeichnet und erzeugt keine Verbindungen. Ein alleinstehendes ausgewähltes Gerät erscheint
+vor den übrigen Gruppen; bestätigte Parent-Beziehungen bleiben unverändert.
+Die Auswahl ist durchsuchbar. Alternativ bezeichnet „Wie FritzSmart-Datenquelle“
+das Gerät, dessen IPv4-Adresse im aktuellen Snapshot eindeutig der FritzSmart-
+Adresse entspricht. Bei fehlender oder mehrdeutiger Zuordnung wird keine
+Hauptbox geraten. Bestehende manuelle Einstellungen bleiben erhalten und haben
+auch dann Vorrang, wenn ihre gespeicherte Zuordnung nicht verfügbar ist.
+IPv4-Adressen aus dem Snapshot ergänzen fehlende Inventar- und Detailadressen.
+Die vollstaendige FRITZ!Box-Geraeteliste wird snapshotweise ausgewertet:
+Verbundene Uplinks bestimmen Eltern nur bei eindeutigem Besitzer der Mesh-UID.
+Mehrere oder fehlende Gegenstellen, widerspruechliche Rueckverbindungen und
+Zyklen erzeugen keine geratenen Kanten. Manuelle Parents behalten Vorrang.
+Die Reihenfolge der vom Router gemeldeten Links spielt keine Rolle. Mesh-UIDs
+werden nicht snapshotuebergreifend als Identitaet gespeichert; beim Quellen-
+oder Snapshotwechsel werden geladene Details verworfen und spaet eintreffende
+Detailantworten ignoriert. Fuer den Verbindungstyp wird aus dem Snapshot nur
+`ethernet` als LAN uebernommen; unbekannte Medientypen bleiben unbekannt.
+Eine von FRITZ!OS als leere Zeichenkette gelieferte Verbindungsliste gilt als
+fehlende Liste; andere ungueltige Strukturen werden weiterhin abgewiesen.
+Mesh-Referenzen sind an die gewählte FritzSmart-Datenquelle gebunden. Ist die
+Auswahl nicht verfügbar oder mehrdeutig, bleibt sie gespeichert, aber es wird
+kein anderes Gerät als Hauptbox dargestellt.
+Ein Gateway ohne bestätigte Kinder wird nicht allein wegen seiner Rolle als
+Baumwurzel dargestellt. Die Karte scrollt vertikal und bei tiefen Bäumen oder
+schmalen Ansichten bei Bedarf horizontal, damit die Bedienziele lesbar bleiben. Zoomknöpfe,
 Strg/Cmd+Mausrad, Ziehen mit gehaltener Leertaste oder Shift und
 Tastaturnavigation ändern nur den sichtbaren Ausschnitt, nicht gespeicherte
 Gerätedaten.
@@ -536,8 +573,11 @@ Manuelle Anzeigenamen, Rollen, Parent-MACs und Verbindungstypen ueberstehen
 Folgescans. Bestaetigte Parent-Beziehungen bilden eingerueckte Baumgruppen mit
 orthogonalen Zweigen. FRITZ!Mesh-Eltern werden nur bei eindeutigen UID-, MAC- oder
 IP-Belegen verbunden; direkte Mesh-UID-Beziehungen haben Vorrang und Zyklen werden
-nicht gerendert. Geraete ohne bestaetigten Parent bleiben in einem separaten
-Raster und erhalten keine erfundenen Kanten. Die Legende zeigt die
+nicht gerendert. Ein FritzSmart-Name der exakten Form `PC-<MAC>` kann mit
+einem Scan-Eintrag derselben MAC zusammengeführt werden, sofern die Zuordnung
+auf beiden Seiten eindeutig ist und keine abweichende Router-MAC vorliegt.
+Mehrdeutige oder nur teilweise passende Namen bleiben getrennt. Geraete ohne bestaetigten Parent bleiben in einem separaten
+Abschnitt und erhalten keine erfundenen Kanten. Die Legende zeigt die
 Muster fuer LAN, WLAN, Powerline und unbekannte Verbindungstypen sichtbar.
 Dienstlogos erscheinen auf den Kacheln, wenn ein lokales Asset vorhanden ist;
 ohne Asset bleibt ein lokaler Typmarker aus bestätigtem App-Typ oder Dienstname
@@ -614,8 +654,22 @@ als Sekundaerinformation sichtbar. Der Systemresolver kann DNS-Anfragen an
 seinen konfigurierten Upstream weiterleiten.
 
 FritzSmart ist als explizit verknuepfbare, read-only Mesh-Quelle integriert.
-Die Quelle wird nur nach Auswahl im Widgetdialog abgefragt; Aktualisierung liest
-`meshInfo` und startet keinen Netzwerk- oder CIDR-Scan. Der Parser begrenzt die
+Die Quelle wird nur nach Auswahl im Widgetdialog abgefragt; die Aktualisierung
+startet keinen Netzwerk- oder CIDR-Scan. Ein begrenzter `BlockingCall`-Worker
+liest mit dem bestehenden FritzSmart-Zugang die vollstaendige `landevice`-Liste
+(vor FRITZ!OS 8.10 `generic?ui=landevice`, ab 8.10 `generic/landevice`). Der
+FHEM-Hauptprozess wird nicht durch diese Abfrage blockiert. Der Snapshot
+enthaelt ausschliesslich die fuer Identitaet und Verbindungen benoetigten
+Felder; die Ausgabe ist auf 512 KiB, 2048 Geraete und 8192 Verbindungen
+begrenzt. FHEMWEB prueft bei jedem Abruf die Rechte fuer CMS und FritzSmart.
+Ergebnisse bleiben 60 Sekunden, Fehler 300 Sekunden im Arbeitsspeicher;
+dies begrenzt auch erneute Anmeldeversuche. Sitzungsupdates im Kindprozess
+gelangen nicht zum FritzSmart-Hauptprozess. Der Worker unterdrueckt dessen
+Rohdaten- und Sitzungsprotokolle und meldet stattdessen begrenzte Fehlercodes.
+Unter Windows ist dieser Worker nicht verfuegbar. Nur bei einem aelteren
+FHEMCMS ohne den Snapshot-Befehl wird die bisherige `meshInfo`-Tabelle mit
+sichtbarem Hinweis auf moeglicherweise unvollstaendige Daten verwendet; andere
+Fehler loesen keinen stillen Fallback aus. Der alte HTML-Parser begrenzt die
 Antwort auf 128 KiB und 256 Eintraege. Mesh-Clients werden nur bei eindeutigem
 normalisiertem Host-/Anzeigenamen einer Inventaradresse zugeordnet. Parent-Links
 entstehen nur ueber eindeutige Mesh-UID-Zuordnung. Ein FRITZ!Box-Host wird anhand

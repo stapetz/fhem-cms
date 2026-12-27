@@ -1,0 +1,10 @@
+{
+  "date": "2026-12-24",
+  "version": "1.57.4-dev",
+  "title": "Netzwerkkarte: vollstaendige Mesh-Verbindungen",
+  "changes": [
+    "Die Netzwerkkarte wertet alle bestaetigten FRITZ!Box-Uplinks eines Snapshots aus.",
+    "Switches und angeschlossene Geraete werden bei eindeutiger Verbindung im gemeinsamen Baum angeordnet.",
+    "Mehrdeutige oder zyklische Verbindungen bleiben offen; manuelle Zuordnungen behalten Vorrang."
+  ]
+}

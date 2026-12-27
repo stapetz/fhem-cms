@@ -2,6 +2,7 @@ import { LitElement, css, html, svg, unsafeCSS } from '../js/fcui-runtime.js';
 import { showCmsModal } from '../js/modal-dialog.js';
 import { createSpacebarPan, createTwoFingerGesture } from '../js/pan-gesture.js';
 import { detailCardCss } from '../js/widget-design.js';
+import { openDevicePicker } from '../js/device-picker.js';
 
 const BASE_VIEW = {x:0, y:0, width:800, height:500};
 const ROLE_LABELS = {
@@ -187,6 +188,83 @@ export function parseFritzSmartMesh(source) {
   return devices;
 }
 
+export function parseFritzSmartSnapshot(source) {
+  if (!Array.isArray(source) || source.length > 2048) throw new Error('Ungültiger FRITZ!Box-Mesh-Snapshot');
+  const flag = value => value === '1' || value === 1 || value === true;
+  const clearFlag = value => value === '0' || value === 0 || value === false;
+  const uid = value => {
+    const text = typeof value === 'string' ? value.trim()
+      : Number.isSafeInteger(value) && value >= 0 ? String(value) : '';
+    return /^[0-9]{1,12}$/.test(text) ? text : '';
+  };
+  const clean = value => typeof value === 'string' && value.length <= 128 && !/[\x00-\x1f\x7f]/.test(value)
+    ? value.trim() : '';
+  const uidCounts = new Map();
+  for (const item of source) {
+    if (item && typeof item.UID === 'string' && /^landevice[0-9]{1,10}$/.test(item.UID)) {
+      uidCounts.set(item.UID,(uidCounts.get(item.UID) || 0) + 1);
+    }
+  }
+  let linkCount = 0;
+  const entries = source.flatMap(item => {
+    if (!item || uidCounts.get(item.UID) !== 1 || (!flag(item.online) && !flag(item.active))) return [];
+    const name = clean(item.name) || clean(item.friendly_name);
+    if (!name) return [];
+    const linkLists = item.link_list === undefined ? [] : item.link_list;
+    if (!Array.isArray(linkLists) || linkLists.length > 64) throw new Error('Ungültige FRITZ!Box-Mesh-Verbindungsliste');
+    const links = [];
+    for (const list of linkLists) {
+      if (!list || !Array.isArray(list.entry) || list.entry.length > 128) {
+        throw new Error('Ungültige FRITZ!Box-Mesh-Verbindungsliste');
+      }
+      links.push(...list.entry);
+      linkCount += list.entry.length;
+      if (linkCount > 8192) throw new Error('Zu viele FRITZ!Box-Mesh-Verbindungen');
+    }
+    const meshUids = Array.isArray(item.mesh_UIDs) ? item.mesh_UIDs
+      : typeof item.mesh_UIDs === 'string' ? item.mesh_UIDs.split(',') : [item.mesh_UIDs];
+    if (meshUids.length > 64) throw new Error('Ungültige FRITZ!Box-Mesh-UIDs');
+    return [{uid:item.UID,name,friendlyName:clean(item.friendly_name),vendor:clean(item.vendorname),
+      ip:validIPv4(item.ip) ? item.ip : '',
+      meshUids:[...new Set(meshUids.map(uid).filter(Boolean))],
+      online:flag(item.online) ? true : clearFlag(item.online) ? false : null,
+      section:'client',links}];
+  });
+  const owners = new Map();
+  for (const entry of entries) for (const meshUid of entry.meshUids) {
+    if (!owners.has(meshUid)) owners.set(meshUid,[]);
+    owners.get(meshUid).push(entry);
+  }
+  for (const entry of entries) {
+    const candidates = new Map();
+    let ambiguous = false;
+    for (const link of entry.links) {
+      if (!link || !flag(link.is_connected) || !flag(link.is_uplink)) continue;
+      const matches = owners.get(uid(link.remote_dev_mesh_uid)) || [];
+      if (matches.length !== 1 || matches[0] === entry) {
+        ambiguous = true;
+        continue;
+      }
+      const parent = matches[0];
+      const reverse = parent.links.filter(other => other && entry.meshUids.includes(uid(other.remote_dev_mesh_uid)));
+      if (reverse.some(other => !flag(other.is_connected) || !clearFlag(other.is_uplink))) {
+        ambiguous = true;
+        continue;
+      }
+      const media = link.media_type === 'ethernet' ? 'lan' : 'unknown';
+      if (!candidates.has(parent.uid)) candidates.set(parent.uid,new Set());
+      candidates.get(parent.uid).add(media);
+    }
+    if (!ambiguous && candidates.size === 1) {
+      const [parentUid,types] = candidates.entries().next().value;
+      entry.parentUid = parentUid;
+      entry.linkType = types.size === 1 ? [...types][0] : 'unknown';
+    }
+  }
+  const parents = new Set(entries.map(entry => entry.parentUid).filter(Boolean));
+  return entries.map(({links,...entry}) => ({...entry,section:parents.has(entry.uid) ? 'server' : 'client'}));
+}
+
 function normalizedMeshName(value) {
   if (typeof value !== 'string') return '';
   return value.trim().toLowerCase().replace(/\.$/,'').replace(/\.fritz\.box$/,'');
@@ -232,14 +310,29 @@ function addFritzSmartMesh(devices, mesh, sourceHost, detailsByUid = {}) {
     }
   }
   const meshToDevice = new Map();
+  const meshCandidates = new Map();
+  const claims = new Map();
+  const conflictingMacs = new Set();
   for (const entry of mesh) {
     const info = detailsByUid[entry.uid];
     const ids = new Set([entry.name,entry.friendlyName].flatMap(value => aliases.get(normalizedMeshName(value)) || []));
-    for (const [kind,value,map] of [['mac',info?.mac,macOwners],['ip',info?.ip,ipOwners]]) {
+    const encodedMac = /^PC-((?:[0-9a-f]{2}-){5}[0-9a-f]{2})$/i.exec(entry.name || '')?.[1];
+    const encodedMacKey = normalizedMatchValue('mac',encodedMac);
+    const detailMacKey = normalizedMatchValue('mac',info?.mac);
+    if (encodedMacKey && detailMacKey && encodedMacKey !== detailMacKey) conflictingMacs.add(entry.uid);
+    for (const [kind,value,map] of [['mac',info?.mac,macOwners],['mac',encodedMac,macOwners],['ip',info?.ip,ipOwners]]) {
       const key = normalizedMatchValue(kind,value);
       if (key) (map.get(key) || []).forEach(id => ids.add(id));
     }
-    if (ids.size === 1) meshToDevice.set(entry.uid,[...ids][0]);
+    meshCandidates.set(entry.uid,ids);
+    for (const id of ids) claims.set(id,(claims.get(id) || 0) + 1);
+  }
+  for (const entry of mesh) {
+    const ids = meshCandidates.get(entry.uid);
+    if (ids.size === 1 && !conflictingMacs.has(entry.uid)) {
+      const id = [...ids][0];
+      if (claims.get(id) === 1) meshToDevice.set(entry.uid,id);
+    }
   }
   const meshUidOwners = new Map();
   for (const entry of mesh) {
@@ -250,28 +343,32 @@ function addFritzSmartMesh(devices, mesh, sourceHost, detailsByUid = {}) {
   }
   const graphParents = new Map(devices.map(device => [device.id,device.parentId || '']));
   const meshParents = new Map();
+  const proposedParents = new Map();
   for (const entry of mesh) {
     const childId = meshToDevice.get(entry.uid) || `fritz:${entry.uid}`;
     const child = devices.find(device => device.id === childId);
     if (child?.parentId) continue;
-    const directCandidates = entry.remoteUid
+    const directCandidates = entry.parentUid
+      ? mesh.filter(parent => parent.uid === entry.parentUid && parent.uid !== entry.uid)
+      : entry.remoteUid
       ? mesh.filter(parent => parent.uid === entry.remoteUid && parent.uid !== entry.uid && parent.section === 'server') : [];
     const candidates = [...new Map([...directCandidates,...(meshUidOwners.get(entry.remoteUid) || [])
       .filter(parent => parent.uid !== entry.uid && parent.section === 'server')]
       .map(parent => [parent.uid,parent])).values()];
     if (candidates.length !== 1) continue;
     const parentId = meshToDevice.get(candidates[0].uid) || `fritz:${candidates[0].uid}`;
+    proposedParents.set(entry.uid,{childId,parentId});
+    graphParents.set(childId,parentId);
+  }
+  for (const [entryUid,{childId,parentId}] of proposedParents) {
     const visited = new Set([childId]);
     let cursor = parentId, cyclic = false;
     while (cursor) {
       if (visited.has(cursor)) { cyclic = true; break; }
       visited.add(cursor);
-      cursor = graphParents.get(cursor) || meshParents.get(cursor) || '';
+      cursor = graphParents.get(cursor) || '';
     }
-    if (!cyclic) {
-      meshParents.set(entry.uid,parentId);
-      graphParents.set(childId,parentId);
-    }
+    if (!cyclic) meshParents.set(entryUid,parentId);
   }
   const enrichment = new Map();
   const routerOnlyDevices = [];
@@ -286,7 +383,7 @@ function addFritzSmartMesh(devices, mesh, sourceHost, detailsByUid = {}) {
       id,
       name:device?.name || entry.friendlyName || entry.name,
       mac:device?.mac || info?.mac || '',
-      ip:device?.ip || info?.ip || '',
+      ip:device?.ip || info?.ip || entry.ip || '',
       hostname:device?.hostname || entry.name,
       vendor:device?.vendor || entry.vendor,
       state:device?.state || (info?.online === true || entry.online === true ? 'online'
@@ -296,7 +393,7 @@ function addFritzSmartMesh(devices, mesh, sourceHost, detailsByUid = {}) {
       meshOnly:!device,
       meshDeviceType:info?.deviceType || '',
       meshConnectionType:info?.deviceType === 'lan' || info?.deviceType === 'wlan'
-        || info?.deviceType === 'plc' ? info.deviceType : device?.meshConnectionType || 'unknown',
+        || info?.deviceType === 'plc' ? info.deviceType : entry.linkType || device?.meshConnectionType || 'unknown',
       ...(info?.state?.length ? {routerState:info.state.join(' · ')} : {}),
       role,
       roleSuggested:Boolean(device?.roleSuggested) && role === device.role,
@@ -416,11 +513,37 @@ export function matchFhemNetworkDevices(devices, fhemDevices) {
   }));
 }
 
-function nodePositions(devices, availableWidth = BASE_VIEW.width) {
+function primaryDeviceKey(device, routerDevice) {
+  if (device.meshOnly && device.meshUid && routerDevice) return `mesh:${routerDevice}:${device.meshUid}`;
+  return `id:${device.id}`;
+}
+
+function matchesPrimaryDevice(device, key, routerDevice) {
+  if (!key) return false;
+  return key === `id:${device.id}` || (device.mac && key === `mac:${device.mac}`)
+    || (device.meshUid && routerDevice && key === `mesh:${routerDevice}:${device.meshUid}`);
+}
+
+function findPrimaryDevice(devices, key, routerDevice, mesh = [], sourceHost = '') {
+  if (!key && routerDevice) key = 'source';
+  if (key === 'source') {
+    if (!routerDevice || !validIPv4(sourceHost)) return undefined;
+    const sources = mesh.filter(entry => entry.ip === sourceHost);
+    if (sources.length !== 1) return undefined;
+    const matches = devices.filter(device => device.meshUid === sources[0].uid);
+    return matches.length === 1 ? matches[0] : undefined;
+  }
+  const matches = devices.filter(device => matchesPrimaryDevice(device,key,routerDevice));
+  return matches.length === 1 ? matches[0] : undefined;
+}
+
+function nodePositions(devices, availableWidth = BASE_VIEW.width, primaryId = '') {
   const width = Math.max(320, Math.round(availableWidth));
-  const cardWidth = 220;
-  const cardHeight = 108;
-  const horizontalGap = 24, rowPitch = 128, indent = 28;
+  const minCardWidth = 280, maxCardWidth = 300;
+  const cardHeight = 64;
+  const rowPitch = 104, indent = 80;
+  const compareDevices = (left,right) => left.name.localeCompare(right.name,'de')
+    || left.id.localeCompare(right.id,'de');
   const byId = new Map(devices.map(device => [device.id,device]));
   const children = new Map();
   for (const device of devices) {
@@ -429,9 +552,11 @@ function nodePositions(devices, availableWidth = BASE_VIEW.width) {
     if (!children.has(parentId)) children.set(parentId,[]);
     children.get(parentId).push(device);
   }
+  for (const siblings of children.values()) siblings.sort(compareDevices);
   const roots = devices.filter(device => !byId.has(device.parentId || device.meshParentId)
-    && (children.get(device.id)?.length || (device.role === 'gateway' && !device.roleSuggested)))
-    .sort((left,right) => Number(right.role === 'gateway') - Number(left.role === 'gateway'));
+    && children.get(device.id)?.length)
+    .sort((left,right) => Number(right.id === primaryId) - Number(left.id === primaryId)
+      || Number(right.role === 'gateway') - Number(left.role === 'gateway') || compareDevices(left,right));
   const visited = new Set();
   const clusters = roots.map(root => {
     const items = [];
@@ -444,37 +569,30 @@ function nodePositions(devices, availableWidth = BASE_VIEW.width) {
     visit(root,0);
     return {root,items};
   });
-  const unassigned = devices.filter(device => !visited.has(device.id));
+  const standalonePrimary = devices.find(device => device.id === primaryId && !visited.has(device.id));
+  const unassigned = devices.filter(device => !visited.has(device.id) && device !== standalonePrimary).sort(compareDevices);
   const maxDepth = Math.max(0,...clusters.flatMap(cluster => cluster.items.map(item => item.depth)));
-  const minColumnWidth = cardWidth + maxDepth * indent;
-  const columns = clusters.length
-    ? Math.max(1,Math.min(4,Math.floor((width - 48 + horizontalGap) / (minColumnWidth + horizontalGap)))) : 0;
-  const columnWidth = columns ? Math.max(minColumnWidth,Math.min(420,
-    Math.floor((width - 48 - horizontalGap * (columns - 1)) / columns))) : cardWidth;
-  const treeContentWidth = columns ? 48 + columns * columnWidth + horizontalGap * (columns - 1) : width;
-  const layoutWidth = Math.max(width,treeContentWidth);
-  const treeLeft = columns ? Math.max(24,Math.round((layoutWidth - treeContentWidth) / 2)) : 24;
+  const minColumnWidth = minCardWidth + maxDepth * indent;
+  const layoutWidth = Math.max(width, minColumnWidth + 48);
+  const cardWidth = Math.min(maxCardWidth,layoutWidth - 48 - maxDepth * indent);
   const positions = new Map();
   const sections = [], trunks = [], branches = [];
-  const clusterRows = Math.ceil(clusters.length / (columns || 1));
-  const rowHeights = Array.from({length:clusterRows},(_,row) => Math.max(0,
-    ...clusters.slice(row * columns,(row + 1) * columns).map(cluster => cluster.items.length * rowPitch)));
-  let treeTop = clusters.length ? 64 : 24;
-  if (clusters.length) sections.push({x:24,y:32,label:'Bestätigte Verbindungen'});
-  const rowOffsets = [];
-  let treeEnd = treeTop;
-  for (const rowHeight of rowHeights) {
-    rowOffsets.push(treeEnd);
-    treeEnd += rowHeight + 24;
+  let treeEnd = 24;
+  if (standalonePrimary) {
+    sections.push({x:24,y:32,label:'Hauptbox / Internetzugang'});
+    positions.set(standalonePrimary.id,{x:24,y:96,width:cardWidth,height:cardHeight,depth:0});
+    treeEnd = 160;
   }
-  clusters.forEach((cluster,index) => {
-    const column = index % columns, row = Math.floor(index / columns);
-    const columnX = treeLeft + column * (columnWidth + horizontalGap);
+  if (clusters.length) {
+    sections.push({x:24,y:treeEnd + 8,label:'Bestätigte Verbindungen'});
+    treeEnd += 40;
+  }
+  clusters.forEach(cluster => {
+    const clusterTop = treeEnd;
     cluster.items.forEach((item,itemIndex) => {
-      const x = columnX + item.depth * indent;
-      const nodeWidth = columnWidth - item.depth * indent;
-      const y = rowOffsets[row] + itemIndex * rowPitch + cardHeight / 2;
-      positions.set(item.device.id,{x,y,width:nodeWidth,height:cardHeight,depth:item.depth});
+      const x = 24 + item.depth * indent;
+      const y = clusterTop + itemIndex * rowPitch + cardHeight / 2;
+      positions.set(item.device.id,{x,y,width:cardWidth,height:cardHeight,depth:item.depth});
     });
     const childrenByParent = new Map();
     for (const item of cluster.items) {
@@ -491,26 +609,22 @@ function nodePositions(devices, availableWidth = BASE_VIEW.width) {
       for (const item of items) {
         const child = positions.get(item.device.id);
         const device = item.device;
-          const connectionType = device.parentId ? device.connectionType : device.meshConnectionType;
+        const connectionType = device.parentId ? device.connectionType : device.meshConnectionType;
         branches.push({x1:railX,x2:child.x,y:child.y,connectionType});
       }
     }
+    treeEnd += cluster.items.length * rowPitch + 24;
   });
 
-  let height = clusters.length ? treeEnd : 24;
+  let height = treeEnd;
   if (unassigned.length) {
-    const columnsForUnassigned = Math.max(1,Math.min(9,
-      Math.floor((layoutWidth - 48 + horizontalGap) / (cardWidth + horizontalGap))));
-    const rows = Math.ceil(unassigned.length / columnsForUnassigned);
     const labelY = height + 24;
     sections.push({x:24,y:labelY,label:`Weitere Geräte ohne bestätigten Parent (${unassigned.length})`});
     const startY = labelY + 46 + cardHeight / 2;
     unassigned.forEach((device,index) => {
-      const column = index % columnsForUnassigned, row = Math.floor(index / columnsForUnassigned);
-      positions.set(device.id,{x:24 + column * (cardWidth + horizontalGap),
-        y:startY + row * rowPitch,width:cardWidth,height:cardHeight,depth:0});
+      positions.set(device.id,{x:24,y:startY + index * rowPitch,width:cardWidth,height:cardHeight,depth:0});
     });
-    height = startY + Math.max(0,rows - 1) * rowPitch + cardHeight / 2 + 24;
+    height = startY + Math.max(0,unassigned.length - 1) * rowPitch + cardHeight / 2 + 24;
   }
   return {positions,width:layoutWidth,height:Math.max(BASE_VIEW.height,height),trunks,branches,sections};
 }
@@ -572,7 +686,7 @@ export class FHEMCMSNetworkMap extends LitElement {
     routerDeviceInfo:{state:true},
     fhemLookupStatus:{state:true}, fhemLookupError:{state:true}, fhemMatches:{state:true},
     exportingDocumentation:{state:true}, exportStatus:{state:true}, exportError:{state:true},
-    editRouterDevice:{state:true}, editRouterRefreshMinutes:{state:true},
+    editRouterDevice:{state:true}, editRouterRefreshMinutes:{state:true}, editPrimaryDevice:{state:true},
     infoRouterDevice:{state:true},
     viewOnly:{type:Boolean,attribute:'view-only'}, view:{state:true}, mapWidth:{state:true},
     selectedDeviceId:{state:true}, editCustomName:{state:true}, editRole:{state:true},
@@ -591,6 +705,9 @@ export class FHEMCMSNetworkMap extends LitElement {
   #routerRetryTimer;
   #routerRetryCount = 0;
   #routerRefreshKey = '';
+  #routerSource = '';
+  #routerSnapshot = 0;
+  #primaryPicker;
   #fhemLookupPromise;
   #panController;
   #panClickGuard = false;
@@ -696,14 +813,14 @@ export class FHEMCMSNetworkMap extends LitElement {
     .legend { display:flex; flex-wrap:wrap; gap:8px 16px; color:var(--cms-muted,#a5c9b2); font-size:.8rem; }
     .legend span { display:inline-flex; align-items:center; gap:6px; }
     .legend i { width:10px; height:10px; border-radius:50%; background:var(--cms-muted,#a5c9b2); }
-    .legend .link-sample { width:28px; height:2px; border-radius:0; background:var(--cms-frame,#7f8c84); }
-    .legend [data-connection="wlan"] { background:repeating-linear-gradient(90deg,var(--cms-frame,#7f8c84) 0 6px,transparent 6px 10px); }
-    .legend [data-connection="plc"] { background:repeating-linear-gradient(90deg,var(--cms-frame,#7f8c84) 0 6px,transparent 6px 9px,var(--cms-frame,#7f8c84) 9px 11px,transparent 11px 15px); }
-    .legend [data-connection="unknown"] { background:radial-gradient(circle,var(--cms-frame,#7f8c84) 1px,transparent 1.5px) left center / 5px 2px repeat-x; }
+    .legend .link-sample { width:28px; height:2px; border-radius:0; background:var(--cms-muted,#a5c9b2); }
+    .legend [data-connection="wlan"] { background:repeating-linear-gradient(90deg,var(--cms-muted,#a5c9b2) 0 6px,transparent 6px 10px); }
+    .legend [data-connection="plc"] { background:repeating-linear-gradient(90deg,var(--cms-muted,#a5c9b2) 0 6px,transparent 6px 9px,var(--cms-muted,#a5c9b2) 9px 11px,transparent 11px 15px); }
+    .legend [data-connection="unknown"] { background:radial-gradient(circle,var(--cms-muted,#a5c9b2) 1px,transparent 1.5px) left center / 5px 2px repeat-x; }
     .legend .legend-note { width:100%; color:var(--cms-muted,#a5c9b2); }
     .legend [data-online] { background:var(--cms-success,#30d158); }
     .legend [data-offline] { background:var(--cms-danger,#ff453a); }
-    .node-card { fill:var(--cms-surface-raised,#2a3b32); stroke:var(--cms-frame,#43564a); stroke-width:2; }
+    .node-card { fill:var(--cms-surface,#202e27); stroke:var(--cms-border-subtle,#43564a); stroke-width:1; }
     .role-icon { fill:none; stroke:var(--cms-muted,#a5c9b2); stroke-width:1.6; stroke-linecap:round; stroke-linejoin:round; }
     .device-node { cursor:pointer; }
     .device-node:focus-visible { outline:2px solid var(--cms-accent,#64d2ff); outline-offset:4px; }
@@ -714,13 +831,13 @@ export class FHEMCMSNetworkMap extends LitElement {
     .node-dot.state-offline { fill:var(--cms-danger,#ff453a); }
     .node-state { fill:var(--cms-muted,#a5c9b2); font-size:12px; text-anchor:end; }
     .device-node rect[role=button]:focus-visible { stroke:var(--cms-accent,#64d2ff); stroke-width:4; }
-    .edge { fill:none; stroke:var(--cms-frame,#7f8c84); stroke-width:2.5; stroke-linecap:round; stroke-linejoin:round; }
+    .edge { fill:none; stroke:var(--cms-muted,#a5c9b2); stroke-width:2.5; stroke-linecap:round; stroke-linejoin:round; }
     .edge[data-trunk] { opacity:.55; }
     .edge[data-wlan] { stroke-dasharray:8 7; }
     .edge[data-plc] { stroke-dasharray:10 4 2 4; }
     .edge[data-unknown] { stroke-dasharray:2 7; opacity:.65; }
     .section-label { fill:var(--cms-muted,#a5c9b2); font-size:14px; font-weight:600; }
-    .node-name { fill:var(--cms-text,#edf4ef); font-size:18px; font-weight:600; }
+    .node-name { fill:var(--cms-text,#edf4ef); font-size:16px; font-weight:600; }
     .node-meta { fill:var(--cms-muted,#a5c9b2); font-size:13px; }
     .node-service-icon { pointer-events:none; }
     .node-service-link { pointer-events:auto; cursor:pointer; }
@@ -812,6 +929,7 @@ export class FHEMCMSNetworkMap extends LitElement {
     this.exportError = '';
     this.editRouterDevice = '';
     this.editRouterRefreshMinutes = 15;
+    this.editPrimaryDevice = '';
     this.viewOnly = false;
     this.view = null;
     this.mapWidth = BASE_VIEW.width;
@@ -904,7 +1022,8 @@ export class FHEMCMSNetworkMap extends LitElement {
   }
 
   #setMapWidth(hostWidth) {
-    const width = Math.max(320, Math.round(hostWidth - 24));
+    const stage = this.renderRoot?.querySelector('[data-map-stage]');
+    const width = Math.max(320, Math.floor(stage?.clientWidth ? stage.clientWidth - 1 : hostWidth - 24));
     if (width !== this.mapWidth) {
       this.mapWidth = width;
       this.view = null;
@@ -918,6 +1037,14 @@ export class FHEMCMSNetworkMap extends LitElement {
     const key = `${source}:${interval}`;
     if (key === this.#routerRefreshKey) return;
     this.#routerRefreshKey = key;
+    if (source !== this.#routerSource) {
+      this.#routerSource = source;
+      this.#routerSnapshot++;
+      this.routerMesh = [];
+      this.routerDeviceInfo = {};
+      this.routerSourceHost = '';
+      this.routerError = '';
+    }
     clearInterval(this.#routerRefreshTimer);
     clearTimeout(this.#routerRetryTimer);
     this.#routerRefreshTimer = undefined;
@@ -936,24 +1063,44 @@ export class FHEMCMSNetworkMap extends LitElement {
   async #refreshRouterMesh() {
     const source = this.config.routerDevice;
     if (!source || this.routerLoading || typeof this.services?.getFritzSmartMesh !== 'function') return;
+    const snapshot = this.#routerSnapshot;
+    let stale = false;
     this.routerLoading = true;
     this.routerError = '';
     try {
       const result = await this.services.getFritzSmartMesh(source);
+      if (!this.isConnected || this.config.routerDevice !== source || this.#routerSnapshot !== snapshot) {
+        stale = true;
+        return;
+      }
+      if (result.sourceDevice && result.sourceDevice !== source) throw new Error('Falsche FRITZ!Box-Datenquelle');
+      const mesh = Array.isArray(result.devices) ? parseFritzSmartSnapshot(result.devices)
+        : parseFritzSmartMesh(result.html);
       this.routerSourceHost = result.sourceHost || '';
-      this.routerMesh = parseFritzSmartMesh(result.html);
+      this.#routerSnapshot++;
+      this.routerDeviceInfo = {};
+      this.routerMesh = mesh;
+      this.routerError = result.warning || '';
       if (this.routerMesh.length) {
         this.#routerRetryCount = 0;
         clearTimeout(this.#routerRetryTimer);
         this.#routerRetryTimer = undefined;
       } else {
+        this.routerError = result.warning || 'FRITZ!Box lieferte keine auswertbaren Meshgeräte.';
         this.#scheduleRouterRetry(source);
       }
     } catch (error) {
-      this.routerError = error?.message || 'FRITZ!Box-Meshdaten konnten nicht geladen werden.';
-      this.#scheduleRouterRetry(source);
+      if (this.isConnected && this.config.routerDevice === source && this.#routerSnapshot === snapshot) {
+        this.routerError = error?.message || 'FRITZ!Box-Meshdaten konnten nicht geladen werden.';
+        this.#scheduleRouterRetry(source);
+      } else {
+        stale = true;
+      }
     } finally {
       this.routerLoading = false;
+      if (stale && this.isConnected && this.config.routerDevice) {
+        void this.#refreshRouterMesh();
+      }
     }
   }
 
@@ -969,6 +1116,9 @@ export class FHEMCMSNetworkMap extends LitElement {
   }
 
   disconnectedCallback() {
+    this.#primaryPicker?.abort();
+    this.#routerSnapshot++;
+    this.#routerRefreshKey = '';
     this.#resizeObserver?.disconnect();
     clearInterval(this.#routerRefreshTimer);
     clearTimeout(this.#routerRetryTimer);
@@ -995,6 +1145,7 @@ export class FHEMCMSNetworkMap extends LitElement {
     this.editTitle = this.config.title || '';
     this.editShowTitle = this.config.showTitle !== false;
     this.editSubnet = this.config.subnet || '';
+    this.editPrimaryDevice = this.config.primaryDevice || '';
     this.error = '';
     this.routerCandidates = await this.#loadRouterCandidates();
     this.editRouterDevice = this.routerCandidates.some(device => device.name === options.routerDevice)
@@ -1042,6 +1193,7 @@ export class FHEMCMSNetworkMap extends LitElement {
       this.error = 'Der Titel ist ungültig (max. 64 Zeichen, keine Steuerzeichen).';
       return;
     }
+
     const subnet = this.editSubnet.trim();
     if (subnet && !validPrivateSubnet(subnet)) {
       this.error = 'Privates, ausgerichtetes IPv4-Netz von /24 bis /30 eingeben.';
@@ -1060,6 +1212,8 @@ export class FHEMCMSNetworkMap extends LitElement {
       delete next.routerDevice;
       delete next.routerRefreshMinutes;
     }
+    if (this.editPrimaryDevice) next.primaryDevice = this.editPrimaryDevice;
+    else delete next.primaryDevice;
     try {
       if (typeof this.services?.saveWidget !== 'function') throw new Error('Speicherdienst fehlt.');
       await this.services.saveWidget(next);
@@ -1067,6 +1221,26 @@ export class FHEMCMSNetworkMap extends LitElement {
       this.renderRoot.querySelector('[data-config-dialog]').close();
     } catch (error) {
       this.error = error?.message || 'Speichern fehlgeschlagen.';
+    }
+  }
+
+  async #pickPrimaryDevice() {
+    this.#primaryPicker?.abort();
+    const picker = new AbortController();
+    this.#primaryPicker = picker;
+    const candidates = [
+      {name:this.editRouterDevice ? 'Automatisch (FritzSmart-Datenquelle)' : 'Nicht festgelegt',key:''},
+      ...(this.editRouterDevice ? [{name:'Wie FritzSmart-Datenquelle',key:'source'}] : []),
+      ...this.devices.filter(device => !device.meshOnly || (this.config.routerDevice
+        && this.editRouterDevice === this.config.routerDevice))
+        .map(device => ({name:device.name,alias:device.ip || device.mac || '',
+          key:primaryDeviceKey(device,this.config.routerDevice)})),
+    ];
+    const selected = await openDevicePicker({title:'Hauptbox / Internetzugang auswählen',
+      services:{listAllDevices:async () => candidates},signal:picker.signal});
+    if (this.#primaryPicker === picker) this.#primaryPicker = undefined;
+    if (selected && this.isConnected && this.renderRoot.querySelector('[data-config-dialog]')?.open) {
+      this.editPrimaryDevice = selected.key;
     }
   }
 
@@ -1182,15 +1356,18 @@ export class FHEMCMSNetworkMap extends LitElement {
   async #loadRouterDeviceInfo(uid) {
     if (!/^landevice[0-9]{1,10}$/.test(uid || '') || this.routerDeviceInfo[uid]
       || !this.config.routerDevice || typeof this.services?.getFritzSmartLanDeviceInfo !== 'function') return;
+    const source = this.config.routerDevice, snapshot = this.#routerSnapshot;
     this.routerDeviceInfo = {...this.routerDeviceInfo,[uid]:{pending:true}};
     try {
-      const info = await this.services.getFritzSmartLanDeviceInfo(this.config.routerDevice,uid);
+      const info = await this.services.getFritzSmartLanDeviceInfo(source,uid);
+      if (!this.isConnected || this.config.routerDevice !== source || this.#routerSnapshot !== snapshot) return;
       this.routerDeviceInfo = {...this.routerDeviceInfo,[uid]:info};
       const inventoryMatch = normalizedDevices(this.data).find(device => device.mac === info.mac
         || Boolean(info.ip && device.ip === info.ip));
       if (inventoryMatch) this.selectedDeviceId = inventoryMatch.id;
       if (this.fhemLookupStatus === 'loaded') this.fhemMatches = matchFhemNetworkDevices(this.devices,this.fhemDevices);
     } catch (error) {
+      if (!this.isConnected || this.config.routerDevice !== source || this.#routerSnapshot !== snapshot) return;
       this.routerDeviceInfo = {...this.routerDeviceInfo,[uid]:{error:error?.message || 'Routerdetails nicht verfügbar'}};
     }
   }
@@ -1607,14 +1784,16 @@ export class FHEMCMSNetworkMap extends LitElement {
   }
 
   #fitView(devices = this.devices) {
-    const layout = nodePositions(devices,this.mapWidth);
+    const primary = findPrimaryDevice(devices,this.config.primaryDevice,this.config.routerDevice,this.routerMesh,this.routerSourceHost);
+    const layout = nodePositions(devices,this.mapWidth,primary?.id);
     return {x:0,y:0,width:layout.width,height:layout.height};
   }
 
   #renderSvg(devices, view) {
-    const layout = nodePositions(devices,this.mapWidth);
+    const primary = findPrimaryDevice(devices,this.config.primaryDevice,this.config.routerDevice,this.routerMesh,this.routerSourceHost);
+    const layout = nodePositions(devices,this.mapWidth,primary?.id);
     const positions = layout.positions;
-    return html`<svg data-map-svg viewBox=${formatView(view)} role="img" aria-label="Netzwerkkarte"
+    return html`<svg data-map-svg viewBox=${formatView(view)} style=${`min-width:${layout.width}px`} role="img" aria-label="Netzwerkkarte"
       tabindex="0" preserveAspectRatio="xMidYMin meet" @wheel=${event => this.#wheel(event)}
       @keydown=${event => this.#navigateKey(event)} @pointerdown=${event => this.#startPan(event)}
       @pointermove=${event => this.#movePan(event)} @pointerup=${event => this.#endPan(event)}
@@ -1626,25 +1805,40 @@ export class FHEMCMSNetworkMap extends LitElement {
         ?data-plc=${branch.connectionType === 'plc'}
         ?data-unknown=${branch.connectionType === 'unknown'}
         d=${`M ${branch.x1} ${branch.y} H ${branch.x2}`}></path>`)}
-      ${devices.map(device => {
+      ${devices.map((device,index) => {
         const point = positions.get(device.id);
         const role = ROLE_LABELS[device.role];
         const typeLabel = device.meshDeviceType === 'plc' ? 'Powerline'
           : device.meshDeviceType === 'lan' ? 'LAN' : device.meshDeviceType === 'wlan' ? 'WLAN' : '';
-        const detail = device.name === device.ip ? role : device.ip
+        const detail = device.id === primary?.id ? `${device.ip ? `${device.ip} · ` : ''}Hauptbox`
+          : device.name === device.ip ? role : device.ip
           || (device.mac ? `${typeLabel ? `${typeLabel} · ` : ''}MAC …${device.mac.slice(-8)}`
             : typeLabel || 'IP unbekannt');
-        const nameLength = Math.max(8,Math.floor((point.width - 100) / 10));
-        const nodeName = device.name.length > nameLength ? `${device.name.slice(0,nameLength - 1)}…` : device.name;
         const serviceIcons = [...new Map((device.services || []).map(service => [service.appType || service.id || service.name,service])).values()]
-          .slice(0,point.width >= 220 ? 3 : 2).map(service => ({service,url:this.#iconUrl(service.appType)}));
+          .slice(0,Math.max(1,Math.min(3,Math.floor((point.width - 180) / 48))))
+          .map(service => ({service,url:this.#iconUrl(service.appType)}));
         const stateLabel = STATE_LABELS[device.state];
-        const vendorRoom = Math.floor((point.width - 58 - (serviceIcons.length ? serviceIcons.length * 48 + 8 : 0)) / 7.2)
-          ;
+        const trailingWidth = serviceIcons.length ? serviceIcons.length * 48 : vendorGlyph(device.vendor,device.name) ? 40 : 0;
+        const textWidth = Math.max(48,point.width - 42 - trailingWidth - 80);
+        const nameLength = Math.max(4,Math.floor(textWidth / 9));
+        const nodeName = device.name.length > nameLength ? `${device.name.slice(0,nameLength - 1)}…` : device.name;
+        const detailLength = Math.max(4,Math.floor((point.width - 50 - trailingWidth) / 7));
+        const shownDetail = detail.length > detailLength ? `${detail.slice(0,detailLength - 1)}…` : detail;
+        const vendorX = point.x + 42 + Math.min(shownDetail.length * 7 + 12,point.width - 42 - trailingWidth);
+        const vendorRoom = Math.floor((point.x + point.width - trailingWidth - 8 - vendorX) / 7.2);
         const vendor = device.vendor && vendorRoom >= 4 ? device.vendor.length > vendorRoom
           ? `${device.vendor.slice(0,vendorRoom - 1).trimEnd()}…` : device.vendor : '';
-        return svg`<g class="device-node" data-device-id=${device.id} role="button" tabindex="0"
-          aria-label="Details für ${device.name}, ${STATE_LABELS[device.state]}${device.vendor ? `, Hersteller ${device.vendor}` : ''} öffnen"
+        const clipId = `network-node-text-${index}`;
+        const detailClipId = `network-node-detail-${index}`;
+        const vendorClipId = `network-node-vendor-${index}`;
+        return svg`<clipPath id=${clipId}><rect x=${point.x + 42} y=${point.y - 28}
+          width=${textWidth} height="24"></rect></clipPath>
+        <clipPath id=${detailClipId}><rect x=${point.x + 42} y=${point.y}
+          width=${Math.max(0,vendorX - point.x - 50)} height="24"></rect></clipPath>
+        <clipPath id=${vendorClipId}><rect x=${vendorX} y=${point.y}
+          width=${Math.max(0,point.x + point.width - trailingWidth - 8 - vendorX)} height="24"></rect></clipPath>
+        <g class="device-node" data-device-id=${device.id} role="button" tabindex="0"
+          aria-label="Details für ${device.name}${device.id === primary?.id ? `, Hauptbox / Internetzugang, ${!this.config.primaryDevice || this.config.primaryDevice === 'source' ? 'FritzSmart-Datenquelle' : 'manuell festgelegt'}` : ''}${device.ip ? `, IP ${device.ip}` : ''}, ${STATE_LABELS[device.state]}${device.vendor ? `, Hersteller ${device.vendor}` : ''} öffnen"
           @click=${() => { if (!this.#panClickGuard && !this.#panController?.active) this.openDevice(device.id); }}
           @keydown=${event => {
             if (event.key === 'Enter') {event.preventDefault(); this.openDevice(device.id);}
@@ -1659,25 +1853,25 @@ export class FHEMCMSNetworkMap extends LitElement {
           }}
           @blur=${() => {this.#spaceNode = '';}}>
           <rect class="node-card state-${device.state}" x=${point.x} y=${point.y - point.height / 2}
-            width=${point.width} height=${point.height} rx="16"></rect>
+            width=${point.width} height=${point.height} rx="10"></rect>
           <g class="role-icon" transform=${`translate(${point.x + 24} ${point.y - 13})`} aria-hidden="true">${roleGlyph(device.role)}</g>
           ${device.name.length > nameLength
-            ? svg`<text class="node-name" x=${point.x + 42} y=${point.y - 10}
-                textLength=${point.width - 100} lengthAdjust="spacingAndGlyphs">${nodeName}</text>`
-            : svg`<text class="node-name" x=${point.x + 42} y=${point.y - 10}>${nodeName}</text>`}
-          <text class="node-meta" x=${point.x + 42} y=${point.y + 16}>${detail}</text>
-          <text class="node-meta" data-node-vendor x=${point.x + 42} y=${point.y + 42}>${vendor}</text>
-          <text class="node-state" data-node-state x=${point.x + point.width - 24} y=${point.y - 27}>${stateLabel}</text>
-          <circle class="node-dot state-${device.state}" cx=${point.x + point.width - 12} cy=${point.y - 31} r="5"></circle>
+            ? svg`<text class="node-name" x=${point.x + 42} y=${point.y - 10} clip-path=${`url(#${clipId})`}
+                textLength=${textWidth} lengthAdjust="spacingAndGlyphs">${nodeName}</text>`
+            : svg`<text class="node-name" x=${point.x + 42} y=${point.y - 10} clip-path=${`url(#${clipId})`}>${nodeName}</text>`}
+          <text class="node-meta" x=${point.x + 42} y=${point.y + 16} clip-path=${`url(#${detailClipId})`}>${shownDetail}</text>
+          <text class="node-meta" data-node-vendor x=${vendorX} y=${point.y + 16} clip-path=${`url(#${vendorClipId})`}>${vendor}</text>
+          <text class="node-state" data-node-state x=${point.x + point.width - trailingWidth - 24} y=${point.y - 10}>${stateLabel}</text>
+          <circle class="node-dot state-${device.state}" cx=${point.x + point.width - trailingWidth - 12} cy=${point.y - 14} r="5"></circle>
         </g>
           ${!device.services?.length ? (vendorGlyph(device.vendor,device.name)
-            ? svg`<g class="node-manufacturer-glyph" transform=${`translate(${point.x + point.width - 52} ${point.y + 10})`} aria-hidden="true">
+            ? svg`<g class="node-manufacturer-glyph" transform=${`translate(${point.x + point.width - 36} ${point.y - 16})`} aria-hidden="true">
               <rect x="0" y="0" width="32" height="32" rx="8" fill="var(--cms-surface-raised,#2a3b32)" stroke="var(--cms-frame,#43564a)"/>
               <g transform="translate(4 4)">${vendorGlyph(device.vendor,device.name)}</g>
             </g>` : '') : ''}
           ${serviceIcons.map(({service,url},index) => {
-            const x = point.x + point.width - 12 - 48 * (index + 1);
-            const y = point.y + 6;
+            const x = point.x + point.width - 48 * (index + 1);
+            const y = point.y - 24;
             const abbreviation = (service.appType || service.name).replace(/[^A-Za-z0-9]/g,'').slice(0,2).toUpperCase() || '·';
             const externalOnly = !service.appType || service.appType === 'web';
             return svg`<g class="node-service-icon node-service-link" data-node-service-icon data-device-id=${device.id}
@@ -1699,7 +1893,7 @@ export class FHEMCMSNetworkMap extends LitElement {
                     fill="none" stroke="var(--cms-text,#edf4ef)" stroke-width="1.5" stroke-linecap="round">
                     <rect x="7" y="7" width="18" height="7" rx="1"/><rect x="7" y="18" width="18" height="7" rx="1"/>
                     <path d="M8 7.5h.1M8 16.5h.1M11 7.5h5M11 16.5h5"/></g>`
-                    : externalOnly ? svg`<path class="node-service-fallback-text" d="M6 18 18 6M9 6h9v9" fill="none"
+                    : externalOnly ? svg`<path class="node-service-arrow" d="M14 26 26 14M17 14h9v9" fill="none"
                     stroke="var(--cms-text,#edf4ef)" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>`
                     : service.appType === 'openwb' ? svg`<path d="M15 5 8 17h7l-2 10 11-14h-8z" fill="none"
                       stroke="var(--cms-text,#edf4ef)" stroke-width="2" stroke-linejoin="round"/>`
@@ -1762,7 +1956,11 @@ export class FHEMCMSNetworkMap extends LitElement {
           </div>
           <div class="summary"><div class="summary-text"><span>${devices.length} Geräte · ${online} online</span>
             ${devices.length && this.data && !this.data.example ? html`<span data-scan-age
-              ?data-stale=${scanAge.includes(' · vor ')} title=${scanAge}>${scanAge}</span>` : ''}</div>
+              ?data-stale=${scanAge.includes(' · vor ')} title=${scanAge}>${scanAge}</span>` : ''}
+            ${this.config.primaryDevice && this.data !== null && !this.routerLoading
+              && !findPrimaryDevice(devices,this.config.primaryDevice,this.config.routerDevice,this.routerMesh,this.routerSourceHost)
+              ? html`<span data-primary-warning role="status" title="Hauptbox nicht eindeutig verfügbar; Einstellung prüfen">
+                Hauptbox nicht eindeutig verfügbar</span>` : ''}</div>
             <div class="summary-actions">
             ${this.services?.networkMapEditAllowed === true && typeof this.services?.updateOuiDb === 'function'
               ? html`<button type="button" data-update-oui aria-label="Hersteller-DB aktualisieren"
@@ -2021,6 +2219,18 @@ export class FHEMCMSNetworkMap extends LitElement {
               <option value="30">Alle 30 Minuten</option><option value="60">Alle 60 Minuten</option>
             </select>
             <small>Aktualisiert nur die verknüpfte Mesh-Liste. Der aktive CIDR-Scan bleibt manuell.</small>
+          </label>
+          <label>Hauptbox / Internetzugang
+            <input name="primaryDevice" readonly data-cms-device-field
+              .value=${!this.editPrimaryDevice ? (this.editRouterDevice ? 'Automatisch (FritzSmart-Datenquelle)' : 'Nicht festgelegt') : this.editPrimaryDevice === 'source'
+                ? 'Wie FritzSmart-Datenquelle' : findPrimaryDevice(this.devices,this.editPrimaryDevice,
+                  this.editRouterDevice === this.config.routerDevice ? this.editRouterDevice : '')?.name
+                    || 'Gespeicherte Auswahl nicht verfügbar'}
+              @click=${() => this.#pickPrimaryDevice()}
+              @keydown=${event => { if (event.key === 'Enter' || event.key === ' ') {
+                event.preventDefault(); void this.#pickPrimaryDevice();
+              } }}>
+            <small>Ohne manuelle Auswahl gilt die eindeutig erkannte FritzSmart-Datenquelle als Hauptbox. Die Auswahl erzeugt keine Verbindungen.</small>
           </label>
           <label class="check"><input type="checkbox" .checked=${this.editShowTitle}
             @change=${event => {this.editShowTitle = event.currentTarget.checked;}}> Titel anzeigen</label>

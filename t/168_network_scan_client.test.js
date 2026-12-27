@@ -98,6 +98,9 @@ test('FritzSmart mesh reads are limited to discovered FritzSmart devices', async
       {Name:'FritzBox_Smart',Internals:{TYPE:'FritzSmart',DEF:'192.168.178.1',MODEL:'FRITZ!Box'}},
       {Name:'Not_A_Router',Internals:{TYPE:'FB_CALLLIST',DEF:'fritz.box'}},
     ]});
+    if (command === 'get CMS fritzmeshsnapshot FritzBox_Smart') {
+      return JSON.stringify({status:'done',devices:[{UID:'landevice1',name:'Router',mesh_UIDs:'1'}]});
+    }
     if (command === 'get FritzBox_Smart meshInfo') return meshHtml;
     throw new Error(`Unexpected command: ${command}`);
   };
@@ -105,11 +108,42 @@ test('FritzSmart mesh reads are limited to discovered FritzSmart devices', async
     {name:'FritzBox_Smart',host:'192.168.178.1',model:'FRITZ!Box'},
   ]);
   assert.deepEqual(await client.getFritzSmartMesh('FritzBox_Smart'),{
-    sourceDevice:'FritzBox_Smart',sourceHost:'192.168.178.1',html:meshHtml,
+    sourceDevice:'FritzBox_Smart',sourceHost:'192.168.178.1',
+    devices:[{UID:'landevice1',name:'Router',mesh_UIDs:'1'}],
   });
   await assert.rejects(client.getFritzSmartMesh('Not_A_Router'),/FritzSmart-Device nicht gefunden/);
   assert.equal(commands.includes('get Not_A_Router meshInfo'),false,
     'non-FritzSmart devices never receive a mesh query');
+});
+
+test('FritzSmart snapshots poll pending jobs, report errors, and only fall back for an older CMS', async () => {
+  const client = new FhemClient('CMS','https://fhem.example/fhem/');
+  const commands = [];
+  let replies = [];
+  client.command = async command => {
+    commands.push(command);
+    if (command === 'jsonlist2 TYPE=FritzSmart') return JSON.stringify({Results:[
+      {Name:'Box',Internals:{TYPE:'FritzSmart',HOST:'fritz.box'}},
+    ]});
+    if (command === 'get CMS fritzmeshsnapshot Box') return replies.shift();
+    if (command === 'get Box meshInfo') return '<table></table>';
+    throw new Error(`Unexpected command: ${command}`);
+  };
+  replies = ['{"status":"pending"}','{"status":"done","devices":[]}'];
+  assert.deepEqual(await client.getFritzSmartMesh('Box'),{sourceDevice:'Box',sourceHost:'fritz.box',devices:[]});
+  assert.equal(commands.filter(command => command === 'get CMS fritzmeshsnapshot Box').length,2);
+  replies = ['{"status":"error","error":"authentication_failed"}'];
+  await assert.rejects(client.getFritzSmartMesh('Box'),/Anmeldung fehlgeschlagen/);
+  assert.equal(commands.includes('get Box meshInfo'),false,'authentication errors do not silently fall back');
+  replies = ['{"status":"done","devices":{}}'];
+  await assert.rejects(client.getFritzSmartMesh('Box'),/Ungültige FRITZ!Box-Meshantwort/);
+  replies = ['Unknown argument fritzmeshsnapshot, choose one of networkmap'];
+  assert.deepEqual(await client.getFritzSmartMesh('Box'),{
+    sourceDevice:'Box',sourceHost:'fritz.box',html:'<table></table>',
+    warning:'Älteres FHEMCMS: Mesh-Verbindungen sind möglicherweise unvollständig.',
+  });
+  client.demoMode = true;
+  await assert.rejects(client.getFritzSmartMesh('Box'),/Demo nicht verfügbar/);
 });
 
 test('FritzSmart LAN details expose MAC-only switch and powerline types by known UID', async () => {

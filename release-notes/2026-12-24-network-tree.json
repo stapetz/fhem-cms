@@ -1,0 +1,10 @@
+{
+  "date": "2026-12-24",
+  "version": "1.57.4-dev",
+  "title": "Netzwerkkarte: kompakter Verbindungsbaum",
+  "changes": [
+    "Bestaetigte Verbindungen erscheinen als kompakter eingerueckter Baum.",
+    "Eindeutige FritzSmart-PC-MAC-Namen werden mit Scan-Geraeten verknuepft.",
+    "Der Pfeil zum Oeffnen einer Weboberflaeche ist mittig ausgerichtet."
+  ]
+}

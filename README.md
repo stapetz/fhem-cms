@@ -16,6 +16,8 @@ Alle Demo-Änderungen bleiben lokal im Browser.
   Wiedergabe hängt von Receiver und Browser ab.
 - **Wertverlauf:** Eine kompakte Kurve zeigt protokollierte Readingwerte
   direkt im Wert-Widget; die Demo enthält ein simuliertes Beispiel.
+- **Netzwerkkarte:** Bestätigte FRITZ!Box-Mesh-Uplinks ergänzen die Hierarchie;
+  die Hauptbox kann ausgewählt werden und die Darstellung ist kompakter.
 - Neue Navigationsseiten werden direkt im Dialog konfiguriert. Solarwidgets
   animieren gültige Werte auch bei abweichender Leistungsbilanz.
 

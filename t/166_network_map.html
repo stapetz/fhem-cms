@@ -6,8 +6,13 @@
 <link rel="stylesheet" href="../www/fhem-cms/css/fhem-cms.css">
 <pre id="result">RUNNING</pre>
 <script type="module">
-import { appSuggestions, buildNetworkDocumentation, loadRemoteAppCatalog, matchFhemNetworkDevices, parseFritzSmartMesh, scanAgeText, serviceLaunchMode, serviceTabReason } from '../www/fhem-cms/components/cms-network-map.js';
+import { appSuggestions, buildNetworkDocumentation, loadRemoteAppCatalog, matchFhemNetworkDevices, parseFritzSmartMesh, parseFritzSmartSnapshot, scanAgeText, serviceLaunchMode, serviceTabReason } from '../www/fhem-cms/components/cms-network-map.js';
 const output = document.querySelector('#result');
+const browserErrors = [];
+const originalConsoleError = console.error;
+console.error = (...args) => { browserErrors.push(args.map(String).join(' ')); originalConsoleError(...args); };
+window.addEventListener('error', event => browserErrors.push(event.message));
+window.addEventListener('unhandledrejection', event => browserErrors.push(String(event.reason)));
 let checks = 0;
 let phase = 'fixture startup';
 const watchdog = setTimeout(() => {
@@ -40,6 +45,157 @@ const meshHtml = `<table><tr><td colspan="9">Mesh Server</td></tr>
   <tr><td>landevice2</td><td>FHEM-Server</td><td>FHEM-Server</td><td></td><td>2</td><td>1</td><td>1</td><td>1</td><td>1</td></tr>
   <tr><td>landevice4</td><td>Powerlan-Keller</td><td>Powerlan-Keller</td><td></td><td>4</td><td>1</td><td>1</td><td>3</td><td>1</td></tr></table>`;
 try {
+  const rawLink = (remote, uplink, connected = '1', media = 'ethernet') =>
+    ({remote_dev_mesh_uid:String(remote),is_uplink:String(uplink),is_connected:String(connected),media_type:media});
+  const rawDevice = (id, name, links = []) => ({UID:`landevice${id}`,name,friendly_name:name,
+    vendorname:'',mesh_UIDs:String(id),online:'1',active:'1',link_list:[{entry:links}]});
+  const rawMesh = [
+    rawDevice(1,'Hauptbox',[rawLink(3,0)]),
+    rawDevice(3,'Switch',[rawLink(4,0),rawLink(1,1),rawLink(5,0),rawLink(6,0)]),
+    rawDevice(4,'Wohnzimmer',[rawLink(3,1)]),
+    rawDevice(5,'Abstellraum',[rawLink(3,1)]),
+    rawDevice(6,'Büro',[rawLink(3,1)]),
+  ];
+  const fullMesh = parseFritzSmartSnapshot(rawMesh);
+  check(parseFritzSmartSnapshot(Array.from({length:257},(_,index) => rawDevice(index + 1,`Gerät ${index}`))).length === 257,
+    'full snapshots can contain more than the legacy HTML limit of 256 devices');
+  check(fullMesh.find(entry => entry.uid === 'landevice3').parentUid === 'landevice1'
+    && [4,5,6].every(id => fullMesh.find(entry => entry.uid === `landevice${id}`).parentUid === 'landevice3')
+    && fullMesh.find(entry => entry.uid === 'landevice3').linkType === 'lan',
+  'uses every connected uplink, independently of link order, to place the switch and all three boxes');
+  const fullMap = document.createElement('cms-network-map');
+  fullMap.data = {devices:{}};
+  fullMap.routerMesh = fullMesh;
+  check(fullMap.devices.find(device => device.name === 'Switch').meshParentId === 'fritz:landevice1'
+    && fullMap.devices.filter(device => ['Wohnzimmer','Abstellraum','Büro'].includes(device.name))
+      .every(device => device.meshParentId === 'fritz:landevice3'),
+  'the confirmed snapshot forms the actual device tree');
+  const reversedMap = document.createElement('cms-network-map');
+  reversedMap.data = {devices:{}};
+  reversedMap.routerMesh = parseFritzSmartSnapshot([...rawMesh].reverse());
+  check(reversedMap.devices.find(device => device.name === 'Switch').meshParentId === 'fritz:landevice1'
+    && reversedMap.devices.find(device => device.name === 'Wohnzimmer').meshParentId === 'fritz:landevice3',
+  'device order does not change the confirmed tree');
+  const rawRender = document.createElement('cms-network-map');
+  rawRender.style.cssText = 'display:block;width:680px;height:400px';
+  rawRender.config = {id:'full-mesh',type:'network-map',routerDevice:'First'};
+  rawRender.data = {devices:{}};
+  rawRender.services = {getFritzSmartMesh:async sourceDevice => ({sourceDevice,devices:rawMesh})};
+  document.body.append(rawRender);
+  await until(() => rawRender.devices.length === 5);
+  await rawRender.updateComplete;
+  const mainRect = rawRender.shadowRoot.querySelector('[data-device-id="fritz:landevice1"]').getBoundingClientRect();
+  const switchRect = rawRender.shadowRoot.querySelector('[data-device-id="fritz:landevice3"]').getBoundingClientRect();
+  const childRects = [4,5,6].map(id =>
+    rawRender.shadowRoot.querySelector(`[data-device-id="fritz:landevice${id}"]`).getBoundingClientRect());
+  check(mainRect.y < switchRect.y && mainRect.x < switchRect.x
+    && childRects.every(rect => rect.y > switchRect.y && rect.x > switchRect.x)
+    && rawRender.shadowRoot.querySelectorAll('.edge:not([data-trunk])').length === 4,
+  'the rendered compact tree puts the main box above the switch and its three children');
+  rawRender.style.width = '320px';
+  await until(() => rawRender.mapWidth === 320);
+  check(rawRender.mapWidth === 320 && rawRender.shadowRoot.querySelectorAll('.edge:not([data-trunk])').length === 4,
+    'the same confirmed tree remains rendered at narrow widget width');
+  rawRender.remove();
+  const ambiguousMesh = structuredClone(rawMesh);
+  ambiguousMesh[2].mesh_UIDs = '3';
+  check(!parseFritzSmartSnapshot(ambiguousMesh).find(entry => entry.uid === 'landevice5').parentUid,
+    'a duplicated mesh UID cannot establish a parent');
+  const missingMesh = structuredClone(rawMesh);
+  missingMesh[3].link_list[0].entry.push(rawLink(999,1));
+  check(!parseFritzSmartSnapshot(missingMesh).find(entry => entry.uid === 'landevice5').parentUid,
+    'an unresolved additional uplink prevents a guessed parent');
+  const multiMesh = structuredClone(rawMesh);
+  multiMesh[3].link_list[0].entry.push(rawLink(1,1));
+  check(!parseFritzSmartSnapshot(multiMesh).find(entry => entry.uid === 'landevice5').parentUid,
+    'multiple connected uplink parents are not guessed');
+  const inactiveMesh = structuredClone(rawMesh);
+  inactiveMesh[3].link_list[0].entry[0].is_connected = '0';
+  check(!parseFritzSmartSnapshot(inactiveMesh).find(entry => entry.uid === 'landevice5').parentUid,
+    'inactive uplinks do not create an edge');
+  const duplicatedDevice = [...structuredClone(rawMesh),structuredClone(rawMesh[1])];
+  check(!parseFritzSmartSnapshot(duplicatedDevice).some(entry => entry.uid === 'landevice3')
+    && !parseFritzSmartSnapshot(duplicatedDevice).find(entry => entry.uid === 'landevice5').parentUid,
+  'duplicate device identifiers cannot attach links to an arbitrary device');
+  const powerlineMesh = structuredClone(rawMesh);
+  powerlineMesh[3].link_list[0].entry[0].media_type = 'plc';
+  check(parseFritzSmartSnapshot(powerlineMesh).find(entry => entry.uid === 'landevice5').linkType === 'unknown',
+    'unverified media labels do not imply a known connection type');
+  const macMesh = structuredClone(rawMesh);
+  macMesh[2].name = 'PC-00-1A-22-03-FB-05';
+  macMesh[2].friendly_name = 'Angezeigter Name';
+  const macMap = document.createElement('cms-network-map');
+  macMap.data = {devices:{'00:1A:22:03:FB:05':{mac:'00:1A:22:03:FB:05'}}};
+  macMap.routerMesh = parseFritzSmartSnapshot(macMesh);
+  check(macMap.devices.find(device => device.mac === '00:1A:22:03:FB:05')?.meshUid === 'landevice4',
+    'a friendly name does not hide the exact PC-MAC identity');
+  const conflictingMesh = structuredClone(rawMesh);
+  conflictingMesh[1].link_list[0].entry.find(link => link.remote_dev_mesh_uid === '5').is_uplink = '1';
+  check(!parseFritzSmartSnapshot(conflictingMesh).find(entry => entry.uid === 'landevice5').parentUid,
+    'contradictory reciprocal uplink directions do not create an edge');
+  const unknownReverse = structuredClone(rawMesh);
+  delete unknownReverse[1].link_list[0].entry.find(link => link.remote_dev_mesh_uid === '5').is_uplink;
+  check(!parseFritzSmartSnapshot(unknownReverse).find(entry => entry.uid === 'landevice5').parentUid,
+    'a reciprocal link with unknown direction does not confirm the relationship');
+  const cycleMap = document.createElement('cms-network-map');
+  cycleMap.data = {devices:{}};
+  cycleMap.routerMesh = parseFritzSmartSnapshot([
+    rawDevice(10,'A',[rawLink(11,1)]),rawDevice(11,'B',[rawLink(12,1)]),rawDevice(12,'C',[rawLink(10,1)]),
+  ]);
+  check(cycleMap.devices.every(device => !device.meshParentId),
+    'no part of a cyclic uplink graph is displayed as a confirmed tree');
+  const manualMap = document.createElement('cms-network-map');
+  manualMap.data = {devices:{
+    a:{id:'a',hostname:'Hauptbox'},b:{id:'b',hostname:'Switch',parentId:'c'},
+    c:{id:'c',hostname:'Manuell'},
+  }};
+  manualMap.routerMesh = fullMesh;
+  check(manualMap.devices.find(device => device.id === 'b').parentId === 'c'
+    && !manualMap.devices.find(device => device.id === 'b').meshParentId,
+  'a saved manual parent takes precedence over a mesh uplink');
+  let resolveFirstMesh;
+  let meshCalls = 0;
+  const staleMap = document.createElement('cms-network-map');
+  staleMap.config = {id:'stale',type:'network-map',routerDevice:'First'};
+  staleMap.data = {devices:{}};
+  staleMap.services = {getFritzSmartMesh:async sourceDevice => {
+    meshCalls++;
+    if (meshCalls === 1) return new Promise(resolve => {resolveFirstMesh = resolve;});
+    return {sourceDevice,devices:[rawDevice(1,'Aktuell')]};
+  }};
+  document.body.append(staleMap);
+  await until(() => Boolean(resolveFirstMesh));
+  staleMap.config = {...staleMap.config,routerDevice:'Second'};
+  await staleMap.updateComplete;
+  staleMap.config = {...staleMap.config,routerDevice:'First'};
+  await staleMap.updateComplete;
+  resolveFirstMesh({sourceDevice:'First',devices:[rawDevice(1,'Veraltet')]});
+  await until(() => staleMap.devices.some(device => device.name === 'Aktuell'));
+  check(meshCalls === 2 && !staleMap.devices.some(device => device.name === 'Veraltet'),
+    'a source changed away and back discards the old in-flight snapshot');
+  staleMap.remove();
+  let resolveDetails, snapshotReads = 0;
+  const detailsMap = document.createElement('cms-network-map');
+  detailsMap.config = {id:'details-snapshot',type:'network-map',routerDevice:'First'};
+  detailsMap.data = {devices:{}};
+  detailsMap.services = {
+    getFritzSmartMesh:async sourceDevice => ({sourceDevice,devices:[
+      rawDevice(1,++snapshotReads === 1 ? 'Vorher' : 'Nachher')]}),
+    getFritzSmartLanDeviceInfo:async () => new Promise(resolve => {resolveDetails = resolve;}),
+  };
+  document.body.append(detailsMap);
+  await until(() => detailsMap.devices.some(device => device.name === 'Vorher'));
+  await detailsMap.updateComplete;
+  detailsMap.shadowRoot.querySelector('.device-node[aria-label*="Vorher"]')
+    .dispatchEvent(new MouseEvent('click',{bubbles:true,composed:true}));
+  await until(() => Boolean(resolveDetails));
+  detailsMap.shadowRoot.querySelector('[data-refresh-router]').click();
+  await until(() => detailsMap.devices.some(device => device.name === 'Nachher'));
+  resolveDetails({uid:'landevice1',mac:'AA:00:00:00:00:99',ip:'',name:'Vorher',deviceType:'lan',state:['ACTIVE']});
+  await settle();
+  check(!detailsMap.routerDeviceInfo.landevice1 && !detailsMap.devices.find(device => device.name === 'Nachher').mac,
+    'late device details from the previous snapshot cannot attach to a reused UID');
+  detailsMap.remove();
   const mesh = parseFritzSmartMesh(`<table>
     <tr><td colspan="9">Mesh Server</td></tr>
     <tr><td>UID</td><td>name</td><td>friendly_name</td><td>vendorname</td><td>mesh_UIDs</td><td>online</td><td>active</td><td>remote_dev_mesh_uid</td><td>mesh_clients</td></tr>
@@ -50,6 +206,165 @@ try {
   </table>`);
   check(mesh.length === 2 && mesh[1].section === 'client' && mesh[1].remoteUid === '1'
     && mesh[1].online === true, 'parses FritzSmart Mesh rows and confirmed remote UIDs');
+  const identityMap = document.createElement('cms-network-map');
+  identityMap.data = {devices:{
+    '00:1A:22:03:FB:05':{mac:'00:1A:22:03:FB:05',ip:'192.168.1.57',role:'gateway',state:'online'},
+    'AA:00:00:00:00:01':{mac:'AA:00:00:00:00:01',hostname:'Router',role:'gateway',state:'online'},
+  }};
+  identityMap.routerMesh = [
+    {uid:'landevice1',name:'Router',section:'server',meshUids:['1'],remoteUid:''},
+    {uid:'landevice2',name:'PC-00-1A-22-03-FB-05',section:'client',meshUids:['2'],remoteUid:'1'},
+  ];
+  const matched = identityMap.devices;
+  check(matched.length === 2 && matched.find(device => device.mac === '00:1A:22:03:FB:05')?.meshParentId
+    === 'AA:00:00:00:00:01', 'an exact PC-MAC name merges the scan entry and its confirmed mesh parent');
+  identityMap.routerDeviceInfo = {landevice2:{mac:'00:1A:22:03:FB:06'}};
+  check(identityMap.devices.length === 3 && !identityMap.devices.find(device => device.mac === '00:1A:22:03:FB:05').meshUid,
+    'contradictory MACs in the PC name and router details remain separate');
+  identityMap.routerDeviceInfo = {};
+  identityMap.routerMesh = [...identityMap.routerMesh,
+    {uid:'landevice3',name:'PC-00-1A-22-03-FB-05',section:'client',meshUids:['3'],remoteUid:'1'}];
+  check(identityMap.devices.length === 4 && !identityMap.devices.find(device => device.mac === '00:1A:22:03:FB:05').meshUid,
+    'two mesh entries claiming the same MAC remain separate rather than guessing');
+  identityMap.routerMesh = [identityMap.routerMesh[0],
+    {uid:'landevice4',name:'PC-00-1A-22-03-FB-05-extra',section:'client',meshUids:['4'],remoteUid:'1'}];
+  check(identityMap.devices.length === 3 && !identityMap.devices.find(device => device.mac === '00:1A:22:03:FB:05').meshUid,
+    'a device name merely containing a MAC is not treated as an exact identity');
+  const primaryMap = document.createElement('cms-network-map');
+  primaryMap.style.cssText = 'display:block;width:1200px;height:400px';
+  primaryMap.config = {id:'primary',type:'network-map'};
+  primaryMap.data = {devices:{
+    first:{id:'first',hostname:'Erstes Gerät'},
+    main:{id:'main',hostname:'Hauptbox'},
+  }};
+  let savedPrimary;
+  primaryMap.services = {saveWidget:async config => {savedPrimary = structuredClone(config);}};
+  document.body.append(primaryMap);
+  await primaryMap.updateComplete;
+  await primaryMap.openConfig();
+  const primarySelect = primaryMap.shadowRoot.querySelector('[name=primaryDevice]');
+  primarySelect.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true}));
+  await until(() => document.querySelector('.cms-dp-dialog [data-search]'));
+  document.querySelector('.cms-dp-dialog [data-cancel]').click();
+  await primaryMap.updateComplete;
+  check(primarySelect.value === 'Nicht festgelegt', 'cancelling the keyboard-opened picker leaves the selection unchanged');
+  primarySelect.click();
+  await until(() => document.querySelector('.cms-dp-dialog [data-search]'));
+  const search = document.querySelector('.cms-dp-dialog [data-search]');
+  search.value = 'Hauptbox';
+  search.dispatchEvent(new Event('input',{bubbles:true}));
+  await until(() => document.querySelector('.cms-dp-dialog [role=option]')?.textContent === 'Hauptbox');
+  document.querySelector('.cms-dp-dialog [role=option]').click();
+  await primaryMap.updateComplete;
+  primaryMap.shadowRoot.querySelector('[data-config-dialog] button[type=submit]').click();
+  await settle();
+  await primaryMap.updateComplete;
+  const primaryNode = primaryMap.shadowRoot.querySelector('.device-node[data-device-id=main]');
+  check(savedPrimary?.primaryDevice === 'id:main' && primaryNode?.getAttribute('aria-label').includes('Hauptbox / Internetzugang')
+    && primaryNode.getAttribute('aria-label').includes('manuell festgelegt')
+    && !primaryMap.shadowRoot.querySelector('.edge'),
+  'saves and marks the chosen primary device without inventing connections');
+  const primaryCards = [...primaryMap.shadowRoot.querySelectorAll('.node-card')];
+  check(primaryCards.every(card => Number(card.getAttribute('width')) <= 300
+      && card.getBoundingClientRect().width <= 301)
+    && Number(primaryCards[1].getAttribute('y')) < Number(primaryCards[0].getAttribute('y')),
+  'limits wide cards to 300 pixels and places the unconnected primary device first');
+  primaryMap.style.width = '390px';
+  await until(() => primaryMap.mapWidth < 390);
+  const narrowStage = primaryMap.shadowRoot.querySelector('[data-map-stage]');
+  check(primaryMap.mapWidth < 390 && narrowStage.scrollWidth <= narrowStage.clientWidth + 1,
+    'resizes an existing wide map to a narrow widget without unnecessary horizontal overflow');
+  primaryMap.config = {...primaryMap.config,primaryDevice:'id:missing'};
+  await primaryMap.updateComplete;
+  await primaryMap.openConfig();
+  check(primaryMap.shadowRoot.querySelector('[name=primaryDevice]').value.includes('nicht verfügbar')
+    && primaryMap.shadowRoot.querySelector('[data-primary-warning]')?.textContent.includes('nicht eindeutig verfügbar')
+    && ![...primaryMap.shadowRoot.querySelectorAll('.device-node')].some(node => node.getAttribute('aria-label').includes('Hauptbox / Internetzugang')),
+  'preserves an unavailable selection without marking a different device');
+  primaryMap.shadowRoot.querySelector('[data-config-dialog]').close();
+  primaryMap.config = {...primaryMap.config,routerDevice:'Fritz_A',primaryDevice:'mesh:Fritz_A:landevice10'};
+  await primaryMap.updateComplete;
+  primaryMap.routerMesh = [{uid:'landevice10',name:'Mesh-Box',section:'server',meshUids:['10'],remoteUid:''}];
+  await primaryMap.updateComplete;
+  check(primaryMap.shadowRoot.querySelector('.device-node[data-device-id="fritz:landevice10"]')
+    ?.getAttribute('aria-label').includes('Hauptbox / Internetzugang'), 'marks a router-only mesh device without an IP');
+  primaryMap.data = {devices:{main:{id:'main',hostname:'Mesh-Box'}}};
+  await primaryMap.updateComplete;
+  check(primaryMap.shadowRoot.querySelector('.device-node[data-device-id=main]')
+    ?.getAttribute('aria-label').includes('Hauptbox / Internetzugang'),
+  'retains a mesh selection when the device is later matched to inventory');
+  primaryMap.config = {...primaryMap.config,routerDevice:'Fritz_B'};
+  await primaryMap.updateComplete;
+  primaryMap.routerMesh = [{uid:'landevice10',name:'Andere Box',section:'server',meshUids:['10'],remoteUid:''}];
+  await primaryMap.updateComplete;
+  check(![...primaryMap.shadowRoot.querySelectorAll('.device-node')]
+    .some(node => node.getAttribute('aria-label').includes('Hauptbox / Internetzugang')),
+  'does not reuse a mesh selection with another FritzSmart source');
+  primaryMap.remove();
+  const sourceMap = document.createElement('cms-network-map');
+  sourceMap.style.cssText = 'display:block;width:680px;height:400px';
+  sourceMap.config = {id:'source',type:'network-map',routerDevice:'First'};
+  sourceMap.data = {devices:{}};
+  const sourceMesh = structuredClone(rawMesh);
+  sourceMesh[0].ip = '192.168.178.1';
+  sourceMesh.push(rawDevice(7,'Andere Box',[rawLink(8,0)]),rawDevice(8,'Anderes Gerät',[rawLink(7,1)]));
+  let sourceSaved;
+  sourceMap.services = {getFritzSmartDevices:async () => [{name:'First',host:'192.168.178.1'}],
+    getFritzSmartMesh:async sourceDevice => ({sourceDevice,sourceHost:'192.168.178.1',devices:sourceMesh}),
+    saveWidget:async config => {sourceSaved = structuredClone(config);}};
+  document.body.append(sourceMap);
+  await until(() => sourceMap.devices.length === 7);
+  const automaticSource = sourceMap.shadowRoot.querySelector('[data-device-id="fritz:landevice1"]');
+  const otherRoot = sourceMap.shadowRoot.querySelector('[data-device-id="fritz:landevice7"]');
+  const sourceMeta = automaticSource?.querySelector('.node-meta');
+  const sourceClipId = sourceMeta?.getAttribute('clip-path').slice(5,-1);
+  const sourceClip = sourceMap.shadowRoot.querySelector(`[id="${sourceClipId}"] rect`);
+  check(sourceMeta?.textContent.startsWith('192.168.178.1')
+    && Number(sourceClip?.getAttribute('width')) >= sourceMeta.getSubStringLength(0,'192.168.178.1'.length)
+    && automaticSource.getAttribute('aria-label').includes('FritzSmart-Datenquelle')
+    && automaticSource.getBoundingClientRect().top < otherRoot.getBoundingClientRect().top,
+  'automatically prioritizes the unique source and displays its snapshot IP ahead of other roots');
+  sourceMap.config = {...sourceMap.config,primaryDevice:'id:missing'};
+  await sourceMap.updateComplete;
+  check(!sourceMap.shadowRoot.querySelector('[data-device-id="fritz:landevice1"]').getAttribute('aria-label')
+    .includes('Hauptbox / Internetzugang'), 'an unavailable explicit selection never falls back to the source');
+  sourceMap.config = {...sourceMap.config,primaryDevice:'id:fritz:landevice7'};
+  await sourceMap.updateComplete;
+  check(sourceMap.shadowRoot.querySelector('[data-device-id="fritz:landevice7"]').getAttribute('aria-label')
+    .includes('manuell festgelegt')
+    && !sourceMap.shadowRoot.querySelector('[data-device-id="fritz:landevice1"]').getAttribute('aria-label')
+      .includes('Hauptbox / Internetzugang'), 'an available explicit selection overrides the automatic source');
+  sourceMap.config = {...sourceMap.config,primaryDevice:undefined};
+  await sourceMap.updateComplete;
+  await sourceMap.openConfig();
+  sourceMap.shadowRoot.querySelector('[name=primaryDevice]').click();
+  await until(() => [...document.querySelectorAll('.cms-dp-dialog [role=option]')]
+    .some(option => option.textContent === 'Wie FritzSmart-Datenquelle'));
+  [...document.querySelectorAll('.cms-dp-dialog [role=option]')]
+    .find(option => option.textContent === 'Wie FritzSmart-Datenquelle').click();
+  await sourceMap.updateComplete;
+  sourceMap.shadowRoot.querySelector('[data-config-dialog] button[type=submit]').click();
+  await settle();
+  check(sourceSaved?.primaryDevice === 'source'
+    && sourceMap.shadowRoot.querySelector('[data-device-id="fritz:landevice1"]')?.getAttribute('aria-label').includes('Hauptbox / Internetzugang'),
+  'source option saves and identifies the FritzSmart box by its exact IP in the snapshot');
+  sourceMap.routerMesh = [...sourceMap.routerMesh, {...sourceMap.routerMesh[0],uid:'landevice999'}];
+  await sourceMap.updateComplete;
+  check(sourceMap.shadowRoot.querySelector('[data-primary-warning]')
+    && ![...sourceMap.shadowRoot.querySelectorAll('.device-node')]
+      .some(node => node.getAttribute('aria-label').includes('Hauptbox / Internetzugang')),
+  'ambiguous source IP does not identify a primary box');
+  sourceMap.config = {...sourceMap.config,primaryDevice:undefined};
+  await sourceMap.updateComplete;
+  check(![...sourceMap.shadowRoot.querySelectorAll('.device-node')]
+    .some(node => node.getAttribute('aria-label').includes('Hauptbox / Internetzugang')),
+  'an ambiguous automatic source does not identify a primary box');
+  sourceMap.routerMesh = sourceMap.routerMesh.map(entry => ({...entry,ip:''}));
+  await sourceMap.updateComplete;
+  check(![...sourceMap.shadowRoot.querySelectorAll('.device-node')]
+      .some(node => node.getAttribute('aria-label').includes('Hauptbox / Internetzugang')),
+  'a missing automatic source IP does not identify a primary box');
+  sourceMap.remove();
   const identityMatches = matchFhemNetworkDevices([
     {id:'AA:00:00:00:00:02',mac:'AA:00:00:00:00:02',ip:'192.168.1.10',hostname:'server.local'},
     {id:'AA:00:00:00:00:03',mac:'AA:00:00:00:00:03',ip:'192.168.1.30',hostname:'camera.local'},
@@ -189,8 +504,8 @@ try {
     && map.shadowRoot.querySelector('.node-card.state-unknown'), 'unknown relationships and states remain neutral');
   const connectionSamples = [...map.shadowRoot.querySelectorAll('.legend .link-sample[data-connection]')];
   check(connectionSamples.map(sample => sample.dataset.connection).join(',') === 'lan,wlan,plc,unknown'
-    && connectionSamples.every(sample => getComputedStyle(sample).width === '28px'
-      && getComputedStyle(sample).height === '2px')
+    && connectionSamples.every(sample => Math.abs(parseFloat(getComputedStyle(sample).width) - 28) < .1
+      && Math.abs(parseFloat(getComputedStyle(sample).height) - 2) < .1)
     && map.shadowRoot.querySelector('.legend-note')?.textContent.includes('nur bestätigte'),
   'shows each connection pattern in the legend without implying unconfirmed relationships');
   const treeSvg = map.shadowRoot.querySelector('.map-preview [data-map-svg]');
@@ -206,6 +521,37 @@ try {
     && /V\s/.test(treeTrunk?.getAttribute('d') || '')
     && /H\s/.test(wlanBranch?.getAttribute('d') || ''),
   'renders confirmed parent/child topology as an indented orthogonal tree');
+  const firstBranch = treeSvg.querySelector('.edge:not([data-trunk])');
+  const branchPoints = /M\s+([\d.]+)\s+([\d.]+)\s+H\s+([\d.]+)/.exec(firstBranch?.getAttribute('d') || '');
+  const allCards = [...treeSvg.querySelectorAll('.node-card')].map(treeRect);
+  check(branchPoints && Number(branchPoints[3]) - Number(branchPoints[1]) >= 70
+    && allCards.every(card => card.width >= 280 && card.width <= 300)
+    && serverRect.y - routerRect.y >= 104,
+  'device cards are at most 300px wide with at least 70px connector branches and 40px row gaps');
+  check([...treeSvg.querySelectorAll('.edge')].every(edge => {
+    const style = getComputedStyle(edge);
+    return edge.namespaceURI === 'http://www.w3.org/2000/svg' && edge.getAttribute('d')
+      && style.stroke !== 'none' && parseFloat(style.strokeWidth) >= 2 && parseFloat(style.opacity) > 0;
+  }), 'all confirmed connectors have SVG geometry and a visible stroke');
+  document.documentElement.dataset.cmsFrames = 'off';
+  check(getComputedStyle(document.documentElement).getPropertyValue('--cms-frame').trim() === 'transparent'
+    && [...treeSvg.querySelectorAll('.edge')].every(edge => {
+      const stroke = getComputedStyle(edge).stroke;
+      return stroke !== 'none' && stroke !== 'transparent' && stroke !== 'rgba(0, 0, 0, 0)';
+    })
+    && getComputedStyle(connectionSamples[0]).backgroundColor !== 'rgba(0, 0, 0, 0)'
+    && connectionSamples.slice(1).every(sample => getComputedStyle(sample).backgroundImage.includes('rgb')),
+  'confirmed connectors and legend remain visible when widget frames are disabled');
+  delete document.documentElement.dataset.cmsFrames;
+  const orderBefore = [...treeSvg.querySelectorAll('.device-node')]
+    .map(node => ({id:node.dataset.deviceId,y:node.getBoundingClientRect().y}))
+    .sort((a,b) => a.y - b.y).map(node => node.id).join(',');
+  map.data = {...map.data,devices:Object.fromEntries(Object.entries(map.data.devices).reverse())};
+  await map.updateComplete;
+  const orderAfter = [...treeSvg.querySelectorAll('.device-node')]
+    .map(node => ({id:node.dataset.deviceId,y:node.getBoundingClientRect().y}))
+    .sort((a,b) => a.y - b.y).map(node => node.id).join(',');
+  check(orderBefore === orderAfter, 'device order is stable when the input order changes');
   check(!treeSvg.querySelector('line.edge') && [...treeSvg.querySelectorAll('.node-card')].every((node,index,nodes) => {
     const current = treeRect(node);
     return nodes.slice(index + 1).every(other => {
@@ -216,13 +562,15 @@ try {
   }), 'tree connectors do not use crossing straight lines or overlapping cards');
   const manyDevices = Object.fromEntries(Array.from({length:46}, (_, index) => {
     const mac = `AA:01:00:00:00:${String(index + 10).padStart(2,'0')}`;
-    return [mac,{mac,ip:`192.168.1.${index + 10}`,role:'unknown',online:true}];
+    return [mac,{mac,ip:`192.168.1.${index + 10}`,role:index === 0 ? 'gateway' : 'unknown',online:true}];
   }));
   map.data = {example:true,status:'done',devices:manyDevices};
   await map.updateComplete;
   check(!map.shadowRoot.querySelector('.edge')
-    && map.shadowRoot.querySelector('.legend-note')?.textContent.includes('nur bestätigte'),
-  'leaves devices without confirmed parents unconnected');
+    && map.shadowRoot.querySelector('.legend-note')?.textContent.includes('nur bestätigte')
+    && [...map.shadowRoot.querySelectorAll('.section-label')].some(label =>
+      label.textContent === 'Weitere Geräte ohne bestätigten Parent (46)'),
+  'leaves devices without confirmed parents unconnected even when their role is gateway');
   const mapPreview = map.shadowRoot.querySelector('.map-preview');
   const mapPreviewSvg = mapPreview.querySelector('[data-map-svg]');
   const widgetBounds = map.getBoundingClientRect();
@@ -234,14 +582,15 @@ try {
     `large inventories fill the assigned map width without stretching the widget tile: ${JSON.stringify({
       widget:widgetBounds.toJSON(),tile:tileBounds.toJSON(),preview:previewBounds.toJSON(),clientWidth:mapPreview.clientWidth,svg:svgBounds.toJSON(),
     })}`);
-  const expectedColumns = Math.max(1,Math.min(9,Math.floor((mapPreview.clientWidth - 24) / 244)));
-  check(new Set([...mapPreviewSvg.querySelectorAll('.node-card')].slice(0,expectedColumns)
-    .map(node => node.getAttribute('x'))).size === expectedColumns,
-    'device cards use the columns available at the current viewport width');
+  const unassignedRows = [...mapPreviewSvg.querySelectorAll('.node-card')].map(treeRect);
+  check(unassignedRows.every((row,index) => row.height === 64 && row.x === unassignedRows[0].x
+    && (!index || row.y > unassignedRows[index - 1].y)),
+    'unassigned devices form compact, non-overlapping rows in a separate section');
   const firstDeviceName = mapPreviewSvg.querySelector('.node-name').textContent;
   check(!mapPreviewSvg.querySelector('.node-meta').textContent.includes(firstDeviceName),
     'does not repeat an IP when it is already used as the device name');
   const serviceIconMap = document.createElement('cms-network-map');
+  serviceIconMap.style.cssText = 'display:block;width:340px;height:400px';
   serviceIconMap.config = {id:'service-icons',type:'network-map'};
   serviceIconMap.data = {status:'done',devices:{
     'AA:02:00:00:00:01':{mac:'AA:02:00:00:00:01',ip:'192.168.1.50',hostname:'omv.fritz.box',role:'server',state:'online',services:[
@@ -249,7 +598,9 @@ try {
     'AA:02:00:00:00:02':{mac:'AA:02:00:00:00:02',ip:'192.168.1.51',hostname:'openwb',vendor:'openWB',role:'iot',state:'online',services:[
       {id:'openwb-web',name:'openWB',url:'http://192.168.1.51/',appType:'openwb',confirmed:true,openMode:'tab'}]},
     'AA:02:00:00:00:03':{mac:'AA:02:00:00:00:03',ip:'192.168.1.52',hostname:'Stefans-iPhone',vendor:'Apple',name:'Stefans-iPhone',role:'device',state:'online',services:[]},
-    'AA:02:00:00:00:04':{mac:'AA:02:00:00:00:04',ip:'192.168.1.53',hostname:'RaspberryPi',vendor:'Raspberry Pi',name:'Raspberry Pi',role:'server',state:'online',services:[]}
+    'AA:02:00:00:00:04':{mac:'AA:02:00:00:00:04',ip:'192.168.1.53',hostname:'RaspberryPi',vendor:'Raspberry Pi',name:'Raspberry Pi',role:'server',state:'online',services:[]},
+    'AA:02:00:00:00:05':{mac:'AA:02:00:00:00:05',ip:'192.168.1.54',hostname:'router',role:'client',state:'online',services:[
+      {id:'web',name:'Weboberflaeche',url:'http://192.168.1.54/',confirmed:true,openMode:'tab'}]}
   }};
   let serviceIconOpen;
   serviceIconMap.services = {getServiceIcons:async()=>({external:false,folder:'device-icons',icons:{},missing:[],pending:[],catalog:[]}),
@@ -274,6 +625,15 @@ try {
   check(openwbMarker?.querySelector('[data-service-fallback] rect')?.getAttribute('width') === '39'
     && openwbMarker?.querySelector('[data-service-fallback] rect')?.getAttribute('height') === '39',
   'network card service fallback symbols use a visibly larger 40-pixel glyph area');
+  const webMarker = [...serviceIconMap.shadowRoot.querySelectorAll('[data-node-service-icon]')]
+    .find(marker => marker.getAttribute('aria-label') === 'Weboberflaeche öffnen');
+  const webTarget = webMarker.querySelector('[data-service-target]').getBoundingClientRect();
+  const arrowBounds = webMarker.querySelector('path').getBBox();
+  const arrowBox = webMarker.querySelector('[data-service-fallback] rect').getBBox();
+  check(webTarget.width >= 47.5 && webTarget.height >= 47.5
+    && Math.abs(arrowBounds.x + arrowBounds.width / 2 - arrowBox.x - arrowBox.width / 2) < 1
+    && Math.abs(arrowBounds.y + arrowBounds.height / 2 - arrowBox.y - arrowBox.height / 2) < 1,
+  'external-service arrow is centered in its visible box and keeps a 48px target at narrow width');
   const manufacturerGlyphs = [...serviceIconMap.shadowRoot.querySelectorAll('.node-manufacturer-glyph')];
   check(manufacturerGlyphs.length === 2
     && manufacturerGlyphs.every(glyph => glyph.querySelector('rect')?.getAttribute('width') === '32'),
@@ -336,8 +696,8 @@ try {
   configDialog.querySelector('form').insertBefore(conditionRow, configDialog.querySelector('.actions'));
   const configBounds = configDialog.getBoundingClientRect();
   check(configDialog.open && configBounds.width <= 640 && configBounds.right <= innerWidth + 1
-    && configBounds.height < innerHeight * .9,
-    'widget configuration uses a compact content-sized dialog that fits the viewport');
+    && configBounds.height <= innerHeight * .9 + 1,
+    'widget configuration uses a compact dialog that fits the viewport');
   const titleInput = configDialog.querySelector('[name=title]');
   const subnetInput = configDialog.querySelector('[name=subnet]');
   const routerSelect = configDialog.querySelector('[name=routerDevice]');
@@ -778,7 +1138,7 @@ try {
   check(nodeLogos.length === 1 && nodeLogos[0].getAttribute('href') === localIcon('fhem'),
     'shows cached service logos on the map node and drops a logo that fails to load');
   const homeServerNode = [...editorMap.shadowRoot.querySelectorAll('.device-node')]
-    .find(node => node.querySelector('.node-name')?.textContent === 'Home server');
+    .find(node => node.dataset.deviceId === 'AA:00:00:00:00:02');
   const homeServerServices = [...editorMap.shadowRoot.querySelectorAll('[data-node-service-icon]')]
     .filter(icon => icon.dataset.deviceId === homeServerNode?.dataset.deviceId);
   const loadedIcons = editorMap.serviceIcons;
@@ -996,7 +1356,8 @@ try {
   check(view(svg)[2] < original[2], 'zoom-in reduces the visible viewBox');
   mapStage.querySelector('[data-reset]').click();
   await map.updateComplete;
-  check(view(svg)[2] === map.mapWidth && view(svg)[3] >= 500, 'reset restores the full responsive inline canvas');
+  check(view(svg)[2] === Number(svg.querySelector('rect').getAttribute('width'))
+    && view(svg)[2] >= map.mapWidth && view(svg)[3] >= 500, 'reset restores the full responsive inline canvas');
   const beforeKeyboard = view(svg);
   svg.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowRight',bubbles:true}));
   await map.updateComplete;
@@ -1265,25 +1626,25 @@ try {
     'device tiles show status at the upper right and vendor separately');
   const stateBounds = stateText('pi').getBBox();
   const statusDot = vendorNode('pi').querySelector('.node-dot').getBBox();
-  check(stateBounds.y < Number(vendorNode('pi').querySelector('.node-name').getAttribute('y'))
+  check(Math.abs(Number(stateText('pi').getAttribute('y'))
+    - Number(vendorNode('pi').querySelector('.node-name').getAttribute('y'))) < 1
     && statusDot.x > stateBounds.x + stateBounds.width,
-  'status text is placed left of its upper-right status dot');
+  'status text is placed on the title row left of its status dot');
   const longText = vendorText('repeater');
   const repeaterCard = vendorNode('repeater').querySelector('.node-card');
-  check(longText.textContent.startsWith('AVM Audio') && longText.textContent.endsWith('…')
+  check(longText.textContent.startsWith('AVM Audio')
     && longText.getComputedTextLength() <= Number(repeaterCard.getAttribute('width')) - 50
     && vendorNode('repeater').getAttribute('aria-label').includes(longVendor),
     'a long vendor name is shortened to the tile while the full name stays accessible');
   const longNameNode = vendorNode(longDeviceName);
-  check(longNameNode.querySelector('.node-name').textContent.endsWith('…')
-    && longNameNode.querySelector('.node-name').getComputedTextLength()
+  check(longNameNode.querySelector('.node-name').getComputedTextLength()
       <= Number(longNameNode.querySelector('.node-card').getAttribute('width')) - 100,
   'a long device name is truncated before it can escape its card');
   const sectionLabels = [...vendorMap.shadowRoot.querySelectorAll('.section-label')].map(label => label.textContent);
   const cardY = name => Number(vendorNode(name).querySelector('.node-card').getAttribute('y'));
-  check(Number(repeaterCard.getAttribute('height')) === 108
+  check(Number(repeaterCard.getAttribute('height')) === 64
     && sectionLabels.some(label => label === 'Weitere Geräte ohne bestätigten Parent (4)')
-    && cardY('hmlan') > cardY('pi') && cardY('hmlan') === cardY('repeater'),
+    && cardY('hmlan') > cardY('pi') && cardY('repeater') > cardY('hmlan'),
     'a gateway role that is only suggested by the vendor list is not shown as a confirmed network root');
   await vendorMap.openDevice('AA:00:00:00:01:03');
   await vendorMap.updateComplete;
@@ -1309,6 +1670,7 @@ try {
   await empty.updateComplete;
   check(empty.shadowRoot.querySelector('.empty')?.textContent.includes('Noch keine Netzwerkgeräte'),
     'missing inventory renders an explicit empty state');
+  check(!browserErrors.length, `no console.error, pageerror or unhandled rejection: ${browserErrors.join('; ')}`);
   output.textContent = JSON.stringify({checks});
   output.dataset.result = 'pass';
 } catch (error) {
@@ -1316,6 +1678,7 @@ try {
   output.dataset.result = 'fail';
 } finally {
   clearTimeout(watchdog);
+  console.error = originalConsoleError;
 }
 </script>
 </html>

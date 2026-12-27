@@ -261,7 +261,7 @@ Die öffentliche Demo zeigt auf einer gemeinsamen Seite Netzwerkkarte und System
 
 <nowiki><img src="https://raw.githubusercontent.com/wiki/stapetz/fhem-cms/images/handbuch/netzwerk-system.png" alt="Netzwerkkarte und Systemstatus" /></nowiki>
 
-Die Netzwerkkarte verwendet bestätigte Mesh-/ARP-Eltern für orthogonale Verbindungen. Knoten und Dienstlinks sind für Touchbedienung ausreichend groß; Apple-Geräte, Raspberry Pi und openWB erhalten lokale Gerätesymbole. Ports allein gelten nicht als Beweis für eine konkrete Webanwendung.
+Die Netzwerkkarte verwendet bestätigte Mesh-/ARP-Eltern und FRITZ!Box-Mesh-Uplinks für orthogonale Verbindungen. Die Hauptbox kann manuell festgelegt werden; mehrdeutige Verbindungen bleiben offen. Knoten und Dienstlinks sind für Touchbedienung ausreichend groß; Apple-Geräte, Raspberry Pi und openWB erhalten lokale Gerätesymbole. Ports allein gelten nicht als Beweis für eine konkrete Webanwendung.
 
 == FHEM- und Systemstatus ==
 
