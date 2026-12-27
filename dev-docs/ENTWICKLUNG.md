@@ -47,11 +47,14 @@ Die Bestandsaufnahme und Gruppierung der Widget-Konfigurationsdialoge steht in
 
 ## Sensorkarten: Speichervertrag
 
-Sensor-, Kontakt-, Batterie-, Gerätestatus- und Raumklimakarten speichern als
-`smart-card` keine Verlaufsfelder des Werte-Widgets. Der Browsertest
-`176_sensor_save_contract.html` prüft die gespeicherten Varianten und die
-Verlaufseinstellungen des Werte-Widgets; der zugehörige Test übergibt die
-erzeugten Konfigurationen zusätzlich an die Perl-Validierung.
+Raumklimakarten können optional das Temperatur-Reading als Sparkline zeigen.
+Vorhandene Karten ohne `showSparkline` bleiben unverändert; die Auswahl und der
+Zeitraum werden als `showSparkline` und `range` gespeichert. Der Verlauf nutzt
+die bestehende Historienabfrage und benötigt ein geloggtes Reading.
+Sensor-, Kontakt-, Batterie- und Gerätestatuskarten bieten keinen Verlauf.
+Der Browsertest `176_sensor_save_contract.html` prüft Anzeige, Vorschau,
+Speichern und Deaktivieren; der zugehörige Test übergibt die erzeugten
+Konfigurationen zusätzlich an die Perl-Validierung.
 
 ## Solar: Messbilanz ohne Warnung und Animationssperre (27.12.2026, Refs #412)
 

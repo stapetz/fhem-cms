@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-27",
+  "version": "1.57.4-dev",
+  "title": "Temperaturverlauf in der Raumklima-Karte",
+  "changes": [
+    "Die Raumklima-Karte kann den Verlauf des Temperatur-Readings als Sparkline anzeigen.",
+    "Verlauf und Zeitraum lassen sich speichern; bestehende Karten bleiben unveraendert."
+  ]
+}

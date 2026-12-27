@@ -12,6 +12,11 @@ const originalConsoleError = console.error;
 console.error = (...args) => { errors.push(args.map(String).join(' ')); originalConsoleError(...args); };
 const devices = [{name:'Demo', readings:{temperature:'21', humidity:'48', contact:'closed', battery:'ok', state:'on'}}];
 const widgets = [];
+const historyCalls = [];
+const history = async (...args) => {
+  historyCalls.push(args);
+  return {points:[[1000,19],[2000,20],[3000,21]]};
+};
 let checks = 0;
 const check = (condition, message) => {
   if (!condition) throw new Error(message);
@@ -27,15 +32,84 @@ try {
     card.config = {id:variant, type:'smart-card', variant, device:'Demo', reading,
       grid:{col:1, row:2, w:4, h:3}, ...(variant === 'sensor' ? {unit:'°C'} : {}),
       ...(variant === 'climate' ? {humidityReading:'humidity'} : {})};
-    card.services = {listAllDevices:async () => devices, iconUrl:() => '',
+    card.services = {listAllDevices:async () => devices, iconUrl:() => '', history,
       saveWidget:async widget => { saved = structuredClone(widget); }};
     document.body.append(card);
     await card.openConfig();
+    const form = card.shadowRoot.querySelector('[data-form]');
+    const settings = card.shadowRoot.querySelector('[data-history-settings]');
+    check(settings.hidden === (variant !== 'climate'), `${variant}: only climate offers history`);
+    if (variant === 'climate') {
+      check(!form.elements.showSparkline.checked, 'existing climate defaults to history disabled');
+      check(card.shadowRoot.querySelector('[data-sparkline-slot]').hidden, 'existing climate renders without history');
+      form.elements.showSparkline.checked = true;
+      form.elements.range.value = '7d';
+      form.elements.showSparkline.dispatchEvent(new Event('change', {bubbles:true}));
+      form.elements.range.dispatchEvent(new Event('change', {bubbles:true}));
+      await new Promise(resolve => setTimeout(resolve, 100));
+      const preview = card.shadowRoot.querySelector('[data-sensor-preview-card]');
+      const previewLine = preview.shadowRoot.querySelector('cms-sparkline');
+      await previewLine?.updateComplete;
+      check(previewLine?.range === '7d' && previewLine.shadowRoot.querySelector('polyline'),
+        'preview displays the selected temperature history');
+    }
     await card.onSave();
     check(saved?.type === 'smart-card' && saved.variant === variant, `${variant}: saves the card`);
-    check(!Object.hasOwn(saved, 'range') && !Object.hasOwn(saved, 'showSparkline'),
-      `${variant}: excludes value-widget-only fields`);
-    if (variant === 'climate') check(saved.humidityReading === 'humidity', 'climate retains humidity');
+    if (variant === 'climate') {
+      check(saved.humidityReading === 'humidity' && saved.showSparkline === true && saved.range === '7d',
+        'climate retains humidity and selected history settings');
+      card.config = saved;
+      card.style.cssText = 'display:block;width:240px;height:140px';
+      await new Promise(resolve => setTimeout(resolve, 100));
+      const slot = card.shadowRoot.querySelector('[data-sparkline-slot]');
+      const line = slot.querySelector('cms-sparkline');
+      await line?.updateComplete;
+      check(!slot.hidden && line?.shadowRoot.querySelector('polyline')
+        && historyCalls.some(args => args.join('|') === 'Demo|temperature|7d|auto|auto'),
+      'saved climate requests and renders the selected temperature history');
+      const tile = card.shadowRoot.querySelector('[data-tile]');
+      const humidity = card.shadowRoot.querySelector('[data-climate-humidity]');
+      check(tile.scrollHeight <= tile.clientHeight + 1
+        && humidity.getBoundingClientRect().bottom <= slot.getBoundingClientRect().top + 1,
+      'climate values and history fit the compact card without overlap');
+      card.style.width = '180px';
+      await new Promise(resolve => setTimeout(resolve, 50));
+      check(tile.scrollHeight <= tile.clientHeight + 1
+        && humidity.getBoundingClientRect().bottom <= slot.getBoundingClientRect().top + 1,
+      'climate values and history fit a narrow card');
+      card.config = {...saved, range:'30d'};
+      await new Promise(resolve => setTimeout(resolve, 100));
+      check(historyCalls.some(args => args.join('|') === 'Demo|temperature|30d|auto|auto'),
+        'changing the selected period reloads temperature history');
+      card.config = saved;
+      await card.openConfig();
+      check(form.elements.showSparkline.checked && form.elements.range.value === '7d',
+        'history settings survive reopening');
+      form.elements.showSparkline.checked = false;
+      await card.onSave();
+      check(saved.showSparkline === false && saved.range === '7d', 'history can be disabled without losing range');
+      card.config = saved;
+      check(slot.hidden && !slot.querySelector('cms-sparkline'), 'disabled history is removed');
+      const callsBefore = historyCalls.length;
+      card.data = devices;
+      await new Promise(resolve => setTimeout(resolve, 50));
+      check(historyCalls.length === callsBefore, 'disabled climate does not request history on updates');
+      widgets.push({...saved, id:'climate-active', showSparkline:true});
+      card.services = {...card.services, history:async () => ({points:[]})};
+      card.config = {...saved, showSparkline:true};
+      await new Promise(resolve => setTimeout(resolve, 100));
+      const emptyLine = slot.querySelector('cms-sparkline');
+      await emptyLine.updateComplete;
+      check(emptyLine.shadowRoot.textContent.includes('Keine Daten'), 'empty climate history is explained');
+      card.services = {...card.services, history:async () => { throw new Error('test history failure'); }};
+      card.config = {...saved, showSparkline:true};
+      await new Promise(resolve => setTimeout(resolve, 100));
+      await emptyLine.updateComplete;
+      check(emptyLine.shadowRoot.textContent.includes('Historie nicht verfügbar'), 'history failures remain visible');
+    } else {
+      check(!Object.hasOwn(saved, 'range') && !Object.hasOwn(saved, 'showSparkline'),
+        `${variant}: excludes unsupported history fields`);
+    }
     widgets.push(saved);
     card.remove();
   }

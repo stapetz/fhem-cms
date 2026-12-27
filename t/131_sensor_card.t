@@ -176,6 +176,25 @@ $climate->{pages}[0]{widgets}[0]{variant} = 'climate';
 delete $climate->{pages}[0]{widgets}[0]{showStatusText};
 $climate->{pages}[0]{widgets}[0]{humidityReading} = 'humidity';
 is(FHEMCMS_ValidateConfig($climate, 5), undef, 'accepts climate card');
+for my $schema (5, 6, 7) {
+    my $copy = $json->decode($json->encode($climate));
+    $copy->{schemaVersion} = $schema;
+    $copy->{pages}[0]{widgets}[0]{showSparkline} = JSON::PP::true;
+    $copy->{pages}[0]{widgets}[0]{range} = '7d';
+    is(FHEMCMS_ValidateConfig($copy, $schema), undef, "schema $schema accepts climate history");
+    $copy->{pages}[0]{widgets}[0]{showSparkline} = 'yes';
+    like(FHEMCMS_ValidateConfig($copy, $schema), qr/showSparkline/, "schema $schema rejects invalid history flag");
+    $copy->{pages}[0]{widgets}[0]{showSparkline} = JSON::PP::false;
+    $copy->{pages}[0]{widgets}[0]{range} = 'unknown';
+    like(FHEMCMS_ValidateConfig($copy, $schema), qr/range/, "schema $schema rejects invalid history range");
+}
+for my $variant (qw(sensor contact battery device-status cover)) {
+    my $copy = $json->decode($json->encode($variant eq 'cover' ? $cover : $config));
+    $copy->{pages}[0]{widgets}[0]{variant} = $variant;
+    $copy->{pages}[0]{widgets}[0]{showSparkline} = JSON::PP::true;
+    like(FHEMCMS_ValidateConfig($copy, 5), qr/Unbekanntes Feld 'showSparkline'/,
+        "$variant rejects unsupported history settings");
+}
 $climate->{pages}[0]{widgets}[0]{humidityReading} = 'temperature';
 ok(defined(FHEMCMS_ValidateConfig($climate, 5)), 'rejects duplicate climate readings');
 $climate->{pages}[0]{widgets}[0]{humidityReading} = "bad\nreading";
