@@ -17,6 +17,12 @@ Auswahlstart
   ungueltige Auswahl und fehlgeschlagene LR-Befehle starten keinen
   Ersatzstream.
 
+2026-12-27 - 1.57.4-dev: SAT-Senderfilter oberhalb der Suche
+- Typ-, Qualitaets- und FTA-Filter stehen in der geoeffneten
+  SAT-IP-Senderauswahl ueber dem Suchfeld und den Treffern.
+- Bei geschlossener Senderliste sind die Filter ausgeblendet; Umschalt+Tab vom
+  Suchfeld erreicht sie ohne die Liste zu schliessen.
+
 2026-12-27 - 1.57.4-dev: Neue Navigationsseiten sichtbar konfigurieren
 - Nach Neue Seite erstellen springt der Navigationsdialog direkt zum
   Seitentitelfeld der neuen Seite statt zum Dialoganfang.
