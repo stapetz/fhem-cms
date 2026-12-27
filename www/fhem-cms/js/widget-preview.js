@@ -9,8 +9,8 @@ const yieldReadings = Object.fromEntries(
 export const WIDGET_PREVIEWS = {
   thermostat: ['Zeigt Ist- und Solltemperatur, Betriebsart, Feuchtigkeit, Batterie und Ventile. Sensoren und Set-Befehle können getrennten Geräten zugeordnet werden.',
     {device:'Vorschau',readings:{actual:'temperature',target:'desiredTemperature',valve:'pct'}}],
-  'fhem-value': ['Zeigt ein ausgewähltes Reading mit optionaler Einheit, Titel und Symbol. Der Wert wird bei verfügbaren Live-Daten aktualisiert.',
-    {device:'Vorschau',reading:'temperature',unit:'°C'}],
+  'fhem-value': ['Zeigt ein ausgewähltes Reading mit optionaler Einheit, Titel, Symbol und optionalem Verlauf. Der Verlauf nutzt geloggte historische Werte.',
+    {device:'Vorschau',reading:'temperature',unit:'°C',showSparkline:true,range:'24h'}],
   'smart-card': ['Zeigt einen Sensorwert mit optionalem Symbol, Einheit und Quelle. Die Karte liest Daten und führt keine Gerätebefehle aus.',
     {variant:'sensor',device:'Vorschau',reading:'temperature',unit:'°C',icon:'demo'}],
   'contact-card': ['Zeigt den zugeordneten Zustand eines Fenster- oder Türkontakts. Nicht eindeutig zugeordnete Werte bleiben unbekannt.',

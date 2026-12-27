@@ -707,6 +707,15 @@ FHEMCMS_Define($pHash, "$pName FHEMCMS");
         grid => {col => 1, row => 1, w => 3, h => 1}}]}]};
     is(FHEMCMS_ValidateConfig($vcfg), undef, 'fhem-value accepts unit and icon');
     my $w = $vcfg->{pages}[0]{widgets}[0];
+    $w->{showSparkline} = JSON::PP::true;
+    $w->{range} = '24h';
+    is(FHEMCMS_ValidateConfig($vcfg), undef, 'fhem-value accepts a sparkline and history range');
+    $w->{showSparkline} = 'yes';
+    isnt(FHEMCMS_ValidateConfig($vcfg), undef, 'fhem-value rejects an invalid sparkline flag');
+    $w->{showSparkline} = JSON::PP::false;
+    $w->{range} = 'invalid';
+    isnt(FHEMCMS_ValidateConfig($vcfg), undef, 'fhem-value rejects an invalid history range');
+    delete @$w{qw(showSparkline range)};
     delete @$w{qw(unit icon)};
     is(FHEMCMS_ValidateConfig($vcfg), undef, 'unit and icon are optional');
     for my $case (['unit', '', 'empty unit'], ['unit', 'x' x 17, 'long unit'], ['unit', "a\nb", 'unit with control char'],
