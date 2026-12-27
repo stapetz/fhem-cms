@@ -37,6 +37,12 @@ test('floorplan, graphs, thermostat and installation guidance are complete', () 
     ['Haus', 'Gartenhaus', 'Garage']);
   assert.ok(graphPage.widgets.some(widget => widget.type === 'fhem-chart'));
   assert.ok(graphPage.widgets.some(widget => widget.type === 'fhem-gauge'));
+  const sparkline = graphPage.widgets.find(widget => widget.id === 'value-history');
+  assert.equal(sparkline.type, 'fhem-value');
+  assert.equal(sparkline.showSparkline, true);
+  assert.equal(sparkline.range, '24h');
+  assert.ok(devices.Results.find(device => device.Name === sparkline.device)?.Readings[sparkline.reading]);
+  assert.ok(sparkline.rect.y + sparkline.rect.h <= graphPage.canvas.height);
 
   const types = config.pages.flatMap(page => page.widgets.map(widget => widget.type));
   assert.ok(types.includes('thermostat'));

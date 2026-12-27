@@ -6,6 +6,14 @@ Die bekannten, nach Abhängigkeiten geordneten Umsetzungsstories stehen in der [
 Die Bestandsaufnahme und Gruppierung der Widget-Konfigurationsdialoge steht in
 [WIDGET_DIALOGS.md](./WIDGET_DIALOGS.md) (Refs #165).
 
+## Demo: Wertverlauf (27.12.2026, Refs #392)
+
+Die Diagrammseite enthält eine Wertkachel mit aktiviertem 24-Stunden-Verlauf
+für die simulierte Wohnzimmertemperatur. Die Demo verwendet ihre bestehenden
+synthetischen Verlaufsdaten und vergrößert dafür nur die eigene Seitenfläche.
+Bereits lokal gespeicherte Demoentwürfe bleiben erhalten; die neue
+Standardkonfiguration erscheint nach dem vorhandenen Demo-Reset.
+
 ## Solar: Messbilanz ohne Warnung und Animationssperre (27.12.2026, Refs #412)
 
 Nach ausdrücklicher Klärung entfällt der Hinweis „Energiebilanz weicht ab“
