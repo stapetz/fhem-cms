@@ -260,6 +260,27 @@ test('SAT>IP playback accepts only valid indexed channel lists', async t => {
   await assert.rejects(client.satScanAction('channels', 'sat1'), /Senderliste/);
 });
 
+test('SAT-IP channel classification validates real booleans and type-specific quality', async t => {
+  const client = new FhemClient('CMS', new URL('http://localhost:8083/fhem'));
+  let channels = [
+    {id:'0',name:'HD',kind:'tv',type:'tv',quality:'hd',encrypted:false},
+    {id:'1',name:'Pay UHD',kind:'tv',type:'tv',quality:'uhd',encrypted:true},
+    {id:'2',name:'Radio',kind:'radio',type:'radio',quality:'audio',encrypted:false},
+    {id:'3',name:'Data',kind:'data',type:'data',encrypted:false},
+    {id:'4',name:'Legacy',kind:'tv'},
+  ];
+  t.mock.method(globalThis, 'fetch', async () => new Response(JSON.stringify({status:'done',channels})));
+  assert.equal((await client.satScanAction('channels', 'sat1')).channels.length, 5);
+  for (const invalid of [
+    {kind:'tv',quality:'audio'}, {kind:'tv',quality:'4k'}, {kind:'radio',quality:'hd'},
+    {kind:'data',quality:'hd'}, {kind:'tv',encrypted:1}, {kind:'tv',encrypted:'false'},
+    {kind:'tv',type:'radio'},
+  ]) {
+    channels = [{id:'0',name:'Bad',...invalid}];
+    await assert.rejects(client.satScanAction('channels', 'sat1'), /Senderliste/);
+  }
+});
+
 test('FHEMWEB routes SAT>IP POSTs to extensions instead of consuming XHR commands', async t => {
   const operations = [];
   t.mock.method(globalThis, 'fetch', async (input, options) => {

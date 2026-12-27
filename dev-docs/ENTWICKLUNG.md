@@ -6,6 +6,52 @@ Die bekannten, nach Abhängigkeiten geordneten Umsetzungsstories stehen in der [
 Die Bestandsaufnahme und Gruppierung der Widget-Konfigurationsdialoge steht in
 [WIDGET_DIALOGS.md](./WIDGET_DIALOGS.md) (Refs #165).
 
+## SDT-Klassifizierung und Senderfilter (26.12.2026, Refs #409)
+
+SDT `0x42` auf PID 17 wertet `free_CA_mode` aus Bit 12 des Statusfeldes
+als echtes JSON-Boolean `encrypted` aus. PMT-CA-Deskriptoren verhindern
+zusätzlich eine falsche FTA-Kennzeichnung. Die Klassifizierung stammt
+ausschließlich aus dem Service-Descriptor `0x48`, nicht aus Sendernamen:
+`0x01/0x16` TV/SD, `0x19` TV/HD, `0x1f` TV/UHD, `0x02/0x0a`
+Radio/Audio und `0x0c` Daten. Andere Service-Typen werden verworfen,
+auch der bisher als TV akzeptierte Typ `0x11` gemäß diesem Auftrag.
+Ungültige oder nach DVB-Dekodierung und Trimmen leere Namen werden verworfen.
+Die gemeinsame DVB-Textdekodierung unterstützt die bereits für EPG vorhandenen
+Zeichensätze; unbekannte Kodierungen werden nicht geraten.
+
+**Bewusste Bestandsänderung:** Verschlüsselte Sender bleiben in neuen Listen
+erhalten und werden nicht mehr vom Parser ausgeschlossen. Ihre tatsächlichen
+vorhandenen PIDs werden gespeichert, fehlende Video-/Audio-PIDs nicht erfunden.
+Wiedergabe und Tonspurproben sind im Widget und autorisierten Backend gesperrt,
+bevor eine Receiververbindung geöffnet wird. Hinweis:
+„Dieser Sender ist verschlüsselt (Pay-TV) und kann vom EyeTV Netstream 4Sat
+nicht entschlüsselt werden.“ Datendienste sind ebenfalls nicht abspielbar.
+`satipIncludeData` ist nach ausdrücklicher Klärung eine gespeicherte
+Widgetoption (JSON-Boolean, Standard false), **kein** FHEM-Attribut.
+Die Option wird an HTTP- und RTSP-Scanner sowie gemeinsame Receiverprofile
+mit und ohne Senderliste weitergereicht. Änderung vor Suchlauf zuerst speichern.
+
+Der Export `eyetv_channels.json` ergänzt `service_id`, `type`, `quality`
+(SD/HD/UHD bzw. Audio) und das Boolean `encrypted`. Interne bestehende
+Felder bleiben erhalten. Datendienste haben keine Qualitätsangabe.
+Die direkte Receiver-URL enthält PID 0, 17, PMT und vorhandene Video-/Audio-PIDs;
+PID 18 ist nur im tatsächlichen CMS-Wiedergabepfad für EPG erforderlich.
+Alte unveränderliche Listen werden nicht verändert: Fehlende Qualität und
+Verschlüsselung bleiben unbekannt (im Export null statt erfundener Werte).
+Für neue Klassifizierung ist ein neuer ausdrücklich gestarteter Suchlauf nötig.
+
+Die Kopfzeile des SAT>IP-Widgets bietet kombinierbare Filter Alle/TV/Radio,
+Alle/HD & UHD und Nur freie Sender (FTA). Satellitenfilter und Teilstringsuche
+bleiben kombinierbar. Filter ändern keine aktuelle Senderauswahl und starten
+keine Wiedergabe. FTA zeigt nur ausdrücklich `encrypted:false`; Altlisten mit
+unbekanntem Status werden nicht als bestätigt frei dargestellt.
+HD/UHD erhalten kleine Textbadges, Pay-TV ein zugängliches Schloss und
+dezente graue Schrift. Radio wird unabhängig vom eingestellten Listenfilter
+am ausgewählten Sender erkannt und an ein echtes `<audio>`-Element im
+kompakten Radiofeld angehängt, nicht an einen leeren Videoplayer.
+Bestehende LR-Widgets bleiben unverändert; deren TV-/Radio-Metadaten fehlen weiterhin.
+Echte EyeTV-/Safari-/iPad-Abnahme bleibt nach Update offen.
+
 ## DiSEqC, NIT und Satellitenexport (26.12.2026, Refs #407)
 
 **Korrektur #408:** Einstellungen gehören in die Widgetoberfläche, nicht in
@@ -279,7 +325,7 @@ des Sendersuchlaufs. Der Dialog unterscheidet nun direkt zwischen FHEM-Device
 und SAT>IP-Gerät; Netzwerksuche und manuelle Adresse stehen nur bei SAT>IP bereit.
 Enigma2-Auswahl und -Speicherung bleiben bestehen.
 Ein weiterer isolierter Baustein setzt MPEG-TS-Sektionen zusammen und prüft
-PAT, PMT, SDT und NIT einschließlich CRC. Er verwirft verschlüsselte Sender und
+PAT, PMT, SDT und NIT einschließlich CRC. Zum damaligen Stand verwirft er verschlüsselte Sender (durch #409 ersetzt) und
 bestätigt eine Satellitenposition nur anhand passender Transport- und
 Netzwerkkennungen. Nicht ausdrücklich als UTF-8 gekennzeichnete Nicht-ASCII-
 Sendernamen werden noch nicht übernommen. Der Baustein ist mit synthetischen
@@ -331,7 +377,7 @@ mit TEARDOWN. Wartende BlockingCalls benötigen keine Tunerfreigabe. Der Endpunk
 Das Netzwerkziel stammt ausschließlich aus der gespeicherten Widgetquelle.
 Nach dem Speichern des Receivers kann im erneut geöffneten Dialog ein
 DVB-S/S2-Suchlauf für Astra und/oder Hotbird gestartet und abgebrochen werden.
-Der Dialog zeigt Fortschritt, Fehler und Anzahl der gefundenen FTA-Sender; zum
+Der Dialog zeigt Fortschritt, Fehler und Anzahl der gefundenen Sender (ab #409 auch Pay-TV); zum
 Übernehmen der Ergebnisreferenz ist anschließend Speichern erforderlich.
 
 Abweichend vom ursprünglichen öffentlichen Dateipfad legt der aktuelle

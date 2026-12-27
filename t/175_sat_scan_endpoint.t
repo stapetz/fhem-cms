@@ -11,7 +11,8 @@ my $root = tempdir(CLEANUP => 1);
 my $dir = "$root/cms";
 mkdir($dir) or die $!;
 my $widget = {id => 'sat1', type => 'sat-receiver', sourceType => 'satip',
-    satipHost => '192.168.1.2', satipCap => 'DVBS2-4', satipSources => 'auto'};
+    satipHost => '192.168.1.2', satipCap => 'DVBS2-4', satipSources => 'auto',
+    satipIncludeData => JSON::PP::true};
 my $state = {live => {pages => [{widgets => [$widget]}]}, draft => undef};
 my @workers;
 my $allowSet = 1;
@@ -73,7 +74,8 @@ ok(!FHEMCMS_ValidName('@sat-receivers'), 'shared catalog cannot be mistaken for 
     is($response->{status}, 'running', 'starts scan for saved widget');
     my $job = $response->{job};
     is(scalar(@workers), 1, 'starts exactly one worker');
-    my $channel = {name => 'Test', serviceId => 42, kind => 'tv', pmt => 100, vpid => 101, apid => 102};
+    my $channel = {name => 'Test', serviceId => 42, kind => 'tv', type => 'tv',
+        quality => 'hd', encrypted => JSON::PP::false, pmt => 100, vpid => 101, apid => 102};
     finish_worker(undef, [$channel]);
     $response = request('GET', op => 'status', job => $job);
     is_deeply([@{$response}{qw(status completed total tvCount)}], ['running', 1, 4, 1],
@@ -105,13 +107,36 @@ ok(!FHEMCMS_ValidName('@sat-receivers'), 'shared catalog cannot be mistaken for 
     like($response->{error}, qr/Keine Senderliste/, 'unpublished list is unavailable for playback');
     $widget->{satipScan} = $ref;
     $response = request('GET', op => 'channels');
-    is_deeply($response->{channels}, [{id => '0', name => 'Test', kind => 'tv', src => 1, satellite => '19.2E'}],
+    is_deeply($response->{channels}, [{id => '0', name => 'Test', kind => 'tv', type => 'tv',
+        quality => 'hd', encrypted => JSON::PP::false, src => 1, satellite => '19.2E'}],
         'published channel list exposes only safe selection fields');
     $response = request('GET', op => 'export');
     is($response->{channels}[0]{satellite}, '19.2E', 'download export includes satellite');
     like($response->{channels}[0]{stream_url}, qr/\?src=1&/, 'export stream URL retains correct source');
+    is($response->{channels}[0]{service_id}, 42, 'export has requested service_id alias');
+    is($response->{channels}[0]{quality}, 'hd', 'export retains SDT quality');
+    ok(JSON::PP::is_bool($response->{channels}[0]{encrypted}) && !$response->{channels}[0]{encrypted},
+        'export keeps real JSON false, not numeric zero');
+    like($response->{channels}[0]{stream_url}, qr/pids=0,17,100,101,102\z/, 'export URL has requested PMT/video/audio PIDs without EPG');
+    {
+        my $data = {%{$saved->{channels}[0]}, kind => 'data', type => 'data', encrypted => JSON::PP::false};
+        delete(@{$data}{qw(apid vpid quality)});
+        my $radio = {%{$saved->{channels}[0]}, kind => 'radio', type => 'radio', quality => 'audio'};
+        delete($radio->{vpid});
+        my $pay = {%{$saved->{channels}[0]}, encrypted => JSON::PP::true, quality => 'uhd'};
+        local *main::FHEMCMS_SatLiveChannels = sub { return ($widget, [$pay, $radio, $data], undef, $dir); };
+        $response = request('GET', op => 'export');
+        is_deeply([map { $_->{type} } @{$response->{channels}}], ['tv', 'radio', 'data'],
+            'JSON export retains all selected service categories');
+        ok($response->{channels}[0]{encrypted} && $response->{channels}[0]{quality} eq 'uhd',
+            'Pay-TV/UHD classification retained in downloadable JSON');
+        is($response->{channels}[1]{quality}, 'audio', 'radio export has audio quality');
+        like($response->{channels}[2]{stream_url}, qr/pids=0,17,100\z/, 'data export has no invented media PIDs');
+        ok(!exists($response->{channels}[2]{quality}), 'data export omits inapplicable quality');
+    }
     $response = request('GET', op => 'profiles');
     is($response->{items}[0]{sources}, 'auto', 'shared profile retains widget source selection');
+    ok($response->{items}[0]{includeData}, 'shared receiver profile retains data-service scan option');
     is($response->{items}[0]{scanRef}, $ref, 'scan offers its immutable version to other widgets');
     like(FHEMCMS_SatCatalogSave($dir, $widget->{satipHost}, $ref, {%{$saved}, sources => '1'}),
         qr/anderen Daten/, 'existing shared revision cannot be overwritten');
@@ -156,6 +181,7 @@ ok(!FHEMCMS_ValidName('@sat-receivers'), 'shared catalog cannot be mistaken for 
     ok($settings, 'catalog explicitly labels settings-only profile');
     $response = request('POST', op => 'adopt', scanRef => $settings->{scanRef}, fwcsrf => 'secret');
     is($response->{result}{settingsOnly}, 1, 'settings-only adoption keeps existing senderlist');
+    ok($response->{result}{includeData}, 'settings-only adoption also transfers data-service option');
     ok(!-e "$dir/sat-channels-sat1-$settings->{scanRef}.json", 'settings adoption creates no empty senderlist');
     $response = request('POST', op => 'share', fwcsrf => 'secret');
     is($response->{status}, 'done', 'existing senderlist can be explicitly shared again');
@@ -184,7 +210,8 @@ ok(!FHEMCMS_ValidName('@sat-receivers'), 'shared catalog cannot be mistaken for 
     is($response->{status}, 'done', 'persists last played sender centrally');
     $response = request('GET', op => 'channels');
     is($response->{lastChannel}, '0', 'new browser receives remembered sender');
-    is_deeply($response->{channels}, [{id => '0', name => 'Test', kind => 'tv', src => 1, satellite => '19.2E'}],
+    is_deeply($response->{channels}, [{id => '0', name => 'Test', kind => 'tv', type => 'tv',
+        quality => 'hd', encrypted => JSON::PP::false, src => 1, satellite => '19.2E'}],
         'remembering preserves published sender list');
     delete($widget->{satipScan});
     delete($FHEMCMS_SAT_SCAN_JOBS{cms});

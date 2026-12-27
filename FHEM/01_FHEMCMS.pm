@@ -1282,10 +1282,12 @@ sub FHEMCMS_ValidateConfig {
                 $err = $widgetExact->($widget, 'Widget',
                     $satip ? ['id', 'type', 'grid', 'sourceType', 'satipHost', 'satipName', 'satipCap']
                         : ['id', 'type', 'device', 'grid'],
-                    $satip ? ['title', 'showTitle', 'mediaMode', 'satipScan', 'satipAudio', 'satipSources', 'satipSatellites']
+                    $satip ? ['title', 'showTitle', 'mediaMode', 'satipScan', 'satipAudio', 'satipSources', 'satipSatellites', 'satipIncludeData']
                         : ['title', 'showTitle', 'streamMode', 'sourceType', 'mediaMode']);
                 return $err if ($err);
                 if ($satip) {
+                    return 'Ungueltige SAT>IP-Datendienstoption' if (exists($widget->{satipIncludeData})
+                        && !JSON::PP::is_bool($widget->{satipIncludeData}));
                     return 'Ungueltige SAT>IP-Adresse' if (!FHEMCMS_NetworkProbePrivateIp($widget->{satipHost}));
                     return 'Ungueltiger SAT>IP-Name'
                         if (!defined($widget->{satipName}) || ref($widget->{satipName})
@@ -4706,6 +4708,11 @@ Gemeinsame Receiverprofile bieten gespeicherte Einstellungen und Senderlisten
 allen CMS auf demselben FHEM-Server an. Die Uebernahme erfolgt ausdruecklich
 je Widget und wird erst durch Speichern und Veroeffentlichen angewendet;
 andere Widgets bleiben unveraendert. Reine Einstellungsprofile ersetzen keine Senderliste.
+Die Widgetoption fuer Datendienste ist standardmaessig aus. Senderlisten
+kennzeichnen SD/HD/UHD, Radio und Pay-TV; Typ-, Qualitaets- und FTA-Filter
+sind mit Satellitenfilter und Suche kombinierbar. Verschluesselte Sender
+und Datendienste werden nicht wiedergegeben. Fehlende Metadaten alter Listen
+bleiben unbekannt; fuer deren Ermittlung einen neuen Suchlauf starten.
 Zwei Sekunden ohne TS-Daten beweisen keinen unbeschalteten Anschluss.
 Bestehende Senderlisten bleiben erhalten. Im Live-Player stehen Satellitenfilter
 und ein ausdruecklicher Download <code>eyetv_channels.json</code> bereit.

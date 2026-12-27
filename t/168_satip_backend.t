@@ -3,6 +3,7 @@ use warnings;
 use Test::More;
 use IO::Handle ();
 use Socket qw(AF_UNIX SOCK_STREAM PF_UNSPEC);
+use JSON::PP ();
 
 require './FHEM/01_FHEMCMS.pm';
 
@@ -25,6 +26,10 @@ is(FHEMCMS_ValidateConfig(config_for_sat({%{$satWidget}, satipScan => 'a' x 64})
     'accepts immutable SAT>IP scan reference');
 is(FHEMCMS_ValidateConfig(config_for_sat({%{$satWidget}, satipAudio => 'ac3'}), 5), undef,
     'accepts AC-3 for SAT>IP');
+is(FHEMCMS_ValidateConfig(config_for_sat({%{$satWidget}, satipIncludeData => JSON::PP::true}), 5), undef,
+    'data option is a persisted widget boolean');
+ok(defined(FHEMCMS_ValidateConfig(config_for_sat({%{$satWidget}, satipIncludeData => 1}), 5)),
+    'data option rejects non-boolean input');
 for my $invalid (
     {%{$satWidget}, satipHost => '8.8.8.8'},
     {%{$satWidget}, satipHost => '192.168.001.1'},
@@ -73,6 +78,15 @@ my $httpRadio = {%{$tv}, kind => 'radio', mtype => 'qpsk', msys => 'dvbs'};
 delete($httpRadio->{vpid});
 like(FHEMCMS_SatIPHttpSource('192.168.178.23', $httpRadio)->{reference},
     qr/pids=0,17,100,18,102\z/, 'constructs radio stream with EIT and without a video PID');
+my $dataChannel = {%{$httpRadio}, kind => 'data'};
+delete($dataChannel->{apid});
+like(FHEMCMS_SatIPHttpSource('192.168.178.23', $dataChannel, 0, undef, 1)->{reference},
+    qr/pids=0,17,100\z/, 'data export has tuning metadata and PMT without invented audio/video PIDs');
+my $payChannel = {%{$tv}, mtype => '8psk', encrypted => JSON::PP::true};
+delete($payChannel->{apid});
+delete($payChannel->{vpid});
+ok(FHEMCMS_SatIPHttpSource('192.168.178.23', $payChannel, 0, undef, 1),
+    'encrypted metadata can be exported without unconfirmed elementary PIDs');
 ok(!FHEMCMS_SatIPHttpSource('192.168.178.23', {%{$httpRadio}, serviceId => '1&src=2'}),
     'rejects injected service id');
 my ($command, $commandError) = FHEMCMS_SatIPStreamCommand('192.168.178.23', $tv);

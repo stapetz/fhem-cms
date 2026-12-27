@@ -75,7 +75,7 @@ sub _connect {
 }
 
 sub scan_transponder {
-    my ($host, $transponder, $duration, $cancelled) = @_;
+    my ($host, $transponder, $duration, $cancelled, $includeData) = @_;
     local $SIG{PIPE} = 'IGNORE';
     return (undef, 'Ungueltige Abbruchfunktion') if (defined($cancelled) && ref($cancelled) ne 'CODE');
     return (undef, 'SAT>IP-Suchlauf abgebrochen') if ($cancelled && $cancelled->());
@@ -159,7 +159,7 @@ sub scan_transponder {
                 last if ($error);
             }
             last if ($error);
-            my ($found, $resultError) = FHEMCMS::SatPsi::channels(\%psi, $transponder->{position});
+            my ($found, $resultError) = FHEMCMS::SatPsi::channels(\%psi, $transponder->{position}, $includeData);
             if (!$resultError) {
                 $channels = $found;
                 $transponders = FHEMCMS::SatPsi::transponders(\%psi);

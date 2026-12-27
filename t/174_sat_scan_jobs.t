@@ -66,8 +66,8 @@ like(FHEMCMS_SatScanStart('cms', 'sat-1', '8.8.8.8', [192]), qr/Adresse/, 'rejec
     no warnings qw(redefine once);
     my @http;
     local *main::FHEMCMS_SatHttpStart = sub {
-        my ($host, $transponder, $callback) = @_;
-        my $request = {callback => $callback};
+        my ($host, $transponder, $callback, $includeData) = @_;
+        my $request = {callback => $callback, includeData => $includeData};
         push(@http, $request);
         return ($request, undef);
     };
@@ -78,6 +78,7 @@ like(FHEMCMS_SatScanStart('cms', 'sat-1', '8.8.8.8', [192]), qr/Adresse/, 'rejec
     is(FHEMCMS_SatScanStart('cms', 'sat-1', '192.168.1.2', [192]), undef,
         'starts scan using HTTP');
     is(scalar(@http), 1, 'starts one HTTP transponder');
+    ok(!$http[0]{includeData}, 'HTTP scan excludes data services by default');
     $http[0]{callback}->([], undef, []);
     is(scalar(@http), 2, 'starts next HTTP transponder after completion');
     is($FHEMCMS_SAT_SCAN_JOBS{cms}{scan}{successful}, 1, 'records HTTP result');
@@ -108,5 +109,13 @@ like(FHEMCMS_SatScanStart('cms', 'sat-1', '8.8.8.8', [192]), qr/Adresse/, 'rejec
     is(FHEMCMS_SatScanCancel('cms'), undef, 'fallback worker can be cancelled');
     complete('SAT>IP-Suchlauf abgebrochen', undef, undef);
     is($FHEMCMS_SAT_SCAN_JOBS{cms}{status}, 'cancelled', 'fallback cancellation completes');
+    is(FHEMCMS_SatScanStart('cms', 'sat-1', '192.168.1.2', [192], 0, '1,2', JSON::PP::true), undef,
+        'starts scan with explicit data-service option');
+    ok($http[-1]{includeData}, 'widget option reaches nonblocking HTTP parser');
+    $http[-1]{callback}->(undef, 'HTTP nicht verfuegbar', undef);
+    my $workerRequest = JSON::PP->new->utf8->decode(decode_base64($workers[-1][1]));
+    ok($workerRequest->{includeData}, 'widget option also reaches RTSP fallback worker');
+    is(FHEMCMS_SatScanCancel('cms'), undef, 'data-service job cancels');
+    complete('SAT>IP-Suchlauf abgebrochen', undef, undef);
 }
 done_testing();

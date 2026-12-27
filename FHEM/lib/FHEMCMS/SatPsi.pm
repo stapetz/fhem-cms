@@ -4,6 +4,7 @@ use strict;
 use warnings;
 use Encode qw(decode FB_CROAK);
 use Unicode::Normalize qw(NFC);
+use JSON::PP ();
 
 sub crc32 {
     my ($bytes) = @_;
@@ -119,13 +120,10 @@ sub descriptors {
 sub name {
     my ($bytes) = @_;
     return undef if (!defined($bytes) || $bytes eq '');
-    my $encoding = 'ASCII';
-    if (ord(substr($bytes, 0, 1)) == 0x15) {
-        substr($bytes, 0, 1, '');
-        $encoding = 'UTF-8';
-    }
-    my $text = eval { decode($encoding, $bytes, FB_CROAK) };
-    return undef if ($@ || !defined($text) || $text !~ /\S/ || $text =~ /[\x00-\x1f\x7f]/);
+    my ($text, $error) = epg_text($bytes);
+    return undef if (defined($error) || !defined($text));
+    $text =~ s/\A\s+|\s+\z//g;
+    return undef if ($text !~ /\S/ || length($text) > 256 || $text =~ /[\x00-\x1f\x7f]/);
     return $text;
 }
 
@@ -281,6 +279,27 @@ sub pmt {
         scrambled => $scrambled ? 1 : 0}, undef);
 }
 
+sub service_class {
+    my ($type) = @_;
+    return {kind => 'tv', quality => 'sd'} if ($type == 1 || $type == 0x16);
+    return {kind => 'tv', quality => 'hd'} if ($type == 0x19);
+    return {kind => 'tv', quality => 'uhd'} if ($type == 0x1f);
+    return {kind => 'radio', quality => 'audio'} if ($type == 2 || $type == 0x0a);
+    return {kind => 'data'} if ($type == 0x0c);
+    return undef;
+}
+
+sub metadata_error {
+    my ($channel) = @_;
+    return 'Ungueltige Senderklassifizierung' if (exists($channel->{type})
+        && (!defined($channel->{type}) || ref($channel->{type}) || $channel->{type} ne $channel->{kind})
+        || exists($channel->{encrypted}) && !JSON::PP::is_bool($channel->{encrypted})
+        || exists($channel->{quality}) && (!defined($channel->{quality}) || ref($channel->{quality})
+            || ($channel->{kind} eq 'tv' ? $channel->{quality} !~ /\A(?:sd|hd|uhd)\z/
+                : $channel->{kind} eq 'radio' ? $channel->{quality} ne 'audio' : 1)));
+    return undef;
+}
+
 sub sdt {
     my ($bytes) = @_;
     my ($section, $error) = section($bytes);
@@ -307,8 +326,12 @@ sub sdt {
             my $nameLength = ord(substr($data, 2 + $providerLength, 1));
             return (undef, 'Ungueltiger Service-Name') if (length($data) != 3 + $providerLength + $nameLength);
             return (undef, 'Doppelter Service-Deskriptor') if exists($services{$id});
-            $services{$id} = {type => $type, name => name(substr($data, 3 + $providerLength, $nameLength)),
-                scrambled => ($flags & 0x1000) ? 1 : 0};
+            my $class = service_class($type);
+            my $name = name(substr($data, 3 + $providerLength, $nameLength));
+            next if (!$class || !defined($name));
+            $services{$id} = {type => $type, %{$class}, name => $name,
+                scrambled => ($flags & 0x1000) ? 1 : 0,
+                encrypted => (($flags & 0x1000) >> 12) ? JSON::PP::true : JSON::PP::false};
         }
     }
     return ({transportId => $section->{extension}, networkId => $network, version => $section->{version},
@@ -439,7 +462,7 @@ sub transponders {
 }
 
 sub channels {
-    my ($state, $position) = @_;
+    my ($state, $position, $includeData) = @_;
     return (undef, 'Ungueltiger Suchlaufzustand') if (ref($state) ne 'HASH');
     return (undef, 'Ungueltige Satellitenposition')
         if (!defined($position) || ref($position) || $position !~ /\A(?:192|130|282)\z/);
@@ -473,16 +496,18 @@ sub channels {
     my @channels;
     for my $id (sort { $a <=> $b } keys %programs) {
         my $service = $services{$id};
+        next if (!$service || !defined($service->{name}));
+        my $kind = $service->{kind};
+        next if ($kind eq 'data' && !$includeData);
         my $pmt = $state->{pmts}{$id};
         return (undef, "PMT fuer Service $id fehlt") if (!$pmt);
-        next if (!$service || !defined($service->{name}) || $service->{scrambled} || $pmt->{scrambled});
-        my $type = $service->{type};
-        my $kind = ($type == 1 || $type == 0x11 || $type == 0x16 || $type == 0x19) ? 'tv'
-            : ($type == 2 || $type == 0x0a) ? 'radio' : '';
-        next if (!$kind || !@{$pmt->{audio}} || ($kind eq 'tv' && !@{$pmt->{video}}));
+        my $encrypted = $service->{scrambled} || $pmt->{scrambled};
+        next if (!$encrypted && $kind ne 'data' && (!@{$pmt->{audio}} || ($kind eq 'tv' && !@{$pmt->{video}})));
         push(@channels, {name => $service->{name}, serviceId => 0 + $id, kind => $kind,
-            pmt => $programs{$id}, apid => $pmt->{audio}[0],
-            ($kind eq 'tv' ? (vpid => $pmt->{video}[0]) : ())});
+            type => $kind, ($kind ne 'data' ? (quality => $service->{quality}) : ()),
+            encrypted => $encrypted ? JSON::PP::true : JSON::PP::false,
+            pmt => $programs{$id}, (@{$pmt->{audio}} ? (apid => $pmt->{audio}[0]) : ()),
+            ($kind eq 'tv' && @{$pmt->{video}} ? (vpid => $pmt->{video}[0]) : ())});
     }
     return (\@channels, undef);
 }

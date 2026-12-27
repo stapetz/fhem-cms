@@ -2,6 +2,10 @@ package FHEMCMS::SatScan;
 
 use strict;
 use warnings;
+use JSON::PP ();
+use File::Basename ();
+use File::Spec ();
+require File::Spec->catfile(File::Basename::dirname(File::Spec->rel2abs(__FILE__)), 'SatPsi.pm');
 
 sub sources {
     my ($value) = @_;
@@ -84,9 +88,12 @@ sub record {
             || $channel->{serviceId} !~ /\A[1-9][0-9]{0,4}\z/ || $channel->{serviceId} > 65535
             || !defined($channel->{name}) || ref($channel->{name}) || $channel->{name} !~ /\S/
             || length($channel->{name}) > 256 || $channel->{name} =~ /[\x00-\x1f\x7f]/
-            || !defined($channel->{kind}) || ref($channel->{kind}) || $channel->{kind} !~ /\A(?:tv|radio)\z/);
-        my @pids = qw(pmt apid);
-        push(@pids, 'vpid') if ($channel->{kind} eq 'tv');
+            || !defined($channel->{kind}) || ref($channel->{kind}) || $channel->{kind} !~ /\A(?:tv|radio|data)\z/);
+        my $metadataError = FHEMCMS::SatPsi::metadata_error($channel);
+        return $metadataError if (defined($metadataError));
+        my @pids = ('pmt');
+        push(@pids, 'apid') if (exists($channel->{apid}) || !$channel->{encrypted} && $channel->{kind} ne 'data');
+        push(@pids, 'vpid') if (exists($channel->{vpid}) || !$channel->{encrypted} && $channel->{kind} eq 'tv');
         my %pidSeen;
         for my $field (@pids) {
             my $pid = $channel->{$field};

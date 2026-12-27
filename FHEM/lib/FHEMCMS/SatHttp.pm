@@ -9,7 +9,7 @@ use Time::HiRes ();
 our %selectlist;
 
 sub FHEMCMS_SatHttpStart {
-    my ($host, $transponder, $callback) = @_;
+    my ($host, $transponder, $callback, $includeData) = @_;
     return (undef, 'Ungueltige private SAT>IP-Adresse') if (!FHEMCMS_NetworkProbePrivateIp($host));
     return (undef, 'Ungueltiger SAT>IP-Callback') if (ref($callback) ne 'CODE');
     return (undef, 'SAT>IP-HTTP-Eventloop ist nicht verfuegbar')
@@ -29,7 +29,7 @@ sub FHEMCMS_SatHttpStart {
             || $transponder->{fec} !~ /\A(?:12|23|34|56|78|89|910)\z/
             || $transponder->{position} !~ /\A(?:192|130|282)\z/);
     my $request = {host => $host, transponder => {%{$transponder}}, callback => $callback,
-        psi => {}, packets => {}, phase => 0};
+        psi => {}, packets => {}, phase => 0, includeData => $includeData};
     my $error = FHEMCMS_SatHttpOpen($request, [0, 16, 17]);
     return (undef, $error) if (defined($error));
     return ($request, undef);
@@ -153,7 +153,7 @@ sub FHEMCMS_SatHttpRead {
     }
     if ($request->{phase}) {
         my (undef, $error) = FHEMCMS::SatPsi::channels(
-            $request->{psi}, $request->{transponder}{position});
+            $request->{psi}, $request->{transponder}{position}, $request->{includeData});
         return FHEMCMS_SatHttpPhaseDone($request) if (!defined($error));
     }
     return FHEMCMS_SatHttpPhaseDone($request) if ($request->{bytes} >= 512000);
@@ -187,7 +187,7 @@ sub FHEMCMS_SatHttpPhaseDone {
         return;
     }
     my ($channels, $error) = FHEMCMS::SatPsi::channels(
-        $request->{psi}, $request->{transponder}{position});
+        $request->{psi}, $request->{transponder}{position}, $request->{includeData});
     return FHEMCMS_SatHttpFinish($request, $error) if (defined($error));
     my $transponders = FHEMCMS::SatPsi::transponders($request->{psi});
     FHEMCMS_SatHttpFinish($request, undef, $channels, $transponders);

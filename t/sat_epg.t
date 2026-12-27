@@ -122,5 +122,16 @@ $FW_chash = {};
         like($rejected, qr/404 Not Found/, 'metadata retains authorization checks');
         is(scalar(keys %FHEMCMS_SAT_STREAMS), 2, 'denied metadata never allocates resources');
     }
+    for my $blocked ({serviceId => 42, kind => 'tv', encrypted => JSON::PP::true},
+        {serviceId => 42, kind => 'data', encrypted => JSON::PP::false}) {
+        local *main::FHEMCMS_SatLiveChannels = sub { ($widget, [$blocked], undef) };
+        my $rejected = '';
+        local *main::FW_addToWritebuffer = sub { $rejected = $_[1]; return 1; };
+        local *main::TcpServer_Close = sub {};
+        local *main::FHEMCMS_SatIPHttpSource = sub { die 'blocked service must never build stream source'; };
+        FHEMCMS_SatStreamEndpoint('/fhemcms-sat-stream/CMS/sat1?channel=0');
+        like($rejected, qr/404 Not Found/, 'encrypted and data service rejected before stream connection');
+        is(scalar(keys %FHEMCMS_SAT_STREAMS), 2, 'blocked service never consumes tuner or stream slot');
+    }
 }
 done_testing();

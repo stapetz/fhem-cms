@@ -18,6 +18,7 @@ export class FHEMCMSSatReceiver extends LitElement {
     receiverProfiles:{state:true}, profileChoice:{state:true}, profileBusy:{state:true}, profileMessage:{state:true},
     scanStatus:{state:true}, scanFailure:{state:true},
     satChannels:{state:true}, satMode:{state:true}, audioTracks:{state:true}, audioPid:{state:true},
+    hdOnly:{state:true}, ftaOnly:{state:true},
     channelSearch:{state:true}, channelListOpen:{state:true}, channelIndex:{state:true},
     epg:{state:true}, epgMessage:{state:true},
     satelliteFilter:{state:true},
@@ -36,6 +37,18 @@ export class FHEMCMSSatReceiver extends LitElement {
     .radio-view { position:absolute; inset:0; display:grid; place-content:center; text-align:center;
       gap:8px; padding:12px; background:var(--cms-surface,#202e27); color:var(--cms-text,#edf4ef); }
     .radio-view span { font-size:2rem; }
+    .screen[data-radio] { flex:0 0 112px; background:var(--cms-surface,#202e27); }
+    .screen[data-radio] video, video[hidden], audio[hidden] { display:none; }
+    audio { position:absolute; inset:auto 8px 8px; width:calc(100% - 16px); height:40px; z-index:1; }
+    .screen[data-radio] .radio-view { padding-bottom:48px; gap:4px; }
+    .screen[data-radio] .radio-view span { font-size:1.25rem; }
+    .channel-options button[data-encrypted] { color:var(--cms-muted,#a5c9b2); }
+    .channel-badge { display:inline-block; padding:1px 5px; margin-inline-start:6px;
+      border:1px solid currentColor; border-radius:5px; font-size:.7em; font-weight:600; }
+    .sender-filters { display:flex; align-items:center; flex-wrap:wrap; gap:8px; flex:none; }
+    .sender-filters label { display:flex; align-items:center; gap:6px; min-height:48px; }
+    .sender-filters select { min-height:48px; max-width:100%; }
+    .sender-filters [hidden] { display:none; }
     .start { position:absolute; inset:0; display:grid; place-items:center; }
     .start[hidden] { display:none; }
     .start button { background:rgba(0,0,0,.7); color:#fff; }
@@ -135,6 +148,8 @@ export class FHEMCMSSatReceiver extends LitElement {
     this.epgTimer = null;
     this.satChannels = [];
     this.satMode = 'tv';
+    this.hdOnly = false;
+    this.ftaOnly = false;
     this.satelliteFilter = '';
     this.satChannelsAbort = null;
     this.startupHandled = false;
@@ -215,6 +230,13 @@ export class FHEMCMSSatReceiver extends LitElement {
     return this.isConnected && this.viewOnly && !this.inert && !this.services?.editing && !this.stale
       && (this.config.sourceType === 'satip'
         ? Boolean(this.config.satipScan) : this.device?.type === 'ENIGMA2' && isValidName(this.config.device));
+  }
+
+  get filteredSatChannels() {
+    return this.satChannels.filter(channel => (this.satMode === 'all' || channel.kind === this.satMode)
+      && (!this.satelliteFilter || channel.satellite === this.satelliteFilter)
+      && (!this.hdOnly || this.satMode === 'radio' || channel.kind === 'tv' && ['hd', 'uhd'].includes(channel.quality))
+      && (!this.ftaOnly || channel.encrypted === false));
   }
 
   updated(changed) {
@@ -299,6 +321,15 @@ export class FHEMCMSSatReceiver extends LitElement {
 
   async startStream() {
     if (!this.canOperate || this.playing || this.loading || !(this.reference || this.channelOverride) || typeof this.services?.satStreamUrl !== 'function') return;
+    const selectedChannel = this.satChannels.find(channel => channel.id === this.channelOverride);
+    if (this.config.sourceType === 'satip' && selectedChannel?.encrypted === true) {
+      this.message = 'Dieser Sender ist verschlüsselt (Pay-TV) und kann vom EyeTV Netstream 4Sat nicht entschlüsselt werden.';
+      return;
+    }
+    if (this.config.sourceType === 'satip' && selectedChannel?.kind === 'data') {
+      this.message = 'Dieser Eintrag ist ein Datendienst und kann nicht als Video oder Audio wiedergegeben werden.';
+      return;
+    }
     const revision = ++this.playRevision;
     const reference = this.reference || '';
     this.activeReference = reference;
@@ -331,12 +362,14 @@ export class FHEMCMSSatReceiver extends LitElement {
         url.searchParams.set('audio', String(selected.pid));
       }
       const satFormatSupported = this.config.sourceType === 'satip' && features.networkStreamIO
-        && mediaSource && (this.satMode === 'radio'
+        && mediaSource && (selectedChannel?.kind === 'radio'
           ? this.audioTracks.some(track => track.pid === this.audioPid && track.supported)
           : mediaSource.isTypeSupported('video/mp4; codecs="avc1.42E01E"'));
       if (!features.mseLivePlayback && !satFormatSupported) throw new Error('Dieser Browser unterstützt den Livestream nicht.');
-      const video = this.shadowRoot.querySelector('video');
-      const player = mpegts.createPlayer({type:'mpegts', isLive:true, url:url.href},
+      const video = this.shadowRoot.querySelector(selectedChannel?.kind === 'radio' ? 'audio' : 'video');
+      this.playerMedia = video;
+      const player = mpegts.createPlayer({type:'mpegts', isLive:true, url:url.href,
+        ...(selectedChannel?.kind === 'radio' ? {hasVideo:false} : {})},
         {enableWorker:false, enableStashBuffer:false, stashInitialSize:64 * 1024,
           liveBufferLatencyChasing:true, customLoader:createSatStreamLoader(mpegts)});
       this.player = player;
@@ -400,11 +433,12 @@ export class FHEMCMSSatReceiver extends LitElement {
     this.playing = false;
     this.loading = false;
     if (player) {
-      const video = this.shadowRoot.querySelector('video');
+      const video = this.playerMedia || this.shadowRoot.querySelector('video');
       this.savedMuted = video.muted;
       this.savedVolume = video.volume;
       try { player.pause(); player.unload(); player.detachMediaElement(); player.destroy(); } catch {}
     }
+    this.playerMedia = null;
   }
 
   async updateEpg(url, revision) {
@@ -481,15 +515,24 @@ export class FHEMCMSSatReceiver extends LitElement {
   async send(command, value) {
     if (this.config.sourceType === 'satip') {
       if (!this.canOperate || this.busy) return;
-      const channels = this.satChannels.filter(channel => channel.kind === this.satMode);
+      const channels = this.filteredSatChannels;
       if (command === 'channel' && channels.some(channel => channel.id === value)) this.channelOverride = value;
       if (command === 'channelUp' || command === 'channelDown') {
         const index = channels.findIndex(channel => channel.id === this.channelOverride);
         if (index >= 0 && channels.length > 1) this.channelOverride = channels[
           (index + (command === 'channelUp' ? 1 : -1) + channels.length) % channels.length].id;
       }
+      if (['channel', 'channelUp', 'channelDown'].includes(command)) {
+        const selected = this.satChannels.find(channel => channel.id === this.channelOverride);
+        if (selected?.encrypted === true || selected?.kind === 'data') {
+          this.stopStream();
+          this.message = selected.encrypted === true
+            ? 'Dieser Sender ist verschlüsselt (Pay-TV) und kann vom EyeTV Netstream 4Sat nicht entschlüsselt werden.'
+            : 'Dieser Eintrag ist ein Datendienst und kann nicht als Video oder Audio wiedergegeben werden.';
+        } else if (selected) this.message = '';
+      }
       if (['volumeUp', 'volumeDown', 'mute'].includes(command)) {
-        const video = this.shadowRoot.querySelector('video');
+        const video = this.playerMedia || this.shadowRoot.querySelector('video');
         if (video && command === 'mute') video.muted = !video.muted;
         if (video && command !== 'mute') {
           video.muted = false;
@@ -614,7 +657,7 @@ export class FHEMCMSSatReceiver extends LitElement {
     const selected = await openDevicePicker({services:this.services, title:'Sat-Receiver wählen',
       accept:device => device.type === 'ENIGMA2', signal:this.pickerAbort.signal});
     if (!selected || !this.isConnected || !this.shadowRoot.querySelector('[data-dialog]')?.open) return;
-    const {satipHost, satipName, satipCap, satipScan, satipAudio, satipSources, satipSatellites, sourceType, ...draft} = this.draft;
+    const {satipHost, satipName, satipCap, satipScan, satipAudio, satipSources, satipSatellites, satipIncludeData, sourceType, ...draft} = this.draft;
     this.draft = {...draft, device:selected.name};
     this.formError = '';
     await this.updateComplete;
@@ -623,7 +666,7 @@ export class FHEMCMSSatReceiver extends LitElement {
 
   selectSatDevice(device) {
     if (!this.discoveryDevices.includes(device)) return;
-    const {device:previousDevice, streamMode, satipScan, satipSources, satipSatellites, ...draft} = this.draft;
+    const {device:previousDevice, streamMode, satipScan, satipSources, satipSatellites, satipIncludeData, ...draft} = this.draft;
     this.draft = {...draft, sourceType:'satip', satipHost:device.host,
       satipName:device.friendlyName, satipCap:device.satipCap};
     this.scanSummary = null;
@@ -661,6 +704,7 @@ export class FHEMCMSSatReceiver extends LitElement {
         throw new Error('Bitte mindestens einen gültigen Satelliten auswählen.');
       }
       widget.satipSatellites = [...this.scanPositions];
+      widget.satipIncludeData = this.draft.satipIncludeData === true;
       const satipAudio = this.draft.satipAudio || 'standard';
       if (!['standard', 'ac3'].includes(satipAudio)) throw new Error('Ungültiger SAT>IP-Audiomodus.');
       if (satipAudio === 'ac3') widget.satipAudio = satipAudio;
@@ -669,7 +713,7 @@ export class FHEMCMSSatReceiver extends LitElement {
       if (this.draft.sourceType === 'satip' || !isValidName(this.draft.device)) throw new Error('Bitte einen Sat-Receiver auswählen.');
       const streamMode = this.draft.streamMode || 'transcoded';
       if (!['transcoded', 'original'].includes(streamMode)) throw new Error('Ungültiger Streammodus.');
-      const {satipHost, satipName, satipCap, satipScan, satipAudio, satipSources, satipSatellites, sourceType, ...base} = this.config;
+      const {satipHost, satipName, satipCap, satipScan, satipAudio, satipSources, satipSatellites, satipIncludeData, sourceType, ...base} = this.config;
       widget = {...base, device:this.draft.device, streamMode, showTitle:this.draft.showTitle !== false};
     }
     if (title) widget.title = title; else delete widget.title;
@@ -686,6 +730,10 @@ export class FHEMCMSSatReceiver extends LitElement {
     if (this.scanBusy || this.profileBusy || !this.scanReady || !this.services?.satScanAction) return;
     if ((this.draft.satipSources ?? '1,2') !== (this.config.satipSources ?? '1,2')) {
       this.scanMessage = 'DiSEqC-Quellen zuerst mit dem Widget speichern und den Dialog erneut öffnen.';
+      return;
+    }
+    if (Boolean(this.draft.satipIncludeData) !== Boolean(this.config.satipIncludeData)) {
+      this.scanMessage = 'Datendienstoption zuerst mit dem Widget speichern und den Dialog erneut öffnen.';
       return;
     }
     if (!this.scanPositions.length) { this.scanMessage = 'Bitte mindestens einen Satelliten auswählen.'; return; }
@@ -788,6 +836,7 @@ export class FHEMCMSSatReceiver extends LitElement {
           {scanRef:this.profileChoice});
         if (controller.signal.aborted) return;
         this.draft = {...this.draft, satipSources:result.result.sources ?? '1,2',
+          satipIncludeData:result.result.includeData === true,
           ...(result.result.settingsOnly ? {} : {satipScan:result.result.scanRef})};
         this.scanPositions = result.result.satellites;
         if (!result.result.settingsOnly) this.scanSummary = result.result;
@@ -862,39 +911,45 @@ export class FHEMCMSSatReceiver extends LitElement {
     const satip = this.config.sourceType === 'satip';
     const commands = satip ? new Set(['channel', 'channelUp', 'channelDown', 'volumeUp', 'volumeDown', 'mute', 'toggle'])
       : receiverCommands(device);
-    const channels = satip ? this.satChannels.filter(channel => channel.kind === this.satMode)
+    const channels = satip ? this.satChannels
       : receiverChannels(device).map(name => ({id:name, name}));
-    const visibleChannels = filterSatChannels(channels.filter(channel =>
-      !satip || !this.satelliteFilter || channel.satellite === this.satelliteFilter), this.channelSearch);
+    const visibleChannels = filterSatChannels(satip ? this.filteredSatChannels : channels, this.channelSearch);
     const enabled = this.canOperate && !this.busy;
     const effectiveChannel = this.channelOverride ?? readings.channel;
     const currentChannel = channels.some(channel => channel.id === effectiveChannel) ? effectiveChannel : '';
     const channelName = channels.find(channel => channel.id === currentChannel)?.name;
+    const radio = satip && channels.find(channel => channel.id === currentChannel)?.kind === 'radio';
     const title = this.config.title || 'Sat-Receiver';
     return html`
       <article class="tile" part="container" ?data-stale=${Boolean(this.stale)}>
         <header ?hidden=${this.config.showTitle === false}><h3 data-title>${title}</h3></header>
+        ${satip ? html`<div class="sender-filters" aria-label="Senderfilter">
+          <label>Typ<select aria-label="Sendertyp filtern" .value=${this.satMode}
+            @change=${event => { this.satMode = event.target.value; this.channelIndex = -1; }}>
+            <option value="all">Alle</option><option value="tv">TV</option><option value="radio">Radio</option>
+          </select></label>
+          <label ?hidden=${this.satMode === 'radio'}>Qualität<select aria-label="Senderqualität filtern"
+            .value=${this.hdOnly ? 'hd' : 'all'} @change=${event => { this.hdOnly = event.target.value === 'hd'; this.channelIndex = -1; }}>
+            <option value="all">Alle</option><option value="hd">HD &amp; UHD</option></select></label>
+          <label><input type="checkbox" aria-label="Nur freie Sender (FTA)" .checked=${this.ftaOnly}
+            @change=${event => { this.ftaOnly = event.target.checked; this.channelIndex = -1; }}>Nur freie Sender (FTA)</label>
+        </div>` : ''}
         ${this.config.subtitle ? html`<div class="subtitle" data-sat-subtitle>${this.config.subtitle}</div>` : ''}
-        <div class="screen">
-          <video ?controls=${this.playing} playsinline aria-label="Sat-Livestream"
+        <div class="screen" ?data-radio=${radio}>
+          <video ?hidden=${radio} ?controls=${this.playing} playsinline aria-label="Sat-Livestream"
             @playing=${() => { this.loading = false; if (this.fullscreenActive) this.fullscreenResume = true; }}
             @pause=${() => this.videoPaused()}
             @webkitbeginfullscreen=${() => this.fullscreenChanged(true)}
             @webkitendfullscreen=${() => this.fullscreenChanged(false)}
             @error=${() => { if (this.playing) { this.stopStream(); this.message = 'Video- oder Tonformat wird nicht unterstützt.'; } }}></video>
-          ${satip && this.satMode === 'radio' ? html`<div class="radio-view"><span aria-hidden="true">♫</span>
+          <audio ?hidden=${!radio} ?controls=${this.playing} aria-label="Sat-Radiostream"
+            @playing=${() => { this.loading = false; }}
+            @error=${() => { if (radio && this.playing) { this.stopStream(); this.message = 'Tonformat wird nicht unterstützt.'; } }}></audio>
+          ${radio ? html`<div class="radio-view"><span aria-hidden="true">♫</span>
             <strong>${channelName || 'Radio'}</strong></div>` : ''}
           <div class="start" ?hidden=${this.playing}><button type="button" ?disabled=${!enabled || this.loading || (!this.reference && !this.channelOverride) || !this.services?.satStreamUrl}
             @click=${() => this.startStream()}>▶</button></div>
           <div class="remote" ?hidden=${!this.controlsOpen}>
-            ${satip ? html`<fieldset><legend>Empfang</legend><div class="segments">
-              ${['tv', 'radio'].map(mode => html`<label><input type="radio" name="satMode" .checked=${this.satMode === mode}
-                ?disabled=${!this.satChannels.some(channel => channel.kind === mode)} @change=${() => {
-                  this.satMode = mode;
-                  this.closeChannelList();
-                  this.channelOverride = this.satChannels.find(channel => channel.kind === mode)?.id ?? null;
-                }}>${mode === 'tv' ? 'TV' : 'Radio'}</label>`)}
-            </div></fieldset>` : ''}
             ${satip && this.satChannels.some(channel => channel.satellite) ? html`
               <label>Satellit<select aria-label="Sender nach Satellit filtern" .value=${this.satelliteFilter}
                 @change=${event => { this.satelliteFilter = event.target.value; this.channelIndex = -1; }}>
@@ -925,9 +980,14 @@ export class FHEMCMSSatReceiver extends LitElement {
                 ${visibleChannels.map((channel, index) => html`<button type="button" role="option" tabindex="-1"
                   id=${`sat-channel-${channel.id}`} aria-selected=${String(channel.id === currentChannel)}
                   ?data-active=${index === this.channelIndex}
+                  ?data-encrypted=${channel.encrypted === true}
                   @pointerdown=${event => event.preventDefault()}
                   @click=${event => { event.stopPropagation(); void this.chooseChannel(channel.id); }}>
-                  ${channel.name.replaceAll('_', ' ')}${satip && channel.satellite ? ` · ${channel.satellite}` : ''}</button>`)}
+                  ${channel.name.replaceAll('_', ' ')}${satip && channel.satellite ? ` · ${channel.satellite}` : ''}
+                  ${['hd', 'uhd'].includes(channel.quality) ? html`<span class="channel-badge">${channel.quality.toUpperCase()}</span>` : ''}
+                  ${channel.encrypted === true ? html`<span aria-label="Verschlüsselt (Pay-TV)">🔒</span>` : ''}
+                  ${satip && channel.encrypted === undefined ? html`<span> · Empfangsstatus unbekannt</span>` : ''}
+                  ${channel.kind === 'data' ? html`<span> · Datendienst</span>` : ''}</button>`)}
                 ${!visibleChannels.length ? html`<p role="status">Keine passenden Sender</p>` : ''}
               </div>` : ''}
             </div>
@@ -1052,6 +1112,10 @@ export class FHEMCMSSatReceiver extends LitElement {
                         ? [...sources, String(value)] : sources.filter(item => item !== String(value))).sort().join(',')};
                     }}>Quelle ${value}</label>`)}
                 </fieldset>
+                <label><input type="checkbox" name="satipIncludeData" .checked=${this.draft.satipIncludeData === true}
+                  ?disabled=${this.scanBusy || this.profileBusy}
+                  @change=${event => { this.draft = {...this.draft, satipIncludeData:event.target.checked}; }}>
+                  Datendienste beim Suchlauf aufnehmen (ohne Wiedergabe)</label>
                 <p>Quellen zuerst mit dem Widget speichern. Der Suchlauf verwendet die gespeicherten Einstellungen;
                   die Auswahl ist keine bestätigte Erkennung des Satellitenempfangs.</p>
                 <button type="button" ?disabled=${!this.scanReady || this.scanBusy || this.profileBusy || !this.scanPositions.length}
@@ -1073,6 +1137,7 @@ export class FHEMCMSSatReceiver extends LitElement {
                 ${this.receiverProfiles.map(profile => html`<option value=${profile.scanRef}>
                   ${profile.scannedAt} – ${profile.settingsOnly ? 'Nur Einstellungen' : `${profile.tvCount} TV, ${profile.radioCount} Radio`}
                   – Quellen ${profile.sources ?? '1,2'}
+                  ${profile.includeData ? ' · mit Datendiensten' : ''}
                   – ${profile.scanRef.slice(0, 8)}</option>`)}
               </select></label><button type="button" ?disabled=${!this.scanReady || !this.profileChoice || this.profileBusy || this.scanBusy}
                 @click=${() => this.receiverProfileAction('adopt')}>Profil ausdrücklich übernehmen</button>` : ''}

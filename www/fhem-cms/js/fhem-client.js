@@ -917,13 +917,18 @@ export class FhemClient {
         || !Array.isArray(item.satellites) || !item.satellites.length
         || item.satellites.length > 3 || new Set(item.satellites).size !== item.satellites.length
         || ![0, 1].includes(item.settingsOnly)
+        || (item.includeData !== undefined && typeof item.includeData !== 'boolean')
         || item.satellites.some(value => ![192, 130, 282].includes(value))))) {
       throw new Error('Ungültiger SAT>IP-Receiverkatalog');
     }
     if (op === 'channels' && (!Array.isArray(result.channels) || result.channels.length > 10000
       || result.channels.some((channel, index) => !channel || channel.id !== String(index)
         || typeof channel.name !== 'string' || !channel.name.trim() || channel.name.length > 256
-        || /[\x00-\x1f\x7f]/.test(channel.name) || !['tv', 'radio'].includes(channel.kind)
+        || /[\x00-\x1f\x7f]/.test(channel.name) || !['tv', 'radio', 'data'].includes(channel.kind)
+        || (channel.type !== undefined && channel.type !== channel.kind)
+        || (channel.encrypted !== undefined && typeof channel.encrypted !== 'boolean')
+        || (channel.quality !== undefined && !(channel.kind === 'tv' ? ['sd', 'hd', 'uhd'].includes(channel.quality)
+          : channel.kind === 'radio' && channel.quality === 'audio'))
         || (channel.satellite !== undefined && (!['19.2E', '13.0E', '28.2E'].includes(channel.satellite)
           || ![1, 2, 3, 4].includes(channel.src)))))) {
       throw new Error('Ungültige SAT>IP-Senderliste');
@@ -957,6 +962,7 @@ export class FhemClient {
       throw new Error('Ungültiges Ergebnis des SAT>IP-Suchlaufs');
     }
     if (op === 'adopt' && (!result.result || ![0, 1].includes(result.result.settingsOnly)
+      || (result.result.includeData !== undefined && typeof result.result.includeData !== 'boolean')
       || typeof result.result.sources !== 'string'
       || !/^(?:auto|[1-4](?:,[1-4]){0,3})$/.test(result.result.sources)
       || (result.result.sources !== 'auto'

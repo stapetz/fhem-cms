@@ -534,19 +534,20 @@ sub FHEMCMS_SatStreamSource {
 }
 
 sub FHEMCMS_SatIPHttpSource {
-    my ($host, $channel, $probe, $pcr) = @_;
+    my ($host, $channel, $probe, $pcr, $export) = @_;
     return undef if (!FHEMCMS_NetworkProbePrivateIp($host) || ref($channel) ne 'HASH');
-    for my $field (qw(src freq pol msys mtype sr kind serviceId pmt apid)) {
+    for my $field (qw(src freq pol msys mtype sr kind serviceId pmt)) {
         return undef if (!defined($channel->{$field}) || ref($channel->{$field}));
     }
     return undef if ($channel->{src} !~ /\A[1-4]\z/
         || $channel->{freq} !~ /\A1[0-2][0-9]{3}(?:\.[0-9]{1,3})?\z/
         || $channel->{pol} !~ /\A[hv]\z/ || $channel->{msys} !~ /\A(?:dvbs|dvbs2)\z/
         || $channel->{mtype} !~ /\A(?:qpsk|8psk)\z/ || $channel->{sr} !~ /\A[1-9][0-9]{3,4}\z/
-        || $channel->{kind} !~ /\A(?:tv|radio)\z/
+        || $channel->{kind} !~ /\A(?:tv|radio|data)\z/
         || $channel->{serviceId} !~ /\A[1-9][0-9]{0,4}\z/ || $channel->{serviceId} > 65535);
-    my @fields = qw(pmt apid);
-    push(@fields, 'vpid') if ($channel->{kind} eq 'tv');
+    my @fields = ('pmt');
+    push(@fields, 'apid') if (exists($channel->{apid}) || !$channel->{encrypted} && $channel->{kind} ne 'data');
+    push(@fields, 'vpid') if (exists($channel->{vpid}) || !$channel->{encrypted} && $channel->{kind} eq 'tv');
     return undef if ($channel->{kind} eq 'radio' && exists($channel->{vpid}));
     my %seen;
     for my $field (@fields) {
@@ -558,10 +559,10 @@ sub FHEMCMS_SatIPHttpSource {
         || $channel->{fec} !~ /\A(?:12|23|34|56|78|89|910)\z/));
     return undef if (defined($pcr) && (ref($pcr) || $pcr !~ /\A[1-9][0-9]{0,3}\z/ || $pcr > 8190));
     my @pids = (0, 17, $channel->{pmt});
-    push(@pids, 18) if (!$probe);
+    push(@pids, 18) if (!$probe && !$export);
     if (!$probe) {
-        push(@pids, $channel->{vpid}) if ($channel->{kind} eq 'tv');
-        push(@pids, $channel->{apid});
+        push(@pids, $channel->{vpid}) if ($channel->{kind} eq 'tv' && defined($channel->{vpid}));
+        push(@pids, $channel->{apid}) if (defined($channel->{apid}));
         push(@pids, $pcr) if (defined($pcr) && !grep { $_ == $pcr } @pids);
     }
     my $reference = "?src=$channel->{src}&freq=$channel->{freq}&pol=$channel->{pol}&ro=0.35"
@@ -754,6 +755,10 @@ sub FHEMCMS_SatStreamEndpoint {
         if (defined($error) || !defined($channel)
             || $channel !~ /\A(?:0|[1-9][0-9]{0,4})\z/ || $channel >= @{$channels}) {
             Log3($cms, 3, 'FHEMCMS: SAT>IP-Sender nicht verfuegbar: ' . ($error // 'ungueltige Auswahl'));
+            return $reject->();
+        }
+        if ($channels->[$channel]{encrypted} || ($channels->[$channel]{kind} // '') eq 'data') {
+            Log3($cms, 3, 'FHEMCMS: Verschluesselter Sender oder Datendienst kann nicht wiedergegeben werden');
             return $reject->();
         }
         if ($epg) {
