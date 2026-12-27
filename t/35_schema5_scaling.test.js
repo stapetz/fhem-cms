@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { access, mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { dirname, join, resolve, sep } from 'node:path';
@@ -593,6 +593,7 @@ for (const [name, fixtures] of [
     [['114_widget_previews.html', 100]]],
   ['widget selection sorts and previews every widget without live services at 390 px',
     [['114_widget_previews.html?width=390', 100]]],
+  ['sensor card saves conform to backend contracts', [['176_sensor_save_contract.html', 13]]],
   ['network map uses one responsive view with inline zoom and pan',
     [['166_network_map.html', 8], ['166_network_map.html?width=390', 8]]],
   ['Gauge displays readings and previews safe configuration',
@@ -2119,6 +2120,21 @@ for (const [name, fixtures] of [
           : fixture.endsWith('?mode=touch-test')
             ? command => command('Emulation.setTouchEmulationEnabled', { enabled: true }) : undefined);
       assert.ok(data.checks >= minimum, `${fixture}: complete regression coverage (${data.checks})`);
+      if (fixture === '176_sensor_save_contract.html') {
+        const backend = spawnSync('perl', ['-MJSON::PP', '-e', `
+          require './FHEM/01_FHEMCMS.pm';
+          local $/; my $widgets = decode_json(<STDIN>);
+          for my $widget (@$widgets) {
+            my $config = {schemaVersion=>5, theme=>'liquid-glass',
+              settings=>{layoutMode=>'grid', gridColumns=>12},
+              navigation=>{orientation=>'horizontal', grid=>{col=>1,row=>1,w=>12,h=>1}},
+              pages=>[{id=>'start', title=>'Start', widgets=>[$widget]}]};
+            my $error = FHEMCMS_ValidateConfig($config, 5);
+            die "$widget->{type}/$widget->{id}: $error\\n" if defined $error;
+          }
+        `], {cwd:root, input:JSON.stringify(data.widgets), encoding:'utf8'});
+        assert.equal(backend.status, 0, backend.stderr || backend.error?.message);
+      }
       console.log(`${fixture}: ${data.checks} browser checks`);
       if (fixture.startsWith('85_solar_energy.html')) console.log(`Solar flow font heights: ${JSON.stringify(data.flowFontHeights)}`);
       if (fixture.startsWith('99_widget_typography.html')) {

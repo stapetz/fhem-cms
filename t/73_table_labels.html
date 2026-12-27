@@ -5,6 +5,11 @@
 <script type="module">
 import '../www/fhem-cms/components/cms-table.js';
 const checks = [];
+const browserErrors = [];
+window.addEventListener('error', event => browserErrors.push(event.message));
+window.addEventListener('unhandledrejection', event => browserErrors.push(String(event.reason)));
+const originalConsoleError = console.error;
+console.error = (...args) => { browserErrors.push(args.map(String).join(' ')); originalConsoleError(...args); };
 const check = (condition, message) => {
   if (!condition) throw new Error(message);
   checks.push(message);
@@ -117,6 +122,49 @@ try {
     'Old device readings are removed on row device change');
   table.closeConfig(false);
   check(saved.rows[0].reading === 'humidity', 'Canceling refreshed device choices leaves saved configuration intact');
+  const manyDevices = Array.from({length:244}, (_, index) => ({
+    name:`Device_${index}`, type:'dummy', readings:{state:'ok'},
+  }));
+  const garage = {name:'MQTT2_shelly_garage', alias:'Garage', type:'MQTT2_DEVICE',
+    room:'Haus->Garage', readings:{temperature:'18', humidity:'60'}};
+  manyDevices.push(garage);
+  table.services.listAllDevices = async () => manyDevices;
+  await table.openConfig();
+  picking = table.pickSingleDevice();
+  await waitFor(() => document.querySelector('.cms-dp-dialog [data-info]')?.textContent.includes('245'));
+  const devicePicker = document.querySelector('.cms-dp-dialog');
+  check(devicePicker.querySelectorAll('[data-rows] tr').length === 200,
+    'Device picker reports a bounded initial list for large installations');
+  const search = devicePicker.querySelector('[data-search]');
+  search.value = 'Garage';
+  search.dispatchEvent(new Event('input', {bubbles:true}));
+  const garageButton = [...devicePicker.querySelectorAll('[data-rows] button')]
+    .find(button => button.textContent === garage.name);
+  check(Boolean(garageButton), 'Single-device search finds MQTT device beyond the initial result limit');
+  garageButton.click();
+  await picking;
+  check(table.shadowRoot.querySelector('[name="deviceSingle"]').value === garage.name
+    && [...table.rowsInDialog()[0].querySelector('select').options].some(option => option.value === 'temperature'),
+  'Single-device selection exposes MQTT readings');
+  table.setMode('multi');
+  rows = table.rowsInDialog();
+  rows[0].querySelector('.device input').click();
+  await waitFor(() => document.querySelector('.cms-ph-dialog[open] [data-device-list] [role=option]'));
+  const manyPicker = document.querySelector('.cms-ph-dialog[open]');
+  const manySearch = manyPicker.querySelector('[data-device]');
+  manySearch.value = 'garage';
+  manySearch.dispatchEvent(new Event('input', {bubbles:true}));
+  const garageSource = [...manyPicker.querySelectorAll('[data-device-list] [role=option]')]
+    .find(button => button.textContent.startsWith(garage.name));
+  check(Boolean(garageSource), 'Multi-device row search finds MQTT device beyond the initial result limit');
+  garageSource.click();
+  [...manyPicker.querySelectorAll('[data-reading-list] [role=option]')]
+    .find(button => button.textContent.startsWith('temperature =')).click();
+  manyPicker.querySelector('[data-ok]').click();
+  await waitFor(() => rows[0].querySelector('.device input').value === garage.name);
+  check(rows[0].querySelector('select').value === 'temperature', 'Multi-device row retains the chosen MQTT reading');
+  table.closeConfig(false);
+  table.services.listAllDevices = async () => devices;
   await table.openConfig();
   let releaseRefresh;
   table.services.listAllDevices = () => new Promise(resolve => { releaseRefresh = resolve; });
@@ -128,6 +176,7 @@ try {
   await new Promise(resolve => setTimeout(resolve, 20));
   check(!document.querySelector('.cms-dp-dialog') && table.config.rows[0].device === 'Sensor',
     'Closing table aborts picker and ignores late refreshed device results');
+  check(browserErrors.length === 0, `Browser errors: ${browserErrors.join('; ')}`);
   result.dataset.result = 'pass';
   result.textContent = JSON.stringify({ status: 'pass', checks: checks.length, messages: checks });
 } catch (error) {

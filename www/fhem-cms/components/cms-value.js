@@ -972,6 +972,8 @@ class FHEMCMSSensorCard extends FHEMCMSValue {
 
   collectWidget() {
     const widget = super.collectWidget();
+    delete widget.showSparkline;
+    delete widget.range;
     const subtitle = this.shadowRoot.querySelector('[name="subtitle"]').value.trim();
     if (subtitle.length > 64 || /[\u0000-\u001f\u007f]/.test(subtitle)) {
       throw new Error('Der Untertitel ist ungültig (max. 64 Zeichen, keine Steuerzeichen)');
