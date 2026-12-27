@@ -83,6 +83,10 @@ ok(!FHEMCMS_ValidName('@sat-receivers'), 'shared catalog cannot be mistaken for 
     is_deeply([@{$response->{active}}{qw(position src freq pol)}], [192, 2, 11494, 'h'],
         'reports current target satellite, source and transponder');
     is($response->{warningCount}, 0, 'no failed transponders yet');
+    $FHEMCMS_SAT_SCAN_JOBS{cms}{scan}{warnings} = [map { {error => "warning $_"} } 1 .. 7];
+    $response = request('GET', op => 'status', job => $job);
+    is_deeply($response->{warnings}, [map { "warning $_" } 3 .. 7], 'returns the latest five warnings');
+    $FHEMCMS_SAT_SCAN_JOBS{cms}{scan}{warnings} = [];
     finish_worker('Kein Signal', undef);
     finish_worker('Kein Signal', undef);
     finish_worker('Kein Signal', undef);

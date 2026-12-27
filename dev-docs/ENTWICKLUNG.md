@@ -2,6 +2,45 @@
 
 Diese Dokumentation richtet sich an Entwickler und KI-Agenten. Sie ist nicht für die Auslieferung an FHEM-Anwender bestimmt. Sie ist der zentrale Informationsraum für Projektziel, Anforderungen, technische Entscheidungen und Entwicklungswissen. Anforderungen dürfen und sollen hier im Entwicklungsverlauf ergänzt und angepasst werden.
 
+## SAT>IP-Suchlauf: PSI und Probe (27.12.2026)
+
+Eine PMT-PID darf mehreren PAT-Servicekennungen zugeordnet sein. Der Scanner
+fordert jede PID einmal an, ordnet aber jede empfangene PMT anhand ihrer
+Servicekennung der PAT zu; eine fehlende PMT wird nicht aus der eines anderen
+Senders ergänzt. Bei Änderung der PAT werden veraltete Zuordnungen entfernt.
+Die Tonspurprobe wartet auf die PMT des gewählten Senders und ignoriert
+gültige PMTs anderer Dienste auf derselben PID.
+
+Die erste HTTP-Probe wartet höchstens fünf Sekunden auf eine gültige PAT oder
+SDT. Nullpakete bestätigen weder eine Tabelle noch verkürzen sie diese Frist
+oder verbrauchen das begrenzte PSI-Datenbudget. Nach einem HTTP-Fehler startet
+der RTSP-Rückfall mit 400 ms nichtblockierender Verzögerung; währenddessen ist
+der Suchlauf abbrechbar. Der Fehler bei fehlender PAT/SDT bleibt eine
+Einzelwarnung mit unbekanntem Anschlussstatus, kein automatischer RTSP-Rückfall.
+
+Die Messung am EyeTV zeigte bei 12032 MHz H und 12382,5 MHz H auch
+HTTP-Fehler wegen unvollständiger NIT. Für einen aus einer vollständigen,
+bereits positionsbestätigten NIT übernommenen Transponder bewahrt der Suchlauf
+Quelle sowie Transport- und Originalnetzkennung. Sind am Zieltransponder PAT,
+SDT und die erforderlichen PMTs vollständig, stimmen PAT-Transportkennung und
+SDT-Originalnetzkennung mit der Herkunft überein und widerspricht keine
+empfangene aktuelle NIT der Position, dürfen HTTP und RTSP nach Ablauf ihres
+Sammelfensters die Sender auch ohne vollständige lokale NIT übernehmen. Dabei
+erscheint ein Empfangshinweis. Widersprüchliche Transponderkennungen oder
+Positionen bleiben Fehler; Starttransponder ohne Herkunft benötigen weiterhin
+eine eigene vollständige aktuelle NIT. Nicht belegte Transponder werden nicht
+erfunden; nur vollständige NIT-Tabellen liefern neue Kandidaten.
+Die Ursache der fehlenden NIT und der tatsächliche Empfang der
+Food-Network-Dienste sind nicht durch diesen Fix bestätigt.
+Die HTTP-Fehlermeldung im FHEM-Log enthält nun die geprüften Tuningparameter.
+Bei unvollständiger aktueller NIT nennt sie außerdem die Zahl empfangener und
+erwarteter Sektionen (`0/0`: keine aktuelle NIT), Tabellenwechsel und das Ende
+durch Zeitlimit, Datenlimit oder Verbindungsende. So kann eine spätere
+Receiverprüfung die Ursache eingrenzen, ohne Positionen zu erfinden.
+Der HTTP-Pfad wird nicht anhand des Gerätenamens ausgeschlossen und Pilot-
+oder Roll-off-Werte werden nicht aus dem Sendernamen abgeleitet. Reale
+Receiverprüfung nach Installation bleibt offen.
+
 Die bekannten, nach Abhängigkeiten geordneten Umsetzungsstories stehen in der [Story- und Aufgabenliste](./STORIES.md). Diese Dokumentation beschreibt das Zielbild und die Anforderungen; die Storyliste verfolgt deren schrittweise Umsetzung.
 Die Bestandsaufnahme und Gruppierung der Widget-Konfigurationsdialoge steht in
 [WIDGET_DIALOGS.md](./WIDGET_DIALOGS.md) (Refs #165).
@@ -159,12 +198,13 @@ Listenwechsel, keine zweite Receiververbindung, keine fremde CMS-Konfigurations�
 Gemeinsame Profile sind nicht Bestandteil einzelner CMS-Snapshots; übernommene
 Senderlistenkopien und Widgeteinstellungen bleiben dagegen im bisherigen CMS-Datenbestand.
 
-Die erste HTTP-Phase fordert `pids=0,16,17` an. Innerhalb von zwei Sekunden
-müssen synchronisierte TS-Pakete eintreffen; danach erhält die Tabellenphase
-ihre normale Sammelzeit. Ohne TS wird nur diese Probe übersprungen, ausdrücklich
-mit unbekanntem Anschlussstatus. Weitere Starttransponder werden versucht;
-kein RTSP-Rückfall verlängert diese No-TS-Probe. Ein Syncbyte beweist keinen
-Satelliten. Zuordnung bleibt an PAT/SDT und aktuelle NIT `0x40` gebunden.
+Die erste HTTP-Phase fordert `pids=0,16,17` an. Innerhalb von fünf Sekunden
+muss eine gültige PAT oder SDT eintreffen; danach erhält die Tabellenphase
+ihre normale Sammelzeit. Ohne gültige PAT/SDT wird nur diese Probe übersprungen,
+ausdrücklich mit unbekanntem Anschlussstatus. Weitere Starttransponder werden
+versucht; kein RTSP-Rückfall verlängert diese Probe. Ein Syncbyte beweist keinen
+Satelliten. Die Zuordnung benötigt PAT/SDT und entweder die aktuelle
+vollständige NIT `0x40` oder die oben beschriebene bestätigte NIT-Herkunft.
 Vollständige NIT-other-Netzwerke (`0x41`, maximal 16) liefern weitere
 Transponderkandidaten, ersetzen aber niemals die aktuelle NIT oder deren
 Empfangsbestätigung. Unvollständige Tabellen werden nicht als vollständige

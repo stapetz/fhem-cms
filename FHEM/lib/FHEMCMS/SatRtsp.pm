@@ -124,7 +124,7 @@ sub scan_transponder {
         if ($id !~ /\A[0-9]{1,10}\z/) { $error = 'Ungueltige SAT>IP-Streamkennung'; }
         else { $streamUrl = "rtsp://$host:554/stream=$id"; }
     }
-    my (%psi, %packetState, $channels, $transponders);
+    my (%psi, %packetState, $channels, $transponders, $inherited);
     if (!$error) {
         (undef, $error) = _request($control, 'PLAY', $streamUrl, 2, {Session => $session}, $cancelled);
         $error = "RTSP-PLAY: $error" if (defined($error) && $error ne 'SAT>IP-Suchlauf abgebrochen');
@@ -159,14 +159,24 @@ sub scan_transponder {
                 last if ($error);
             }
             last if ($error);
-            my ($found, $resultError) = FHEMCMS::SatPsi::channels(\%psi, $transponder->{position}, $includeData);
+            my ($found, $resultError) = FHEMCMS::SatPsi::channels(\%psi, $transponder->{position}, $includeData, $transponder);
             if (!$resultError) {
                 $channels = $found;
                 $transponders = FHEMCMS::SatPsi::transponders(\%psi);
                 last;
             }
         }
-        $error = 'Keine vollstaendigen und positionsbestaetigten Senderdaten empfangen' if (!$error && !defined($channels));
+        if (!$error && !defined($channels)) {
+            my ($found, $resultError, $usedProvenance) = FHEMCMS::SatPsi::channels(
+                \%psi, $transponder->{position}, $includeData, $transponder, 1);
+            if (!$resultError) {
+                $channels = $found;
+                $transponders = FHEMCMS::SatPsi::transponders(\%psi);
+                $inherited = $usedProvenance;
+            } else {
+                $error = "Keine vollstaendigen und positionsbestaetigten Senderdaten empfangen: $resultError";
+            }
+        }
     }
     if (defined($session)) {
         my (undef, $teardownError) = _request($control, 'TEARDOWN', $streamUrl, 3, {Session => $session});
@@ -175,7 +185,7 @@ sub scan_transponder {
     }
     close($control); close($rtp); close($rtcp);
     return (undef, $error) if (defined($error));
-    return ($channels, undef, $transponders);
+    return ($channels, undef, $transponders, $inherited);
 }
 
 sub response {

@@ -8,10 +8,11 @@ use MIME::Base64 qw(encode_base64 decode_base64);
 our (%defs, %attr, %FHEMCMS_SAT_SCAN_JOBS);
 $defs{cms} = {TYPE => 'FHEMCMS'};
 my @workers;
+my @log;
 sub FHEMCMS_ValidName { return defined($_[0]) && !ref($_[0]) && $_[0] =~ /\A[A-Za-z0-9_-]+\z/; }
 sub FHEMCMS_NetworkProbePrivateIp { return defined($_[0]) && $_[0] eq '192.168.1.2'; }
 sub BlockingCall { push(@workers, [@_]); return {pid => 12345}; }
-sub Log3 { }
+sub Log3 { push(@log, $_[2]); }
 require './FHEM/lib/FHEMCMS/SatScanJobs.pm';
 
 sub complete {
@@ -65,6 +66,9 @@ like(FHEMCMS_SatScanStart('cms', 'sat-1', '8.8.8.8', [192]), qr/Adresse/, 'rejec
 {
     no warnings qw(redefine once);
     my @http;
+    my %timers;
+    local *main::InternalTimer = sub { $timers{$_[2]} = [@_]; };
+    local *main::RemoveInternalTimer = sub { delete($timers{$_[0]}); };
     local *main::FHEMCMS_SatHttpStart = sub {
         my ($host, $transponder, $callback, $includeData) = @_;
         my $request = {callback => $callback, includeData => $includeData};
@@ -88,12 +92,21 @@ like(FHEMCMS_SatScanStart('cms', 'sat-1', '8.8.8.8', [192]), qr/Adresse/, 'rejec
     ok(!-e $cancelPath, 'HTTP cancellation removes temporary file');
     is(scalar(@http), 2, 'cancellation does not start another transponder');
 
+    is(FHEMCMS_SatScanStart('cms', 'sat-1', '192.168.1.2', [192]), undef,
+        'starts scan to report inherited confirmation');
+    $http[-1]{callback}->([], undef, [], 1);
+    is($FHEMCMS_SAT_SCAN_JOBS{cms}{scan}{successful}, 1, 'inherited confirmation is a successful probe');
+    like($FHEMCMS_SAT_SCAN_JOBS{cms}{scan}{warnings}[0]{error}, qr/NIT unvollstaendig/,
+        'inherited confirmation is visible as a warning');
+    like($log[-1], qr/NIT unvollstaendig/, 'inherited confirmation is logged');
+    is(FHEMCMS_SatScanCancel('cms'), undef, 'scan after inherited confirmation cancels cleanly');
+
     $attr{cms}{diseqcSources} = 'auto';
     is(FHEMCMS_SatScanStart('cms', 'sat-1', '192.168.1.2', [192, 282]), undef,
         'production job starts with default sources');
     my $workerCountBeforeNoTs = scalar(@workers);
     my $httpCountBeforeNoTs = scalar(@http);
-    $http[-1]{callback}->(undef, 'Keine gueltigen TS-Pakete innerhalb von 2 Sekunden', undef);
+    $http[-1]{callback}->(undef, 'Keine gueltigen PAT-/SDT-Daten innerhalb von 5 Sekunden', undef);
     is(scalar(@workers), $workerCountBeforeNoTs, 'no TS probe never starts RTSP fallback');
     is(scalar(@http), $httpCountBeforeNoTs + 1, 'other reference probes remain queued');
     ok(!grep({ $_->{src} > 2 } @{$FHEMCMS_SAT_SCAN_JOBS{cms}{scan}{queue}}),
@@ -104,8 +117,17 @@ like(FHEMCMS_SatScanStart('cms', 'sat-1', '8.8.8.8', [192]), qr/Adresse/, 'rejec
     is(FHEMCMS_SatScanStart('cms', 'sat-1', '192.168.1.2', [192]), undef,
         'starts HTTP scan for fallback');
     my $workerCount = scalar(@workers);
+    $http[-1]{nitDiagnostic} = {received => 1, expected => 2, changes => 1, reason => 'timeout'};
     $http[-1]{callback}->(undef, 'HTTP nicht verfuegbar', undef);
-    is(scalar(@workers), $workerCount + 1, 'HTTP failure starts RTSP fallback');
+    like($log[-1], qr/src=\d+ freq=[\d.]+ pol=[hv] msys=\w+ mtype=\w+ sr=\d+ fec=\d+; NIT=1\/2 Wechsel=1 Ende=timeout/,
+        'HTTP failure log includes tuning and bounded NIT diagnostics');
+    is(scalar(@workers), $workerCount, 'HTTP failure does not start RTSP immediately');
+    my $job = $FHEMCMS_SAT_SCAN_JOBS{cms};
+    cmp_ok($timers{$job}[0] - Time::HiRes::time(), '>', 0.2, 'fallback delay is nonblocking');
+    cmp_ok($timers{$job}[0] - Time::HiRes::time(), '<=', 0.4, 'fallback delay is bounded');
+    delete($timers{$job});
+    FHEMCMS_SatScanFallback($job);
+    is(scalar(@workers), $workerCount + 1, 'timer starts RTSP fallback');
     is(FHEMCMS_SatScanCancel('cms'), undef, 'fallback worker can be cancelled');
     complete('SAT>IP-Suchlauf abgebrochen', undef, undef);
     is($FHEMCMS_SAT_SCAN_JOBS{cms}{status}, 'cancelled', 'fallback cancellation completes');
@@ -113,9 +135,23 @@ like(FHEMCMS_SatScanStart('cms', 'sat-1', '8.8.8.8', [192]), qr/Adresse/, 'rejec
         'starts scan with explicit data-service option');
     ok($http[-1]{includeData}, 'widget option reaches nonblocking HTTP parser');
     $http[-1]{callback}->(undef, 'HTTP nicht verfuegbar', undef);
+    $job = $FHEMCMS_SAT_SCAN_JOBS{cms};
+    delete($timers{$job});
+    FHEMCMS_SatScanFallback($job);
     my $workerRequest = JSON::PP->new->utf8->decode(decode_base64($workers[-1][1]));
     ok($workerRequest->{includeData}, 'widget option also reaches RTSP fallback worker');
     is(FHEMCMS_SatScanCancel('cms'), undef, 'data-service job cancels');
     complete('SAT>IP-Suchlauf abgebrochen', undef, undef);
+
+    is(FHEMCMS_SatScanStart('cms', 'sat-1', '192.168.1.2', [192]), undef,
+        'starts scan for cancellation during fallback delay');
+    $workerCount = scalar(@workers);
+    $http[-1]{callback}->(undef, 'HTTP nicht verfuegbar', undef);
+    $job = $FHEMCMS_SAT_SCAN_JOBS{cms};
+    is(FHEMCMS_SatScanCancel('cms'), undef, 'fallback delay can be cancelled');
+    is($job->{status}, 'cancelled', 'delayed fallback cancellation completes');
+    ok(!exists($timers{$job}), 'cancellation removes the fallback timer');
+    FHEMCMS_SatScanFallback($job);
+    is(scalar(@workers), $workerCount, 'cancelled fallback never starts a worker');
 }
 done_testing();

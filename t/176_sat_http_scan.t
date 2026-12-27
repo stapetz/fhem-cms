@@ -15,18 +15,18 @@ sub InternalTimer { $timers{$_[2]} = $_[0]; return; }
 sub RemoveInternalTimer { delete $timers{$_[0]}; return; }
 
 sub section {
-    my ($table, $extension, $body) = @_;
+    my ($table, $extension, $body, $number, $last) = @_;
     my $length = length($body) + 9;
     my $data = pack('CCCnCCC', $table, 0xb0 | ($length >> 8),
-        $length & 255, $extension, 0xc1, 0, 0) . $body;
+        $length & 255, $extension, 0xc1, $number // 0, $last // 0) . $body;
     return $data . pack('N', FHEMCMS::SatPsi::crc32($data));
 }
 
 sub ts {
-    my ($pid, $section) = @_;
+    my ($pid, $section, $counter) = @_;
     my $payload = "\0$section";
     my $padding = 183 - length($payload);
-    return pack('CCCC', 0x47, 0x40 | ($pid >> 8), $pid & 255, 0x30)
+    return pack('CCCC', 0x47, 0x40 | ($pid >> 8), $pid & 255, 0x30 | ($counter // 0))
         . chr($padding) . ("\0" x $padding) . $payload;
 }
 
@@ -54,8 +54,11 @@ my @result;
     my ($request, $error) = FHEMCMS_SatHttpStart('192.168.1.2', $transponder,
         sub { @result = @_; });
     is($error, undef, 'HTTP scan starts');
-    cmp_ok($timers{$request} - Time::HiRes::time(), '<=', 2, 'initial TS probe uses two-second deadline');
+    cmp_ok($timers{$request} - Time::HiRes::time(), '>', 4, 'initial probe allows at least four seconds');
+    cmp_ok($timers{$request} - Time::HiRes::time(), '<=', 5, 'initial probe is bounded to five seconds');
     is(scalar(keys %selectlist), 1, 'socket registered');
+    like($request->{NAME}, qr/\AFHEMCMS_SatHttp:HASH\(0x[0-9a-f]+\)\z/i,
+        'registered socket has a FHEM selectlist name');
     FHEMCMS_SatHttpWrite($request);
     sysread($peers[0], my $query, 8192);
     like($query, qr{^GET /\?src=1&freq=11494.*&fec=23.*&pids=0,16,17 HTTP/1\.0\r\n}, 'initial HTTP query');
@@ -79,6 +82,85 @@ my @result;
     is($result[0][0]{pmt}, 100, 'PMT retained');
     is(scalar(keys %selectlist), 0, 'socket removed on completion');
     is(scalar(keys %timers), 0, 'timer removed on completion');
+
+    @result = ();
+    my $sharedPat = section(0, 123, pack('nnnn', 42, 0xe064, 43, 0xe064));
+    my $sharedSdt = section(0x42, 123, pack('nC', 1, 0xff)
+        . pack('nCn', 42, 0xfc, 0x8000 | length($descriptor)) . $descriptor
+        . pack('nCn', 43, 0xfc, 0x8000 | length($descriptor)) . $descriptor);
+    my $otherPmt = section(2, 43, pack('nn', 0xe067, 0xf000)
+        . pack('Cnn', 0x1b, 0xe067, 0xf000) . pack('Cnn', 0x0f, 0xe068, 0xf000));
+    my ($shared) = FHEMCMS_SatHttpStart('192.168.1.2', $transponder, sub { @result = @_; });
+    FHEMCMS_SatHttpWrite($shared);
+    sysread($peers[-1], $query, 8192);
+    syswrite($peers[-1], "HTTP/1.0 200 OK\r\n\r\n"
+        . ts(0, $sharedPat) . ts(16, $nit) . ts(17, $sharedSdt));
+    FHEMCMS_SatHttpRead($shared);
+    FHEMCMS_SatHttpTimeout($shared);
+    FHEMCMS_SatHttpWrite($shared);
+    sysread($peers[-1], $query, 8192);
+    like($query, qr/pids=0,16,17,100 HTTP\/1\.0/, 'shared PMT PID is requested exactly once');
+    syswrite($peers[-1], "HTTP/1.0 200 OK\r\n\r\n" . ts(0, $sharedPat)
+        . ts(16, $nit) . ts(17, $sharedSdt) . ts(100, $pmt) . ts(100, $otherPmt, 1));
+    FHEMCMS_SatHttpRead($shared);
+    is($result[1], undef, 'HTTP scan accepts two PMTs on one PID');
+    is_deeply([map { [$_->{serviceId}, $_->{pmt}, $_->{vpid}] } @{$result[0]}],
+        [[42, 100, 101], [43, 100, 103]], 'HTTP scan retains the correct streams for each service');
+
+    @result = ();
+    my ($changingNit) = FHEMCMS_SatHttpStart('192.168.1.2', $transponder, sub { @result = @_; });
+    FHEMCMS_SatHttpWrite($changingNit);
+    sysread($peers[-1], $query, 8192);
+    my $nitBody = pack('nn', 0xf000, 0xf000 | length($transport)) . $transport;
+    syswrite($peers[-1], "HTTP/1.0 200 OK\r\n\r\n" . ts(0, $pat)
+        . ts(16, section(0x40, 1, $nitBody, 0, 1)) . ts(17, $sdt));
+    FHEMCMS_SatHttpRead($changingNit);
+    syswrite($peers[-1], ts(16, section(0x40, 2, $nitBody, 0, 1), 1));
+    FHEMCMS_SatHttpRead($changingNit);
+    is($changingNit->{nitChanges}, 1, 'counts changes of the actual NIT during a probe');
+    FHEMCMS_SatHttpTimeout($changingNit);
+    FHEMCMS_SatHttpWrite($changingNit);
+    sysread($peers[-1], $query, 8192);
+    syswrite($peers[-1], "HTTP/1.0 200 OK\r\n\r\n"
+        . ts(0, $pat) . ts(17, $sdt) . ts(100, $pmt));
+    FHEMCMS_SatHttpRead($changingNit);
+    FHEMCMS_SatHttpTimeout($changingNit);
+    like($result[1], qr/Unvollstaendige nit/, 'incomplete NIT remains a scan failure');
+    is_deeply($changingNit->{nitDiagnostic}, {received => 1, expected => 2, changes => 1, reason => 'timeout'},
+        'NIT diagnostics distinguish partial sections, changes and timeout');
+
+    for my $reason (qw(eof limit)) {
+        my %withoutNit;
+        FHEMCMS::SatPsi::collect(\%withoutNit, 0, $pat);
+        FHEMCMS::SatPsi::collect(\%withoutNit, 17, $sdt);
+        FHEMCMS::SatPsi::collect(\%withoutNit, 100, $pmt);
+        @result = ();
+        my $missing = {phase => 1, psi => \%withoutNit, transponder => $transponder,
+            callback => sub { @result = @_; }};
+        FHEMCMS_SatHttpPhaseDone($missing, $reason);
+        like($result[1], qr/Unvollstaendige nit/, "missing NIT still fails at $reason");
+        is_deeply($missing->{nitDiagnostic}, {received => 0, expected => 0, changes => 0, reason => $reason},
+            "missing NIT and $reason are distinguishable");
+    }
+
+    @result = ();
+    my $inheritedTransponder = {%{$transponder}, expectedTransportId => 123, expectedNetworkId => 1};
+    my ($inherited) = FHEMCMS_SatHttpStart('192.168.1.2', $inheritedTransponder, sub { @result = @_; });
+    FHEMCMS_SatHttpWrite($inherited);
+    sysread($peers[-1], $query, 8192);
+    syswrite($peers[-1], "HTTP/1.0 200 OK\r\n\r\n" . ts(0, $pat) . ts(17, $sdt) . ts(0, $pat));
+    FHEMCMS_SatHttpRead($inherited);
+    FHEMCMS_SatHttpTimeout($inherited);
+    FHEMCMS_SatHttpWrite($inherited);
+    sysread($peers[-1], $query, 8192);
+    syswrite($peers[-1], "HTTP/1.0 200 OK\r\n\r\n" . ts(0, $pat) . ts(17, $sdt) . ts(100, $pmt));
+    FHEMCMS_SatHttpRead($inherited);
+    is(scalar(@result), 0, 'HTTP scan waits for a local NIT before using inherited confirmation');
+    FHEMCMS_SatHttpTimeout($inherited);
+    is($result[1], undef, 'HTTP scan succeeds with matching inherited confirmation');
+    is($result[0][0]{serviceId}, 42, 'HTTP fallback uses the actual PAT, SDT and PMT');
+    ok($result[3], 'HTTP fallback reports inherited confirmation');
+    is_deeply($result[2], [], 'missing NIT cannot invent further transponders');
 
     for my $case (
         ['HTTP error', "HTTP/1.1 403 Forbidden\r\n\r\n", qr/HTTP-Antwort/],
@@ -126,9 +208,29 @@ my @result;
     FHEMCMS_SatHttpWrite($incomplete);
     sysread($peers[-1], $query, 8192);
     FHEMCMS_SatHttpTimeout($incomplete);
-    like($result[1], qr/TS-Pakete innerhalb von 2 Sekunden/, 'timeout reports no TS, not disconnected source');
+    like($result[1], qr/PAT-\/SDT-Daten innerhalb von 5 Sekunden/, 'timeout reports missing SI, not disconnected source');
     is(scalar(keys %selectlist), 0, 'timed-out socket removed');
     is(scalar(keys %timers), 0, 'timed-out timer removed');
+
+    @result = ();
+    my ($nullOnly) = FHEMCMS_SatHttpStart('192.168.1.2', $transponder,
+        sub { @result = @_; });
+    FHEMCMS_SatHttpWrite($nullOnly);
+    sysread($peers[-1], $query, 8192);
+    my $nullPacket = pack('CCCC', 0x47, 0x1f, 0xff, 0x10) . ("\xff" x 184);
+    syswrite($peers[-1], "HTTP/1.0 200 OK\r\n\r\n" . ($nullPacket x 3));
+    FHEMCMS_SatHttpRead($nullOnly);
+    ok(!$nullOnly->{probe}, 'null packets do not confirm a PAT or SDT');
+    cmp_ok($timers{$nullOnly} - Time::HiRes::time(), '>', 4, 'null packets do not shorten the probe deadline');
+    is($nullOnly->{bytes}, 0, 'null packets do not exhaust the probe data budget');
+    for (1 .. 280) {
+        syswrite($peers[-1], $nullPacket x 10);
+        FHEMCMS_SatHttpRead($nullOnly);
+    }
+    is(scalar(@result), 0, 'more than the data budget of null packets does not abort early');
+    is($nullOnly->{bytes}, 0, 'null packets remain excluded from the probe data budget');
+    FHEMCMS_SatHttpTimeout($nullOnly);
+    like($result[1], qr/PAT-\/SDT-Daten innerhalb von 5 Sekunden/, 'null-only transport reports missing SI');
 
     @result = ();
     my ($limited) = FHEMCMS_SatHttpStart('192.168.1.2', $transponder,

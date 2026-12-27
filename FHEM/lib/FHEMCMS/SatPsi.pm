@@ -421,7 +421,7 @@ sub collect {
     } elsif ($table == 2 && $state->{pids}{$pid}) {
         ($data, $error) = pmt($bytes);
         return $error if (defined($error));
-        return 'PMT gehoert nicht zur PAT' if (($state->{pids}{$pid} // -1) != $data->{serviceId});
+        return 'PMT gehoert nicht zur PAT' if (!$state->{pids}{$pid}{$data->{serviceId}});
         $state->{pmts}{$data->{serviceId}} = $data;
         return undef;
     } else {
@@ -444,12 +444,20 @@ sub collect {
     }
     $current->{sections}{$data->{number}} = $data;
     if ($kind eq 'pat') {
-        for my $service (keys %{$data->{programs}}) {
-            my $pmtPid = $data->{programs}{$service};
-            return 'PAT enthaelt doppelte PMT-PID'
-                if (exists($state->{pids}{$pmtPid}) && $state->{pids}{$pmtPid} != $service);
-            $state->{pids}{$pmtPid} = 0 + $service;
+        my $oldPids = $state->{pids} || {};
+        my (%pids, %unchanged);
+        for my $section (values %{$current->{sections}}) {
+            for my $service (keys %{$section->{programs}}) {
+                my $pmtPid = $section->{programs}{$service};
+                $pids{$pmtPid}{$service} = 1;
+                $unchanged{$service} = 1
+                    if ($oldPids->{$pmtPid} && $oldPids->{$pmtPid}{$service});
+            }
         }
+        for my $service (keys %{$state->{pmts} || {}}) {
+            delete($state->{pmts}{$service}) if (!$unchanged{$service});
+        }
+        $state->{pids} = \%pids;
     }
     return undef;
 }
@@ -462,11 +470,11 @@ sub transponders {
 }
 
 sub channels {
-    my ($state, $position, $includeData) = @_;
+    my ($state, $position, $includeData, $provenance, $allowInherited) = @_;
     return (undef, 'Ungueltiger Suchlaufzustand') if (ref($state) ne 'HASH');
     return (undef, 'Ungueltige Satellitenposition')
         if (!defined($position) || ref($position) || $position !~ /\A(?:192|130|282)\z/);
-    for my $kind (qw(pat sdt nit)) {
+    for my $kind (qw(pat sdt)) {
         my $table = $state->{$kind};
         return (undef, "Unvollstaendige $kind-Tabelle")
             if (!$table || scalar(keys %{$table->{sections}}) != $table->{last} + 1);
@@ -489,10 +497,32 @@ sub channels {
         }
     }
     return (undef, 'SDT enthaelt verschiedene Netzwerkkennungen') if (keys(%networks) != 1);
-    my @matches = grep { $_->{transportId} == $transport && $networks{$_->{networkId}} }
-        map { @{$_->{transports}} } values %{$state->{nit}{sections}};
+    my $hasProvenance = ref($provenance) eq 'HASH'
+        && (exists($provenance->{expectedTransportId}) || exists($provenance->{expectedNetworkId}));
+    if ($hasProvenance) {
+        return (undef, 'Ungueltige NIT-Transponderkennung')
+            if (!defined($provenance->{expectedTransportId}) || ref($provenance->{expectedTransportId})
+                || !defined($provenance->{expectedNetworkId}) || ref($provenance->{expectedNetworkId})
+                || $provenance->{expectedTransportId} !~ /\A[0-9]{1,5}\z/
+                || $provenance->{expectedNetworkId} !~ /\A[0-9]{1,5}\z/
+                || $provenance->{expectedTransportId} > 65535 || $provenance->{expectedNetworkId} > 65535);
+        return (undef, 'PAT/SDT widersprechen NIT-Transponderkennung')
+            if ($transport != $provenance->{expectedTransportId}
+                || !$networks{$provenance->{expectedNetworkId}});
+    }
+    my $nit = $state->{nit};
+    my $completeNit = $nit && scalar(keys %{$nit->{sections}}) == $nit->{last} + 1;
+    my @matches = $nit ? grep { $_->{transportId} == $transport && $networks{$_->{networkId}} }
+        map { @{$_->{transports}} } values %{$nit->{sections}} : ();
     return (undef, 'Satellitenposition ist nicht durch NIT bestaetigt')
-        if (!@matches || grep { !$_->{east} || $_->{orbitalTenths} != $position } @matches);
+        if (grep { !$_->{east} || $_->{orbitalTenths} != $position } @matches);
+    my $inherited = 0;
+    if ($completeNit) {
+        return (undef, 'Satellitenposition ist nicht durch NIT bestaetigt') if (!@matches);
+    } else {
+        return (undef, 'Unvollstaendige nit-Tabelle') if (!$hasProvenance || !$allowInherited);
+        $inherited = 1;
+    }
     my @channels;
     for my $id (sort { $a <=> $b } keys %programs) {
         my $service = $services{$id};
@@ -509,7 +539,7 @@ sub channels {
             pmt => $programs{$id}, (@{$pmt->{audio}} ? (apid => $pmt->{audio}[0]) : ()),
             ($kind eq 'tv' && @{$pmt->{video}} ? (vpid => $pmt->{video}[0]) : ())});
     }
-    return (\@channels, undef);
+    return (\@channels, undef, $inherited);
 }
 
 1;
