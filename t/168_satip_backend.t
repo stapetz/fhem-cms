@@ -260,18 +260,18 @@ sub BlockingCall { $blockingArguments = [@_]; return {pid => 123}; }
     local $FW_chash = {};
     local @FW_httpheader = ('GET /fhemcms-sat-stream/CMS/sat2?channel=0 HTTP/1.1');
     my $make_pmt = sub {
-        my ($ac3) = @_;
+        my ($ac3, $serviceId) = @_;
         my $body = pack('nn', 0xe065, 0xf000)
             . pack('Cnn', 0x1b, 0xe065, 0xf000)
             . pack('Cnn', 3, 0xe066, 0xf000);
         $body .= pack('CnnCCC', 6, 0xe067, 0xf003, 0x6a, 1, 0) if ($ac3);
         my $length = length($body) + 9;
-        my $pmt = pack('CCCnCCC', 2, 0xb0 | ($length >> 8), $length & 255, 42, 0xc1, 0, 0) . $body;
+        my $pmt = pack('CCCnCCC', 2, 0xb0 | ($length >> 8), $length & 255, $serviceId // 42, 0xc1, 0, 0) . $body;
         return $pmt . pack('N', FHEMCMS::SatPsi::crc32($pmt));
     };
     my $packet = sub {
-        my ($pid, $payload) = @_;
-        return pack('CCCC', 0x47, 0x40 | ($pid >> 8), $pid & 255, 0x10)
+        my ($pid, $payload, $counter) = @_;
+        return pack('CCCC', 0x47, 0x40 | ($pid >> 8), $pid & 255, 0x10 | ($counter // 0))
             . "\0" . $payload . ("\xff" x (183 - length($payload)));
     };
     FHEMCMS_SatStreamEndpoint('/fhemcms-sat-stream/CMS/sat2?channel=0');
@@ -345,7 +345,13 @@ sub BlockingCall { $blockingArguments = [@_]; return {pid => 123}; }
         push(@assembled, @{$sections});
     }
     is_deeply(\@assembled, [($largeDolby->{section}) x 3], 'fragmented PMTs reconstruct and repeat correctly');
-    syswrite($server, "HTTP/1.1 200 OK\r\nContent-Type: video/mp2t\r\n\r\n" . $pmtPacket x 3);
+    my $otherServicePmt = $make_pmt->(1, 43);
+    syswrite($server, "HTTP/1.1 200 OK\r\nContent-Type: video/mp2t\r\n\r\n"
+        . join('', map { $packet->(100, $otherServicePmt, $_) } 0 .. 2));
+    FHEMCMS_SatStreamRead($upstreams[0]);
+    is(scalar(@responses), 0, 'unrelated service PMTs on a shared PID do not fail the audio probe');
+    is(scalar(@upstreams), 1, 'audio probe waits for the selected service PMT');
+    syswrite($server, $packet->(100, $make_pmt->(1), 3));
     FHEMCMS_SatStreamRead($upstreams[0]);
     is(scalar(@responses), 0, 'does not send a success response before selecting a track');
     is(scalar(@upstreams), 2, 'reconnects after finding AC-3');

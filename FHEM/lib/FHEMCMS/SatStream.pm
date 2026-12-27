@@ -946,6 +946,9 @@ sub FHEMCMS_SatStreamRead {
             return FHEMCMS_SatStreamProbeFail($state, $error) if (defined($error));
             for my $section (@{$sections}) {
                 my $channel = $state->{source}{probeChannel};
+                my ($info, $sectionError) = FHEMCMS::SatPsi::section($section);
+                next if (!defined($sectionError) && $info->{table} == 2
+                    && $info->{extension} != $channel->{serviceId});
                 my ($dolby, $pmtError) = FHEMCMS_SatAudioPmt($section, $channel, $state->{source}{audioSelection});
                 return FHEMCMS_SatStreamProbeFail($state, $pmtError) if (defined($pmtError));
                 if ($state->{source}{audioSelection} eq 'tracks') {

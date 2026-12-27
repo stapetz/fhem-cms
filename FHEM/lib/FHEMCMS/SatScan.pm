@@ -81,7 +81,8 @@ sub record {
     return 'Ungueltige Suchlaufergebnisse'
         if (ref($channels) ne 'ARRAY' || @{$channels} > 1024
             || ref($transponders) ne 'ARRAY' || @{$transponders} > 1024);
-    my (%found, @additional, %known);
+    my (%found, @additional, %known, %candidates, %invalidate);
+    my %queued = map { join(':', @{$_}{qw(src position freq pol msys mtype sr)}) => $_ } @{$state->{queue}};
     for my $channel (@{$channels}) {
         return 'Ungueltiger gefundener Sender' if (ref($channel) ne 'HASH'
             || !defined($channel->{serviceId}) || ref($channel->{serviceId})
@@ -103,7 +104,9 @@ sub record {
         return 'Ungueltige Video-PID fuer Radio' if ($channel->{kind} eq 'radio' && exists($channel->{vpid}));
         my $key = join(':', @{$active}{qw(src position freq pol)}, $channel->{serviceId});
         return 'Doppelter gefundener Sender' if (exists($found{$key}));
-        $found{$key} = {%{$channel}, %{$active}};
+        my %tuning = %{$active};
+        delete @tuning{qw(expectedTransportId expectedNetworkId)};
+        $found{$key} = {%{$channel}, %tuning};
     }
     for my $item (@{$transponders}) {
         return 'Ungueltiger NIT-Transponder' if (ref($item) ne 'HASH');
@@ -121,11 +124,37 @@ sub record {
             || $item->{freq} !~ /\A1[0-2][0-9]{3}(?:\.[0-9]{1,3})?\z/);
         return 'Ungueltige NIT-Symbolrate' if (!defined($item->{sr}) || ref($item->{sr})
             || $item->{sr} !~ /\A[1-9][0-9]{3,4}\z/);
+        for my $field (qw(transportId networkId)) {
+            return 'Ungueltige NIT-Kennung' if (exists($item->{$field})
+                && (!defined($item->{$field}) || ref($item->{$field})
+                    || $item->{$field} !~ /\A[0-9]{1,5}\z/ || $item->{$field} > 65535));
+        }
         my $candidate = {(map { $_ => $item->{$_} } qw(freq pol msys mtype sr)),
             (defined($item->{fec}) ? (fec => $item->{fec}) : ()),
+            (defined($item->{transportId}) && defined($item->{networkId})
+                ? (expectedTransportId => 0 + $item->{transportId}, expectedNetworkId => 0 + $item->{networkId}) : ()),
             src => $active->{src}, position => $active->{position}};
         my $key = join(':', @{$candidate}{qw(src position freq pol msys mtype sr)});
-        next if ($state->{known}{$key} || $known{$key}++);
+        if ($state->{known}{$key}) {
+            my $previous = $queued{$key};
+            if ($previous && defined($previous->{expectedTransportId})
+                && (!defined($candidate->{expectedTransportId})
+                    || $candidate->{expectedTransportId} != $previous->{expectedTransportId}
+                    || $candidate->{expectedNetworkId} != $previous->{expectedNetworkId})) {
+                $invalidate{$key} = 1;
+            }
+            next;
+        }
+        if ($known{$key}++) {
+            my $previous = $candidates{$key};
+            if (!defined($candidate->{expectedTransportId}) || !defined($previous->{expectedTransportId})
+                || $candidate->{expectedTransportId} != $previous->{expectedTransportId}
+                || $candidate->{expectedNetworkId} != $previous->{expectedNetworkId}) {
+                delete @{$previous}{qw(expectedTransportId expectedNetworkId)};
+            }
+            next;
+        }
+        $candidates{$key} = $candidate;
         push(@additional, $candidate);
     }
     return 'Zu viele Transponder im SAT>IP-Suchlauf'
@@ -138,6 +167,9 @@ sub record {
     $state->{successful}++;
     @{$state->{channels}}{keys %found} = values %found;
     @{$state->{known}}{keys %known} = (1) x keys(%known);
+    for my $key (keys %invalidate) {
+        delete @{$queued{$key}}{qw(expectedTransportId expectedNetworkId)};
+    }
     push(@{$state->{queue}}, @additional);
     return undef;
 }

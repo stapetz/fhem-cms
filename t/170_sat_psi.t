@@ -137,6 +137,60 @@ is($channelError, undef, 'produces channels only for SI-confirmed satellite');
 is_deeply($channels, [{name => 'Test', serviceId => 42, kind => 'tv', type => 'tv',
     quality => 'sd', encrypted => JSON::PP::false,
     pmt => 100, apid => 102, vpid => 101}], 'joins PAT, SDT and PMT data');
+my %noNit = %scan;
+delete $noNit{nit};
+my $provenance = {expectedTransportId => 123, expectedNetworkId => 1};
+my $inherited;
+($channels, $channelError, $inherited) = FHEMCMS::SatPsi::channels(\%noNit, 192, 0, $provenance, 1);
+is($channelError, undef, 'confirmed NIT provenance permits a matching transponder without its own NIT');
+ok($inherited, 'reports inherited satellite confirmation');
+is($channels->[0]{serviceId}, 42, 'returns the observed service');
+(undef, $channelError) = FHEMCMS::SatPsi::channels(\%noNit, 192, 0, $provenance);
+like($channelError, qr/Unvollstaendige nit/, 'waits for the local NIT before using fallback');
+for my $wrong ({expectedTransportId => 124, expectedNetworkId => 1},
+    {expectedTransportId => 123, expectedNetworkId => 2}) {
+    (undef, $channelError) = FHEMCMS::SatPsi::channels(\%noNit, 192, 0, $wrong, 1);
+    like($channelError, qr/widersprechen/, 'rejects inconsistent transport or network identity');
+}
+(undef, $channelError) = FHEMCMS::SatPsi::channels(\%scan, 192, 0,
+    {expectedTransportId => 124, expectedNetworkId => 1}, 1);
+like($channelError, qr/widersprechen/, 'also rejects mismatched provenance when local NIT is complete');
+my %noPmt = (%noNit, pmts => {});
+(undef, $channelError) = FHEMCMS::SatPsi::channels(\%noPmt, 192, 0, $provenance, 1);
+like($channelError, qr/PMT.*fehlt/, 'provenance never replaces an actual PMT');
+my %partial = (%noNit, nit => {%{$scan{nit}}, last => 1});
+($channels, $channelError, $inherited) = FHEMCMS::SatPsi::channels(\%partial, 192, 0, $provenance, 1);
+is($channelError, undef, 'incomplete NIT permits fallback when its observed position agrees');
+ok($inherited, 'partial NIT fallback is reported');
+my $wrongNit = {%{$scan{nit}{sections}{0}}, transports => [
+    {transportId => 123, networkId => 1, east => 1, orbitalTenths => 130}]};
+$partial{nit} = {%{$partial{nit}}, sections => {0 => $wrongNit}};
+(undef, $channelError) = FHEMCMS::SatPsi::channels(\%partial, 192, 0, $provenance, 1);
+like($channelError, qr/nicht durch NIT/, 'rejects contradictory partial NIT evidence');
+my $sharedPat = section(0, 123, pack('nnnn', 42, 0xe064, 43, 0xe064));
+my $sharedSdt = section(0x42, 123, pack('nC', 1, 0xff)
+    . pack('nCn', 42, 0xfc, 0x8000 | length($descriptor)) . $descriptor
+    . pack('nCn', 43, 0xfc, 0x8000 | length($descriptor)) . $descriptor);
+my $otherPmt = section(2, 43, pack('nn', 0xe067, 0xf000)
+    . pack('Cnn', 0x1b, 0xe067, 0xf000) . pack('Cnn', 0x0f, 0xe068, 0xf000));
+my %shared;
+is(FHEMCMS::SatPsi::collect(\%shared, 0, $sharedPat), undef, 'accepts a PMT PID shared by services');
+is_deeply([sort keys %{$shared{pids}}], [100], 'requests the shared PMT PID only once');
+is(FHEMCMS::SatPsi::collect(\%shared, 17, $sharedSdt), undef, 'collects both service descriptions');
+is(FHEMCMS::SatPsi::collect(\%shared, 16, $nit), undef, 'collects the actual NIT');
+is(FHEMCMS::SatPsi::collect(\%shared, 100, $pmt), undef, 'collects the first service PMT');
+(undef, $error) = FHEMCMS::SatPsi::channels(\%shared, 192);
+like($error, qr/PMT fuer Service 43 fehlt/, 'does not invent a PMT for the other service');
+is(FHEMCMS::SatPsi::collect(\%shared, 100, $otherPmt), undef, 'collects the second service PMT on the same PID');
+($channels, $channelError) = FHEMCMS::SatPsi::channels(\%shared, 192);
+is($channelError, undef, 'shared PID services are complete after both PMTs');
+is_deeply([map { [$_->{serviceId}, $_->{pmt}, $_->{vpid}, $_->{apid}] } @{$channels}],
+    [[42, 100, 101, 102], [43, 100, 103, 104]], 'retains each service and its own streams');
+my $unexpectedPmt = section(2, 44, pack('nn', 0xe067, 0xf000));
+like(FHEMCMS::SatPsi::collect(\%shared, 100, $unexpectedPmt), qr/PMT gehoert nicht zur PAT/,
+    'rejects a service not associated with the shared PID');
+is(FHEMCMS::SatPsi::collect(\%shared, 0, $pat), undef, 'replaces a PAT section');
+ok(!exists($shared{pmts}{43}), 'forgets PMT data for removed services');
 (undef, $channelError) = FHEMCMS::SatPsi::channels(\%scan, 130);
 like($channelError, qr/nicht durch NIT bestaetigt/, 'rejects unconfirmed satellite assignment');
 FHEMCMS::SatPsi::collect(\%scan, 17, $scrambledSdt);

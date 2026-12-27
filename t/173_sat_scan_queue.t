@@ -44,6 +44,8 @@ is(FHEMCMS::SatScan::record($state, undef, undef, 'Kein Signal'), undef, 'record
 ($third) = FHEMCMS::SatScan::next_transponder($state);
 is($third->{freq}, 11500, 'queues NIT-derived tuning parameters');
 is($third->{src}, 1, 'NIT-derived transponder retains confirmed source');
+is_deeply([@{$third}{qw(expectedTransportId expectedNetworkId)}], [123, 1],
+    'NIT-derived transponder retains transport and network identity');
 my $invalid = {%{$channel}, apid => 8191};
 like(FHEMCMS::SatScan::record($state, [$invalid], [], undef), qr/PID/, 'rejects invalid sender before state changes');
 ok($state->{active}, 'failed validation keeps active job unchanged');
@@ -51,9 +53,35 @@ like(FHEMCMS::SatScan::record($state, [$channel], [{%{$nit}, position => []}], u
     qr/NIT-Transponder/, 'rejects malformed NIT without changing active job');
 is(scalar(keys %{$state->{channels}}), 1, 'malformed NIT does not partially record channels');
 is(FHEMCMS::SatScan::record($state, [$channel], [$nit], undef), undef, 'accepts corrected result');
+ok(!exists((values %{$state->{channels}})[1]{expectedTransportId}),
+    'internal NIT provenance is not persisted as channel metadata');
 is(scalar(@{$state->{queue}}), 0, 'does not requeue previously seen NIT data');
 (my $done, $nextError) = FHEMCMS::SatScan::next_transponder($state);
 ok(!defined($done) && !defined($nextError), 'finishes when all queued transponders were processed');
+my ($conflict) = FHEMCMS::SatScan::new([192], [1]);
+FHEMCMS::SatScan::next_transponder($conflict);
+is(FHEMCMS::SatScan::record($conflict, [], [$nit, {%{$nit}, transportId => 999}], undef),
+    undef, 'conflicting NIT entries do not stop the scan');
+my ($ambiguous) = FHEMCMS::SatScan::next_transponder($conflict);
+ok(!exists($ambiguous->{expectedTransportId}), 'ambiguous tuning does not get inherited confirmation');
+my ($later) = FHEMCMS::SatScan::new([192], [1, 2]);
+FHEMCMS::SatScan::next_transponder($later);
+FHEMCMS::SatScan::record($later, [], [$nit], undef);
+my ($secondRef) = FHEMCMS::SatScan::next_transponder($later);
+is($secondRef->{src}, 2, 'second reference remains independently sourced');
+FHEMCMS::SatScan::record($later, [], [], undef);
+my ($queuedCandidate) = FHEMCMS::SatScan::next_transponder($later);
+is($queuedCandidate->{src}, 1, 'candidate remains tied to the source which found it');
+my ($laterConflict) = FHEMCMS::SatScan::new([192], [1]);
+FHEMCMS::SatScan::next_transponder($laterConflict);
+my $nextNit = {%{$nit}, freq => 11600, transportId => 124};
+FHEMCMS::SatScan::record($laterConflict, [], [$nit, $nextNit], undef);
+my ($firstCandidate) = FHEMCMS::SatScan::next_transponder($laterConflict);
+is($firstCandidate->{freq}, 11500, 'processes the first candidate before the second');
+is(FHEMCMS::SatScan::record($laterConflict, [], [{%{$nextNit}, transportId => 999}], undef),
+    undef, 'later contradictory NIT does not abort the scan');
+my ($conflictedCandidate) = FHEMCMS::SatScan::next_transponder($laterConflict);
+ok(!exists($conflictedCandidate->{expectedTransportId}), 'later conflict revokes queued inherited confirmation');
 (undef, $error) = FHEMCMS::SatScan::new([192, 192]);
 like($error, qr/Doppelte/, 'rejects duplicate satellite selection');
 ($state, $error) = FHEMCMS::SatScan::new([130]);

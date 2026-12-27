@@ -30,6 +30,7 @@ sub FHEMCMS_SatHttpStart {
             || $transponder->{position} !~ /\A(?:192|130|282)\z/);
     my $request = {host => $host, transponder => {%{$transponder}}, callback => $callback,
         psi => {}, packets => {}, phase => 0, includeData => $includeData};
+    $request->{NAME} = "FHEMCMS_SatHttp:$request";
     my $error = FHEMCMS_SatHttpOpen($request, [0, 16, 17]);
     return (undef, $error) if (defined($error));
     return ($request, undef);
@@ -54,7 +55,7 @@ sub FHEMCMS_SatHttpOpen {
     $request->{aligned} = 0;
     $request->{directWriteFn} = \&FHEMCMS_SatHttpWrite;
     $selectlist{$request} = $request;
-    InternalTimer(Time::HiRes::time() + ($request->{phase} ? 15 : 2),
+    InternalTimer(Time::HiRes::time() + ($request->{phase} ? 15 : 5),
         'FHEMCMS_SatHttpTimeout', $request, 0);
     return undef;
 }
@@ -72,11 +73,11 @@ sub FHEMCMS_SatHttpDisconnect {
 }
 
 sub FHEMCMS_SatHttpFinish {
-    my ($request, $error, $channels, $transponders) = @_;
+    my ($request, $error, $channels, $transponders, $inherited) = @_;
     my $callback = delete($request->{callback});
     return if (ref($callback) ne 'CODE');
     FHEMCMS_SatHttpDisconnect($request);
-    $callback->($channels, $error, $transponders);
+    $callback->($channels, $error, $transponders, $inherited);
     return;
 }
 
@@ -105,7 +106,7 @@ sub FHEMCMS_SatHttpRead {
     return if (!defined($read) && ($!{EAGAIN} || $!{EWOULDBLOCK} || $!{EINTR}));
     return FHEMCMS_SatHttpFinish($request, 'SAT>IP-HTTP-Daten konnten nicht gelesen werden')
         if (!defined($read));
-    return FHEMCMS_SatHttpPhaseDone($request) if (!$read);
+    return FHEMCMS_SatHttpPhaseDone($request, 'eof') if (!$read);
     if (defined($request->{header})) {
         $request->{header} .= $chunk;
         my $end = index($request->{header}, "\r\n\r\n");
@@ -129,10 +130,6 @@ sub FHEMCMS_SatHttpRead {
                 && substr($request->{body}, 188, 1) eq "\x47"
                 && substr($request->{body}, 376, 1) eq "\x47") {
                 $request->{aligned} = 1;
-                if (!$request->{phase}) {
-                    RemoveInternalTimer($request, 'FHEMCMS_SatHttpTimeout');
-                    InternalTimer(Time::HiRes::time() + 3, 'FHEMCMS_SatHttpTimeout', $request, 0);
-                }
                 last;
             }
             substr($request->{body}, 0, 1, '');
@@ -143,33 +140,48 @@ sub FHEMCMS_SatHttpRead {
         return FHEMCMS_SatHttpFinish($request, 'Ungueltige MPEG-TS-Synchronisation')
             if (substr($packet, 0, 1) ne "\x47");
         my $pid = unpack('n', substr($packet, 1, 2)) & 0x1fff;
+        if (!$request->{phase} && !$request->{probe} && $pid == 0x1fff) {
+            $request->{bytes} -= 188;
+            next;
+        }
         next if ($pid != 0 && $pid != 16 && $pid != 17 && !exists($request->{psi}{pids}{$pid}));
         my ($sections, $error) = FHEMCMS::SatPsi::packets($request->{packets}, $packet);
         return FHEMCMS_SatHttpFinish($request, $error) if (defined($error));
         for my $section (@{$sections}) {
+            my $previousNit = $request->{psi}{nit};
             $error = FHEMCMS::SatPsi::collect($request->{psi}, $pid, $section);
             return FHEMCMS_SatHttpFinish($request, $error) if (defined($error));
+            if ($previousNit && $request->{psi}{nit} && $previousNit != $request->{psi}{nit}) {
+                $request->{nitChanges}++;
+            }
+            if (!$request->{phase} && !$request->{probe}
+                && (($pid == 0 && ord(substr($section, 0, 1)) == 0)
+                    || ($pid == 17 && ord(substr($section, 0, 1)) == 0x42))) {
+                $request->{probe} = 1;
+                RemoveInternalTimer($request, 'FHEMCMS_SatHttpTimeout');
+                InternalTimer(Time::HiRes::time() + 3, 'FHEMCMS_SatHttpTimeout', $request, 0);
+            }
         }
     }
     if ($request->{phase}) {
         my (undef, $error) = FHEMCMS::SatPsi::channels(
-            $request->{psi}, $request->{transponder}{position}, $request->{includeData});
-        return FHEMCMS_SatHttpPhaseDone($request) if (!defined($error));
+            $request->{psi}, $request->{transponder}{position}, $request->{includeData}, $request->{transponder});
+        return FHEMCMS_SatHttpPhaseDone($request, 'complete') if (!defined($error));
     }
-    return FHEMCMS_SatHttpPhaseDone($request) if ($request->{bytes} >= 512000);
+    return FHEMCMS_SatHttpPhaseDone($request, 'limit') if ($request->{bytes} >= 512000);
     return;
 }
 
 sub FHEMCMS_SatHttpTimeout {
     my ($request) = @_;
-    return FHEMCMS_SatHttpFinish($request, 'Keine gueltigen TS-Pakete innerhalb von 2 Sekunden')
-        if (!$request->{phase} && !$request->{aligned});
-    FHEMCMS_SatHttpPhaseDone($request);
+    return FHEMCMS_SatHttpFinish($request, 'Keine gueltigen PAT-/SDT-Daten innerhalb von 5 Sekunden')
+        if (!$request->{phase} && !$request->{probe});
+    FHEMCMS_SatHttpPhaseDone($request, 'timeout');
     return;
 }
 
 sub FHEMCMS_SatHttpPhaseDone {
-    my ($request) = @_;
+    my ($request, $reason) = @_;
     return if (!$request->{callback});
     return FHEMCMS_SatHttpFinish($request, 'SAT>IP-HTTP-Antwort unvollstaendig')
         if (defined($request->{header}));
@@ -186,11 +198,21 @@ sub FHEMCMS_SatHttpPhaseDone {
         FHEMCMS_SatHttpFinish($request, $error) if (defined($error));
         return;
     }
-    my ($channels, $error) = FHEMCMS::SatPsi::channels(
-        $request->{psi}, $request->{transponder}{position}, $request->{includeData});
+    my ($channels, $error, $inherited) = FHEMCMS::SatPsi::channels(
+        $request->{psi}, $request->{transponder}{position}, $request->{includeData},
+        $request->{transponder}, ($reason // '') ne 'complete');
+    if (defined($error) && $error eq 'Unvollstaendige nit-Tabelle') {
+        my $nit = $request->{psi}{nit};
+        $request->{nitDiagnostic} = {
+            received => $nit ? scalar(keys %{$nit->{sections}}) : 0,
+            expected => $nit ? $nit->{last} + 1 : 0,
+            changes => $request->{nitChanges} || 0,
+            reason => $reason,
+        };
+    }
     return FHEMCMS_SatHttpFinish($request, $error) if (defined($error));
     my $transponders = FHEMCMS::SatPsi::transponders($request->{psi});
-    FHEMCMS_SatHttpFinish($request, undef, $channels, $transponders);
+    FHEMCMS_SatHttpFinish($request, undef, $channels, $transponders, $inherited);
     return;
 }
 

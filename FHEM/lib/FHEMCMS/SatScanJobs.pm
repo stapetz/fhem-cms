@@ -442,7 +442,7 @@ sub FHEMCMS_SatScanEndpoint {
                     tvCount => scalar(grep { $_->{kind} eq 'tv' } @channels),
                     radioCount => scalar(grep { $_->{kind} eq 'radio' } @channels),
                     warnings => [map { $_->{error} } @{$scan->{warnings}}[
-                        @{$scan->{warnings}} > 5 ? @{$scan->{warnings}} - 5 : 0 .. $#{$scan->{warnings}}]],
+                        (@{$scan->{warnings}} > 5 ? @{$scan->{warnings}} - 5 : 0) .. $#{$scan->{warnings}}]],
                     (defined($job->{error}) ? (error => $job->{error}) : ()),
                     (defined($job->{result}) ? (result => $job->{result}) : ())};
             } else {
@@ -492,30 +492,48 @@ sub FHEMCMS_SatScanNext {
         transponder => $transponder, cancelPath => $job->{cancelPath}, includeData => $job->{includeData}};
     my ($http, $httpError) = FHEMCMS_SatHttpStart($job->{host}, $transponder,
         sub {
-            my ($channels, $error, $transponders) = @_;
+            my ($channels, $error, $transponders, $inherited) = @_;
             my $current = $FHEMCMS_SAT_SCAN_JOBS{$request->{cms}};
             return if (!$current || $current != $job || ($current->{token} // '') ne $request->{token});
-            delete($job->{http});
+            my $http = delete($job->{http});
             if (defined($error) && ($job->{status} // '') eq 'running') {
-                if ($error eq 'Keine gueltigen TS-Pakete innerhalb von 2 Sekunden') {
-                    Log3($job->{cms}, 3, "FHEMCMS: SAT>IP-Probe: $error; Anschlussstatus unbekannt");
+                my $t = $request->{transponder};
+                my $context = "src=$t->{src} freq=$t->{freq} pol=$t->{pol}"
+                    . " msys=$t->{msys} mtype=$t->{mtype} sr=$t->{sr} fec=$t->{fec}";
+                my $nit = $http ? $http->{nitDiagnostic} : undef;
+                my $detail = $nit ? "; NIT=$nit->{received}/$nit->{expected}"
+                    . " Wechsel=$nit->{changes} Ende=$nit->{reason}" : '';
+                if ($error eq 'Keine gueltigen PAT-/SDT-Daten innerhalb von 5 Sekunden') {
+                    Log3($job->{cms}, 3, "FHEMCMS: SAT>IP-Probe: $error; $context; Anschlussstatus unbekannt");
                     FHEMCMS_SatScanDone(encode_base64(JSON::PP->new->utf8->encode({
                         cms => $request->{cms}, token => $request->{token}, error => $error}), ''));
                     return;
                 }
-                Log3($job->{cms}, 3, "FHEMCMS: SAT>IP-HTTP-Suchlauf fehlgeschlagen ($error), versuche RTSP");
-                FHEMCMS_SatScanStartWorker($job, $request);
+                Log3($job->{cms}, 3, "FHEMCMS: SAT>IP-HTTP-Suchlauf fehlgeschlagen ($error; $context$detail), versuche RTSP");
+                $job->{fallback} = $request;
+                InternalTimer(Time::HiRes::time() + 0.4, 'FHEMCMS_SatScanFallback', $job, 0);
                 return;
             }
             FHEMCMS_SatScanDone(encode_base64(JSON::PP->new->utf8->canonical->encode({
                 cms => $request->{cms}, token => $request->{token},
-                channels => $channels, transponders => $transponders, error => $error}), ''));
+                channels => $channels, transponders => $transponders, error => $error,
+                inherited => $inherited ? JSON::PP::true : JSON::PP::false}), ''));
         }, $job->{includeData});
     if ($http) {
         $job->{http} = $http;
         return;
     }
     Log3($job->{cms}, 3, "FHEMCMS: SAT>IP-HTTP-Suchlauf nicht verfuegbar ($httpError), versuche RTSP");
+    FHEMCMS_SatScanStartWorker($job, $request);
+    return;
+}
+
+sub FHEMCMS_SatScanFallback {
+    my ($job) = @_;
+    my $request = delete($job->{fallback});
+    return if (!$request || ($job->{status} // '') ne 'running'
+        || ($FHEMCMS_SAT_SCAN_JOBS{$request->{cms}} // '') ne $job
+        || ($job->{token} // '') ne $request->{token});
     FHEMCMS_SatScanStartWorker($job, $request);
     return;
 }
@@ -561,9 +579,9 @@ sub FHEMCMS_SatScanWorker {
             return $count ? 1 : 0;
         }
     };
-    my ($channels, $error, $transponders);
+    my ($channels, $error, $transponders, $inherited);
     my $ok = eval {
-        ($channels, $error, $transponders) = FHEMCMS::SatRtsp::scan_transponder(
+        ($channels, $error, $transponders, $inherited) = FHEMCMS::SatRtsp::scan_transponder(
             $request->{host}, $request->{transponder}, 8, $cancelled, $request->{includeData});
         1;
     };
@@ -574,7 +592,8 @@ sub FHEMCMS_SatScanWorker {
     $error = $cancelError if (defined($cancelError));
     return encode_base64(JSON::PP->new->utf8->canonical->encode({
         cms => $request->{cms}, token => $request->{token},
-        channels => $channels, transponders => $transponders, error => $error}), '');
+        channels => $channels, transponders => $transponders, error => $error,
+        inherited => $inherited ? JSON::PP::true : JSON::PP::false}), '');
 }
 
 sub FHEMCMS_SatScanDone {
@@ -598,6 +617,7 @@ sub FHEMCMS_SatScanDone {
         return;
     }
     return if (($job->{status} // '') ne 'running');
+    my $active = $job->{scan}{active};
     my $error = FHEMCMS::SatScan::record($job->{scan}, $result->{channels},
         $result->{transponders}, $result->{error});
     if (defined($error)) {
@@ -605,6 +625,11 @@ sub FHEMCMS_SatScanDone {
         $job->{error} = $error;
         FHEMCMS_SatScanCleanup($job);
         return;
+    }
+    if ($result->{inherited}) {
+        my $message = 'Aktuelle NIT unvollstaendig; Position anhand bestaetigter Transponderkennung zugeordnet';
+        push(@{$job->{scan}{warnings}}, {transponder => $active, error => $message});
+        Log3($job->{cms}, 3, "FHEMCMS: SAT>IP-Suchlauf: $message; src=$active->{src} freq=$active->{freq} pol=$active->{pol}");
     }
     FHEMCMS_SatScanNext($job);
     return;
@@ -634,6 +659,13 @@ sub FHEMCMS_SatScanCancel {
     if ($job->{http}) {
         $job->{status} = 'cancelling';
         FHEMCMS_SatHttpFinish($job->{http}, 'SAT>IP-Suchlauf abgebrochen');
+        return undef;
+    }
+    if ($job->{fallback}) {
+        RemoveInternalTimer($job, 'FHEMCMS_SatScanFallback');
+        delete($job->{fallback});
+        $job->{status} = 'cancelled';
+        FHEMCMS_SatScanCleanup($job);
         return undef;
     }
     my $handle = $job->{cancelHandle};

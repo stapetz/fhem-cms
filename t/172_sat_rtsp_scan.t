@@ -145,6 +145,46 @@ close($server);
 waitpid($child, 0);
 is($? >> 8, 0, 'performs RTSP setup, play and tuner teardown');
 
+my $inheritedRtp = IO::Socket::INET->new(Proto => 'udp', LocalAddr => '127.0.0.1', LocalPort => 0) or die $!;
+my $inheritedRtcp = IO::Socket::INET->new(Proto => 'udp', LocalAddr => '127.0.0.1', LocalPort => 0) or die $!;
+my $inheritedPort = $inheritedRtp->sockport;
+socketpair(my $inheritedClient, my $inheritedServer, AF_UNIX, SOCK_STREAM, PF_UNSPEC) or die $!;
+my $inheritedChild = fork();
+die $! if (!defined($inheritedChild));
+if (!$inheritedChild) {
+    close($inheritedClient);
+    my $setup = read_request($inheritedServer);
+    exit(1) if ($setup !~ /\ASETUP .*pids=all RTSP\/1\.0/);
+    syswrite($inheritedServer, "RTSP/1.0 200 OK\r\nCSeq: 1\r\nSession: test\r\n"
+        . "Transport: RTP/AVP;unicast;client_port=$inheritedPort-" . ($inheritedPort + 1) . "\r\n\r\n");
+    exit(2) if (read_request($inheritedServer) !~ /\APLAY /);
+    syswrite($inheritedServer, "RTSP/1.0 200 OK\r\nCSeq: 2\r\n\r\n");
+    my $sender = IO::Socket::INET->new(Proto => 'udp', PeerAddr => '127.0.0.1', PeerPort => $inheritedPort) or exit(3);
+    my $sequence = 0;
+    for my $item ([0, $pat], [17, $sdt], [100, $pmt]) {
+        $sender->send(pack('CCnNN', 0x80, 33, $sequence++, 1, 2) . ts(@{$item}));
+    }
+    exit(4) if (read_request($inheritedServer) !~ /\ATEARDOWN /);
+    syswrite($inheritedServer, "RTSP/1.0 200 OK\r\nCSeq: 3\r\n\r\n");
+    close($sender); close($inheritedServer);
+    exit(0);
+}
+close($inheritedServer);
+{
+    no warnings qw(redefine once);
+    local *FHEMCMS::SatRtsp::_udp_pair = sub { return ($inheritedRtp, $inheritedRtcp, undef); };
+    local *FHEMCMS::SatRtsp::_connect = sub { return $inheritedClient; };
+    my ($found, $error, $transponders, $inherited) = FHEMCMS::SatRtsp::scan_transponder('127.0.0.1',
+        {src => 1, freq => 11494, pol => 'h', msys => 'dvbs2', mtype => '8psk', sr => 22000,
+            position => 192, expectedTransportId => 123, expectedNetworkId => 1}, 1);
+    is($error, undef, 'RTSP accepts a matching inherited transport after waiting for local NIT');
+    is($found->[0]{serviceId}, 42, 'RTSP fallback uses observed program data');
+    is_deeply($transponders, [], 'RTSP fallback does not invent additional transponders');
+    ok($inherited, 'RTSP reports inherited confirmation');
+}
+waitpid($inheritedChild, 0);
+is($? >> 8, 0, 'RTSP fallback performs teardown');
+
 my $cancelRtp = IO::Socket::INET->new(Proto => 'udp', LocalAddr => '127.0.0.1', LocalPort => 0) or die $!;
 my $cancelRtcp = IO::Socket::INET->new(Proto => 'udp', LocalAddr => '127.0.0.1', LocalPort => 0) or die $!;
 my $cancelPort = $cancelRtp->sockport;
