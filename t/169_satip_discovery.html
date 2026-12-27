@@ -252,8 +252,18 @@ try {
   await lr.updateComplete;
   check(!lr.channelListOpen && lrInput.value === 'RTL' && lrCommands.length === 1,
     'LR-Abbrechen erhält Sender ohne weiteren Befehl');
+  let lrStarts = 0;
+  lr.startStream = async () => { lrStarts++; };
+  await lr.chooseChannel('ZDF');
+  check(lrStarts === 1 && lrCommands.length === 2, 'LR confirmation starts after exactly one successful channel command');
+  lr.services.setCommand = async () => { throw new Error('Receiver nicht erreichbar'); };
+  await lr.chooseChannel('RTL');
+  check(lrStarts === 1 && lr.message.includes('nicht erreichbar'), 'Failed LR channel command never starts playback');
   lr.remove();
   const live = document.createElement('cms-sat-receiver');
+  const startSelectedStream = live.startStream;
+  const selectionStarts = [];
+  live.startStream = async () => { selectionStarts.push(live.channelOverride); };
   live.config = {...selected, satipScan:scanResult.scanRef};
   live.viewOnly = true;
   const playbackCalls = [];
@@ -268,9 +278,23 @@ try {
   await live.updateComplete;
   check(playbackCalls.length === 1 && playbackCalls[0][0] === 'channels', 'Live-Senderliste wird geladen');
   check(live.canOperate && live.channelOverride === '0', 'Erster TV-Sender ist ausgewählt');
+  check(live.shadowRoot.querySelector('.remote .sender-filters')
+    && !live.shadowRoot.querySelector('article > .sender-filters')
+    && live.shadowRoot.querySelector('.remote').hidden,
+    'Sender filters belong to closed receiver controls, never the tile header');
   live.shadowRoot.querySelector('[aria-label=Receiversteuerung]').click();
   await live.updateComplete;
   const search = live.shadowRoot.querySelector('[role=combobox]');
+  search.focus();
+  search.click();
+  await live.updateComplete;
+  const typeFilter = live.shadowRoot.querySelector('[aria-label="Sendertyp filtern"]');
+  typeFilter.focus();
+  await live.updateComplete;
+  check(live.channelListOpen && !live.shadowRoot.querySelector('.sender-filters').hidden
+    && live.shadowRoot.querySelector('.sender-filters').nextElementSibling?.classList.contains('channel-options')
+    && selectionStarts.length === 0,
+    `Filter focus keeps list open directly below filters without starting playback: open=${live.channelListOpen}, hidden=${live.shadowRoot.querySelector('.sender-filters').hidden}, next=${live.shadowRoot.querySelector('.sender-filters').nextElementSibling?.className}, starts=${selectionStarts.length}`);
   search.focus();
   search.click();
   await live.updateComplete;
@@ -324,6 +348,8 @@ try {
   search.dispatchEvent(new KeyboardEvent('keydown', {key:'Enter', bubbles:true}));
   await live.updateComplete;
   check(!live.channelListOpen && search.value === 'TV Test', 'Enter bestätigt die Auswahl im selben Feld');
+  await until(() => selectionStarts.length === 1);
+  check(selectionStarts[0] === '0', 'Enter selection starts stopped sender immediately');
   search.click();
   await live.updateComplete;
   search.dispatchEvent(new KeyboardEvent('keydown', {key:'Escape', bubbles:true}));
@@ -347,6 +373,8 @@ try {
   live.shadowRoot.querySelector('.channel-options [role=option]').click();
   await live.updateComplete;
   check(!live.channelListOpen && search.value === 'Radio Test', 'Direkte Auswahl schließt die Trefferliste');
+  await until(() => selectionStarts.length === 2);
+  check(selectionStarts[1] === '1', 'Direct radio selection starts audio without separate Play');
   check(live.shadowRoot.querySelector('.radio-view').textContent.includes('Radio Test')
     && live.shadowRoot.querySelector('video').hidden && !live.shadowRoot.querySelector('audio').hidden,
     'Selected radio uses compact audio element instead of empty video');
@@ -365,6 +393,7 @@ try {
   const getFeatureList = mpegts.getFeatureList;
   const createPlayer = mpegts.createPlayer;
   const isTypeSupported = MediaSource.isTypeSupported;
+  live.startStream = startSelectedStream;
   const originalFetch = window.fetch;
   const streamUrls = [];
   const tracks = [{pid:102, codec:'mpeg', language:'deu'}, {pid:103, codec:'ac3', language:'deu'}];
@@ -388,7 +417,9 @@ try {
     mpegts.createPlayer = source => { radioWithoutVideo ||= source.hasVideo === false; streamUrls.push(source.url); return {on(){}, attachMediaElement(){}, load(){},
       play:async () => {}, pause(){}, unload(){}, detachMediaElement(){}, destroy(){}};
     };
-    await live.startStream();
+    await live.chooseChannel('0');
+    check(live.playing && streamUrls.length === 1 && new URL(streamUrls[0]).searchParams.get('channel') === '0',
+      'Confirmed list selection creates and starts exactly one MPEG-TS player for selected sender');
     await until(() => live.epg?.status === 'done');
     await live.updateComplete;
     check(live.shadowRoot.querySelector('[data-epg-current]').textContent.includes('Nachrichten')
@@ -616,6 +647,40 @@ try {
     && !classified.filteredSatChannels.some(channel => channel.name === 'Legacy'),
     'Satellite, substring and FTA combine; unknown legacy status is not confirmed FTA');
   classified.remove();
+  const immediate = document.createElement('cms-sat-receiver');
+  immediate.config = {...selected, satipScan:scanResult.scanRef};
+  immediate.viewOnly = true;
+  immediate.services = {editing:false};
+  document.body.append(immediate);
+  await immediate.updateComplete;
+  immediate.satMode = 'all';
+  immediate.satChannels = [{id:'0',name:'TV',kind:'tv'}, {id:'1',name:'Radio',kind:'radio'},
+    {id:'2',name:'Pay',kind:'tv',encrypted:true}];
+  immediate.channelOverride = '0';
+  const startedChannels = [];
+  immediate.startStream = async () => {
+    if (immediate.playing || immediate.loading) return;
+    startedChannels.push(immediate.channelOverride);
+    immediate.activeChannel = immediate.channelOverride;
+    immediate.playing = true;
+  };
+  await immediate.chooseChannel('0');
+  check(startedChannels.join(',') === '0', 'Selecting already chosen stopped sender starts once');
+  await immediate.chooseChannel('1');
+  check(startedChannels.join(',') === '0,1' && immediate.playing,
+    'Selecting another sender stops previous stream and starts new sender once');
+  await immediate.chooseChannel('1');
+  check(startedChannels.length === 2, 'Selecting already playing sender never creates duplicate stream');
+  await immediate.chooseChannel('2');
+  check(startedChannels.length === 2 && !immediate.playing && immediate.message.includes('Pay-TV'),
+    'Encrypted selection stops old stream but never starts replacement');
+  await immediate.chooseChannel('missing');
+  check(startedChannels.length === 2, 'Invalid list selection never starts current sender as fallback');
+  immediate.services = {editing:true};
+  await immediate.updateComplete;
+  await immediate.chooseChannel('0');
+  check(startedChannels.length === 2, 'Settings preview cannot start selection playback');
+  immediate.remove();
   const preview = document.createElement('cms-sat-receiver');
   const callsBeforePreview = playbackCalls.length;
   preview.config = {...selected, satipScan:scanResult.scanRef};

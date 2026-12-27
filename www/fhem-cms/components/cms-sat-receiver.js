@@ -486,7 +486,14 @@ export class FHEMCMSSatReceiver extends LitElement {
 
   async chooseChannel(id) {
     this.closeChannelList();
-    await this.send('channel', id);
+    const selected = await this.send('channel', id);
+    if (!selected || !this.canOperate) return;
+    if ((this.playing || this.loading) && this.activeChannel !== id) this.stopStream();
+    await this.updateComplete;
+    if (this.channelOverride !== id) return;
+    clearTimeout(this.restartTimer);
+    this.restartTimer = null;
+    await this.startStream();
   }
 
   channelKeydown(event, channels) {
@@ -516,7 +523,10 @@ export class FHEMCMSSatReceiver extends LitElement {
     if (this.config.sourceType === 'satip') {
       if (!this.canOperate || this.busy) return;
       const channels = this.filteredSatChannels;
-      if (command === 'channel' && channels.some(channel => channel.id === value)) this.channelOverride = value;
+      if (command === 'channel') {
+        if (!channels.some(channel => channel.id === value)) return false;
+        this.channelOverride = value;
+      }
       if (command === 'channelUp' || command === 'channelDown') {
         const index = channels.findIndex(channel => channel.id === this.channelOverride);
         if (index >= 0 && channels.length > 1) this.channelOverride = channels[
@@ -529,6 +539,7 @@ export class FHEMCMSSatReceiver extends LitElement {
           this.message = selected.encrypted === true
             ? 'Dieser Sender ist verschlüsselt (Pay-TV) und kann vom EyeTV Netstream 4Sat nicht entschlüsselt werden.'
             : 'Dieser Eintrag ist ein Datendienst und kann nicht als Video oder Audio wiedergegeben werden.';
+          return false;
         } else if (selected) this.message = '';
       }
       if (['volumeUp', 'volumeDown', 'mute'].includes(command)) {
@@ -542,7 +553,7 @@ export class FHEMCMSSatReceiver extends LitElement {
       if (command === 'toggle') {
         if (this.playing || this.loading) this.stopStream(); else await this.startStream();
       }
-      return;
+      return command === 'channel';
     }
     if (!this.canOperate || this.busy || !receiverCommands(this.device).has(command)) return;
     if (command === 'channel' && (!value || !receiverChannels(this.device).includes(value))) return;
@@ -550,8 +561,8 @@ export class FHEMCMSSatReceiver extends LitElement {
     this.message = '';
     try {
       if (command === 'channel') {
-        this.channelOverride = value;
         await this.services.setCommand(this.config.device, command, value);
+        this.channelOverride = value;
       } else if (command === 'channelUp' || command === 'channelDown') {
         const channels = receiverChannels(this.device);
         const current = this.channelOverride ?? this.device?.readings?.channel;
@@ -586,6 +597,7 @@ export class FHEMCMSSatReceiver extends LitElement {
         await this.services.setCommand(this.config.device, command, value);
       }
       this.requestUpdate();
+      return command === 'channel';
     } catch (error) {
       this.message = error?.message || 'Befehl fehlgeschlagen.';
     } finally {
@@ -923,17 +935,6 @@ export class FHEMCMSSatReceiver extends LitElement {
     return html`
       <article class="tile" part="container" ?data-stale=${Boolean(this.stale)}>
         <header ?hidden=${this.config.showTitle === false}><h3 data-title>${title}</h3></header>
-        ${satip ? html`<div class="sender-filters" aria-label="Senderfilter">
-          <label>Typ<select aria-label="Sendertyp filtern" .value=${this.satMode}
-            @change=${event => { this.satMode = event.target.value; this.channelIndex = -1; }}>
-            <option value="all">Alle</option><option value="tv">TV</option><option value="radio">Radio</option>
-          </select></label>
-          <label ?hidden=${this.satMode === 'radio'}>Qualität<select aria-label="Senderqualität filtern"
-            .value=${this.hdOnly ? 'hd' : 'all'} @change=${event => { this.hdOnly = event.target.value === 'hd'; this.channelIndex = -1; }}>
-            <option value="all">Alle</option><option value="hd">HD &amp; UHD</option></select></label>
-          <label><input type="checkbox" aria-label="Nur freie Sender (FTA)" .checked=${this.ftaOnly}
-            @change=${event => { this.ftaOnly = event.target.checked; this.channelIndex = -1; }}>Nur freie Sender (FTA)</label>
-        </div>` : ''}
         ${this.config.subtitle ? html`<div class="subtitle" data-sat-subtitle>${this.config.subtitle}</div>` : ''}
         <div class="screen" ?data-radio=${radio}>
           <video ?hidden=${radio} ?controls=${this.playing} playsinline aria-label="Sat-Livestream"
@@ -975,6 +976,17 @@ export class FHEMCMSSatReceiver extends LitElement {
                   this.channelListOpen = true;
                 }}
                 @keydown=${event => this.channelKeydown(event, visibleChannels)}></label>
+              ${satip ? html`<div class="sender-filters" aria-label="Senderfilter" ?hidden=${!this.channelListOpen}>
+                <label>Typ<select aria-label="Sendertyp filtern" .value=${this.satMode}
+                  @change=${event => { this.satMode = event.target.value; this.channelIndex = -1; }}>
+                  <option value="all">Alle</option><option value="tv">TV</option><option value="radio">Radio</option>
+                </select></label>
+                <label ?hidden=${this.satMode === 'radio'}>Qualität<select aria-label="Senderqualität filtern"
+                  .value=${this.hdOnly ? 'hd' : 'all'} @change=${event => { this.hdOnly = event.target.value === 'hd'; this.channelIndex = -1; }}>
+                  <option value="all">Alle</option><option value="hd">HD &amp; UHD</option></select></label>
+                <label><input type="checkbox" aria-label="Nur freie Sender (FTA)" .checked=${this.ftaOnly}
+                  @change=${event => { this.ftaOnly = event.target.checked; this.channelIndex = -1; }}>Nur freie Sender (FTA)</label>
+              </div>` : ''}
               ${this.channelListOpen ? html`<div class="channel-options" id="sat-channel-options" role="listbox"
                 aria-label="Sender">
                 ${visibleChannels.map((channel, index) => html`<button type="button" role="option" tabindex="-1"

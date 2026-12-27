@@ -33,11 +33,16 @@ Stream- und Tonspurzugriff vor Receiverkontakt im Front- und Backend sperren.
 Export ergänzt `service_id`, `type`, `quality`, Boolean `encrypted` und
 die Receiver-URL mit PIDs 0, 17, PMT und vorhandenen Video-/Audio-PIDs.
 Altlisten nicht verändern, fehlende Metadaten unbekannt lassen.
-SAT>IP-Kopfzeile: Alle/TV/Radio, Alle/HD & UHD, Nur freie Sender (FTA),
+Korrektur #410: In der Receiversteuerung direkt über der Optionsliste
+(nicht im Widgetkopf): Alle/TV/Radio, Alle/HD & UHD, Nur freie Sender (FTA),
 kombinierbar mit Satellit und Suche ohne Umschaltaktion.
 HD-/UHD-Badges und zugängliches Schloss; Pay-TV-Hinweis nennt fehlende
 Entschlüsselung am EyeTV Netstream 4Sat. Gewähltes Radio an echtes
 Audioelement im kompakten Feld anhängen, unabhängig vom Listenfilter.
+Bestätigte Senderauswahl startet unmittelbar die Wiedergabe, auch aus
+gestopptem Zustand. Kein Doppelstream beim bereits laufenden gleichen Sender;
+Pay-TV-/Datensperren und nebenwirkungsfreie Suche/Filter bleiben erhalten.
+LR startet erst nach erfolgreichem Senderbefehl.
 
 Ergänzung #407, korrigiert durch #408: Scanquellen werden als `satipSources`
 im Widget gespeichert (Standard `1,2`, explizite Auswahl oder `auto` für 1–4),
@@ -140,7 +145,7 @@ Erweiterung des sat-receiver-Widgets (www/fhem-cms/components/cms-sat-receiver.j
 ### Story 4: Einheitliche TV- & Radio-Umschaltung (Enigma2 & SAT>IP)
 
 - Enigma2: sat-receiver.js und SatStream.pm werten zusätzlich Radio-Bouquets (bouquets.radio) aus und markieren Einträge mit kind: 'tv' | 'radio'.
-- Widget-UI: Ab #409 kombinierbare Alle/TV/Radio-, Qualitäts- und FTA-Filter in der SAT>IP-Kopfzeile. Filter ändern weder aktuellen Sender noch Wiedergabe; fehlende LR-Metadaten bleiben ein eigener Arbeitspunkt.
+- Widget-UI: Ab #410 kombinierbare Alle/TV/Radio-, Qualitäts- und FTA-Filter direkt über der Senderliste in der SAT>IP-Receiversteuerung. Filter ändern weder aktuellen Sender noch Wiedergabe; Bestätigung startet den Sender. Fehlende LR-Metadaten bleiben ein eigener Arbeitspunkt.
 - Radio-Darstellung: Im Radio-Modus zeigt das Widget anstelle eines schwarzen Videobildes eine ruhige Audio-Ansicht mit Radiosymbol, Sendername, aktueller Sendung und Lautstärke-/Stumm-Steuerung.
 
 ### Story 5: Live-Streaming-Proxy für SAT>IP (FHEMCMS::SatStream)

@@ -40,11 +40,21 @@ Alte unveränderliche Listen werden nicht verändert: Fehlende Qualität und
 Verschlüsselung bleiben unbekannt (im Export null statt erfundener Werte).
 Für neue Klassifizierung ist ein neuer ausdrücklich gestarteter Suchlauf nötig.
 
-Die Kopfzeile des SAT>IP-Widgets bietet kombinierbare Filter Alle/TV/Radio,
+Korrektur #410 (27.12.2026): Direkt über der Senderauswahlliste in der
+Receiversteuerung, nicht im Kachelkopf, stehen kombinierbare Filter Alle/TV/Radio,
 Alle/HD & UHD und Nur freie Sender (FTA). Satellitenfilter und Teilstringsuche
 bleiben kombinierbar. Filter ändern keine aktuelle Senderauswahl und starten
 keine Wiedergabe. FTA zeigt nur ausdrücklich `encrypted:false`; Altlisten mit
 unbekanntem Status werden nicht als bestätigt frei dargestellt.
+Bestätigen einer Senderauswahl per Klick, Touch oder Enter startet die
+Wiedergabe unmittelbar, auch wenn der Player vorher gestoppt war oder derselbe
+Sender erneut gewählt wird. Ein bereits laufender gleicher Sender erzeugt
+keinen zweiten Stream. Senderwechsel beendet den alten Player und startet
+genau den gewählten Sender; überholte Auswahlfortsetzungen werden verworfen.
+LR startet erst nach erfolgreichem FHEM-Senderbefehl, weiterhin genau ein
+Befehl pro Bestätigung. Fehler, ungültige Auswahl, Pay-TV, Datendienste und
+Settings-Vorschau starten keinen Ersatzstream. Browser-Autoplayblockaden
+bleiben sichtbar; die Play-Schaltfläche bleibt als manueller Weg verfügbar.
 HD/UHD erhalten kleine Textbadges, Pay-TV ein zugängliches Schloss und
 dezente graue Schrift. Radio wird unabhängig vom eingestellten Listenfilter
 am ausgewählten Sender erkannt und an ein echtes `<audio>`-Element im
