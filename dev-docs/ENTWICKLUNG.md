@@ -6,6 +6,22 @@ Die bekannten, nach Abhängigkeiten geordneten Umsetzungsstories stehen in der [
 Die Bestandsaufnahme und Gruppierung der Widget-Konfigurationsdialoge steht in
 [WIDGET_DIALOGS.md](./WIDGET_DIALOGS.md) (Refs #165).
 
+## Navigation: neue Seite konfigurieren und speichern (27.12.2026, Refs #411)
+
+„Neue Seite erstellen“ ergänzt weiterhin nur eine lokale Dialogzeile, ohne
+Speicheranfrage oder Veröffentlichung. Nach dem Neuaufbau der Zeilen erhält
+das Seitentitelfeld der neuen Seite den Fokus mit `preventScroll`; anschließend
+wird dieses Feld mittig in den sichtbaren Dialogbereich gescrollt, statt durch
+die kurzzeitig verkürzte Liste am Dialoganfang zu landen.
+Direkt beim neuen Seitentitel steht ein zugänglicher Statushinweis:
+„Neue Seiten konfigurieren und dann den Dialog speichern. Noch nicht gespeichert.“
+Der Hinweis bleibt beim lokalen Neuaufbau der Liste erhalten. Sein internes
+Neuanlagekennzeichen wird nicht in die Konfiguration gespeichert.
+Erst „Speichern“ überträgt die neuen Seiten in den Entwurf; Abbrechen behält die
+bestehende Rückfrage zum Verwerfen ungespeicherter Änderungen bei.
+Lokale Browserprüfung umfasst Desktop, 1115, 834 und 390 Pixel, Fokus,
+sichtbare Eingabe/Hinweis, Speicherung/Abbrechen und keine Browserfehler.
+
 ## SDT-Klassifizierung und Senderfilter (26.12.2026, Refs #409)
 
 SDT `0x42` auf PID 17 wertet `free_CA_mode` aus Bit 12 des Statusfeldes

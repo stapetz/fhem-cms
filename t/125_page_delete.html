@@ -12,6 +12,11 @@ import { Schema5View } from '../www/fhem-cms/js/fcui-schema5-view.js';
 import { CmsPage } from '../www/fhem-cms/js/fhem-cms.js';
 let checks = 0;
 const check = (value, message) => { if (!value) throw new Error(message); checks++; };
+const browserErrors = [];
+const originalConsoleError = console.error;
+console.error = (...args) => { browserErrors.push(args.map(String).join(' ')); originalConsoleError(...args); };
+window.addEventListener('error', event => browserErrors.push(event.message));
+window.addEventListener('unhandledrejection', event => browserErrors.push(String(event.reason)));
 try {
   const live = {
     schemaVersion: 5, theme: 'dark', settings: { layoutMode: 'grid', gridColumns: 12 },
@@ -312,6 +317,57 @@ try {
   legacyDialog.querySelector('button[type=submit]').click();
   check(JSON.stringify(await legacyResult) === JSON.stringify({icon:'home',display:'icon'}),
     'Legacy navigation editor saves icon-only mode');
+  state = {live:structuredClone(live),draft:null,token:'e'.repeat(64)};
+  state.live.pages.push(...Array.from({length:12}, (_, index) =>
+    ({id:`extra${index}`,title:`Weitere Seite ${index}`,widgets:[]})));
+  await controller.reload();
+  const createDialog = document.createElement('dialog');
+  createDialog.className = 'cms-dialog';
+  const createRoot = document.createElement('section');
+  createDialog.append(createRoot);
+  document.body.append(createDialog);
+  createDialog.showModal();
+  createDialog.style.maxHeight = '80vh';
+  createDialog.style.overflowY = 'auto';
+  let closeCalls = 0;
+  const createPanel = new Schema5NavigationPanel({root:createRoot,controller,token:state.token,
+    browser,onClose:()=>{closeCalls++;},services});
+  const add = createRoot.querySelector('.cms-navedit-add');
+  add.querySelector('input').value = 'Neue Testseite';
+  add.scrollIntoView({block:'center'});
+  const writesBeforeCreate = writes;
+  add.querySelector('button').click();
+  const newRow = createRoot.querySelector('.cms-navedit-rows').lastElementChild;
+  const newInput = newRow.querySelector('.cms-navedit-title input');
+  const newHint = newRow.querySelector('[role=status]');
+  check(document.activeElement === newInput && newInput.value === 'Neue Testseite',
+    'Create focuses the new page title instead of the dialog beginning');
+  const dialogRect = createDialog.getBoundingClientRect();
+  const inputRect = newInput.getBoundingClientRect();
+  const hintRect = newHint.getBoundingClientRect();
+  check(inputRect.top >= dialogRect.top && inputRect.bottom <= dialogRect.bottom
+    && hintRect.top >= dialogRect.top && hintRect.bottom <= dialogRect.bottom,
+    'New title and local save hint are visible in the scrolled dialog');
+  check(newHint.textContent.includes('Neue Seiten konfigurieren und dann den Dialog speichern')
+    && newHint.textContent.includes('Noch nicht gespeichert'),
+    'New row explains configuring and saving, not a successful save');
+  check(writes === writesBeforeCreate && state.draft === null && closeCalls === 0,
+    'Create never saves or closes the dialog');
+  confirmed = false;
+  createRoot.querySelector('.cms-panel-close').click();
+  check(createRoot.children.length > 0 && prompt.includes('Nicht gespeicherte Änderungen'),
+    'Discard confirmation protects an unsaved new page');
+  confirmed = true;
+  createRoot.querySelector('.cms-panel-save').click();
+  for (let attempt = 0; attempt < 100 && createRoot.children.length; attempt++)
+    await new Promise(resolve => setTimeout(resolve, 10));
+  check(writes === writesBeforeCreate + 1 && state.draft.pages.at(-1).title === 'Neue Testseite'
+    && !('isNew' in state.draft.pages.at(-1)) && state.live.pages.length === 14,
+    'Only Save persists new page to draft, without transient hint metadata or live change');
+  createPanel.close();
+  createDialog.close();
+  createDialog.remove();
+  check(browserErrors.length === 0, `No console.error, pageerror or unhandled rejection: ${browserErrors.join('; ')}`);
   document.querySelector('#result').textContent = JSON.stringify({ checks });
   document.querySelector('#result').dataset.result = 'pass';
 } catch (error) {

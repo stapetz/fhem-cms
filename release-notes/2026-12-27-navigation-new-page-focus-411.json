@@ -1,0 +1,10 @@
+{
+  "date": "2026-12-27",
+  "version": "1.57.4-dev",
+  "title": "Neue Navigationsseiten sichtbar konfigurieren",
+  "changes": [
+    "Nach Neue Seite erstellen springt der Navigationsdialog direkt zum Seitentitelfeld der neuen Seite statt zum Dialoganfang.",
+    "Ein Hinweis direkt an der neuen Seite erklaert: Neue Seiten konfigurieren und dann den Dialog speichern. Noch nicht gespeichert.",
+    "Neue Seiten bleiben bis Speichern lokale Dialogaenderungen; Abbrechen und Entwurfsverhalten bleiben erhalten."
+  ]
+}

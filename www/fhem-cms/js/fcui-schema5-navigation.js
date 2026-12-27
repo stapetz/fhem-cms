@@ -156,11 +156,14 @@ export class Schema5NavigationPanel {
         this.#message(`Dateiname „${file}“ ist bereits vergeben.`, true);
         return;
       }
-      this.#rows.push({ page: { id: file, title, widgets: [] }, file, title, label: '', icon: '', display: 'text', width: '', height: '', show: true, kiosk: false });
+      this.#rows.push({ page: { id: file, title, widgets: [] }, file, title, label: '', icon: '', display: 'text', width: '', height: '', show: true, kiosk: false, isNew: true });
       addTitle.value = '';
       addFile.value = '';
       this.#renderRows();
       this.#message('Noch nicht gespeicherte Änderungen.');
+      const titleInput = this.#rowsBox.children[this.#rows.length]?.querySelector?.('.cms-navedit-title input');
+      titleInput?.focus({ preventScroll: true });
+      titleInput?.scrollIntoView({ block: 'center' });
     });
     add.append(addTitleLabel, addFileLabel, addButton);
     this.#form.append(add);
@@ -331,6 +334,11 @@ export class Schema5NavigationPanel {
           this.#message(this.#values() !== this.#baseline ? 'Noch nicht gespeicherte Änderungen.' : '');
         });
         label.append(input);
+        if (key === 'title' && row.isNew) {
+          const hint = element('p', 'Neue Seiten konfigurieren und dann den Dialog speichern. Noch nicht gespeichert.');
+          hint.setAttribute('role', 'status');
+          label.append(hint);
+        }
         return label;
       });
       const showLabel = element('label');
