@@ -48,6 +48,12 @@ Auswahlstart
 - Neue Seiten bleiben bis Speichern lokale Dialogaenderungen; Abbrechen und
   Entwurfsverhalten bleiben erhalten.
 
+2026-12-27 - 1.57.4-dev: Temperaturverlauf in der Raumklima-Karte
+- Die Raumklima-Karte kann den Verlauf des Temperatur-Readings als Sparkline
+  anzeigen.
+- Verlauf und Zeitraum lassen sich speichern; bestehende Karten bleiben
+  unveraendert.
+
 2026-12-26 - 1.57.4-dev: SAT-IP-Senderklassifizierung und kombinierte Filter
 - SDT-Service-Typen liefern SD-, HD-, UHD-TV, Radio und optionale Datendienste;
   ungueltige Sendernamen und nicht unterstuetzte Service-Typen werden
