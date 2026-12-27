@@ -51,6 +51,7 @@ export function createWidgetServices({ client, listDevices, listAllDevices, list
     },
     listIcons,
     iconUrl: (name) => client.iconUrl(name),
+    satStreamUrl: (widgetId, channel) => client.satStreamUrl(widgetId, channel),
     setCommand: async (device, command, value) => {
       const result = await client.setCommand(device, command, value);
       try { notifyCommand(device, command, value); } catch {}

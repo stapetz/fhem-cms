@@ -69,6 +69,8 @@ export const WIDGET_PREVIEWS = {
     {device:'Vorschau',showGallery:false}],
   weather: ['Zeigt aktuelle Wetterdaten und eine mehrtägige Vorhersage. Quelle, Standort und zusätzliche Messwerte können zugeordnet werden.',
     {config:{dataSource:'fhem_dwd',device:'Vorschau',forecastDays:3,showCurrentDetails:true}}],
+  'sat-receiver': ['Zeigt einen Sat-Receiver-Videostream und bietet eine kompakte Fernbedienung für Sender und Umschaltung.',
+    {device:'Vorschau'}],
   'system-monitor': ['Zeigt FHEM-Erreichbarkeit, Systemwerte und Status-Readings von Log-Devices. Fehlende Quellen werden nicht automatisch angelegt.',
     {systemDevice:'Vorschau'}],
   'battery-overview': ['Zeigt erkannte Batterie-Readings mit Status und belegtem Ladestand. Einzelne Geräte und Readings lassen sich ausblenden.', {}],
