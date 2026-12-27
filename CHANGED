@@ -7,6 +7,19 @@
 - Fehlende oder ungueltige Messwerte bleiben unbekannt und verhindern weiterhin
   eine unbestaetigte Flussanimation.
 
+2026-12-27 - 1.57.4-dev: SAT-IP Suchlauf bei gemeinsamen PMT-PIDs
+- Suchlauf und Tonspurprobe unterscheiden Dienste mit derselben PMT-PID anhand
+  ihrer Programmtabellen.
+- Die SAT-IP-Probe gibt PAT und SDT mehr Zeit; Nullpakete zaehlen nicht als
+  bestaetigte Senderdaten.
+- Nach HTTP-Fehlern wartet der RTSP-Rueckfall kurz und nichtblockierend; der
+  Suchlauf bleibt dabei abbrechbar.
+- Transponder aus einer bestaetigten NIT koennen bei passenden PAT- und
+  SDT-Kennungen auch ohne vollstaendige lokale NIT Sender liefern; ein Hinweis
+  bleibt sichtbar.
+- Das FHEM-Log zeigt bei HTTP-Scanfehlern die Tuningparameter und bei
+  unvollstaendiger NIT zusaetzliche Diagnosedaten.
+
 2026-12-27 - 1.57.4-dev: SAT-Senderfilter in der Steuerung und direkter
 Auswahlstart
 - Typ-, Qualitaets- und FTA-Filter stehen direkt ueber der Senderliste in der
