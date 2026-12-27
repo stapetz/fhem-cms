@@ -1,0 +1,423 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SAT&gt;IP-Geräteerkennung</title>
+<pre id="result">RUNNING</pre>
+<script>
+window.fixtureErrors = [];
+window.addEventListener('error', event => window.fixtureErrors.push(event.message));
+window.addEventListener('unhandledrejection', event => window.fixtureErrors.push(String(event.reason)));
+const originalConsoleError = console.error;
+console.error = (...args) => { window.fixtureErrors.push(args.map(String).join(' ')); originalConsoleError(...args); };
+if (new URLSearchParams(location.search).get('theme') === 'light') {
+  document.documentElement.style.cssText = '--cms-text:#202e27;--cms-muted:#52665b;--cms-surface:#f4f7f5;'
+    + '--cms-surface-raised:#fff;--cms-dialog-surface:#f4f7f5;--cms-border:#c7d2cb;';
+}
+</script>
+<script type="module">
+import '../www/fhem-cms/components/cms-sat-receiver.js';
+import { devicesOf } from '../www/fhem-cms/js/widget-factory.js';
+import mpegts from '../www/fhem-cms/js/fcui-sat-runtime.js';
+
+let checks = 0;
+const check = (condition, message) => { if (!condition) throw new Error(message); checks++; };
+const until = async predicate => {
+  for (let i = 0; i < 1000; i++) {
+    if (predicate()) return;
+    await new Promise(resolve => setTimeout(resolve, 10));
+  }
+  throw new Error('Zeitüberschreitung');
+};
+const device = {host:'192.168.178.23', port:81, friendlyName:'EyeTV Netstream',
+  satipCap:'DVBS2-4', tuners:[{type:'DVBS2', count:4}]};
+const calls = [];
+const scanCalls = [];
+const scanResult = {scanRef:'a'.repeat(64), scannedAt:'2026-12-24T12:00:00Z', tvCount:2, radioCount:1};
+const widget = document.createElement('cms-sat-receiver');
+widget.config = {id:'sat1', type:'sat-receiver', device:'Receiver',
+  grid:{col:1,row:2,w:8,h:7}};
+widget.services = {
+  listAllDevices:async () => [{name:'Receiver', type:'ENIGMA2'}, {name:'Andere', type:'dummy'}],
+  satDiscoveryAction:async (op, host) => {
+    calls.push({op, host});
+    return op === 'start' ? {status:'running'} : {status:'done', devices:[device], warnings:[]};
+  },
+  satScanAction:async (op, widgetId, positions) => {
+    scanCalls.push({op, widgetId, positions});
+    return op === 'start' ? {status:'running', job:'b'.repeat(64)}
+      : scanCalls.filter(call => call.op === 'status').length === 1
+      ? {status:'running', completed:18, total:211, tvCount:14, radioCount:11,
+          active:{position:282, src:3, freq:11778, pol:'v'}, warningCount:2,
+          warnings:['RTSP-SETUP: RTSP-Verbindung wurde geschlossen']}
+      : {status:'done', result:scanResult, warnings:['Ein Transponder ohne Signal']};
+  },
+  saveWidget:async () => { throw new Error('Unexpected save'); },
+  deleteWidget:async () => { throw new Error('Unexpected delete'); },
+  setCommand:async () => { throw new Error('Unexpected device command'); },
+};
+document.body.append(widget);
+try {
+  await widget.openConfig();
+  const root = widget.shadowRoot;
+  check(root.querySelector('[name=sourceChoice][value=enigma2]').checked, 'FHEM-Quelle ist vorausgewählt');
+  check(!root.querySelector('[name=satipHost]') && widget.collectWidget().device === 'Receiver', 'FHEM-Auswahl ohne IP-Feld');
+  root.querySelector('.device-field button').click();
+  await until(() => document.querySelector('.cms-dp-dialog [role=option]'));
+  check(document.querySelectorAll('.cms-dp-dialog [role=option]').length === 1, 'Nur Enigma2-Devices auswählbar');
+  document.querySelector('.cms-dp-dialog [data-cancel]').click();
+  await until(() => !document.querySelector('.cms-dp-dialog'));
+  check(widget.collectWidget().device === 'Receiver', 'Abbruch bewahrt das FHEM-Device');
+  root.querySelector('.device-field button').click();
+  await until(() => document.querySelector('.cms-dp-dialog [role=option]'));
+  document.querySelector('.cms-dp-dialog [role=option]').click();
+  await until(() => !document.querySelector('.cms-dp-dialog'));
+  check(widget.collectWidget().device === 'Receiver', 'FHEM-Device kann weiterhin ausgewählt werden');
+  root.querySelector('[name=sourceChoice][value=satip]').click();
+  await widget.updateComplete;
+  check(!root.querySelector('.device-field') && root.querySelector('[name=satipHost]'), 'IP-Quelle ohne FHEM-Feld');
+  let invalidSource = false;
+  try { widget.collectWidget(); } catch (error) { invalidSource = /SAT>IP/.test(error.message); }
+  check(invalidSource, 'Wechsel ohne Auswahl speichert keine falsche Quelle');
+  root.querySelector('[name=sourceChoice][value=enigma2]').click();
+  await widget.updateComplete;
+  check(widget.collectWidget().device === 'Receiver', 'FHEM-Auswahl bleibt nach Rückwechsel erhalten');
+  root.querySelector('[name=sourceChoice][value=satip]').click();
+  await widget.updateComplete;
+  check(!root.querySelector('[name=satipAudio]'), 'Tonwahl steht nicht mehr in der Konfiguration');
+  [...root.querySelectorAll('button')].find(button => button.textContent.trim() === 'Netzwerk durchsuchen').click();
+  await until(() => root.querySelector('.discovery-list').textContent.includes('EyeTV Netstream'));
+  check(calls.length === 2 && calls[0].op === 'start' && calls[0].host === undefined, 'SSDP');
+  check(root.querySelector('.discovery-list').textContent.includes('DVBS2: 4'), 'Tuner');
+  const host = root.querySelector('[name=satipHost]');
+  host.value = '192.168.178.23';
+  host.dispatchEvent(new Event('input', {bubbles:true}));
+  await widget.updateComplete;
+  [...root.querySelectorAll('button')].find(button => button.textContent.trim() === 'Adresse prüfen').click();
+  await until(() => calls.length === 4 && !widget.discoveryBusy);
+  check(calls[2].host === '192.168.178.23', 'Manuelle IPv4');
+  root.querySelector('.discovery-list button').click();
+  await widget.updateComplete;
+  const selected = widget.collectWidget();
+  check(selected.sourceType === 'satip' && selected.satipHost === device.host
+    && selected.satipName === device.friendlyName && selected.satipCap === device.satipCap
+    && !('satipAudio' in selected),
+  'SAT>IP-Quelle wird übernommen');
+  check(!('device' in selected) && !('streamMode' in selected), 'Enigma2-Felder werden entfernt');
+  check(devicesOf(selected).length === 0, 'SAT>IP benötigt kein FHEM-Device');
+  widget.config = {...selected, satipAudio:'ac3'};
+  root.querySelector('[data-dialog]').close();
+  await widget.openConfig();
+  check(root.textContent.includes('Gewählter SAT>IP-Receiver') && widget.collectWidget().satipHost === device.host,
+    'Gespeicherte SAT>IP-Auswahl bleibt beim erneuten Öffnen erhalten');
+  check(root.querySelector('[name=sourceChoice][value=satip]').checked && !root.querySelector('.device-field'),
+    'Gespeicherte IP-Quelle wird richtig angezeigt');
+  check(!root.querySelector('[name=satipAudio]'), 'Altwert erzeugt keine Konfigurationsoption');
+  check(widget.collectWidget().satipAudio === 'ac3', 'Bestehende AC-3-Konfiguration bleibt kompatibel');
+  check(root.textContent.includes('unterstützten Browserformaten'), 'Formateinschränkung erklärt');
+  const satelliteLabels = [...root.querySelectorAll('.satellites label')];
+  check(satelliteLabels.length === 3 && satelliteLabels[2].textContent.includes('Astra 28,2°'),
+    'Astra 28,2 ist neben den bisherigen Satelliten auswählbar');
+  const satelliteLabel = satelliteLabels[0];
+  const checkboxBounds = satelliteLabel.querySelector('input').getBoundingClientRect();
+  const textRange = document.createRange();
+  textRange.selectNodeContents(satelliteLabel.lastChild);
+  const textBounds = textRange.getBoundingClientRect();
+  check(getComputedStyle(satelliteLabel).display === 'flex'
+    && Math.abs(checkboxBounds.top + checkboxBounds.height / 2 - textBounds.top - textBounds.height / 2) < 12,
+    'Checkbox und Satellitenname stehen in derselben Zeile');
+  check(!satelliteLabels[1].querySelector('input').checked
+    && root.textContent.includes('keine bestätigte Erkennung'), 'Hotbird ist kein bestätigter Anschluss');
+  satelliteLabels[2].querySelector('input').click();
+  await widget.updateComplete;
+  check(widget.scanPositions.includes(282) && !widget.scanPositions.includes(130),
+    'Zweiter Astra kann ohne Hotbird ausgewählt werden');
+  const startScan = [...root.querySelectorAll('button')].find(button => button.textContent.trim() === 'Sendersuchlauf starten');
+  check(startScan && !startScan.disabled, 'Suchlauf für gespeicherten Receiver verfügbar');
+  startScan.click();
+  await until(() => widget.scanStatus?.status === 'running');
+  await widget.updateComplete;
+  check(root.querySelector('[data-scan-active]').textContent.includes('Astra 28,2° Ost')
+    && root.querySelector('[data-scan-active]').textContent.includes('Quelle 3'),
+    'Fortschritt zeigt aktuellen Zielsatelliten und Quelle');
+  check(root.querySelector('progress').value === 18 && root.querySelector('progress').max === 211,
+    'Fortschrittsbalken zählt geprüfte Transponder');
+  check(root.querySelector('[data-scan-counts]').textContent.includes('bisher bekannten')
+    && widget.scanMessage.includes('Gesamtzahl noch erhöhen'), 'Dynamische Gesamtzahl wird erklärt');
+  check(root.querySelector('.scan-warnings').textContent.includes('Suchlauf läuft weiter')
+    && root.querySelector('.scan-warnings').textContent.includes('nicht erfolgreich gelesen'),
+    'Verbindungsfehler bleibt ehrlich als Einzelproblem sichtbar, Suche läuft weiter');
+  check(!widget.scanMessage.includes('RTSP') && !root.querySelector('.scan-warnings').open
+    && root.querySelector('.scan-warnings summary').textContent.includes('(2)'),
+    'Technische Hinweise getrennt, eingeklappt und gezählt');
+  await until(() => !widget.scanBusy);
+  await widget.updateComplete;
+  check(scanCalls.length === 3 && scanCalls[0].op === 'start' && scanCalls[0].widgetId === 'sat1'
+    && scanCalls[0].positions[0] === 192 && scanCalls[0].positions[1] === 282
+    && scanCalls[1].op === 'status', 'Suchlauf startet nur für ausgewählte Satelliten');
+  check(root.textContent.includes('2 TV- und 1 Radiosender'), 'Suchergebnis angezeigt');
+  check(widget.collectWidget().satipScan === scanResult.scanRef, 'Ergebnisreferenz wird beim Speichern übernommen');
+  check(root.textContent.includes('Bitte Widget speichern'), 'Hinweis auf Speicherung des Ergebnisses');
+  check(root.textContent.includes('Ein Transponder ohne Signal'), 'Teilprobleme bleiben nach Suchlauf sichtbar');
+  widget.scanFailure = true;
+  widget.scanMessage = 'Kein Transponder konnte erfolgreich durchsucht werden';
+  await widget.updateComplete;
+  check(root.querySelector('.scan-progress [role=alert]').textContent.includes('Kein Transponder')
+    && !root.querySelector('progress'), 'Gesamtfehler bleibt ein sichtbarer Fehler ohne laufenden Balken');
+  root.querySelector('[data-dialog]').close();
+  const lr = document.createElement('cms-sat-receiver');
+  const lrCommands = [];
+  lr.config = {id:'lr', type:'sat-receiver', device:'Receiver', grid:{col:1,row:1,w:8,h:5}};
+  lr.data = [{name:'Receiver', type:'ENIGMA2', sets:'channel:RTL,Super_RTL,ZDF channelUp channelDown',
+    readings:{channel:'ZDF', channelList:'RTL,Super_RTL,ZDF'}}];
+  lr.viewOnly = true;
+  lr.services = {editing:false, setCommand:async (...args) => { lrCommands.push(args); }};
+  document.body.append(lr);
+  await lr.updateComplete;
+  lr.shadowRoot.querySelector('[aria-label=Receiversteuerung]').click();
+  await lr.updateComplete;
+  const lrInput = lr.shadowRoot.querySelector('[role=combobox]');
+  check(lrInput && lrInput.value === 'ZDF' && !lr.shadowRoot.querySelector('select'),
+    'LR nutzt dasselbe kombinierte Senderfeld');
+  lrInput.click();
+  lrInput.value = 'rtl';
+  lrInput.dispatchEvent(new Event('input', {bubbles:true}));
+  await lr.updateComplete;
+  check(lr.shadowRoot.querySelectorAll('[role=option]').length === 2 && lrCommands.length === 0,
+    'LR-Teilstringsuche filtert ohne Receiverbefehl');
+  lrInput.dispatchEvent(new KeyboardEvent('keydown', {key:'ArrowDown',bubbles:true}));
+  await lr.updateComplete;
+  lrInput.dispatchEvent(new KeyboardEvent('keydown', {key:'Enter',bubbles:true}));
+  await until(() => !lr.busy);
+  await lr.updateComplete;
+  check(lr.channelOverride === 'RTL' && lrCommands.length === 1
+    && JSON.stringify(lrCommands[0]) === JSON.stringify(['Receiver', 'channel', 'RTL']),
+    'LR-Auswahl sendet erst bei Bestätigung den korrekten FHEM-Befehl');
+  lrInput.click();
+  lrInput.value = 'unknown';
+  lrInput.dispatchEvent(new Event('input', {bubbles:true}));
+  await lr.updateComplete;
+  lrInput.dispatchEvent(new KeyboardEvent('keydown', {key:'Escape',bubbles:true}));
+  await lr.updateComplete;
+  check(!lr.channelListOpen && lrInput.value === 'RTL' && lrCommands.length === 1,
+    'LR-Abbrechen erhält Sender ohne weiteren Befehl');
+  lr.remove();
+  const live = document.createElement('cms-sat-receiver');
+  live.config = {...selected, satipScan:scanResult.scanRef};
+  live.viewOnly = true;
+  const playbackCalls = [];
+  live.services = {editing:false, satStreamUrl:(id, channel) => `/stream/${id}?channel=${channel}`,
+    satScanAction:async (op, id) => {
+      playbackCalls.push([op, id]);
+      return {status:'done', channels:[{id:'0', name:'TV Test', kind:'tv'},
+        {id:'1', name:'Radio Test', kind:'radio'}]};
+    }};
+  document.body.append(live);
+  await until(() => live.satChannels.length === 2);
+  await live.updateComplete;
+  check(playbackCalls.length === 1 && playbackCalls[0][0] === 'channels', 'Live-Senderliste wird geladen');
+  check(live.canOperate && live.channelOverride === '0', 'Erster TV-Sender ist ausgewählt');
+  live.shadowRoot.querySelector('[aria-label=Receiversteuerung]').click();
+  await live.updateComplete;
+  const search = live.shadowRoot.querySelector('[role=combobox]');
+  search.focus();
+  search.click();
+  await live.updateComplete;
+  check(live.shadowRoot.querySelectorAll('.channel-options [role=option]').length === 1, 'Senderliste filtert TV');
+  check(live.shadowRoot.querySelectorAll('.remote input[role=combobox]').length === 1
+    && !live.shadowRoot.querySelector('select[aria-label="Sender auswählen"]'),
+    'Senderwahl und Suche sind ein einziges Feld');
+  search.value = 'unknown';
+  search.dispatchEvent(new Event('input', {bubbles:true}));
+  await live.updateComplete;
+  check(!search.disabled && live.shadowRoot.querySelector('.channel-options').textContent.includes('Keine passenden Sender'),
+    'Leere Suchtreffer sind sichtbar');
+  check(live.channelOverride === '0', 'Suche schaltet nicht um');
+  search.value = 'v t';
+  search.dispatchEvent(new Event('input', {bubbles:true}));
+  await live.updateComplete;
+  check(live.shadowRoot.querySelectorAll('.channel-options [role=option]').length === 1, 'Teilstring findet Sender');
+  search.dispatchEvent(new KeyboardEvent('keydown', {key:'ArrowDown', bubbles:true}));
+  await live.updateComplete;
+  check(search.getAttribute('aria-activedescendant') === 'sat-channel-0', 'Pfeiltaste markiert einen Treffer');
+  search.dispatchEvent(new KeyboardEvent('keydown', {key:'Enter', bubbles:true}));
+  await live.updateComplete;
+  check(!live.channelListOpen && search.value === 'TV Test', 'Enter bestätigt die Auswahl im selben Feld');
+  search.click();
+  await live.updateComplete;
+  search.dispatchEvent(new KeyboardEvent('keydown', {key:'Escape', bubbles:true}));
+  await live.updateComplete;
+  check(!live.channelListOpen && live.channelOverride === '0', 'Escape erhält Sender und schließt die Liste');
+  search.value = '';
+  search.dispatchEvent(new Event('input', {bubbles:true}));
+  await live.updateComplete;
+  const radio = live.shadowRoot.querySelector('input[name=satMode]:not(:checked)');
+  radio.click();
+  await live.updateComplete;
+  check(live.channelOverride === '1' && live.shadowRoot.querySelector('.radio-view').textContent.includes('Radio Test'),
+    'Radiomodus zeigt ausgewählten Sender');
+  search.click();
+  await live.updateComplete;
+  check(live.shadowRoot.querySelectorAll('.channel-options [role=option]').length === 1, 'Senderliste filtert Radio');
+  const pointer = new PointerEvent('pointerdown', {bubbles:true,cancelable:true,pointerType:'touch'});
+  live.shadowRoot.querySelector('.channel-options [role=option]').dispatchEvent(pointer);
+  check(pointer.defaultPrevented, 'Touch-Auswahl erhält den Fokus bis zur Bestätigung');
+  live.shadowRoot.querySelector('.channel-options [role=option]').click();
+  await live.updateComplete;
+  check(!live.channelListOpen && search.value === 'Radio Test', 'Direkte Auswahl schließt die Trefferliste');
+  search.click();
+  await live.updateComplete;
+  live.shadowRoot.querySelector('[aria-label="Receiversteuerung"]').focus();
+  search.dispatchEvent(new FocusEvent('focusout', {bubbles:true,
+    relatedTarget:live.shadowRoot.querySelector('[aria-label="Receiversteuerung"]')}));
+  await live.updateComplete;
+  check(!live.channelListOpen, 'Verlassen des Feldes schließt die Liste');
+  search.click();
+  await live.updateComplete;
+  search.dispatchEvent(new KeyboardEvent('keydown', {key:'Tab',bubbles:true}));
+  await live.updateComplete;
+  check(!live.channelListOpen && search.value === 'Radio Test', 'Tab bricht die Suche ab und erhält den Sender');
+  const getFeatureList = mpegts.getFeatureList;
+  const createPlayer = mpegts.createPlayer;
+  const isTypeSupported = MediaSource.isTypeSupported;
+  const originalFetch = window.fetch;
+  const streamUrls = [];
+  const tracks = [{pid:102, codec:'mpeg', language:'deu'}, {pid:103, codec:'ac3', language:'deu'}];
+  window.fetch = async (url, options) => {
+    check(new URL(url).searchParams.get('audio') === 'tracks' && options.cache === 'no-store',
+      'Tonspuren werden ohne Cache abgefragt');
+    return new Response(JSON.stringify({status:'done', tracks}));
+  };
+  try {
+    live.config = {...live.config, satipAudio:'standard'};
+    live.satMode = 'tv';
+    live.channelOverride = '0';
+    await live.updateComplete;
+    mpegts.getFeatureList = () => ({mseLivePlayback:false, networkStreamIO:true});
+    MediaSource.isTypeSupported = type => type.startsWith('video/mp4') || type === 'audio/mpeg';
+    mpegts.createPlayer = source => { streamUrls.push(source.url); return {on(){}, attachMediaElement(){}, load(){},
+      play:async () => {}, pause(){}, unload(){}, detachMediaElement(){}, destroy(){}};
+    };
+    await live.startStream();
+    check(live.playing, 'SAT>IP startet bei unterstütztem Video auch ohne pauschale AAC-Freigabe');
+    check(new URL(streamUrls.at(-1)).searchParams.get('audio') === '102', 'Browser wählt unterstützte MPEG-Spur');
+    await live.updateComplete;
+    check(live.shadowRoot.querySelector('[aria-label="Tonspur auswählen"] option[value="103"]').disabled,
+      'Nicht unterstützte AC-3-Spur bleibt gekennzeichnet');
+    live.stopStream();
+    live.satMode = 'radio';
+    live.channelOverride = '1';
+    await live.updateComplete;
+    MediaSource.isTypeSupported = type => type === 'audio/mpeg';
+    await live.startStream();
+    check(live.playing, 'SAT>IP-Radio startet ohne Video-Unterstützung');
+    live.stopStream();
+    MediaSource.isTypeSupported = () => false;
+    live.audioChannel = '';
+    await live.startStream();
+    check(!live.playing && live.message.includes('unterstützt'), 'Nicht unterstütztes Format wird angezeigt');
+    live.config = {...live.config, satipAudio:'ac3'};
+    await live.updateComplete;
+    await live.startStream();
+    check(!live.playing && live.message.includes('keine der erkannten Tonspuren'),
+      'Fehlende Codec-Unterstützung wird erklärt');
+    let errorHandler;
+    MediaSource.isTypeSupported = type => type === 'audio/mp4; codecs="ac-3"';
+    live.audioChannel = '';
+    mpegts.createPlayer = () => ({on(event, handler) { errorHandler = handler; }, attachMediaElement(){}, load(){},
+      play:async () => {}, pause(){}, unload(){}, detachMediaElement(){}, destroy(){}});
+    await live.startStream();
+    check(live.playing, 'AC-3-Radio startet ohne AAC-Unterstützung');
+    check(live.audioPid === 103, 'Bestehende AC-3-Präferenz wird bei Browserunterstützung gelesen');
+    errorHandler('NetworkError', 'Exception', {msg:'SATIP_AC3_UNAVAILABLE'});
+    check(!live.playing && live.message.includes('keine AC-3-Tonspur'), 'Fehlende AC-3-Spur wird erklärt');
+    MediaSource.isTypeSupported = () => true;
+    live.audioChannel = '';
+    mpegts.createPlayer = source => { streamUrls.push(source.url); return {on(){}, attachMediaElement(){}, load(){},
+      play:async () => {}, pause(){}, unload(){}, detachMediaElement(){}, destroy(){}}; };
+    await live.startStream();
+    const originalConfig = JSON.stringify(live.config);
+    const video = live.shadowRoot.querySelector('video');
+    video.dispatchEvent(new Event('playing'));
+    video.volume = 0.6;
+    video.muted = true;
+    await live.selectAudio(102);
+    check(live.playing && live.audioPid === 102 && new URL(streamUrls.at(-1)).searchParams.get('audio') === '102',
+      'Tonwahl wechselt den tatsächlichen Stream-PID');
+    check(video.volume === 0.6 && video.muted, 'Tonwahl erhält Lautstärke und Stummschaltung');
+    check(JSON.stringify(live.config) === originalConfig, 'Tonwahl ändert keine Widgetkonfiguration');
+    live.stopStream();
+    live.audioChannel = '';
+    await live.startStream();
+    check(live.audioPid === 102, 'Sitzungswahl hat Vorrang vor gespeichertem AC-3');
+    const player = live.player;
+    let paused = false;
+    let fullscreen = true;
+    let resumed = 0;
+    Object.defineProperty(video, 'paused', {configurable:true, get:() => paused});
+    Object.defineProperty(video, 'webkitDisplayingFullscreen', {configurable:true, get:() => fullscreen});
+    video.play = async () => { resumed++; paused = false; };
+    video.dispatchEvent(new Event('webkitbeginfullscreen'));
+    paused = true;
+    fullscreen = false;
+    video.dispatchEvent(new Event('pause'));
+    video.dispatchEvent(new Event('webkitendfullscreen'));
+    await until(() => resumed === 1);
+    check(!paused && live.player === player && live.playing, 'Vollbildrückkehr setzt Video ohne Playerneustart fort');
+    fullscreen = true;
+    video.dispatchEvent(new Event('webkitbeginfullscreen'));
+    paused = true;
+    video.dispatchEvent(new Event('pause'));
+    await new Promise(resolve => setTimeout(resolve, 20));
+    fullscreen = false;
+    video.dispatchEvent(new Event('webkitendfullscreen'));
+    await new Promise(resolve => setTimeout(resolve, 150));
+    check(paused && resumed === 1, 'Explizite Pause im Vollbild bleibt erhalten');
+    fullscreen = true;
+    video.dispatchEvent(new Event('webkitbeginfullscreen'));
+    fullscreen = false;
+    video.dispatchEvent(new Event('webkitendfullscreen'));
+    await new Promise(resolve => setTimeout(resolve, 150));
+    check(paused && resumed === 1, 'Bereits pausiertes Video startet nach Vollbild nicht');
+    paused = false;
+    let fullscreenElement = video;
+    Object.defineProperty(live.shadowRoot, 'fullscreenElement',
+      {configurable:true, get:() => fullscreenElement});
+    document.dispatchEvent(new Event('fullscreenchange'));
+    paused = true;
+    fullscreenElement = null;
+    document.dispatchEvent(new Event('fullscreenchange'));
+    await until(() => resumed === 2);
+    check(!paused && live.player === player, 'Standard-Vollbildereignisse erhalten den Player');
+    paused = false;
+    fullscreenElement = video;
+    document.dispatchEvent(new Event('fullscreenchange'));
+    paused = true;
+    fullscreenElement = null;
+    document.dispatchEvent(new Event('fullscreenchange'));
+    live.stopStream();
+    await new Promise(resolve => setTimeout(resolve, 150));
+    check(resumed === 2 && !live.playing, 'Expliziter Streamstopp verhindert verzögertes Fortsetzen');
+  } finally {
+    live.stopStream();
+    mpegts.getFeatureList = getFeatureList;
+    mpegts.createPlayer = createPlayer;
+    MediaSource.isTypeSupported = isTypeSupported;
+    window.fetch = originalFetch;
+  }
+  live.remove();
+  const preview = document.createElement('cms-sat-receiver');
+  preview.config = {...selected, satipScan:scanResult.scanRef};
+  preview.viewOnly = true;
+  preview.services = {...live.services, editing:true};
+  document.body.append(preview);
+  await preview.updateComplete;
+  check(playbackCalls.length === 1 && !preview.canOperate, 'Editorvorschau lädt keine Sender und startet keinen Stream');
+  preview.remove();
+  check(window.fixtureErrors.length === 0, `Browserfehler: ${window.fixtureErrors.join('; ')}`);
+  document.querySelector('#result').textContent = JSON.stringify({checks});
+  document.querySelector('#result').dataset.result = 'pass';
+} catch (error) {
+  document.querySelector('#result').textContent = `FAIL: ${error.message}`;
+  document.querySelector('#result').dataset.result = 'fail';
+}
+</script>

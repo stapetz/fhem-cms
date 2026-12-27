@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-24",
+  "version": "1.57.4-dev",
+  "title": "SAT>IP-Erkennung und Receiver-Auswahl",
+  "changes": [
+    "Die SAT>IP-Geraetesuche und der Sendersuchlauf erreichen nun ihre FHEMWEB-Endpunkte.",
+    "Der Receiverdialog bietet eine klare Auswahl zwischen FHEM-Device und SAT>IP-Geraet."
+  ]
+}

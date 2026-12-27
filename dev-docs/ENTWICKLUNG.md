@@ -6,6 +6,213 @@ Die bekannten, nach Abhängigkeiten geordneten Umsetzungsstories stehen in der [
 Die Bestandsaufnahme und Gruppierung der Widget-Konfigurationsdialoge steht in
 [WIDGET_DIALOGS.md](./WIDGET_DIALOGS.md) (Refs #165).
 
+## SAT>IP-Erweiterung: Anforderungen
+
+Die beauftragten Anforderungen und Freigabeschritte für die SAT-Receiver-Erweiterung
+stehen in [SAT-RECEIVER-SATIP-SPEC.md](./SAT-RECEIVER-SATIP-SPEC.md).
+Die Spezifikation beschreibt den Zielzustand, nicht bereits implementierte Funktionen.
+Geräte- und Sendersuche werden im Widgetdialog bedient. Für SAT>IP ist kein
+eigenes FHEM-Device nötig; das FHEMCMS-Backend auf dem FHEM-Server übernimmt
+die Kommunikation. Enigma2 bleibt über sein FHEM-Device angebunden.
+Ergänzte Anforderung vom 26.12.2026: Gespeicherte SAT>IP-Senderlisten sollen
+zentral abgelegt und von mehreren Widgets und CMS gemeinsam genutzt werden
+können. Bestehende widget-/CMS-bezogene Listen und Referenzen müssen dabei
+abwärtskompatibel erhalten bleiben. Später soll zusätzlich zum Sendersuchlauf
+der Import fertiger Senderlisten aus dem Internet möglich sein. Listenformat,
+Quellen, Receiverzuordnung und Berechtigungen sind vor der Umsetzung zu klären;
+beide Erweiterungen sind noch nicht implementiert.
+Satellitenpositionen sollen anhand empfangener SI-Daten nachgewiesen und
+andernfalls als unbekannt angezeigt werden; ein Signal allein bestätigt die
+Zuordnung nicht. Die Checkboxen sind eine manuelle Auswahl, keine automatische
+Erkennung angeschlossener Satelliten. Zur Auswahl stehen Astra 19,2° Ost,
+Hotbird 13,0° Ost und Astra 28,2° Ost; Checkbox und Name stehen nebeneinander.
+Nur ausgewählte Satelliten werden auf den SAT>IP-Quellpositionen 1 bis 4
+geprüft. Weitere Transponder werden aus passender NIT übernommen. Bestehende
+Senderlisten bleiben unverändert; es wird kein Suchlauf automatisch gestartet.
+Der Suchlauf zeigt den aktuellen Zielsatelliten (keine Empfangsbestätigung),
+Quelle, Frequenz und Polarisation sowie geprüfte Transponder und TV-/Radiozahlen.
+Der Fortschrittsbalken bezieht sich auf die bisher bekannten Transponder; neue
+NIT-Transponder können die Gesamtzahl erhöhen und den Balken zurücksetzen.
+Fehlgeschlagene Einzelproben werden getrennt als Empfangshinweise gezählt;
+die letzten fünf technischen Meldungen bleiben aufklappbar. Ein geschlossenes
+RTSP-SETUP ist ein fehlgeschlagener Sitzungsaufbau, kein normaler Abschluss.
+Es beendet nicht den gesamten Suchlauf; die Ursache ist damit nicht bestimmt.
+Wenn keine Probe gelingt, bleibt der Gesamtfehler ausdrücklich sichtbar.
+Für Astra 28,2° dient 11778 MHz V, DVB-S/QPSK, SR 27500, FEC 2/3 als
+Starttransponder (Quellen: [SatExpat](https://en.satexpat.com/tp/28.2e/11778V)
+und [Satellite Frequency](https://www.satellitefrequency.com/automatic-channel-scan-astra-28-2e-uk/),
+geprüft am 26.12.2026). Empfang und NIT-Abdeckung am realen Receiver bleiben
+abzunehmen. Schritt 1 beschränkt den Suchlauf zunächst auf DVB-S/S2;
+DVB-C/T wird erkannt, aber ein entsprechender Suchlauf ausdrücklich als nicht
+unterstützt ausgewiesen. Frequenzlisten und Empfangsparameter dafür sind offen.
+Stefan wünscht für die SAT>IP-Wiedergabe keine zusätzliche Installation auf dem
+FHEM-Server. Abweichend vom ursprünglichen ffmpeg-Entwurf wird für kompatible
+HTTP-Receiver der MPEG-TS-Strom unverändert bezüglich Bild- und Tonkodierung
+weitergereicht; eine Anpassung der PAT wählt das gewünschte Programm. Nicht
+browserkompatible Codecs können damit nicht umgewandelt werden. Ein allgemeiner
+RTSP-Wiedergabepfad für Receiver ohne HTTP-Streaming ist noch offen.
+Ein isolierter Test mit dem EyeTV und dem Widget zeigte bei Das Erste HD
+1280 × 720 Bildpunkte und messbares Audio. Bayern 1 scheiterte im verwendeten
+Testbrowser am nicht unterstützten HE-AAC-Format; das Widget meldete den Fehler.
+Die Tonausgabe auf Endgeräten und der vollständige FHEM-Proxy bleiben zu prüfen.
+Gerätebefund vom 26.12.2026: Bei der direkten EyeTV-Wiedergabe von „Das Erste
+HD“ meldet das iPad ein nicht unterstütztes Video- oder Tonformat; über das
+LR-FHEM-Device funktioniert die Wiedergabe. Der untersuchte EyeTV-Stream enthält
+H.264 und MPEG-1 Audio Layer II; der Player bezeichnet diese Audiospur als
+`mp3`. Die PMT nennt zusätzlich eine AC-3-Spur. Ob das iPad diese über den
+verwendeten MediaSource-Player wiedergeben kann, ist nicht geprüft. Die
+gespeicherte Senderliste enthält aktuell nur die erste Audio-PID.
+Stefan bestätigte nach Aktualisierung des laufenden Backends die Wiedergabe
+von „Das Erste“ auf dem iPad und die Wiedergabe in Safari; der integrierte
+Workspace-Browser unterstützt AC-3 weiterhin nicht.
+Die Tonwahl für direkte SAT>IP-Receiver liegt nun im Live-Player, nicht im
+Konfigurationsdialog. Vor dem Start liefert derselbe autorisierte Streamendpunkt
+mit `audio=tracks` nach einer begrenzten PMT-Probe JSON mit
+`{status:"done",tracks:[{pid,codec,language}]}` und schließt den Probe-Upstream.
+Erkannt werden MPEG-Audio, AAC, AC-3 und E-AC-3; die ISO-639-Sprache wird nur
+bei vorhandenem gültigem Deskriptor angezeigt. Die Codec-MIME-Prüfung des
+Browsers dient der Vorauswahl, garantiert jedoch nicht jede Profil-/Layer-
+Variante. Unbekannte Sprache und fehlende Browserunterstützung bleiben sichtbar.
+Der Player bevorzugt unterstützte Spuren und merkt eine ausdrückliche Auswahl
+je Widget nur in der laufenden Sitzung. Beim Senderwechsel wird die Kombination
+aus Sprache und Codec bevorzugt, andernfalls erneut eine unterstützte Spur.
+Bestehendes `satipAudio` bleibt gültig und wird als nachrangige Startpräferenz
+gelesen; eine Player-Umschaltung verändert keine veröffentlichte Konfiguration.
+Mit `audio=<pid>` validiert das Backend die Auswahl erneut anhand der PMT
+und fordert Video-, Audio- und gegebenenfalls separate PCR-PIDs an. Die
+ausgegebene PMT enthält nur die gewählte Audio- und gegebenenfalls Video-Spur.
+DVB-Dolby erhält den vom Player erkannten Streamtyp `0x81` beziehungsweise
+`0x87`; die Audiodaten bleiben unverändert. Fehlende ausgewählte Spuren führen
+zu HTTP 422 ohne Rückfall. Bestehende Aufrufe ohne `audio` behalten ihr Verhalten.
+Eine zusätzliche Serverinstallation oder Tonumwandlung erfolgt nicht.
+Die SAT>IP-Senderauswahl bietet eine Teilstringsuche ohne Beachtung der
+Groß-/Kleinschreibung direkt im einzigen Sender-Auswahlfeld mit gefilterter
+Trefferliste. Pfeiltasten markieren Treffer, Enter oder Antippen bestätigt,
+Escape oder Verlassen bricht ab; Suchen allein schaltet nicht um. Dieselbe
+Senderwahl gilt auch für LR/Enigma2; erst die Bestätigung sendet den validierten
+FHEM-Senderbefehl. Die Wiedergabe- und Tonpfade bleiben unverändert.
+Stefan bestätigte die Live-Tonwahl nach dem Start des Videos
+auch in Safari und auf dem iPad; dafür ist keine weitere Änderung nötig.
+Bei nativer Vollbildrückkehr setzt das Widget eine vom Browser pausierte,
+zuvor laufende Wiedergabe ohne Playerneustart fort. Eine ausdrückliche Pause
+im Vollbild beziehungsweise eine schon vor dem Eintritt bestehende Pause
+wird beibehalten. PMT, tatsächliche PID-Auswahl, Suchfilter und Vollbild-
+Ereignisfolgen werden lokal mit gezielten Backend-/Browserfixtures geprüft.
+Die neue Live-Tonwahl und native Vollbildrückkehr in Safari/iPad/iPhone müssen
+noch am Gerät abgenommen werden; ein passendes lokales FHEM-Backend fehlt.
+Ein zusätzlicher echter Vollbildversuch mit laufendem Video wird im lokalen
+Headless-Browser mit `TypeError: not granted` abgelehnt und zählt nicht als
+bestandener Vollbildtest.
+Erster lokaler Backend-Baustein (Refs #402): `POST /fhemcms-sat-discover`
+startet nach CMS-Berechtigungs- und CSRF-Prüfung einen asynchronen Auftrag;
+`GET` fragt dessen Status ab (`cms`, `op=start|status`, optional `host`).
+Die SSDP-Suche läuft zwei Sekunden im `BlockingCall`-Worker; Gerätebeschreibungen
+werden nacheinander über `HttpUtils_Connect` nicht blockierend mit begrenzten
+Lesevorgängen ohne Redirects abgerufen. Stefan hat diese Abweichung von der
+ursprünglichen `HttpUtils_NonblockingGet`-Vorgabe freigegeben, weil dort kein
+hartes Empfangslimit verfügbar ist. Bei manueller
+IPv4-Eingabe werden `/description.xml` an Port 80 und 81 geprüft. Beschreibungs-
+URLs müssen die private IPv4-Adresse des SSDP-Absenders verwenden.
+Der XML-Parser weist DTDs und externe Entitäten ab, beschränkt die Auswertung
+auf 64 KiB und prüft Namespaces sowie Tunerangaben. Dafür muss `XML::Parser`
+auf dem FHEM-Server vorhanden sein; andernfalls meldet die Erkennung einen
+Fehler. HTTP-Antworten sind inklusive Header und Chunk-Overhead auf 80 KiB
+und die XML-Daten auf 64 KiB begrenzt. Die lokale SSDP-Probe fand den EyeTV
+Netstream 4Sat, dessen echte Beschreibung isoliert erfolgreich ausgewertet
+wurde. FHEM-Integration und vollständige Discovery sind nicht geprüft;
+eine separate automatische Probe fehlt weiterhin.
+Ein isoliert getesteter Baustein validiert Satellitenparameter und PIDs und
+erzeugt daraus RTSP-Adresse und ffmpeg-Argumentliste für TV beziehungsweise
+Radio. Er startet noch keinen Prozess und ist nicht an den Proxy angeschlossen.
+Der Konfigurationsvalidator unterscheidet nun SAT>IP ohne FHEM-Device von
+explizitem und bisherigem Enigma2. SAT>IP-Adressen müssen private IPv4-Adressen
+sein; Tunerangaben und Medienmodus werden geprüft. SAT>IP-Streams werden bis
+zur Veröffentlichung einer gespeicherten Senderliste abgewiesen.
+Der Widgetdialog enthält eine als unvollständig gekennzeichnete Testoberfläche
+für die SSDP- und manuelle IPv4-Erkennung. Ergebnisse zeigen Namen, Adresse und
+Tuner und können als SAT>IP-Quelle in den Entwurf übernommen werden. Ein als
+SAT>IP konfiguriertes Widget fordert keine FHEM-Devices an. Der Browser fragt den
+asynchronen Status ab und bricht seine Abfrage beim Schließen des Dialogs ab;
+ein bereits gestarteter Backendauftrag läuft bis zu seinem Abschluss weiter.
+Beim ersten Test auf der FHEM-Instanz lieferte `XHR=1` auf POST-Anfragen eine
+leere Antwort, weil FHEMWEB diese vor der Erweiterungsroute verarbeitet.
+Ohne `XHR` und mit `cms` in der URL erreichte derselbe POST den Endpunkt; der
+Netzwerkscan und die manuelle IP-Prüfung fanden den EyeTV Netstream 4Sat.
+Bei der manuellen Prüfung meldete die zusätzliche Abfrage an Port 80 eine
+Warnung über einen ungültigen HTTP-Header; die Beschreibung an Port 81 wurde
+dennoch erfolgreich gelesen. Die Routingkorrektur gilt auch für Start und Abbruch
+des Sendersuchlaufs. Der Dialog unterscheidet nun direkt zwischen FHEM-Device
+und SAT>IP-Gerät; Netzwerksuche und manuelle Adresse stehen nur bei SAT>IP bereit.
+Enigma2-Auswahl und -Speicherung bleiben bestehen.
+Ein weiterer isolierter Baustein setzt MPEG-TS-Sektionen zusammen und prüft
+PAT, PMT, SDT und NIT einschließlich CRC. Er verwirft verschlüsselte Sender und
+bestätigt eine Satellitenposition nur anhand passender Transport- und
+Netzwerkkennungen. Nicht ausdrücklich als UTF-8 gekennzeichnete Nicht-ASCII-
+Sendernamen werden noch nicht übernommen. Der Baustein ist mit synthetischen
+Daten getestet. Ein separater, im BlockingCall-Worker vorgesehener RTSP/RTP-
+Baustein prüft SETUP, PLAY und TEARDOWN sowie die empfangenen SI-Daten; ein
+simulierter SAT>IP-Server bestätigt den Ablauf einschließlich Tunerfreigabe.
+NIT-Deskriptoren liefern getestete Transponderparameter. Ein echter Suchlauf auf
+der FHEM-Instanz scheiterte vor dem RTSP-Verbindungsaufbau an der Reservierung
+des UDP-Portpaars. Der Suchlauf akzeptiert nun auch ungerade automatisch
+vergebene Ports als RTCP-Port und reserviert den direkt vorhergehenden geraden
+Port für RTP. Der erneute Gerätetest zeigte denselben Fehler: Die Perl-Laufzeit auf dem
+FHEM-Server erzeugte den UDP-Socket zunächst ungebunden mit Port 0. Daher
+bindet der Suchlauf einen solchen Socket nun ausdrücklich vor der Paarbildung.
+Der EyeTV beantwortete seine
+Gerätebeschreibung, setzte aber RTSP-Verbindungen an Port 554 bei SETUP und
+OPTIONS zurück. Die Ursache ist nicht geklärt; ein echter Suchlauf wurde nicht
+bestätigt.
+Eine Rohsocket-Probe vom Entwicklungsrechner auf Port 80 bestätigte für den
+EyeTV ein HTTP-200 mit `Content-Length: 0`, gefolgt von tatsächlichen MPEG-TS-
+Daten. Mit den PIDs 0, 16 und 17 konnte der vorhandene Parser PAT, NIT und SDT
+auswerten. Der Suchlauf verwendet nun zunächst einen nicht blockierenden
+HTTP-Rohsocket in der FHEM-Selectliste und fordert anschließend zusätzlich die
+ermittelten PMT-PIDs an. Er ignoriert `Content-Length: 0`, begrenzt die
+empfangenen Daten, beendet den Transponderscan bei vollständigen Tabellen
+vorzeitig und schließt bei Abbruch den Socket. Bei HTTP-Fehlern wird
+der bisherige RTSP-Weg versucht. Der FEC-Wert wird aus der NIT übernommen;
+Transponder ohne unterstützten FEC-Wert verwenden den RTSP-Rückfall. Roll-off
+und Pilottöne sind für HTTP zunächst fest auf `0.35` beziehungsweise `off`
+gesetzt und nicht für alle Transponder bestätigt. Ein isolierter Eventloop-Test
+am EyeTV fand nach drei erfolgreichen Transpondern zwölf Sender und bestätigte
+die Socketfreigabe beim Abbruch. Der zweite Quelleneingang lieferte eine NIT
+für 28,2° Ost und wurde deshalb nicht als Astra bestätigt; der RTSP-Rückfall
+wurde in diesem Test nur simuliert. Die Integration auf der FHEM-Instanz und
+ein vollständiger Suchlauf sind noch nicht geprüft.
+Der anschließende Suchlauf auf Stefans FHEM-Instanz fand 177 TV- und
+97 Radiosender; die Suchlaufreferenz wurde im Widget gespeichert.
+Der HTTP-Wiedergabepfad und die TV-/Radio-Auswahl sind lokal implementiert,
+aber noch nicht auf der FHEM-Instanz mit Bild und Ton geprüft.
+Die isolierte Suchlaufplanung verwendet als Referenzen Astra 11494 H,
+DVB-S2/8PSK, 22000 und Hotbird 11054 H, DVB-S/QPSK, 27500; sie ergänzt aus
+bestätigter NIT gelesene Transponder und vermeidet Duplikate. Quellen für die
+Referenzparameter: [Astra](https://en.satexpat.com/tp/19.2e/11494H) und
+[Hotbird](https://en.satexpat.com/tp/13.0e/11054H), abgerufen am 24.12.2026.
+Die BlockingCall-Steuerung startet jeweils nur einen
+Transponder-Worker, sammelt Teilfehler und unterstützt kooperativen Abbruch:
+Der Worker erkennt das Abbruchsignal und schließt eine bestehende RTSP-Sitzung
+mit TEARDOWN. Wartende BlockingCalls benötigen keine Tunerfreigabe. Der Endpunkt
+`/fhemcms-sat-scan` prüft CMS-Berechtigungen und bei Änderungen den CSRF-Token.
+Das Netzwerkziel stammt ausschließlich aus der gespeicherten Widgetquelle.
+Nach dem Speichern des Receivers kann im erneut geöffneten Dialog ein
+DVB-S/S2-Suchlauf für Astra und/oder Hotbird gestartet und abgebrochen werden.
+Der Dialog zeigt Fortschritt, Fehler und Anzahl der gefundenen FTA-Sender; zum
+Übernehmen der Ergebnisreferenz ist anschließend Speichern erforderlich.
+
+Abweichend vom ursprünglichen öffentlichen Dateipfad legt der aktuelle
+Teststand unveränderliche Senderstände privat unter
+`fhem-cms-data/<CMS-Device>/sat-channels-<widgetId>-<scanRef>.json` ab.
+Stefan hat diese private, versionierte Speicherung für den Teststand freigegeben.
+Dies verhindert, dass ein Scan im Entwurf bereits veröffentlichte Senderlisten
+überschreibt; `satipScan` verweist auf den gewünschten Stand. Nicht übernommene
+und ältere Stände werden derzeit nicht automatisch bereinigt, insbesondere
+weil Live-, Entwurfs-, Backup- und Wizard-Rollback-Referenzen berücksichtigt
+werden müssen. Bereinigung beim Widget-Löschen ist noch offen. Der komplette
+Ablauf einschließlich Abbruch ist bislang nur mit simulierten Servern und
+Browser-Fixtures geprüft; ein FHEM-Gerätetest steht aus. Die Wiedergabe und
+die separate automatische Satellitenprobe sind noch nicht implementiert.
+
 ## Network-Map: erster Testscan (Refs #365, #367, #371)
 
 ### Leerer Inventarzustand und FRITZ!Box-Hinweis (lokal, Refs #383)

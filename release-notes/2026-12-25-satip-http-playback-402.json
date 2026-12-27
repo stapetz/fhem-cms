@@ -1,0 +1,10 @@
+{
+  "date": "2026-12-25",
+  "version": "1.57.4-dev",
+  "title": "SAT>IP-Wiedergabe ohne Zusatzinstallation",
+  "changes": [
+    "HTTP-faehige SAT>IP-Receiver koennen Sender ohne ffmpeg wiedergeben.",
+    "Die SAT>IP-Steuerung bietet Senderauswahl sowie TV- und Radiomodus.",
+    "Die Wiedergabe setzt browserkompatible Bild- und Tonformate voraus."
+  ]
+}

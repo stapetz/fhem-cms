@@ -52,6 +52,8 @@ export function createWidgetServices({ client, listDevices, listAllDevices, list
     listIcons,
     iconUrl: (name) => client.iconUrl(name),
     satStreamUrl: (widgetId, channel) => client.satStreamUrl(widgetId, channel),
+    satDiscoveryAction: (op, host, signal) => client.satDiscoveryAction(op, host, signal),
+    satScanAction: (op, widgetId, positions, signal, job) => client.satScanAction(op, widgetId, positions, signal, job),
     setCommand: async (device, command, value) => {
       const result = await client.setCommand(device, command, value);
       try { notifyCommand(device, command, value); } catch {}

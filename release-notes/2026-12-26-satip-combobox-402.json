@@ -1,0 +1,10 @@
+{
+  "date": "2026-12-26",
+  "version": "1.57.4-dev",
+  "title": "Durchsuchbare SAT>IP-Senderwahl",
+  "changes": [
+    "SAT>IP-Sender werden in einem einzigen durchsuchbaren Auswahlfeld mit automatisch gefilterter Trefferliste gewaehlt.",
+    "Pfeiltasten, Enter, Escape und direkte Auswahl werden unterstuetzt; die Suche allein schaltet nicht um.",
+    "LR-Senderwahl und Live-Tonwahl bleiben unveraendert."
+  ]
+}
