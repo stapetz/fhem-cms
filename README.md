@@ -7,9 +7,19 @@ zeigt Liquid-Glass-Freeform-Seiten, Bilder-Slideshow, Container, Licht-/Jalousie
 Drei-Tage-Wetter für Oldenburg und ein vollständiges SolarFlow mit mehreren Ertragskarten.
 Alle Demo-Änderungen bleiben lokal im Browser.
 
-**Aktuelle stabile Version: 1.57.4**
+**Aktuelle stabile Version: 1.58.0**
 
-## Neu in 1.19.0
+## Neu in 1.58.0
+
+- **Sat-Receiver:** FHEM-Receiver oder SAT>IP-Gerät mit Live-TV, Radio,
+  Suchlauf, Senderfiltern und gemeinsamen Receiverprofilen nutzen. Die
+  Wiedergabe hängt von Receiver und Browser ab.
+- **Wertverlauf:** Eine kompakte Kurve zeigt protokollierte Readingwerte
+  direkt im Wert-Widget; die Demo enthält ein simuliertes Beispiel.
+- Neue Navigationsseiten werden direkt im Dialog konfiguriert. Solarwidgets
+  animieren gültige Werte auch bei abweichender Leistungsbilanz.
+
+## Seit 1.19.0
 
 - **Widget-Verbund:** Container mit verschachtelten Widgets lassen sich direkt
   bearbeiten, verschieben und mit ihrem Inhalt kopieren. Widgets können
@@ -307,7 +317,7 @@ ausgeben kann. `CHANGED` wird nicht als installierbare Datei geführt und
 
 ## Version
 
-Die aktuelle stabile Version ist **1.57.4**. Die installierte Version steht im Internal `VERSION` des FHEMCMS-Devices (`list <gerät>`), auch wenn die anschließende Initialisierung fehlschlägt. Die Angabe allein bestätigt keine erfolgreiche Initialisierung. Entwicklungsstände auf `dev` tragen den Suffix `-dev`; die stabile Versionsnummer wird für jeden freigegebenen `main`-Release nach SemVer erhöht.
+Die aktuelle stabile Version ist **1.58.0**. Die installierte Version steht im Internal `VERSION` des FHEMCMS-Devices (`list <gerät>`), auch wenn die anschließende Initialisierung fehlschlägt. Die Angabe allein bestätigt keine erfolgreiche Initialisierung. Entwicklungsstände auf `dev` tragen den Suffix `-dev`; die stabile Versionsnummer wird für jeden freigegebenen `main`-Release nach SemVer erhöht.
 
 ## Installation und Update in FHEM
 

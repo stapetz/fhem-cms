@@ -11,7 +11,7 @@
 | Inoffizielles Modul; Installation aus externer Updatequelle.
 |- style="background-color:#FFFFFF"
 | Beschriebener Stand
-| 1.19.0
+| 1.58.0
 |- style="background-color:#EFEFFF"
 ! colspan="2" | Details
 |- style="background-color:#FFFFFF"
@@ -35,7 +35,15 @@
 
 Die Oberfläche eignet sich für Desktop, Tablet und Smartphone. Mehrere Seiten, Themes und eine gemeinsame Navigation schaffen Ordnung; ein getrennter Entwurf erlaubt Änderungen, ohne die veröffentlichte Ansicht sofort zu verändern. Vertiefende Anleitungen stehen im [https://github.com/stapetz/fhem-cms/wiki/Home GitHub-Handbuch].
 
-== Neu in 1.19.0: Anzeigeinstrument und Container ==
+== Neu in 1.58.0: Sat-Receiver und Wertverlauf ==
+
+Das '''Sat-Receiver-Widget''' zeigt Live-TV oder Radio eines vorhandenen FHEM-Receivers oder eines direkt erreichbaren SAT&gt;IP-Geräts. Die Senderauswahl bietet Suche sowie kombinierbare Satelliten-, TV-/Radio-, HD-/UHD- und FTA-Filter. Verschlüsselte Sender werden gekennzeichnet und nicht abgespielt. Verfügbare Informationen zu aktueller und folgender Sendung und unterstützte Tonspuren erscheinen im Player.
+
+SAT&gt;IP-Receiver und DiSEqC-Quellen werden im Widget eingerichtet; Senderlisten und Einstellungen lassen sich für andere Widgets und CMS auf demselben FHEM-Server bereitstellen. Für die Receivererkennung muss <code>XML::Parser</code> auf dem FHEM-Server verfügbar sein. Wiedergabe und Tonformate hängen vom Receiver und Browser ab. Mehr dazu im [https://github.com/stapetz/fhem-cms/wiki/Sat-Receiver GitHub-Handbuch].
+
+Das '''Wert-Widget''' kann eine kompakte Verlaufskurve für ein bereits protokolliertes numerisches Reading anzeigen. Ein neuer Navigationseintrag erhält im Dialog direkt den Fokus und muss dort gespeichert werden. Die Solarwidgets animieren gültige Leistungswerte auch bei abweichender Bilanz; fehlende oder ungültige Werte bleiben unbekannt.
+
+== Seit 1.19.0: Anzeigeinstrument und Container ==
 
 Das '''Anzeigeinstrument''' zeigt ein numerisches Reading als Balken oder Halbkreis. Bereich, Einheit und Verlaufsfarben sind einstellbar; ungültige Werte und bekannte Offline- oder veraltete Zustände werden gekennzeichnet. Die Anzeige liest nur und sendet keine Gerätebefehle; ein schreibender Rundregler ist noch nicht enthalten.
 
@@ -171,7 +179,7 @@ Unter '''Einfügen → Widget hinzufügen''' stehen unter anderem folgende Baust
 {| class="wikitable"
 ! Widget !! Verwendung
 |-
-| Wert || Ein Reading mit Titel, Symbol und Einheit anzeigen.
+| Wert || Ein Reading mit Titel, Symbol, Einheit und optionaler Verlaufskurve anzeigen.
 |-
 | Uhr / Datum || Uhrzeit digital oder analog und optional Datum anzeigen.
 |-
@@ -200,6 +208,8 @@ Unter '''Einfügen → Widget hinzufügen''' stehen unter anderem folgende Baust
 | SolarFlow || Leistungen zwischen Photovoltaik, Haus, Netz und Batterie visualisieren.
 |-
 | Solar und Energiefluss || Zugeordnete Leistungs- und Ertragswerte für PV, Haus, Batterie und Netz darstellen.
+|-
+| Sat-Receiver || Live-TV oder Radio eines FHEM-Receivers oder SAT&gt;IP-Geräts mit Senderauswahl anzeigen.
 |-
 | VolvoConnect || Fahrzeugwerte und verfügbare Aktionen als kompakte Kachel mit Popup oder Vollansicht; benötigt das FHEM-Modul [[VolvoConnect]].
 |-
