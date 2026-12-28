@@ -5,6 +5,12 @@
 - Sendungszeiten verwenden die lokale Zeitzone des FHEM-Servers einschliesslich
   Sommerzeit.
 
+2026-12-28 - 1.57.4-dev: SAT-Widget kompakte Sendungsanzeige
+- Das SAT-Widget zeigt fuer aktuelle und folgende Sendung die
+  FHEM-Serveruhrzeiten sowie fuer laufende Sendungen einen Fortschrittsbalken.
+- Die Senderauswahl ist kompakter; die Infoansicht laesst sich per X oder
+  Escape schliessen und zeigt nur Uhrzeiten.
+
 2026-12-27 - 1.57.4-dev: Solarfluss trotz abweichender Messbilanz
 - Beide Solarwidgets zeigen bei abweichender Leistungsbilanz keinen Warnhinweis
   mehr und animieren weiterhin anhand gueltiger Messwerte.
