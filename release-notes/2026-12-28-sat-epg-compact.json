@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-28",
+  "version": "1.57.4-dev",
+  "title": "SAT-Widget kompakte Sendungsanzeige",
+  "changes": [
+    "Das SAT-Widget zeigt fuer aktuelle und folgende Sendung die FHEM-Serveruhrzeiten sowie fuer laufende Sendungen einen Fortschrittsbalken.",
+    "Die Senderauswahl ist kompakter; die Infoansicht laesst sich per X oder Escape schliessen und zeigt nur Uhrzeiten."
+  ]
+}

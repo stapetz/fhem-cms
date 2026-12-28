@@ -323,16 +323,37 @@ try {
     'Fehlgeschlagener Kanalwechsel erhält die Auswahl und zeigt den Fehler');
   const savedFetch = window.fetch;
   lr.services = {...lr.services, satStreamUrl:() => '/stream/lr'};
+  let lrEpgRequests = 0;
   window.fetch = async () => new Response(JSON.stringify({status:'done',
-    current:{title:'LR aktuell', description:'Kurz', extendedDescription:'Ausführlich LR',
+    current:{start:Math.floor(Date.now() / 1000) - 300, duration:3600, title:++lrEpgRequests === 1 ? 'LR aktuell' : 'LR aktualisiert', description:'Kurz', extendedDescription:'Ausführlich LR',
       localStart:'2026-03-29 01:30', localEnd:'2026-03-29 04:30'},
     next:{title:'LR danach', localStart:'2026-03-29 04:30', localEnd:'2026-03-29 05:00'}}));
-  lrControls.querySelector('[aria-label="Senderinformationen"]').click();
   await until(() => lr.epg?.status === 'done');
   await lr.updateComplete;
+  const lrProgram = lr.shadowRoot.querySelector('.program');
+  check(lrProgram.textContent.includes('01:30 – 04:30') && lrProgram.textContent.includes('04:30 – 05:00')
+    && !lrProgram.textContent.includes('2026-') && !/Jetzt|Danach/.test(lrProgram.textContent)
+    && lrProgram.querySelector('progress[value]'), 'LR-Leiste zeigt Uhrzeiten und Fortschritt ohne Datum');
+  lrControls.querySelector('[aria-label="Senderinformationen"]').click();
+  await lr.updateComplete;
   const lrInfo = lr.shadowRoot.querySelector('[role=region][aria-label=Senderinformationen]');
-  check(lrInfo.textContent.includes('Ausführlich LR') && lrInfo.textContent.includes('2026-03-29 01:30')
-    && lrInfo.textContent.includes('2026-03-29 05:00'), 'LR-Info zeigt Beschreibungen und Serverzeiten');
+  check(lrInfo.textContent.includes('Ausführlich LR') && lrInfo.textContent.includes('01:30 – 04:30')
+    && lrInfo.textContent.includes('04:30 – 05:00') && !lrInfo.textContent.includes('2026-'),
+    'LR-Info zeigt Beschreibungen und Serveruhrzeiten ohne Datum');
+  lrInfo.querySelector('.info-close').dispatchEvent(new KeyboardEvent('keydown', {key:'Escape', bubbles:true}));
+  await lr.updateComplete;
+  check(!lr.infoOpen && lr.shadowRoot.activeElement === lrControls.querySelector('[aria-label="Senderinformationen"]'),
+    'Escape schließt die Info und stellt den Tastaturfokus wieder her');
+  lr.data = [{...lr.data[0], readings:{...lr.data[0].readings, eventstart:'changed'}}];
+  await lr.updateComplete;
+  await until(() => lr.epg?.status === 'done');
+  check(lrEpgRequests === 2 && lr.epg.current.title === 'LR aktualisiert',
+    'LR aktualisiert EPG auch bei geschlossener Info nach Readingänderung');
+  lrControls.querySelector('[aria-label="Senderinformationen"]').click();
+  await lr.updateComplete;
+  document.body.dispatchEvent(new KeyboardEvent('keydown', {key:'Escape', bubbles:true}));
+  await lr.updateComplete;
+  check(!lr.infoOpen, 'Escape schließt die Info auch nach Fokuswechsel aus dem Widget');
   window.fetch = savedFetch;
   lr.remove();
   const live = document.createElement('cms-sat-receiver');
@@ -376,15 +397,30 @@ try {
   const filters = live.shadowRoot.querySelector('.sender-filters');
   check(!filters.hidden && getComputedStyle(filters).display !== 'none',
     'Filters remain visible before the sender search opens');
-  check(filters.getBoundingClientRect().bottom
-      <= live.shadowRoot.querySelector('[aria-label="Sender auswählen"]').getBoundingClientRect().top + 1,
-    'Filters precede the search even when the list is closed');
+  check(filters.contains(live.shadowRoot.querySelector('[aria-label="Sender auswählen"]'))
+    && filters.contains(live.shadowRoot.querySelector('[aria-label="Sender nach Satellit filtern"]')),
+    'Suche und Satellit stehen zusammen mit den anderen Filtern');
+  live.style.cssText = 'width:1100px;height:700px';
+  await live.updateComplete;
+  const filterInputs = [...filters.querySelectorAll('input, select')];
+  const wideRects = filterInputs.map(input => input.getBoundingClientRect());
+  check(wideRects.every(rect => Math.abs((rect.top + rect.height / 2) - (wideRects[0].top + wideRects[0].height / 2)) < 2)
+    && wideRects.every((rect, index) => !index || rect.left >= wideRects[index - 1].right),
+    'Bei ausreichend Platz stehen Suche, Satellit, Typ, Qualität und FTA nebeneinander');
+  live.style.width = '320px';
+  const narrowRect = filters.getBoundingClientRect();
+  check(filterInputs.every(input => {
+    const rect = input.getBoundingClientRect();
+    return rect.left >= narrowRect.left - 1 && rect.right <= narrowRect.right + 1
+      && rect.width >= 24 && rect.height >= 24;
+  }), 'Filter bleiben bei schmalem Widget sichtbar und innerhalb der verfügbaren Breite');
+  live.style.cssText = '';
   const search = live.shadowRoot.querySelector('[role=combobox]');
   search.focus();
   search.click();
   await live.updateComplete;
   search.dispatchEvent(new KeyboardEvent('keydown', {key:'Tab', shiftKey:true, bubbles:true}));
-  check(live.channelListOpen, 'Shift-Tab from the search keeps preceding filters available to keyboard users');
+  check(live.channelListOpen, 'Shift-Tab does not prematurely close the sender list');
   const typeFilter = live.shadowRoot.querySelector('[aria-label="Sendertyp filtern"]');
   typeFilter.focus();
   await live.updateComplete;
@@ -403,8 +439,8 @@ try {
   const searchRect = search.getBoundingClientRect();
   const optionsRect = live.shadowRoot.querySelector('.channel-options').getBoundingClientRect();
   check(getComputedStyle(filters).display !== 'none' && filtersRect.height > 0
-    && filtersRect.bottom <= searchRect.top + 1 && searchRect.bottom <= optionsRect.top + 1,
-    'Visible filters are above both search field and results without overlap');
+    && filtersRect.bottom <= optionsRect.top + 1 && searchRect.bottom <= optionsRect.top + 1,
+    'Visible search and filters precede results without overlap');
   search.focus();
   search.click();
   await live.updateComplete;
@@ -515,7 +551,10 @@ try {
   await live.updateComplete;
   search.dispatchEvent(new KeyboardEvent('keydown', {key:'Tab',bubbles:true}));
   await live.updateComplete;
-  check(!live.channelListOpen && search.value === 'Radio Test', 'Tab bricht die Suche ab und erhält den Sender');
+  check(live.channelListOpen, 'Tab hält die Suche für die nachfolgenden Filter offen');
+  live.closeChannelList();
+  await live.updateComplete;
+  check(search.value === 'Radio Test', 'Verlassen der Suche erhält den Sender');
   const getFeatureList = mpegts.getFeatureList;
   const createPlayer = mpegts.createPlayer;
   const isTypeSupported = MediaSource.isTypeSupported;
@@ -523,7 +562,7 @@ try {
   const originalFetch = window.fetch;
   const streamUrls = [];
   const tracks = [{pid:102, codec:'mpeg', language:'deu'}, {pid:103, codec:'ac3', language:'deu'}];
-  const epgResult = {status:'done', current:{start:1800000000, duration:3600,
+  const epgResult = {status:'done', current:{start:Math.floor(Date.now() / 1000) - 300, duration:3600,
     title:'Nachrichten <img src=x>', description:'Aktuelle Informationen',
     extendedDescription:'Ausführliche Beschreibung', localStart:'2027-01-15 09:00', localEnd:'2027-01-15 10:00'},
     next:{start:1800003600, duration:1800, title:'Wetter', description:'',
@@ -554,15 +593,23 @@ try {
       && live.shadowRoot.querySelector('[data-epg-next]').textContent.includes('Wetter'),
       'SAT-IP zeigt Jetzt und Danach im normalen Player');
     check(!live.shadowRoot.querySelector('.program img')
-      && live.shadowRoot.querySelector('[aria-label="Sendungsinformationen"]').textContent.includes('Aktuelle Informationen'),
-      'EPG-Text bleibt sicher und Beschreibung ist in der Steuerung zugänglich');
+      && live.shadowRoot.querySelector('.info').hidden && !live.shadowRoot.querySelector('.remote [aria-label="Sendungsinformationen"]'),
+      'Geöffnete Senderauswahl enthält keine Sendungsinformationen');
     live.shadowRoot.querySelector('[aria-label="Senderinformationen"]').click();
     await live.updateComplete;
     const info = live.shadowRoot.querySelector('[role=region][aria-label=Senderinformationen]');
-    check(info.textContent.includes('2027-01-15 09:00') && info.textContent.includes('2027-01-15 10:30')
-      && info.textContent.includes('Ausführliche Beschreibung') && !info.querySelector('img'),
-      'Info zeigt beide Serverzeiten und ausführlichen EPG-Text sicher an');
-    live.shadowRoot.querySelector('[aria-label="Senderinformationen"]').click();
+    check(info.textContent.includes('09:00 – 10:00') && info.textContent.includes('10:00 – 10:30')
+      && !info.textContent.includes('2027-') && info.textContent.includes('Ausführliche Beschreibung') && !info.querySelector('img'),
+      'Info zeigt nur Serveruhrzeiten und ausführlichen EPG-Text sicher an');
+    info.querySelector('.info-close').click();
+    await live.updateComplete;
+    check(!live.infoOpen && !live.shadowRoot.querySelector('.info').hidden
+      && live.shadowRoot.querySelector('.program progress'), 'X schließt die Info und zeigt den Fortschritt');
+    live.epg = {...epgResult, current:{...epgResult.current, start:Math.floor(Date.now() / 1000) - 7200}};
+    await live.updateComplete;
+    check(!live.shadowRoot.querySelector('.program progress'),
+      'Abgelaufene Sendungszeiten zeigen keinen irreführenden Fortschritt');
+    live.epg = epgResult;
     window.fetch = async () => new Response(JSON.stringify({status:'error', error:'EPG-Textkodierung nicht unterstützt'}));
     await live.updateEpg(new URL(streamUrls.at(-1)), live.playRevision);
     await live.updateComplete;
