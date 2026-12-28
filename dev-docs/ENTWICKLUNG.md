@@ -13,9 +13,19 @@ absolute Zeitpunkte; Start und Ende werden einzeln in der lokalen Zeitzone des
 FHEM-Servers formatiert, einschließlich Zeitumstellungen. Die Darstellung
 übernimmt weder die Zeitzone des Senders noch die des Browsers.
 
+Die kompakte Anzeige zeigt für aktuelle und folgende Sendung Titel und verfügbare
+Serveruhrzeiten ohne Datum. Ein Fortschrittsbalken erscheint nur während einer
+Sendung mit gültigem Start und gültiger Dauer und wird regelmäßig aktualisiert.
+ENIGMA2 lädt die serverseitig formatierten Zeiten auch bei geschlossener
+Infoansicht und erneuert sie bei Änderungen der relevanten Readings. Die
+Infoansicht zeigt ebenfalls nur Uhrzeiten und lässt sich über X oder Escape
+schließen. Das geöffnete Receivermenü enthält ausschließlich Senderauswahl
+und Filter; Suche, Satellit, Typ, Qualität und FTA stehen bei ausreichender
+Breite nebeneinander und umbrechen bei Bedarf.
+
 ## SAT>IP-Senderfilter und Suchlaufwünsche (27.12.2026)
 
-In der Receiversteuerung stehen Typ, Qualität und FTA dauerhaft oberhalb der
+In der Receiversteuerung stehen Typ, Qualität und FTA dauerhaft bei der
 Sendersuche. FTA bleibt beim Fokuswechsel bedienbar; Qualität ist für Radio
 sichtbar, aber nicht anwendbar. Die Datendienst-Checkbox im Suchlaufdialog steht
 neben ihrer Beschriftung.
