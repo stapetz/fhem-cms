@@ -17,6 +17,10 @@
 - Die Senderauswahl ist kompakter; die Infoansicht laesst sich per X oder
   Escape schliessen und zeigt nur Uhrzeiten.
 
+2026-12-28 - 1.57.4-dev: ENIGMA2 Sendungsinformationen
+- ENIGMA2-Sendungsinformationen bleiben bei DVB-Zeilenumbruechen und Umlauten
+  in Beschreibungen lesbar und verfuegbar.
+
 2026-12-27 - 1.57.4-dev: Solarfluss trotz abweichender Messbilanz
 - Beide Solarwidgets zeigen bei abweichender Leistungsbilanz keinen Warnhinweis
   mehr und animieren weiterhin anhand gueltiger Messwerte.
