@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-28",
+  "version": "1.57.4-dev",
+  "title": "SAT-Widget Sendungsinformationen",
+  "changes": [
+    "Die Infoansicht zeigt fuer SAT-IP und ENIGMA2 Start- und Endzeit sowie verfuegbare ausfuehrliche Beschreibungen der aktuellen und folgenden Sendung.",
+    "Sendungszeiten verwenden die lokale Zeitzone des FHEM-Servers einschliesslich Sommerzeit."
+  ]
+}

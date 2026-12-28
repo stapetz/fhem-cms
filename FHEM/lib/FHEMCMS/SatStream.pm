@@ -716,6 +716,15 @@ sub FHEMCMS_SatStreamPackets {
     return ($output, undef);
 }
 
+sub FHEMCMS_SatEpgLocalTimes {
+    my ($event) = @_;
+    for my $pair ([localStart => $event->{start}], [localEnd => $event->{start} + $event->{duration}]) {
+        my @time = localtime($pair->[1]);
+        $event->{$pair->[0]} = sprintf('%04d-%02d-%02d %02d:%02d',
+            $time[5] + 1900, $time[4] + 1, @time[3, 2, 1]);
+    }
+}
+
 sub FHEMCMS_SatStreamEndpoint {
     my ($path) = @_;
     my ($rawPath, $query) = defined($path) && !ref($path) ? split(/\?/, $path, 2) : ('', '');
@@ -775,6 +784,9 @@ sub FHEMCMS_SatStreamEndpoint {
                 : $stream->{epgError} ? {status => 'error', error => $stream->{epgError}}
                 : {status => $current || $next ? 'done' : time() - $stream->{epgStarted} < 15 ? 'pending' : 'unavailable',
                     (defined($current) ? (current => $current) : ()), (defined($next) ? (next => $next) : ())};
+            for my $event (grep { defined($_) } ($current, $next)) {
+                FHEMCMS_SatEpgLocalTimes($event);
+            }
             return ('application/json; charset=utf-8', JSON::PP->new->utf8->encode($result));
         }
         my $selection = $audio // $live->{satipAudio} // 'standard';
@@ -784,8 +796,33 @@ sub FHEMCMS_SatStreamEndpoint {
         $source->{audioSelection} = $selection if ($source && $probe);
         Log3($cms, 3, 'FHEMCMS: Ungueltige SAT>IP-Transponderdaten') if (!$source);
     } else {
-        return $reject->() if (@audioArgs || @epgArgs);
         return $reject->() if (!$widget || !Authorized($FW_chash, 'devicename', $widget->{device}));
+        return $reject->() if (@audioArgs);
+        if ($epg) {
+            my %events;
+            for my $pair ([current => ''], [next => '_next']) {
+                my ($key, $suffix) = @{$pair};
+                my $name = $widget->{device};
+                my $title = ReadingsVal($name, "eventtitle$suffix", '');
+                next if (!defined($title) || ref($title) || $title eq '' || $title eq '-');
+                my $event = {title => $title};
+                for my $field (['description', 'eventdescription'], ['extendedDescription', 'eventdescriptionextended']) {
+                    my $value = ReadingsVal($name, "$field->[1]$suffix", '');
+                    $event->{$field->[0]} = $value if (defined($value) && !ref($value) && $value ne '-');
+                }
+                my $start = ReadingsVal($name, "eventstart$suffix", '');
+                my $duration = ReadingsVal($name, "eventduration$suffix", '');
+                if ($start =~ /\A[0-9]{1,10}\z/ && $duration =~ /\A[1-9][0-9]{0,5}\z/ && $duration <= 359999) {
+                    $event->{start} = 0 + $start;
+                    $event->{duration} = 0 + $duration;
+                    FHEMCMS_SatEpgLocalTimes($event);
+                }
+                $events{$key} = $event;
+            }
+            return ('application/json; charset=utf-8', JSON::PP->new->utf8->encode({
+                status => keys(%events) ? 'done' : 'unavailable', %events}));
+        }
+        return $reject->() if (@epgArgs);
         $source = FHEMCMS_SatStreamSource($widget->{device}, $widget->{streamMode}, $channel);
     }
     return $reject->() if (!$source || (!$satip && !defined(&BlockingCall)));

@@ -13,6 +13,15 @@ sub eit_section {
     return $bytes . pack('N', FHEMCMS::SatPsi::crc32($bytes));
 }
 sub bcd { return int($_[0] / 10) * 16 + $_[0] % 10; }
+{
+    local $ENV{TZ} = 'Europe/Berlin';
+    POSIX::tzset();
+    my $localEvent = {start => 1774744200, duration => 7200};
+    FHEMCMS_SatEpgLocalTimes($localEvent);
+    is($localEvent->{localStart}, '2026-03-29 01:30', 'formats server-local start before DST');
+    is($localEvent->{localEnd}, '2026-03-29 04:30', 'formats server-local end after DST');
+}
+POSIX::tzset();
 sub event {
     my ($start, $title, $description) = @_;
     my $text = 'deu' . chr(length($title)) . $title . chr(length($description)) . $description;
@@ -27,6 +36,26 @@ my ($parsed, $error) = FHEMCMS::SatPsi::eit($eit, 42);
 is($error, undef, 'parses present EIT');
 is_deeply($parsed->{events}[0], {id => 1, start => $now - 60, duration => 3600,
     title => 'Jetzt', description => 'Beschreibung', language => 'deu'}, 'preserves title, description and UTC times');
+my $extendedEvent = event($now, 'Film', 'Kurz');
+my $part0 = "\x01deu\0" . chr(6) . 'Erster';
+my $part1 = "\x11deu\0" . chr(6) . ' Teil.';
+my $extendedDescriptors = pack('CC', 0x4e, length($part1)) . $part1
+    . pack('CC', 0x4e, length($part0)) . $part0;
+my $extendedFlags = unpack('n', substr($extendedEvent, 10, 2));
+substr($extendedEvent, 10, 2) = pack('n', $extendedFlags + length($extendedDescriptors));
+$extendedEvent .= $extendedDescriptors;
+($parsed, $error) = FHEMCMS::SatPsi::eit(eit_section(42,
+    pack('nnCC', 123, 1, 1, 0x4e) . $extendedEvent), 42);
+is($error, undef, 'parses extended EPG descriptions');
+is($parsed->{events}[0]{extendedDescription}, 'Erster Teil.', 'assembles extended description in descriptor order');
+my $incomplete = event($now, 'Film', 'Kurz');
+my $missingPart = pack('CC', 0x4e, length($part1)) . $part1;
+my $incompleteFlags = unpack('n', substr($incomplete, 10, 2));
+substr($incomplete, 10, 2) = pack('n', $incompleteFlags + length($missingPart));
+$incomplete .= $missingPart;
+(undef, $error) = FHEMCMS::SatPsi::eit(eit_section(42,
+    pack('nnCC', 123, 1, 1, 0x4e) . $incomplete), 42);
+like($error, qr/Unvollstaendige/, 'does not present an incomplete extended description as complete');
 my ($other, $otherError) = FHEMCMS::SatPsi::eit($eit, 43);
 ok(!defined($other) && !defined($otherError), 'ignores other service');
 my $bad = $eit;
@@ -101,7 +130,31 @@ $FW_chash = {};
     is($type, 'application/json; charset=utf-8', 'metadata uses authorized endpoint');
     is($response->{current}{title}, 'Jetzt', 'returns current event even when both stream slots are occupied');
     is($response->{next}{title}, 'Danach', 'returns following event');
+    like($response->{current}{localStart}, qr/\A\d{4}-\d\d-\d\d \d\d:\d\d\z/,
+        'returns server-local start time');
+    like($response->{next}{localEnd}, qr/\A\d{4}-\d\d-\d\d \d\d:\d\d\z/,
+        'returns server-local next-event end time');
     is(scalar(keys %FHEMCMS_SAT_STREAMS), 2, 'metadata allocates no stream or tuner');
+    {
+        local $widget->{sourceType} = 'enigma2';
+        local $widget->{device} = 'Receiver';
+        my %readings = (eventtitle => 'Aktuell', eventstart => 1774744200,
+            eventduration => 7200, eventdescription => 'Kurz',
+            eventdescriptionextended => 'Ausfuehrlich', eventtitle_next => 'Danach',
+            eventstart_next => 1774751400, eventduration_next => 1800);
+        local *main::ReadingsVal = sub { $readings{$_[1]} // $_[2] };
+        (undef, $body) = FHEMCMS_SatStreamEndpoint('/fhemcms-sat-stream/CMS/sat1?epg=now');
+        my $lr = JSON::PP->new->utf8->decode($body);
+        is($lr->{current}{extendedDescription}, 'Ausfuehrlich', 'returns extended ENIGMA2 reading');
+        is($lr->{next}{duration}, 1800, 'returns next ENIGMA2 event duration');
+        like($lr->{current}{localEnd}, qr/\A\d{4}-\d\d-\d\d \d\d:\d\d\z/,
+            'returns ENIGMA2 times in server timezone');
+        local *main::Authorized = sub { $_[1] eq 'devicename' && $_[2] eq 'Receiver' ? 0 : 1 };
+        my $rejected = '';
+        local *main::FW_addToWritebuffer = sub { $rejected = $_[1]; return 1 };
+        FHEMCMS_SatStreamEndpoint('/fhemcms-sat-stream/CMS/sat1?epg=now');
+        like($rejected, qr/404 Not Found/, 'rejects ENIGMA2 EPG without device authorization');
+    }
     delete($stream->{epgEvents});
     (undef, $body) = FHEMCMS_SatStreamEndpoint('/fhemcms-sat-stream/CMS/sat1?channel=0&epg=now');
     is(JSON::PP->new->utf8->decode($body)->{status}, 'pending', 'waits for EIT after start');

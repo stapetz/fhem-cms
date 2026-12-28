@@ -49,10 +49,16 @@ export async function loadSatEpg(url, signal) {
     || (result.status === 'done' && !result.current && !result.next)
     || (result.error !== undefined && (typeof result.error !== 'string' || result.error.length > 1024))
     || ['current', 'next'].some(key => result[key] !== undefined && (!result[key]
-      || !Number.isSafeInteger(result[key].start) || !Number.isSafeInteger(result[key].duration)
-      || result[key].duration < 0 || result[key].duration > 359999
-      || ['title', 'description'].some(field => typeof result[key][field] !== 'string'
-        || result[key][field].length > 256 || /[\x00-\x1f\x7f-\x9f]/.test(result[key][field]))))) {
+      || (result[key].start !== undefined && (!Number.isSafeInteger(result[key].start)
+        || !Number.isSafeInteger(result[key].duration) || result[key].duration < 0 || result[key].duration > 359999))
+      || (result[key].duration !== undefined && result[key].start === undefined)
+      || typeof result[key].title !== 'string' || result[key].title.length > 256
+      || /[\x00-\x1f\x7f-\x9f]/.test(result[key].title)
+      || ['description', 'extendedDescription'].some(field => result[key][field] !== undefined
+        && (typeof result[key][field] !== 'string' || result[key][field].length > 4096
+          || /[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]/.test(result[key][field])))
+      || ['localStart', 'localEnd'].some(field => result[key][field] !== undefined
+        && (typeof result[key][field] !== 'string' || !/^\d{4}-\d\d-\d\d \d\d:\d\d$/.test(result[key][field])))))) {
     throw new Error('Ungültige SAT>IP-Sendungsinformationen.');
   }
   if (result.status === 'error') throw new Error(result.error || 'EPG konnte nicht gelesen werden.');
