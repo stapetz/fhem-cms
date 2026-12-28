@@ -12,6 +12,10 @@ Nicht verfügbare Daten bleiben als solche kenntlich. Die Zeitstempel sind
 absolute Zeitpunkte; Start und Ende werden einzeln in der lokalen Zeitzone des
 FHEM-Servers formatiert, einschließlich Zeitumstellungen. Die Darstellung
 übernimmt weder die Zeitzone des Senders noch die des Browsers.
+ENIGMA2-Readings werden als UTF-8-Text verarbeitet; der DVB-Zeilenumbruch
+U+008A wird in Beschreibungen zu einem normalen Zeilenumbruch. Die EPG-Antwort
+verwendet ASCII-JSON-Escapes, damit FHEMWEB sie auch bei aktiver Kompression
+nicht doppelt UTF-8-kodiert. Ungültige Texte werden ausdrücklich gemeldet.
 
 Die kompakte Anzeige zeigt für aktuelle und folgende Sendung Titel und verfügbare
 Serveruhrzeiten ohne Datum. Ein Fortschrittsbalken erscheint nur während einer

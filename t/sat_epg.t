@@ -130,6 +130,11 @@ $FW_chash = {};
     is($type, 'application/json; charset=utf-8', 'metadata uses authorized endpoint');
     is($response->{current}{title}, 'Jetzt', 'returns current event even when both stream slots are occupied');
     is($response->{next}{title}, 'Danach', 'returns following event');
+    $stream->{epgEvents}{0}[0]{description} = "Gr\x{fc}\x{df}e";
+    (undef, $body) = FHEMCMS_SatStreamEndpoint('/fhemcms-sat-stream/CMS/sat1?channel=0&epg=now');
+    unlike($body, qr/[^\x00-\x7f]/, 'SAT>IP EPG JSON is ASCII-safe for FHEMWEB compression');
+    is(JSON::PP->new->utf8->decode($body)->{current}{description}, "Gr\x{fc}\x{df}e",
+        'SAT>IP EPG preserves decoded Unicode');
     like($response->{current}{localStart}, qr/\A\d{4}-\d\d-\d\d \d\d:\d\d\z/,
         'returns server-local start time');
     like($response->{next}{localEnd}, qr/\A\d{4}-\d\d-\d\d \d\d:\d\d\z/,
@@ -149,6 +154,26 @@ $FW_chash = {};
         is($lr->{next}{duration}, 1800, 'returns next ENIGMA2 event duration');
         like($lr->{current}{localEnd}, qr/\A\d{4}-\d\d-\d\d \d\d:\d\d\z/,
             'returns ENIGMA2 times in server timezone');
+        $readings{eventtitle} = "M\xc3\xbcnchen";
+        $readings{eventdescriptionextended} = "Tr\xc3\xa4nen";
+        $readings{eventdescriptionextended_next} = "Themen:\xc2\x8a* N\xc3\xa4chste";
+        (undef, $body) = FHEMCMS_SatStreamEndpoint('/fhemcms-sat-stream/CMS/sat1?epg=now');
+        $lr = JSON::PP->new->utf8->decode($body);
+        is($lr->{current}{title}, "M\x{fc}nchen", 'decodes UTF-8 bytes from FHEM reading');
+        is($lr->{current}{extendedDescription}, "Tr\x{e4}nen", 'preserves umlauts in description');
+        is($lr->{next}{extendedDescription}, "Themen:\n* N\x{e4}chste", 'converts broadcast line breaks to newline');
+        unlike($body, qr/[^\x00-\x7f]/, 'JSON stays ASCII-safe when FHEMWEB re-encodes gzip responses');
+        $readings{eventtitle} = "Gr\x{fc}n";
+        utf8::upgrade($readings{eventtitle});
+        $readings{eventdescriptionextended_next} = "Themen:\x{8a}Weiter";
+        utf8::upgrade($readings{eventdescriptionextended_next});
+        (undef, $body) = FHEMCMS_SatStreamEndpoint('/fhemcms-sat-stream/CMS/sat1?epg=now');
+        $lr = JSON::PP->new->utf8->decode($body);
+        is($lr->{current}{title}, "Gr\x{fc}n", 'preserves already decoded readings');
+        is($lr->{next}{extendedDescription}, "Themen:\nWeiter", 'normalizes decoded broadcast line breaks');
+        $readings{eventdescriptionextended} = "Bad\x01text";
+        (undef, $body) = FHEMCMS_SatStreamEndpoint('/fhemcms-sat-stream/CMS/sat1?epg=now');
+        is(JSON::PP->new->utf8->decode($body)->{status}, 'error', 'reports invalid control characters explicitly');
         local *main::Authorized = sub { $_[1] eq 'devicename' && $_[2] eq 'Receiver' ? 0 : 1 };
         my $rejected = '';
         local *main::FW_addToWritebuffer = sub { $rejected = $_[1]; return 1 };

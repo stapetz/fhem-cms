@@ -2,6 +2,7 @@ package main;
 
 use strict;
 use warnings;
+use Encode ();
 use IO::Select ();
 use IO::Socket::INET ();
 use MIME::Base64 qw(encode_base64 decode_base64);
@@ -725,6 +726,20 @@ sub FHEMCMS_SatEpgLocalTimes {
     }
 }
 
+sub FHEMCMS_SatEpgReadingText {
+    my ($text, $description) = @_;
+    if (!utf8::is_utf8($text)) {
+        my $decoded = eval { Encode::decode('UTF-8', $text, Encode::FB_CROAK | Encode::LEAVE_SRC) };
+        return undef if (!defined($decoded));
+        $text = $decoded;
+    }
+    $text =~ s/\x{8a}/\n/g if ($description);
+    return undef if ($description
+        ? $text =~ /[\x{00}-\x{08}\x{0b}\x{0c}\x{0e}-\x{1f}\x{7f}-\x{9f}]/
+        : $text =~ /[\x{00}-\x{1f}\x{7f}-\x{9f}]/);
+    return $text;
+}
+
 sub FHEMCMS_SatStreamEndpoint {
     my ($path) = @_;
     my ($rawPath, $query) = defined($path) && !ref($path) ? split(/\?/, $path, 2) : ('', '');
@@ -787,7 +802,7 @@ sub FHEMCMS_SatStreamEndpoint {
             for my $event (grep { defined($_) } ($current, $next)) {
                 FHEMCMS_SatEpgLocalTimes($event);
             }
-            return ('application/json; charset=utf-8', JSON::PP->new->utf8->encode($result));
+            return ('application/json; charset=utf-8', JSON::PP->new->ascii->encode($result));
         }
         my $selection = $audio // $live->{satipAudio} // 'standard';
         my $probe = $selection ne 'standard';
@@ -805,10 +820,23 @@ sub FHEMCMS_SatStreamEndpoint {
                 my $name = $widget->{device};
                 my $title = ReadingsVal($name, "eventtitle$suffix", '');
                 next if (!defined($title) || ref($title) || $title eq '' || $title eq '-');
+                $title = FHEMCMS_SatEpgReadingText($title, 0);
+                if (!defined($title) || length($title) > 256) {
+                    Log3($cms, 3, "FHEMCMS: Ungueltiger ENIGMA2-EPG-Titel in eventtitle$suffix");
+                    return ('application/json; charset=utf-8', JSON::PP->new->ascii->encode({
+                        status => 'error', error => 'ENIGMA2-Sendungstitel ist ungueltig.'}));
+                }
                 my $event = {title => $title};
                 for my $field (['description', 'eventdescription'], ['extendedDescription', 'eventdescriptionextended']) {
                     my $value = ReadingsVal($name, "$field->[1]$suffix", '');
-                    $event->{$field->[0]} = $value if (defined($value) && !ref($value) && $value ne '-');
+                    next if (!defined($value) || ref($value) || $value eq '-');
+                    $value = FHEMCMS_SatEpgReadingText($value, 1);
+                    if (!defined($value) || length($value) > 4096) {
+                        Log3($cms, 3, "FHEMCMS: Ungueltige ENIGMA2-EPG-Beschreibung in $field->[1]$suffix");
+                        return ('application/json; charset=utf-8', JSON::PP->new->ascii->encode({
+                            status => 'error', error => 'ENIGMA2-Sendungsbeschreibung ist ungueltig.'}));
+                    }
+                    $event->{$field->[0]} = $value;
                 }
                 my $start = ReadingsVal($name, "eventstart$suffix", '');
                 my $duration = ReadingsVal($name, "eventduration$suffix", '');
@@ -819,7 +847,7 @@ sub FHEMCMS_SatStreamEndpoint {
                 }
                 $events{$key} = $event;
             }
-            return ('application/json; charset=utf-8', JSON::PP->new->utf8->encode({
+            return ('application/json; charset=utf-8', JSON::PP->new->ascii->encode({
                 status => keys(%events) ? 'done' : 'unavailable', %events}));
         }
         return $reject->() if (@epgArgs);
