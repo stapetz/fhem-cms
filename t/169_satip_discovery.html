@@ -338,7 +338,11 @@ try {
   await lr.updateComplete;
   const lrInfo = lr.shadowRoot.querySelector('[role=region][aria-label=Senderinformationen]');
   check(lrInfo.textContent.includes('Ausführlich LR') && lrInfo.textContent.includes('01:30 – 04:30')
-    && lrInfo.textContent.includes('04:30 – 05:00') && !lrInfo.textContent.includes('2026-'),
+    && lrInfo.textContent.includes('04:30 – 05:00') && !lrInfo.textContent.includes('2026-')
+    && !lrInfo.textContent.includes('FHEM-Zeit')
+    && lrInfo.querySelector('.event-details h4').textContent.trim() === '01:30 – 04:30: LR aktuell'
+    && parseFloat(getComputedStyle(lrInfo.querySelector('.event-time')).fontSize)
+      < parseFloat(getComputedStyle(lrInfo.querySelector('h4')).fontSize),
     'LR-Info zeigt Beschreibungen und Serveruhrzeiten ohne Datum');
   lrInfo.querySelector('.info-close').dispatchEvent(new KeyboardEvent('keydown', {key:'Escape', bubbles:true}));
   await lr.updateComplete;
@@ -384,8 +388,8 @@ try {
     'Im normalen Receiver-Menü wird kein Senderlistenexport angeboten');
   quickControls.querySelector('[aria-label="Senderinformationen"]').click();
   await live.updateComplete;
-  check(live.shadowRoot.querySelector('[role=region][aria-label=Senderinformationen]').textContent.includes('Empfangsstärke: nicht verfügbar'),
-    'Senderinformationen zeigen unbekannte Empfangsstärke ausdrücklich an');
+  check(!live.shadowRoot.querySelector('[role=region][aria-label=Senderinformationen]').textContent.includes('Empfangsstärke'),
+    'Nicht verfügbare Empfangsstärke wird nicht angezeigt');
   quickControls.querySelector('[aria-label="Senderinformationen"]').click();
   await live.updateComplete;
   check(live.shadowRoot.querySelector('.remote .sender-filters')
@@ -599,12 +603,30 @@ try {
     await live.updateComplete;
     const info = live.shadowRoot.querySelector('[role=region][aria-label=Senderinformationen]');
     check(info.textContent.includes('09:00 – 10:00') && info.textContent.includes('10:00 – 10:30')
-      && !info.textContent.includes('2027-') && info.textContent.includes('Ausführliche Beschreibung') && !info.querySelector('img'),
+      && !info.textContent.includes('2027-') && !info.textContent.includes('FHEM-Zeit')
+      && info.querySelector('.event-details h4').textContent.trim() === '09:00 – 10:00: Nachrichten <img src=x>'
+      && info.textContent.includes('Ausführliche Beschreibung') && !info.querySelector('img'),
       'Info zeigt nur Serveruhrzeiten und ausführlichen EPG-Text sicher an');
     info.querySelector('.info-close').click();
     await live.updateComplete;
     check(!live.infoOpen && !live.shadowRoot.querySelector('.info').hidden
       && live.shadowRoot.querySelector('.program progress'), 'X schließt die Info und zeigt den Fortschritt');
+    live.style.cssText = 'width:1100px;height:700px';
+    const progressRect = live.shadowRoot.querySelector('.program progress').getBoundingClientRect();
+    const titleRect = live.shadowRoot.querySelector('.program strong').getBoundingClientRect();
+    const channelButtonRect = quickControls.querySelector('[aria-label="Sender zurück"]').getBoundingClientRect();
+    check(progressRect.right <= channelButtonRect.left
+      && Math.abs(titleRect.top - channelButtonRect.top) <= 2,
+      'Fortschritt endet vor CH-Tasten, die auf Höhe des Sendernamens stehen');
+    live.style.width = '320px';
+    const narrowProgram = live.shadowRoot.querySelector('.program').getBoundingClientRect();
+    const narrowControls = quickControls.getBoundingClientRect();
+    check(narrowControls.top >= narrowProgram.bottom
+      && [...quickControls.querySelectorAll('button')].every(button => {
+        const rect = button.getBoundingClientRect();
+        return rect.width >= 48 && rect.height >= 48;
+      }), 'Schmale Widgets ordnen die weiterhin bedienbaren Tasten unter der Sendungsanzeige an');
+    live.style.cssText = '';
     live.epg = {...epgResult, current:{...epgResult.current, start:Math.floor(Date.now() / 1000) - 7200}};
     await live.updateComplete;
     check(!live.shadowRoot.querySelector('.program progress'),

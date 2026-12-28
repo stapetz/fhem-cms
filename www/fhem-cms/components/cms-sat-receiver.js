@@ -54,8 +54,9 @@ export class FHEMCMSSatReceiver extends LitElement {
     .start { position:absolute; inset:0; display:grid; place-items:center; }
     .start[hidden] { display:none; }
     .start button { background:rgba(0,0,0,.7); color:#fff; }
-    .info { flex:none; min-width:0; display:flex; align-items:center; gap:8px; }
-    .quick-controls { display:flex; flex:none; flex-wrap:wrap; justify-content:center; gap:4px; }
+    .footer { flex:none; display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:start; gap:8px; }
+    .info { min-width:0; display:flex; align-items:center; gap:8px; }
+    .quick-controls { grid-column:2; display:flex; flex-wrap:wrap; justify-content:center; gap:4px; }
     .quick-controls button { flex:0 0 48px; width:48px; height:48px; padding:0; font-size:1.15rem; }
     .quick-panel { position:absolute; z-index:4; inset:auto 8px 64px; max-height:65%; overflow:auto;
       padding:12px; border:1px solid var(--cms-border,#43564a); border-radius:12px;
@@ -66,7 +67,8 @@ export class FHEMCMSSatReceiver extends LitElement {
     .info-close { flex:none; width:48px; height:48px; padding:0; font-size:1.5rem; }
     .event-details { padding:8px 0; border-top:1px solid var(--cms-border,#43564a); }
     .event-details h4 { margin:0 0 4px; font-size:1rem; }
-    .event-details .event-time { color:var(--cms-muted,#a5c9b2); font-variant-numeric:tabular-nums; }
+    .event-details .event-time { color:var(--cms-muted,#a5c9b2); font-size:.8em;
+      font-weight:normal; font-variant-numeric:tabular-nums; }
     .event-details .event-description { white-space:pre-wrap; }
     .program { min-width:0; flex:1; }
     .program strong, .program span { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
@@ -75,6 +77,10 @@ export class FHEMCMSSatReceiver extends LitElement {
     .program progress { display:block; width:100%; height:4px; margin:4px 0;
       accent-color:var(--cms-accent,#8fd0a8); }
     .info[hidden] { display:none; }
+    @container (max-width: 650px) {
+      .footer { grid-template-columns:minmax(0,1fr); }
+      .quick-controls { grid-column:1; }
+    }
     .status { margin:0; flex:none; }
     .status:empty { display:none; }
     .remote { position:absolute; inset:auto 0 0; z-index:2; max-height:100%; overflow:auto;
@@ -1115,16 +1121,6 @@ export class FHEMCMSSatReceiver extends LitElement {
             </div>
           </div>
         </div>
-        <div class="info" ?hidden=${this.controlsOpen}>
-          <div class="program"><strong>${(channelName || readings.servicename || readings.channel
-            || (this.config.sourceType === 'satip' ? this.config.satipName : '') || 'Kein Sender').replaceAll('_', ' ')}</strong>
-            ${currentEvent || (!satip && readings.eventtitle) ? html`
-              <span data-epg-current>${this.eventTime(currentEvent)}${this.eventTime(currentEvent) ? ' · ' : ''}${currentEvent?.title || readings.eventtitle || 'Ohne Sendungstitel'}</span>
-              ${showProgress ? html`<progress aria-label="Fortschritt der aktuellen Sendung" max=${currentEvent.duration} value=${elapsed}></progress>` : ''}
-            ` : html`<span>${this.epgMessage}</span>`}
-            ${nextEvent || (!satip && readings.eventtitle_next) ? html`
-              <span data-epg-next>${this.eventTime(nextEvent)}${this.eventTime(nextEvent) ? ' · ' : ''}${nextEvent?.title || readings.eventtitle_next || 'Ohne Sendungstitel'}</span>` : ''}</div>
-        </div>
         ${this.audioMenuOpen && satip ? html`<div class="quick-panel">
           <label>Tonspur<select aria-label="Tonspur auswählen" .value=${String(this.audioPid ?? '')}
             ?disabled=${!enabled || this.loading || !this.audioTracks.length}
@@ -1143,16 +1139,25 @@ export class FHEMCMSSatReceiver extends LitElement {
           ${satip && channels.find(channel => channel.id === currentChannel)?.satellite
             ? html`<p>Satellit: ${channels.find(channel => channel.id === currentChannel).satellite}</p>` : ''}
           ${[this.epg?.current, this.epg?.next].map((event, index) => event ? html`
-            <section class="event-details">
-              <h4>${index === 0 ? 'Jetzt' : 'Danach'} · ${event.title || 'Ohne Sendungstitel'}</h4>
-              <p class="event-time">${this.eventTime(event) ? `${this.eventTime(event)} (FHEM-Zeit)` : 'Sendezeit nicht verfügbar'}</p>
+            <section class="event-details" aria-label=${index === 0 ? 'Aktuelle Sendung' : 'Folgende Sendung'}>
+              <h4><span class="event-time">${this.eventTime(event) || 'Sendezeit nicht verfügbar'}:</span> ${event.title || 'Ohne Sendungstitel'}</h4>
               ${event.description ? html`<p class="event-description">${event.description}</p>` : ''}
               ${event.extendedDescription && event.extendedDescription !== event.description
                 ? html`<p class="event-description">${event.extendedDescription}</p>` : ''}
             </section>` : '')}
           ${this.epgMessage ? html`<p role="status">${this.epgMessage}</p>` : ''}
-          <p>Empfangsstärke: nicht verfügbar</p>
         </div>` : ''}
+        <div class="footer">
+        <div class="info" ?hidden=${this.controlsOpen}>
+          <div class="program"><strong>${(channelName || readings.servicename || readings.channel
+            || (this.config.sourceType === 'satip' ? this.config.satipName : '') || 'Kein Sender').replaceAll('_', ' ')}</strong>
+            ${currentEvent || (!satip && readings.eventtitle) ? html`
+              <span data-epg-current>${this.eventTime(currentEvent)}${this.eventTime(currentEvent) ? ': ' : ''}${currentEvent?.title || readings.eventtitle || 'Ohne Sendungstitel'}</span>
+              ${showProgress ? html`<progress aria-label="Fortschritt der aktuellen Sendung" max=${currentEvent.duration} value=${elapsed}></progress>` : ''}
+            ` : html`<span>${this.epgMessage}</span>`}
+            ${nextEvent || (!satip && readings.eventtitle_next) ? html`
+              <span data-epg-next>${this.eventTime(nextEvent)}${this.eventTime(nextEvent) ? ': ' : ''}${nextEvent?.title || readings.eventtitle_next || 'Ohne Sendungstitel'}</span>` : ''}</div>
+        </div>
         <div class="quick-controls" role="group" aria-label="Schnellsteuerung">
           ${[['channelDown','Sender zurück','−CH'],['channelUp','Sender weiter','+CH'],
             ['volumeDown','Lautstärke verringern','−♪'],['volumeUp','Lautstärke erhöhen','+♪'],
@@ -1169,6 +1174,7 @@ export class FHEMCMSSatReceiver extends LitElement {
               this.controlsOpen = !this.controlsOpen;
               if (this.controlsOpen) { this.infoOpen = false; this.audioMenuOpen = false; }
             }}>☰</button>
+        </div>
         </div>
         <p class="status" role="status">${this.message || (this.config.sourceType === 'satip'
           ? (!this.config.satipScan ? 'Keine Senderliste veröffentlicht' : this.loading ? 'Stream wird geladen …' : '')

@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-28",
+  "version": "1.57.4-dev",
+  "title": "SAT-Widget Sendungs- und Steuerungsansicht",
+  "changes": [
+    "Die SAT-Sendungsinfo zeigt Uhrzeit und Titel in einer Zeile und blendet nicht verfuegbare Empfangswerte aus.",
+    "Die Schnellsteuerung steht bei ausreichender Widgetbreite neben der Sendungsanzeige; der Fortschrittsbalken bleibt auf deren Breite begrenzt."
+  ]
+}
