@@ -24,6 +24,19 @@
 - Das FHEM-Log zeigt bei HTTP-Scanfehlern die Tuningparameter und bei
   unvollstaendiger NIT zusaetzliche Diagnosedaten.
 
+2026-12-27 - 1.57.4-dev: SAT-Widget Schnellsteuerung
+- Kanal, Lautstaerke und Ein/Aus sind fuer SAT-IP und FHEM-Receiver in der
+  unteren Steuerleiste erreichbar; Tonspur und Senderinformationen sind
+  ebenfalls zugaenglich.
+- Der Senderlistenexport befindet sich in der Widgetkonfiguration.
+
+2026-12-27 - 1.57.4-dev: SAT-IP Senderfilter
+- Sendertyp, Qualitaet und FTA stehen dauerhaft ueber der Sendersuche; der
+  FTA-Filter bleibt beim Fokuswechsel bedienbar.
+- Die Datendienst-Checkbox im Suchlaufdialog steht neben ihrer Beschriftung.
+- Der Suchlauf zaehlt fehlgeschlagene Transponder getrennt von informativen
+  Empfangshinweisen.
+
 2026-12-27 - 1.57.4-dev: SAT-Senderfilter in der Steuerung und direkter
 Auswahlstart
 - Typ-, Qualitaets- und FTA-Filter stehen direkt ueber der Senderliste in der
