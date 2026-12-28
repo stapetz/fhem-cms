@@ -25,6 +25,10 @@ test('EPG uses authorized same-origin metadata requests and validates events', a
   await assert.rejects(loadSatEpg('/stream'), /Kodierung/);
   result = {status:'done', current:{start:1, duration:-1, title:'X', description:''}};
   await assert.rejects(loadSatEpg('/stream'), /Ungültige/);
+  result = {status:'done', current:{title:'X', localStart:'ungültig'}};
+  await assert.rejects(loadSatEpg('/stream'), /Ungültige/);
+  result = {status:'done', current:{title:'X\u0000', description:'Text'}};
+  await assert.rejects(loadSatEpg('/stream'), /Ungültige/);
   await assert.rejects(loadSatEpg('http://elsewhere/stream'), /Streamquelle/);
 });
 

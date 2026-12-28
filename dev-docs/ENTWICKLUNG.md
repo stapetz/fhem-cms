@@ -2,6 +2,17 @@
 
 Diese Dokumentation richtet sich an Entwickler und KI-Agenten. Sie ist nicht für die Auslieferung an FHEM-Anwender bestimmt. Sie ist der zentrale Informationsraum für Projektziel, Anforderungen, technische Entscheidungen und Entwicklungswissen. Anforderungen dürfen und sollen hier im Entwicklungsverlauf ergänzt und angepasst werden.
 
+## SAT-Widget: Sendungsinformationen (28.12.2026)
+
+Die Infoansicht zeigt für SAT>IP und ENIGMA2 aktuelle und folgende Sendung mit
+Start, Ende, Kurzbeschreibung und verfügbarer ausführlicher Beschreibung.
+Bei SAT>IP liest der Stream EIT-Sendungsdaten einschließlich zusammengesetzter
+erweiterter Beschreibungen; ENIGMA2 verwendet die entsprechenden Readings.
+Nicht verfügbare Daten bleiben als solche kenntlich. Die Zeitstempel sind
+absolute Zeitpunkte; Start und Ende werden einzeln in der lokalen Zeitzone des
+FHEM-Servers formatiert, einschließlich Zeitumstellungen. Die Darstellung
+übernimmt weder die Zeitzone des Senders noch die des Browsers.
+
 ## SAT>IP-Senderfilter und Suchlaufwünsche (27.12.2026)
 
 In der Receiversteuerung stehen Typ, Qualität und FTA dauerhaft oberhalb der

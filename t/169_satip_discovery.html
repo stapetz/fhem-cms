@@ -321,6 +321,19 @@ try {
   await until(() => !lr.busy);
   check(lr.channelOverride === 'ZDF' && lr.message.includes('nicht erreichbar'),
     'Fehlgeschlagener Kanalwechsel erhält die Auswahl und zeigt den Fehler');
+  const savedFetch = window.fetch;
+  lr.services = {...lr.services, satStreamUrl:() => '/stream/lr'};
+  window.fetch = async () => new Response(JSON.stringify({status:'done',
+    current:{title:'LR aktuell', description:'Kurz', extendedDescription:'Ausführlich LR',
+      localStart:'2026-03-29 01:30', localEnd:'2026-03-29 04:30'},
+    next:{title:'LR danach', localStart:'2026-03-29 04:30', localEnd:'2026-03-29 05:00'}}));
+  lrControls.querySelector('[aria-label="Senderinformationen"]').click();
+  await until(() => lr.epg?.status === 'done');
+  await lr.updateComplete;
+  const lrInfo = lr.shadowRoot.querySelector('[role=region][aria-label=Senderinformationen]');
+  check(lrInfo.textContent.includes('Ausführlich LR') && lrInfo.textContent.includes('2026-03-29 01:30')
+    && lrInfo.textContent.includes('2026-03-29 05:00'), 'LR-Info zeigt Beschreibungen und Serverzeiten');
+  window.fetch = savedFetch;
   lr.remove();
   const live = document.createElement('cms-sat-receiver');
   const startSelectedStream = live.startStream;
@@ -511,8 +524,10 @@ try {
   const streamUrls = [];
   const tracks = [{pid:102, codec:'mpeg', language:'deu'}, {pid:103, codec:'ac3', language:'deu'}];
   const epgResult = {status:'done', current:{start:1800000000, duration:3600,
-    title:'Nachrichten <img src=x>', description:'Aktuelle Informationen'},
-    next:{start:1800003600, duration:1800, title:'Wetter', description:''}};
+    title:'Nachrichten <img src=x>', description:'Aktuelle Informationen',
+    extendedDescription:'Ausführliche Beschreibung', localStart:'2027-01-15 09:00', localEnd:'2027-01-15 10:00'},
+    next:{start:1800003600, duration:1800, title:'Wetter', description:'',
+      localStart:'2027-01-15 10:00', localEnd:'2027-01-15 10:30'}};
   window.fetch = async (url, options) => {
     if (new URL(url).searchParams.get('epg') === 'now') return new Response(JSON.stringify(epgResult));
     check(new URL(url).searchParams.get('audio') === 'tracks' && options.cache === 'no-store',
@@ -541,6 +556,13 @@ try {
     check(!live.shadowRoot.querySelector('.program img')
       && live.shadowRoot.querySelector('[aria-label="Sendungsinformationen"]').textContent.includes('Aktuelle Informationen'),
       'EPG-Text bleibt sicher und Beschreibung ist in der Steuerung zugänglich');
+    live.shadowRoot.querySelector('[aria-label="Senderinformationen"]').click();
+    await live.updateComplete;
+    const info = live.shadowRoot.querySelector('[role=region][aria-label=Senderinformationen]');
+    check(info.textContent.includes('2027-01-15 09:00') && info.textContent.includes('2027-01-15 10:30')
+      && info.textContent.includes('Ausführliche Beschreibung') && !info.querySelector('img'),
+      'Info zeigt beide Serverzeiten und ausführlichen EPG-Text sicher an');
+    live.shadowRoot.querySelector('[aria-label="Senderinformationen"]').click();
     window.fetch = async () => new Response(JSON.stringify({status:'error', error:'EPG-Textkodierung nicht unterstützt'}));
     await live.updateEpg(new URL(streamUrls.at(-1)), live.playRevision);
     await live.updateComplete;

@@ -60,6 +60,10 @@ export class FHEMCMSSatReceiver extends LitElement {
       background:var(--cms-dialog-surface,var(--cms-surface,#202e27)); }
     .quick-panel p { margin:4px 0; overflow-wrap:anywhere; }
     .quick-panel select { width:100%; }
+    .event-details { padding:8px 0; border-top:1px solid var(--cms-border,#43564a); }
+    .event-details h4 { margin:0 0 4px; font-size:1rem; }
+    .event-details .event-time { color:var(--cms-muted,#a5c9b2); font-variant-numeric:tabular-nums; }
+    .event-details .event-description { white-space:pre-wrap; }
     .program { min-width:0; flex:1; }
     .program strong, .program span { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
     .program strong { font-size:.9rem; }
@@ -154,6 +158,7 @@ export class FHEMCMSSatReceiver extends LitElement {
     this.epg = null;
     this.epgMessage = '';
     this.epgAbort = null;
+    this.infoAbort = null;
     this.epgTimer = null;
     this.satChannels = [];
     this.satMode = 'tv';
@@ -193,6 +198,7 @@ export class FHEMCMSSatReceiver extends LitElement {
     this.discoveryAbort?.abort();
     this.profileAbort?.abort();
     this.satChannelsAbort?.abort();
+    this.infoAbort?.abort();
     if (this.scanBusy && this.scanJob && this.services?.satScanAction) {
       this.services.satScanAction('cancel', this.config.id, undefined, undefined, this.scanJob).catch(error => {
         console.error('SAT>IP-Suchlauf konnte nicht abgebrochen werden:', error);
@@ -259,6 +265,8 @@ export class FHEMCMSSatReceiver extends LitElement {
       this.audioChannel = '';
       this.audioPreference = null;
       this.startupHandled = false;
+      this.infoAbort?.abort();
+      this.infoOpen = false;
     }
     if (changed.has('config') || changed.has('services') || changed.has('viewOnly') || changed.has('stale')) {
       const previous = changed.get('config');
@@ -269,6 +277,16 @@ export class FHEMCMSSatReceiver extends LitElement {
         this.satChannels = [];
         if (this.canOperate && this.config.sourceType === 'satip' && this.services?.satScanAction) {
           void this.loadSatChannels();
+        }
+      }
+      if (this.infoOpen && this.config.sourceType !== 'satip' && changed.has('data')) {
+        const previousDevice = Array.isArray(changed.get('data'))
+          ? changed.get('data').find(item => item.name === this.config.device) : null;
+        const fields = ['channel', 'eventtitle', 'eventtitle_next', 'eventstart', 'eventstart_next',
+          'eventduration', 'eventduration_next', 'eventdescription', 'eventdescription_next',
+          'eventdescriptionextended', 'eventdescriptionextended_next'];
+        if (fields.some(field => previousDevice?.readings?.[field] !== this.device?.readings?.[field])) {
+          void this.refreshReceiverInfo();
         }
       }
     }
@@ -475,6 +493,37 @@ export class FHEMCMSSatReceiver extends LitElement {
         this.epgTimer = setTimeout(() => this.updateEpg(url, revision), 15000);
       }
     }
+  }
+
+  async openInfo() {
+    this.infoOpen = !this.infoOpen;
+    this.audioMenuOpen = false;
+    this.infoAbort?.abort();
+    if (!this.infoOpen || this.config.sourceType === 'satip' || !this.canOperate
+      || typeof this.services?.satStreamUrl !== 'function') return;
+    await this.refreshReceiverInfo();
+  }
+
+  async refreshReceiverInfo() {
+    if (!this.infoOpen || !this.canOperate || typeof this.services?.satStreamUrl !== 'function') return;
+    this.infoAbort?.abort();
+    const controller = new AbortController();
+    this.infoAbort = controller;
+    const timeout = setTimeout(() => controller.abort(), 8000);
+    this.epg = null;
+    this.epgMessage = 'Sendungsinformationen werden gelesen …';
+    try {
+      const url = this.services.satStreamUrl(this.config.id, this.channelOverride || '');
+      const result = await loadSatEpg(url, controller.signal);
+      if (!this.infoOpen || controller !== this.infoAbort) return;
+      this.epg = result;
+      this.epgMessage = result.status === 'unavailable' ? 'Keine EPG-Daten verfügbar.' : '';
+    } catch (error) {
+      if (controller !== this.infoAbort || !this.infoOpen) return;
+      this.epg = null;
+      this.epgMessage = controller.signal.aborted ? 'EPG-Abfrage: Zeitüberschreitung.'
+        : error?.message || 'EPG konnte nicht gelesen werden.';
+    } finally { clearTimeout(timeout); }
   }
 
   async selectAudio(pid) {
@@ -1022,8 +1071,8 @@ export class FHEMCMSSatReceiver extends LitElement {
                 ${[this.epg.current, this.epg.next].map((event, index) => event ? html`
                   <p><strong>${index === 0 ? 'Jetzt' : 'Danach'}:
                     ${event.title || 'Ohne Sendungstitel'}</strong><br>
-                    ${new Date(event.start * 1000).toLocaleTimeString('de-DE', {hour:'2-digit', minute:'2-digit'})}
-                    · ${Math.round(event.duration / 60)} Minuten</p>
+                    ${event.localStart && event.localEnd
+                      ? `${event.localStart} – ${event.localEnd} (FHEM-Zeit)` : 'Sendezeit nicht verfügbar'}</p>
                   ${event.description ? html`<p>${event.description}</p>` : ''}` : '')}
               </section>` : ''}
           </div>
@@ -1051,11 +1100,16 @@ export class FHEMCMSSatReceiver extends LitElement {
           <strong>${channelName || readings.servicename || readings.channel || 'Kein Sender'}</strong>
           ${satip && channels.find(channel => channel.id === currentChannel)?.satellite
             ? html`<p>Satellit: ${channels.find(channel => channel.id === currentChannel).satellite}</p>` : ''}
-          ${this.epg?.current ? html`<p>Jetzt: ${this.epg.current.title || 'Ohne Sendungstitel'}</p>
-            ${this.epg.current.description ? html`<p>${this.epg.current.description}</p>` : ''}` : ''}
-          ${this.epg?.next ? html`<p>Danach: ${this.epg.next.title || 'Ohne Sendungstitel'}</p>` : ''}
-          ${!satip && readings.eventtitle ? html`<p>Jetzt: ${readings.eventtitle}</p>` : ''}
-          ${!satip && readings.eventtitle_next ? html`<p>Danach: ${readings.eventtitle_next}</p>` : ''}
+          ${[this.epg?.current, this.epg?.next].map((event, index) => event ? html`
+            <section class="event-details">
+              <h4>${index === 0 ? 'Jetzt' : 'Danach'} · ${event.title || 'Ohne Sendungstitel'}</h4>
+              <p class="event-time">${event.localStart && event.localEnd
+                ? `${event.localStart} – ${event.localEnd} (FHEM-Zeit)` : 'Sendezeit nicht verfügbar'}</p>
+              ${event.description ? html`<p class="event-description">${event.description}</p>` : ''}
+              ${event.extendedDescription && event.extendedDescription !== event.description
+                ? html`<p class="event-description">${event.extendedDescription}</p>` : ''}
+            </section>` : '')}
+          ${this.epgMessage ? html`<p role="status">${this.epgMessage}</p>` : ''}
           <p>Empfangsstärke: nicht verfügbar</p>
           <button type="button" @click=${() => { this.infoOpen = false; }}>Schließen</button>
         </div>` : ''}
@@ -1068,7 +1122,7 @@ export class FHEMCMSSatReceiver extends LitElement {
           <button type="button" title=${satip ? 'Tonspur' : 'Tonspurauswahl für diesen Receiver nicht verfügbar'} aria-label="Tonspur" aria-expanded=${String(this.audioMenuOpen)}
             ?disabled=${!enabled || !satip} @click=${() => { this.audioMenuOpen = !this.audioMenuOpen; this.infoOpen = false; }}>♫</button>
           <button type="button" title="Senderinformationen" aria-label="Senderinformationen"
-            aria-expanded=${String(this.infoOpen)} @click=${() => { this.infoOpen = !this.infoOpen; this.audioMenuOpen = false; }}>ⓘ</button>
+            aria-expanded=${String(this.infoOpen)} @click=${() => void this.openInfo()}>ⓘ</button>
           <button type="button" class="remote-toggle" title="Receiversteuerung" aria-label="Receiversteuerung"
             aria-expanded=${String(this.controlsOpen)} ?disabled=${!enabled} @click=${() => {
               this.closeChannelList();

@@ -204,7 +204,43 @@ sub eit {
         my ($descriptors, $descError) = descriptors(substr($body, 0, $length, ''));
         return (undef, $descError) if (defined($descError));
         my ($title, $description, $language) = ('', '', '');
+        my %extended;
         for my $descriptor (@{$descriptors}) {
+            if ($descriptor->[0] == 0x4e) {
+                my $data = $descriptor->[1];
+                return (undef, 'Ungueltiger erweiterter EPG-Deskriptor') if (length($data) < 6);
+                my $sequence = ord(substr($data, 0, 1, ''));
+                my ($number, $last) = ($sequence >> 4, $sequence & 15);
+                my $lang = substr($data, 0, 3, '');
+                return (undef, 'Ungueltiger erweiterter EPG-Deskriptor')
+                    if ($lang !~ /\A[a-z]{3}\z/ || $number > $last);
+                my $itemsLength = ord(substr($data, 0, 1, ''));
+                return (undef, 'Ungueltige erweiterte EPG-Eintraege') if (length($data) < $itemsLength + 1);
+                my $items = substr($data, 0, $itemsLength, '');
+                my @parts;
+                while (length($items)) {
+                    my $labelLength = ord(substr($items, 0, 1, ''));
+                    return (undef, 'Ungueltiger erweiterter EPG-Eintrag') if (length($items) < $labelLength + 1);
+                    my ($label, $labelError) = epg_text(substr($items, 0, $labelLength, ''));
+                    return (undef, $labelError) if (defined($labelError));
+                    my $valueLength = ord(substr($items, 0, 1, ''));
+                    return (undef, 'Ungueltiger erweiterter EPG-Eintrag') if (length($items) < $valueLength);
+                    my ($value, $valueError) = epg_text(substr($items, 0, $valueLength, ''));
+                    return (undef, $valueError) if (defined($valueError));
+                    push(@parts, join(': ', grep { length($_) } ($label, $value)));
+                }
+                my $textLength = ord(substr($data, 0, 1, ''));
+                return (undef, 'Ungueltiger erweiterter EPG-Text') if (length($data) != $textLength);
+                my ($text, $textError) = epg_text($data);
+                return (undef, $textError) if (defined($textError));
+                push(@parts, $text) if (length($text));
+                return (undef, 'Widerspruechlicher erweiterter EPG-Deskriptor')
+                    if (exists($extended{$lang}{last}) && $extended{$lang}{last} != $last
+                        || exists($extended{$lang}{parts}{$number}));
+                $extended{$lang}{last} = $last;
+                $extended{$lang}{parts}{$number} = join(' ', @parts);
+                next;
+            }
             next if ($descriptor->[0] != 0x4d);
             my $data = $descriptor->[1];
             return (undef, 'Ungueltiger EPG-Sendungsdeskriptor') if (length($data) < 5);
@@ -222,10 +258,18 @@ sub eit {
                 ($title, $description, $language) = ($eventTitle, $eventText, $lang);
             }
         }
+        my $extra = $extended{$language};
+        my $extendedDescription = '';
+        if ($extra) {
+            return (undef, 'Unvollstaendige erweiterte EPG-Beschreibung')
+                if (grep { !exists($extra->{parts}{$_}) } 0 .. $extra->{last});
+            $extendedDescription = join('', map { $extra->{parts}{$_} } 0 .. $extra->{last});
+        }
         push(@events, {id => $id, start => ($mjd - 40587) * 86400
             + $decimal[0] * 3600 + $decimal[1] * 60 + $decimal[2],
             duration => $decimal[3] * 3600 + $decimal[4] * 60 + $decimal[5],
-            title => $title, description => $description, language => $language});
+            title => $title, description => $description, language => $language,
+            (length($extendedDescription) ? (extendedDescription => $extendedDescription) : ())});
     }
     return ({version => $section->{version}, number => $section->{number}, events => \@events}, undef);
 }
