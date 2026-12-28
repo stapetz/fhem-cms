@@ -18,8 +18,11 @@ Serveruhrzeiten ohne Datum. Ein Fortschrittsbalken erscheint nur während einer
 Sendung mit gültigem Start und gültiger Dauer und wird regelmäßig aktualisiert.
 ENIGMA2 lädt die serverseitig formatierten Zeiten auch bei geschlossener
 Infoansicht und erneuert sie bei Änderungen der relevanten Readings. Die
-Infoansicht zeigt ebenfalls nur Uhrzeiten und lässt sich über X oder Escape
-schließen. Das geöffnete Receivermenü enthält ausschließlich Senderauswahl
+Infoansicht zeigt die Uhrzeiten kleiner vor dem Sendungstitel, darunter die
+verfügbare Beschreibung, und lässt sich über X oder Escape schließen. Bei
+ausreichender Breite stehen die Bedienelemente neben dem Sendernamen und der
+Fortschrittsbalken endet vor den Kanaltasten; schmale Kacheln ordnen die
+Steuerung darunter an. Das geöffnete Receivermenü enthält ausschließlich Senderauswahl
 und Filter; Suche, Satellit, Typ, Qualität und FTA stehen bei ausreichender
 Breite nebeneinander und umbrechen bei Bedarf.
 
@@ -33,8 +36,8 @@ neben ihrer Beschriftung.
 Die Schnellsteuerung zeigt Kanalwechsel, Lautstärke, Stummschaltung, Ein/Aus,
 Tonspur, Senderinformationen und das Receivermenü auch bei geschlossenem
 Receivermenü. Die Tonspurauswahl ist nur für SAT>IP verfügbar. Die
-Senderinformationen zeigen vorhandene Programmdaten; die Empfangsstärke wird
-als nicht verfügbar ausgewiesen, solange keine Messwerte vorliegen. Der Export
+Senderinformationen zeigen vorhandene Programmdaten; ohne Messwerte erscheint
+keine Angabe zur Empfangsstärke. Der Export
 der gespeicherten SAT>IP-Senderliste befindet sich in der Widgetkonfiguration.
 Bei ENIGMA2 steuern Kanalwechsel und Ein/Aus die vom FHEM-Device angebotenen
 Befehle; die Lautstärke verändert das lokale Videomedium. Fehlgeschlagene
