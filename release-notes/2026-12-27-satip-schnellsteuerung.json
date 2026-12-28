@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-27",
+  "version": "1.57.4-dev",
+  "title": "SAT-Widget Schnellsteuerung",
+  "changes": [
+    "Kanal, Lautstaerke und Ein/Aus sind fuer SAT-IP und FHEM-Receiver in der unteren Steuerleiste erreichbar; Tonspur und Senderinformationen sind ebenfalls zugaenglich.",
+    "Der Senderlistenexport befindet sich in der Widgetkonfiguration."
+  ]
+}

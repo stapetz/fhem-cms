@@ -21,14 +21,14 @@ export class FHEMCMSSatReceiver extends LitElement {
     hdOnly:{state:true}, ftaOnly:{state:true},
     channelSearch:{state:true}, channelListOpen:{state:true}, channelIndex:{state:true},
     epg:{state:true}, epgMessage:{state:true},
-    satelliteFilter:{state:true},
+    satelliteFilter:{state:true}, audioMenuOpen:{state:true}, infoOpen:{state:true},
   };
 
   static styles = css`
     ${unsafeCSS(widgetDesignCss)}
     :host { display:block; height:100%; min-width:0; min-height:0; container-type:inline-size; }
     * { box-sizing:border-box; }
-    .tile { display:flex; flex-direction:column; height:100%; gap:8px; overflow:hidden; padding:10px; }
+    .tile { position:relative; display:flex; flex-direction:column; height:100%; gap:8px; overflow:hidden; padding:10px; }
     header { flex:none; padding-bottom:4px; }
     .subtitle { flex:none; min-width:0; color:var(--cms-muted,#a5c9b2); font-size:.75rem;
       line-height:1.2; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
@@ -53,6 +53,13 @@ export class FHEMCMSSatReceiver extends LitElement {
     .start[hidden] { display:none; }
     .start button { background:rgba(0,0,0,.7); color:#fff; }
     .info { flex:none; min-width:0; display:flex; align-items:center; gap:8px; }
+    .quick-controls { display:flex; flex:none; flex-wrap:wrap; justify-content:center; gap:4px; }
+    .quick-controls button { flex:0 0 48px; width:48px; height:48px; padding:0; font-size:1.15rem; }
+    .quick-panel { position:absolute; z-index:4; inset:auto 8px 64px; max-height:65%; overflow:auto;
+      padding:12px; border:1px solid var(--cms-border,#43564a); border-radius:12px;
+      background:var(--cms-dialog-surface,var(--cms-surface,#202e27)); }
+    .quick-panel p { margin:4px 0; overflow-wrap:anywhere; }
+    .quick-panel select { width:100%; }
     .program { min-width:0; flex:1; }
     .program strong, .program span { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
     .program strong { font-size:.9rem; }
@@ -89,6 +96,8 @@ export class FHEMCMSSatReceiver extends LitElement {
     .segments input { width:20px; height:20px; min-height:20px; }
     .satellites label { display:flex; align-items:center; gap:8px; min-height:48px; }
     .satellites input[type=checkbox] { flex:none; margin:0; }
+    .scan-data-option { display:flex; align-items:center; gap:8px; min-height:48px; }
+    .scan-data-option input { flex:none; margin:0; }
     .scan-progress { display:grid; gap:8px; font-variant-numeric:tabular-nums; }
     .scan-progress progress { width:100%; accent-color:var(--cms-accent,#8fd0a8); }
     .scan-progress p { margin:0; }
@@ -150,6 +159,8 @@ export class FHEMCMSSatReceiver extends LitElement {
     this.satMode = 'tv';
     this.hdOnly = false;
     this.ftaOnly = false;
+    this.audioMenuOpen = false;
+    this.infoOpen = false;
     this.satelliteFilter = '';
     this.satChannelsAbort = null;
     this.startupHandled = false;
@@ -557,7 +568,9 @@ export class FHEMCMSSatReceiver extends LitElement {
       }
       return command === 'channel';
     }
-    if (!this.canOperate || this.busy || !receiverCommands(this.device).has(command)) return;
+    const localVolume = this.device?.type === 'ENIGMA2'
+      && ['volumeUp', 'volumeDown', 'mute'].includes(command);
+    if (!this.canOperate || this.busy || (!localVolume && !receiverCommands(this.device).has(command))) return;
     if (command === 'channel' && (!value || !receiverChannels(this.device).includes(value))) return;
     this.busy = true;
     this.message = '';
@@ -566,14 +579,8 @@ export class FHEMCMSSatReceiver extends LitElement {
         await this.services.setCommand(this.config.device, command, value);
         this.channelOverride = value;
       } else if (command === 'channelUp' || command === 'channelDown') {
-        const channels = receiverChannels(this.device);
-        const current = this.channelOverride ?? this.device?.readings?.channel;
-        const index = channels.indexOf(current);
-        if (index !== -1 && channels.length > 1) {
-          this.channelOverride = command === 'channelUp'
-            ? channels[(index + 1) % channels.length]
-            : channels[(index - 1 + channels.length) % channels.length];
-        }
+        await this.services.setCommand(this.config.device, command);
+        this.channelOverride = null;
       } else if (command === 'volumeUp') {
         const video = this.shadowRoot.querySelector('video');
         if (video) {
@@ -591,10 +598,10 @@ export class FHEMCMSSatReceiver extends LitElement {
           video.muted = !video.muted;
         }
       } else if (command === 'toggle') {
-        // Echten Receiver ein-/ausschalten (damit er aus dem Standby aufwacht)
-        if (this.playing || this.loading) this.stopStream();
+        const wasPlaying = this.playing || this.loading;
+        if (wasPlaying) this.stopStream();
         await this.services.setCommand(this.config.device, 'toggle');
-        await this.startStream();
+        if (!wasPlaying) await this.startStream();
       } else {
         await this.services.setCommand(this.config.device, command, value);
       }
@@ -769,7 +776,7 @@ export class FHEMCMSSatReceiver extends LitElement {
           if (!status.result) throw new Error('Suchlauf lieferte kein gespeichertes Ergebnis.');
           this.scanSummary = status.result;
           this.draft = {...this.draft, satipScan:status.result.scanRef};
-          this.scanMessage = status.warnings?.length
+          this.scanMessage = (status.failedCount ?? status.warnings?.length)
             ? 'Suchlauf abgeschlossen; einzelne Transponder konnten nicht gelesen werden. Bitte Widget speichern.'
             : 'Suchlauf abgeschlossen. Bitte Widget speichern.';
           break;
@@ -802,14 +809,16 @@ export class FHEMCMSSatReceiver extends LitElement {
           (Zielposition, noch keine Empfangsbestätigung), Quelle ${active.src} ·
           ${active.freq} MHz ${String(active.pol).toUpperCase()}</p>` : ''}
         ${status ? html`<p data-scan-counts>${status.completed ?? 0} von ${status.total ?? 0} bisher bekannten
-          Transpondern geprüft · TV: ${status.tvCount ?? 0} · Radio: ${status.radioCount ?? 0}</p>` : ''}
+          Transpondern geprüft · TV: ${status.tvCount ?? 0} · Radio: ${status.radioCount ?? 0}
+          ${status.failedCount !== undefined ? html` · Fehlgeschlagen: ${status.failedCount}` : ''}</p>` : ''}
         <p role=${this.scanFailure ? 'alert' : 'status'}>${this.scanMessage}</p>
         ${status?.warnings?.length ? html`
           <details class="scan-warnings">
             <summary>Empfangshinweise (${status.warningCount ?? status.warnings.length})</summary>
-            <p>${this.scanBusy && !this.scanFailure && status.status === 'running'
-              ? 'Einzelne Transponder konnten nicht gelesen werden. Der Suchlauf läuft weiter; ein Neustart ist deshalb nicht erforderlich.'
-              : 'Diese Hinweise betreffen einzelne Transponder. Ob der gesamte Suchlauf abgeschlossen wurde, steht in der Statusmeldung.'}</p>
+            <p>Die Hinweise enthalten Empfangsfehler und Informationen zur Transponderzuordnung.
+              ${this.scanBusy && !this.scanFailure && status.status === 'running'
+                ? 'Der Suchlauf läuft weiter; ein Neustart ist nicht erforderlich.'
+                : 'Ob der gesamte Suchlauf abgeschlossen wurde, steht in der Statusmeldung.'}</p>
             <p>Letzte Hinweise:</p>
             <ul>${status.warnings.map(warning => html`<li>
               ${warning === 'RTSP-SETUP: RTSP-Verbindung wurde geschlossen'
@@ -874,7 +883,7 @@ export class FHEMCMSSatReceiver extends LitElement {
   }
 
   async downloadChannels() {
-    if (!this.canOperate) return;
+    if ((!this.canOperate && !this.scanReady) || !this.services?.satScanAction) return;
     try {
       const result = await this.services.satScanAction('export', this.config.id);
       if (!Array.isArray(result.channels) || result.channels.some(channel =>
@@ -887,7 +896,7 @@ export class FHEMCMSSatReceiver extends LitElement {
       link.click();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
     } catch (error) {
-      this.message = error?.message || 'Senderliste konnte nicht exportiert werden.';
+      this.formError = error?.message || 'Senderliste konnte nicht exportiert werden.';
     }
   }
 
@@ -925,6 +934,9 @@ export class FHEMCMSSatReceiver extends LitElement {
     const satip = this.config.sourceType === 'satip';
     const commands = satip ? new Set(['channel', 'channelUp', 'channelDown', 'volumeUp', 'volumeDown', 'mute', 'toggle'])
       : receiverCommands(device);
+    if (!satip && device?.type === 'ENIGMA2') {
+      for (const command of ['volumeUp', 'volumeDown', 'mute']) commands.add(command);
+    }
     const channels = satip ? this.satChannels
       : receiverChannels(device).map(name => ({id:name, name}));
     const visibleChannels = filterSatChannels(satip ? this.filteredSatChannels : channels, this.channelSearch);
@@ -963,12 +975,12 @@ export class FHEMCMSSatReceiver extends LitElement {
             <div @focusout=${event => {
               if (!event.currentTarget.contains(event.relatedTarget)) this.closeChannelList();
             }}>
-              ${satip ? html`<div class="sender-filters" aria-label="Senderfilter" ?hidden=${!this.channelListOpen}>
+              ${satip ? html`<div class="sender-filters" aria-label="Senderfilter">
                 <label>Typ<select aria-label="Sendertyp filtern" .value=${this.satMode}
                   @change=${event => { this.satMode = event.target.value; this.channelIndex = -1; }}>
                   <option value="all">Alle</option><option value="tv">TV</option><option value="radio">Radio</option>
                 </select></label>
-                <label ?hidden=${this.satMode === 'radio'}>Qualität<select aria-label="Senderqualität filtern"
+                <label>Qualität<select aria-label="Senderqualität filtern" ?disabled=${this.satMode === 'radio'}
                   .value=${this.hdOnly ? 'hd' : 'all'} @change=${event => { this.hdOnly = event.target.value === 'hd'; this.channelIndex = -1; }}>
                   <option value="all">Alle</option><option value="hd">HD &amp; UHD</option></select></label>
                 <label><input type="checkbox" aria-label="Nur freie Sender (FTA)" .checked=${this.ftaOnly}
@@ -1005,14 +1017,6 @@ export class FHEMCMSSatReceiver extends LitElement {
                 ${!visibleChannels.length ? html`<p role="status">Keine passenden Sender</p>` : ''}
               </div>` : ''}
             </div>
-            ${satip ? html`<label>Tonspur<select aria-label="Tonspur auswählen" .value=${String(this.audioPid ?? '')}
-              ?disabled=${!enabled || this.loading || !this.audioTracks.length}
-              @change=${event => void this.selectAudio(Number(event.target.value))}>
-              <option value="" disabled>Automatische Auswahl</option>
-              ${this.audioTracks.map(track => html`<option value=${String(track.pid)} ?disabled=${!track.supported}>
-                ${track.language || 'Sprache unbekannt'} · ${track.codec === 'mpeg' ? 'MPEG-Audio' : track.codec.toUpperCase()}
-                · PID ${track.pid}${track.supported ? '' : ' · Nicht unterstützt'}</option>`)}
-            </select></label>` : ''}
             ${satip && (this.epg?.current || this.epg?.next) ? html`
               <section aria-label="Sendungsinformationen">
                 ${[this.epg.current, this.epg.next].map((event, index) => event ? html`
@@ -1022,12 +1026,6 @@ export class FHEMCMSSatReceiver extends LitElement {
                     · ${Math.round(event.duration / 60)} Minuten</p>
                   ${event.description ? html`<p>${event.description}</p>` : ''}` : '')}
               </section>` : ''}
-            <div class="remote-controls">
-              ${[['channelDown','CH −'],['channelUp','CH +'],['mute','Stumm'],['volumeDown','Vol −'],['volumeUp','Vol +'],['toggle','Ein/Aus']].map(([command, label]) => html`
-                <button type="button" ?disabled=${!enabled || !commands.has(command)} @click=${() => this.send(command)}>${label}</button>`)}
-            </div>
-            ${satip && this.services?.satScanAction ? html`<button type="button"
-              ?disabled=${!enabled} @click=${() => this.downloadChannels()}>Senderliste herunterladen</button>` : ''}
           </div>
         </div>
         <div class="info">
@@ -1037,8 +1035,40 @@ export class FHEMCMSSatReceiver extends LitElement {
               <span data-epg-current>${this.epg?.current ? `Jetzt: ${this.epg.current.title || 'Ohne Sendungstitel'}` : this.epgMessage}</span>
               ${this.epg?.next ? html`<span data-epg-next>Danach: ${this.epg.next.title || 'Ohne Sendungstitel'}</span>` : ''}`
               : html`<span>${readings.eventtitle || ''}${readings.eventtitle_next ? ` · Danach: ${readings.eventtitle_next}` : ''}</span>`}</div>
-          ${this.playing ? html`<button type="button" class="remote-toggle" title="Stream stoppen" aria-label="Stream stoppen"
-            @click=${() => this.stopStream()}>■</button>` : ''}
+        </div>
+        ${this.audioMenuOpen && satip ? html`<div class="quick-panel">
+          <label>Tonspur<select aria-label="Tonspur auswählen" .value=${String(this.audioPid ?? '')}
+            ?disabled=${!enabled || this.loading || !this.audioTracks.length}
+            @change=${event => void this.selectAudio(Number(event.target.value))}>
+            <option value="" disabled>Automatische Auswahl</option>
+            ${this.audioTracks.map(track => html`<option value=${String(track.pid)} ?disabled=${!track.supported}>
+              ${track.language || 'Sprache unbekannt'} · ${track.codec === 'mpeg' ? 'MPEG-Audio' : track.codec.toUpperCase()}
+              · PID ${track.pid}${track.supported ? '' : ' · Nicht unterstützt'}</option>`)}
+          </select></label>
+          ${!this.audioTracks.length ? html`<p>Keine Tonspuren verfügbar.</p>` : ''}
+          <button type="button" @click=${() => { this.audioMenuOpen = false; }}>Schließen</button></div>` : ''}
+        ${this.infoOpen ? html`<div class="quick-panel" role="region" aria-label="Senderinformationen">
+          <strong>${channelName || readings.servicename || readings.channel || 'Kein Sender'}</strong>
+          ${satip && channels.find(channel => channel.id === currentChannel)?.satellite
+            ? html`<p>Satellit: ${channels.find(channel => channel.id === currentChannel).satellite}</p>` : ''}
+          ${this.epg?.current ? html`<p>Jetzt: ${this.epg.current.title || 'Ohne Sendungstitel'}</p>
+            ${this.epg.current.description ? html`<p>${this.epg.current.description}</p>` : ''}` : ''}
+          ${this.epg?.next ? html`<p>Danach: ${this.epg.next.title || 'Ohne Sendungstitel'}</p>` : ''}
+          ${!satip && readings.eventtitle ? html`<p>Jetzt: ${readings.eventtitle}</p>` : ''}
+          ${!satip && readings.eventtitle_next ? html`<p>Danach: ${readings.eventtitle_next}</p>` : ''}
+          <p>Empfangsstärke: nicht verfügbar</p>
+          <button type="button" @click=${() => { this.infoOpen = false; }}>Schließen</button>
+        </div>` : ''}
+        <div class="quick-controls" role="group" aria-label="Schnellsteuerung">
+          ${[['channelDown','Sender zurück','−CH'],['channelUp','Sender weiter','+CH'],
+            ['volumeDown','Lautstärke verringern','−♪'],['volumeUp','Lautstärke erhöhen','+♪'],
+            ['mute','Stumm','◖'],['toggle','Ein/Aus','⏻']].map(([command, label, icon]) => html`
+            <button type="button" title=${label} aria-label=${label} ?disabled=${!enabled || !commands.has(command)}
+              @click=${() => this.send(command)}>${icon}</button>`)}
+          <button type="button" title=${satip ? 'Tonspur' : 'Tonspurauswahl für diesen Receiver nicht verfügbar'} aria-label="Tonspur" aria-expanded=${String(this.audioMenuOpen)}
+            ?disabled=${!enabled || !satip} @click=${() => { this.audioMenuOpen = !this.audioMenuOpen; this.infoOpen = false; }}>♫</button>
+          <button type="button" title="Senderinformationen" aria-label="Senderinformationen"
+            aria-expanded=${String(this.infoOpen)} @click=${() => { this.infoOpen = !this.infoOpen; this.audioMenuOpen = false; }}>ⓘ</button>
           <button type="button" class="remote-toggle" title="Receiversteuerung" aria-label="Receiversteuerung"
             aria-expanded=${String(this.controlsOpen)} ?disabled=${!enabled} @click=${() => {
               this.closeChannelList();
@@ -1126,7 +1156,7 @@ export class FHEMCMSSatReceiver extends LitElement {
                         ? [...sources, String(value)] : sources.filter(item => item !== String(value))).sort().join(',')};
                     }}>Quelle ${value}</label>`)}
                 </fieldset>
-                <label><input type="checkbox" name="satipIncludeData" .checked=${this.draft.satipIncludeData === true}
+                <label class="scan-data-option"><input type="checkbox" name="satipIncludeData" .checked=${this.draft.satipIncludeData === true}
                   ?disabled=${this.scanBusy || this.profileBusy}
                   @change=${event => { this.draft = {...this.draft, satipIncludeData:event.target.checked}; }}>
                   Datendienste beim Suchlauf aufnehmen (ohne Wiedergabe)</label>
@@ -1157,6 +1187,8 @@ export class FHEMCMSSatReceiver extends LitElement {
                 @click=${() => this.receiverProfileAction('adopt')}>Profil ausdrücklich übernehmen</button>` : ''}
               <button type="button" ?disabled=${!this.scanReady || !this.config.satipScan || this.profileBusy || this.scanBusy}
                 @click=${() => this.receiverProfileAction('share')}>Gespeicherte Senderliste bereitstellen</button>
+              <button type="button" ?disabled=${!this.scanReady || !this.config.satipScan || this.profileBusy || this.scanBusy}
+                @click=${() => this.downloadChannels()}>Senderliste herunterladen</button>
               <button type="button" ?disabled=${!this.scanReady || this.profileBusy || this.scanBusy}
                 @click=${() => this.receiverProfileAction('settings')}>Gespeicherte Receivereinstellungen bereitstellen</button>
               <p role="status">${this.profileMessage}</p>

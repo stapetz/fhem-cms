@@ -189,12 +189,13 @@ test('SAT>IP scan validates progress and accepts older status responses', async 
   t.mock.method(globalThis, 'fetch', async () => new Response(JSON.stringify(response)));
   const status = () => client.satScanAction('status', 'sat1', undefined, undefined, 'b'.repeat(64));
   assert.deepEqual(await status(), response);
-  const valid = {status:'running', completed:18, total:211, warningCount:2, tvCount:14, radioCount:11,
+  const valid = {status:'running', completed:18, total:211, failedCount:1, warningCount:2, tvCount:14, radioCount:11,
     active:{position:282, src:3, freq:11778, pol:'v'}, warnings:['RTSP-SETUP: RTSP-Verbindung wurde geschlossen']};
   response = valid;
   assert.deepEqual(await status(), valid);
   for (const invalid of [
     {...valid, completed:212}, {...valid, total:-1}, {...valid, warningCount:1.5},
+    {...valid, failedCount:-1}, {...valid, failedCount:19}, {...valid, failedCount:'1'},
     {...valid, active:{...valid.active, src:5}}, {...valid, active:{...valid.active, position:999}},
     {...valid, active:{...valid.active, freq:'invalid'}}, {...valid, warnings:[{}]},
   ]) {

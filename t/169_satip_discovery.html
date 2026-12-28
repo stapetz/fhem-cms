@@ -114,6 +114,9 @@ try {
     'Gespeicherte SAT>IP-Auswahl bleibt beim erneuten Öffnen erhalten');
   check(root.querySelector('[name=sourceChoice][value=satip]').checked && !root.querySelector('.device-field'),
     'Gespeicherte IP-Quelle wird richtig angezeigt');
+  check([...root.querySelectorAll('[data-dialog] button')].some(button =>
+    button.textContent.trim() === 'Senderliste herunterladen' && button.disabled),
+    'Senderlistenexport steht in der Konfiguration ohne gespeicherte Liste deaktiviert');
   check(!root.querySelector('[name=satipAudio]'), 'Altwert erzeugt keine Konfigurationsoption');
   check(widget.collectWidget().satipAudio === 'ac3', 'Bestehende AC-3-Konfiguration bleibt kompatibel');
   check(root.textContent.includes('unterstützten Browserformaten'), 'Formateinschränkung erklärt');
@@ -134,6 +137,15 @@ try {
     && root.querySelectorAll('[name=satipSource]').length === 4, 'Sources are configured in widget, default one and two');
   check(root.querySelector('[name=satipIncludeData]') && widget.collectWidget().satipIncludeData === false,
     'Data services are a widget option and disabled by default');
+  const dataCheckbox = root.querySelector('[name=satipIncludeData]');
+  const dataLabel = dataCheckbox.closest('label');
+  const dataText = document.createRange();
+  dataText.selectNodeContents(dataLabel.lastChild);
+  const dataBounds = dataCheckbox.getBoundingClientRect();
+  const dataTextBounds = dataText.getBoundingClientRect();
+  check(getComputedStyle(dataLabel).display === 'flex'
+    && Math.abs(dataBounds.top + dataBounds.height / 2 - dataTextBounds.top - dataTextBounds.height / 2) < 12,
+    'Datendienst-Checkbox und Beschriftung stehen auf gleicher Höhe');
   root.querySelector('[name=satipSourcesAuto]').click();
   await widget.updateComplete;
   check(widget.collectWidget().satipSources === 'auto'
@@ -174,6 +186,15 @@ try {
   check(widget.collectWidget().satipScan === scanResult.scanRef, 'Ergebnisreferenz wird beim Speichern übernommen');
   check(root.textContent.includes('Bitte Widget speichern'), 'Hinweis auf Speicherung des Ergebnisses');
   check(root.textContent.includes('Ein Transponder ohne Signal'), 'Teilprobleme bleiben nach Suchlauf sichtbar');
+  const normalScanServices = widget.services;
+  widget.services = {...normalScanServices, satScanAction:async op => op === 'start'
+    ? {status:'running', job:'b'.repeat(64)}
+    : {status:'done', result:scanResult, completed:1, total:1, failedCount:0,
+      warnings:['NIT anhand bestätigter Herkunft zugeordnet']}};
+  await widget.startScan();
+  check(!widget.scanMessage.includes('konnten nicht gelesen')
+    && widget.scanStatus.failedCount === 0, 'Informative NIT-Hinweise werden nicht als fehlgeschlagene Transponder gemeldet');
+  widget.services = normalScanServices;
   const oldReference = widget.config.satipScan;
   await widget.receiverProfileAction('profiles');
   await widget.updateComplete;
@@ -259,6 +280,47 @@ try {
   lr.services.setCommand = async () => { throw new Error('Receiver nicht erreichbar'); };
   await lr.chooseChannel('RTL');
   check(lrStarts === 1 && lr.message.includes('nicht erreichbar'), 'Failed LR channel command never starts playback');
+  lr.services.setCommand = async (...args) => { lrCommands.push(args); };
+  lr.data = [{...lr.data[0], sets:'channel:RTL,Super_RTL,ZDF channelUp channelDown toggle'}];
+  await lr.updateComplete;
+  const lrControls = lr.shadowRoot.querySelector('.quick-controls');
+  check(['Sender zurück', 'Sender weiter', 'Lautstärke verringern', 'Lautstärke erhöhen', 'Ein/Aus']
+    .every(label => !lrControls.querySelector(`[aria-label="${label}"]`).disabled),
+    'Schnellsteuerung ist auch für ein FHEM-Enigma-Device verfügbar');
+  lrControls.querySelector('[aria-label="Sender weiter"]').click();
+  await until(() => !lr.busy);
+  check(JSON.stringify(lrCommands.at(-1)) === JSON.stringify(['Receiver', 'channelUp'])
+    && lr.channelOverride === null, 'Kanalwechsel sendet den FHEM-Befehl ohne angenommenen Sender');
+  lrControls.querySelector('[aria-label="Sender zurück"]').click();
+  await until(() => !lr.busy);
+  check(JSON.stringify(lrCommands.at(-1)) === JSON.stringify(['Receiver', 'channelDown']),
+    'Kanal zurück sendet den FHEM-Befehl');
+  const lrVideo = lr.shadowRoot.querySelector('video');
+  lrVideo.volume = 0.5;
+  lrControls.querySelector('[aria-label="Lautstärke erhöhen"]').click();
+  await until(() => !lr.busy);
+  lrControls.querySelector('[aria-label="Lautstärke verringern"]').click();
+  await until(() => !lr.busy);
+  check(lrVideo.volume === 0.5, 'Lautstärkesteuerung bedient das lokale LR-Video auch ohne FHEM-Lautstärkebefehle');
+  lrControls.querySelector('[aria-label="Ein/Aus"]').click();
+  await until(() => !lr.busy);
+  check(JSON.stringify(lrCommands.at(-1)) === JSON.stringify(['Receiver', 'toggle']),
+    'Ein/Aus sendet den FHEM-Befehl');
+  const startsBeforeOff = lrStarts;
+  lr.playing = true;
+  await lr.updateComplete;
+  lrControls.querySelector('[aria-label="Ein/Aus"]').click();
+  await until(() => !lr.busy);
+  check(!lr.playing && lrStarts === startsBeforeOff
+    && JSON.stringify(lrCommands.at(-1)) === JSON.stringify(['Receiver', 'toggle']),
+    'Ausschalten beendet die Wiedergabe ohne sie erneut zu starten');
+  lr.channelOverride = 'ZDF';
+  lr.services.setCommand = async () => { throw new Error('Receiver nicht erreichbar'); };
+  await lr.updateComplete;
+  lrControls.querySelector('[aria-label="Sender weiter"]').click();
+  await until(() => !lr.busy);
+  check(lr.channelOverride === 'ZDF' && lr.message.includes('nicht erreichbar'),
+    'Fehlgeschlagener Kanalwechsel erhält die Auswahl und zeigt den Fehler');
   lr.remove();
   const live = document.createElement('cms-sat-receiver');
   const startSelectedStream = live.startStream;
@@ -278,6 +340,20 @@ try {
   await live.updateComplete;
   check(playbackCalls.length === 1 && playbackCalls[0][0] === 'channels', 'Live-Senderliste wird geladen');
   check(live.canOperate && live.channelOverride === '0', 'Erster TV-Sender ist ausgewählt');
+  const quickControls = live.shadowRoot.querySelector('.quick-controls');
+  check(['Sender zurück', 'Sender weiter', 'Lautstärke verringern', 'Lautstärke erhöhen',
+    'Ein/Aus', 'Tonspur', 'Senderinformationen', 'Receiversteuerung']
+    .every(label => quickControls.querySelector(`[aria-label="${label}"]`)),
+    'Schnellsteuerung bleibt unabhängig vom geöffneten Menü verfügbar');
+  check(![...live.shadowRoot.querySelectorAll('.remote button')].some(button =>
+    button.textContent.trim() === 'Senderliste herunterladen'),
+    'Im normalen Receiver-Menü wird kein Senderlistenexport angeboten');
+  quickControls.querySelector('[aria-label="Senderinformationen"]').click();
+  await live.updateComplete;
+  check(live.shadowRoot.querySelector('[role=region][aria-label=Senderinformationen]').textContent.includes('Empfangsstärke: nicht verfügbar'),
+    'Senderinformationen zeigen unbekannte Empfangsstärke ausdrücklich an');
+  quickControls.querySelector('[aria-label="Senderinformationen"]').click();
+  await live.updateComplete;
   check(live.shadowRoot.querySelector('.remote .sender-filters')
     && !live.shadowRoot.querySelector('article > .sender-filters')
     && live.shadowRoot.querySelector('.remote').hidden,
@@ -285,8 +361,11 @@ try {
   live.shadowRoot.querySelector('[aria-label=Receiversteuerung]').click();
   await live.updateComplete;
   const filters = live.shadowRoot.querySelector('.sender-filters');
-  check(filters.hidden && getComputedStyle(filters).display === 'none',
-    'Filters are actually hidden before the sender search opens');
+  check(!filters.hidden && getComputedStyle(filters).display !== 'none',
+    'Filters remain visible before the sender search opens');
+  check(filters.getBoundingClientRect().bottom
+      <= live.shadowRoot.querySelector('[aria-label="Sender auswählen"]').getBoundingClientRect().top + 1,
+    'Filters precede the search even when the list is closed');
   const search = live.shadowRoot.querySelector('[role=combobox]');
   search.focus();
   search.click();
@@ -299,6 +378,14 @@ try {
   check(live.channelListOpen && !live.shadowRoot.querySelector('.sender-filters').hidden
     && selectionStarts.length === 0,
     'Filter focus keeps the sender list open without starting playback');
+  const ftaFilter = live.shadowRoot.querySelector('[aria-label="Nur freie Sender (FTA)"]');
+  ftaFilter.focus();
+  ftaFilter.click();
+  await live.updateComplete;
+  check(live.ftaOnly && !filters.hidden && live.channelListOpen,
+    'FTA can be selected while moving focus away from the search');
+  ftaFilter.click();
+  await live.updateComplete;
   const filtersRect = filters.getBoundingClientRect();
   const searchRect = search.getBoundingClientRect();
   const optionsRect = live.shadowRoot.querySelector('.channel-options').getBoundingClientRect();
@@ -334,6 +421,21 @@ try {
   await live.downloadChannels();
   check(downloadedName === 'eyetv_channels.json' && JSON.parse(await exportedBlob.text())[0].src === 1,
     'Explicit JSON download retains satellite and source');
+  downloadedName = '';
+  const editor = document.createElement('cms-sat-receiver');
+  editor.config = live.config;
+  editor.services = {...live.services, editing:true};
+  document.body.append(editor);
+  await editor.openConfig();
+  await editor.updateComplete;
+  const exportButton = [...editor.shadowRoot.querySelectorAll('[data-dialog] button')]
+    .find(button => button.textContent.trim() === 'Senderliste herunterladen');
+  check(exportButton && !exportButton.disabled && !editor.canOperate,
+    'Gespeicherte Liste kann im Bearbeitungsmodus exportiert werden');
+  exportButton.click();
+  await until(() => downloadedName === 'eyetv_channels.json');
+  editor.shadowRoot.querySelector('[data-dialog]').close();
+  editor.remove();
   live.services = exportServices;
   URL.createObjectURL = createObjectUrl;
   setTimeout(() => { URL.revokeObjectURL = revokeObjectUrl; }, 1100);
@@ -358,7 +460,7 @@ try {
   search.dispatchEvent(new KeyboardEvent('keydown', {key:'Enter', bubbles:true}));
   await live.updateComplete;
   check(!live.channelListOpen && search.value === 'TV Test', 'Enter bestätigt die Auswahl im selben Feld');
-  check(getComputedStyle(filters).display === 'none', 'Filters disappear after confirmed selection');
+  check(getComputedStyle(filters).display !== 'none', 'Filters stay visible after confirmed selection');
   await until(() => selectionStarts.length === 1);
   check(selectionStarts[0] === '0', 'Enter selection starts stopped sender immediately');
   search.click();
@@ -452,6 +554,7 @@ try {
     };
     check(live.playing, 'SAT>IP startet bei unterstütztem Video auch ohne pauschale AAC-Freigabe');
     check(new URL(streamUrls.at(-1)).searchParams.get('audio') === '102', 'Browser wählt unterstützte MPEG-Spur');
+    live.shadowRoot.querySelector('[aria-label="Tonspur"]').click();
     await live.updateComplete;
     check(live.shadowRoot.querySelector('[aria-label="Tonspur auswählen"] option[value="103"]').disabled,
       'Nicht unterstützte AC-3-Spur bleibt gekennzeichnet');

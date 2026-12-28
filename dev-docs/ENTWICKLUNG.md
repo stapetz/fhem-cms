@@ -2,6 +2,33 @@
 
 Diese Dokumentation richtet sich an Entwickler und KI-Agenten. Sie ist nicht für die Auslieferung an FHEM-Anwender bestimmt. Sie ist der zentrale Informationsraum für Projektziel, Anforderungen, technische Entscheidungen und Entwicklungswissen. Anforderungen dürfen und sollen hier im Entwicklungsverlauf ergänzt und angepasst werden.
 
+## SAT>IP-Senderfilter und Suchlaufwünsche (27.12.2026)
+
+In der Receiversteuerung stehen Typ, Qualität und FTA dauerhaft oberhalb der
+Sendersuche. FTA bleibt beim Fokuswechsel bedienbar; Qualität ist für Radio
+sichtbar, aber nicht anwendbar. Die Datendienst-Checkbox im Suchlaufdialog steht
+neben ihrer Beschriftung.
+
+Die Schnellsteuerung zeigt Kanalwechsel, Lautstärke, Stummschaltung, Ein/Aus,
+Tonspur, Senderinformationen und das Receivermenü auch bei geschlossenem
+Receivermenü. Die Tonspurauswahl ist nur für SAT>IP verfügbar. Die
+Senderinformationen zeigen vorhandene Programmdaten; die Empfangsstärke wird
+als nicht verfügbar ausgewiesen, solange keine Messwerte vorliegen. Der Export
+der gespeicherten SAT>IP-Senderliste befindet sich in der Widgetkonfiguration.
+Bei ENIGMA2 steuern Kanalwechsel und Ein/Aus die vom FHEM-Device angebotenen
+Befehle; die Lautstärke verändert das lokale Videomedium. Fehlgeschlagene
+Kanalwechsel behalten die bisherige Auswahl und melden den Fehler.
+Die Suchlaufanzeige unterscheidet fehlgeschlagene Transponder zahlenmäßig von
+Empfangshinweisen, die auch erfolgreiche Zuordnungen beschreiben können.
+
+Für später vorgemerkt (Refs #417): Der Suchlauf soll wahlweise bestehende Listen
+aktualisieren und ergänzen oder vollständig neu aufbauen; beim Ergänzen bleiben
+Sender fehlgeschlagener und nicht gesuchter Transponder erhalten. Bei einem
+unvollständigen Neuaufbau bleibt die bisherige Liste erhalten; ein Teilergebnis
+darf nur nach ausdrücklicher Bestätigung übernommen werden. Hintergrundsuchlauf
+und automatische receiverweite Senderliste werden nicht umgesetzt; die
+bestehende ausdrückliche Bereitstellung von Receiverprofilen bleibt erhalten.
+
 ## SAT>IP-Suchlauf: PSI und Probe (27.12.2026)
 
 Eine PMT-PID darf mehreren PAT-Servicekennungen zugeordnet sein. Der Scanner
