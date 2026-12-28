@@ -49,7 +49,7 @@ sub new {
         }
     }
     my %known = map { join(':', @{$_}{qw(src position freq pol msys mtype sr)}) => 1 } @queue;
-    return ({queue => \@queue, seen => {}, known => \%known, channels => {}, completed => 0, successful => 0,
+    return ({queue => \@queue, seen => {}, known => \%known, channels => {}, completed => 0, successful => 0, failed => 0,
         warnings => [], positions => \%selected}, undef);
 }
 
@@ -75,6 +75,7 @@ sub record {
         return 'Ungueltige Suchlaufmeldung' if (ref($error) || length($error) > 1024);
         delete($state->{active});
         $state->{completed}++;
+        $state->{failed}++;
         push(@{$state->{warnings}}, {transponder => $active, error => $error});
         return undef;
     }

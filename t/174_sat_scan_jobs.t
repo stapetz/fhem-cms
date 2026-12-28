@@ -36,6 +36,7 @@ complete(undef, [], []);
 complete(undef, [], []);
 is($FHEMCMS_SAT_SCAN_JOBS{cms}{status}, 'done', 'finishes after all sources');
 is(scalar(@{$FHEMCMS_SAT_SCAN_JOBS{cms}{scan}{warnings}}), 1, 'preserves source failure');
+is($FHEMCMS_SAT_SCAN_JOBS{cms}{scan}{failed}, 1, 'counts failed probes separately');
 is(FHEMCMS_SatScanStart('cms', 'sat-1', '192.168.1.2', [192], 0, 'auto'), undef, 'allows a rescan');
 complete('Kein Signal', undef, undef);
 complete('Kein Signal', undef, undef);
@@ -96,6 +97,7 @@ like(FHEMCMS_SatScanStart('cms', 'sat-1', '8.8.8.8', [192]), qr/Adresse/, 'rejec
         'starts scan to report inherited confirmation');
     $http[-1]{callback}->([], undef, [], 1);
     is($FHEMCMS_SAT_SCAN_JOBS{cms}{scan}{successful}, 1, 'inherited confirmation is a successful probe');
+    is($FHEMCMS_SAT_SCAN_JOBS{cms}{scan}{failed}, 0, 'inherited NIT notice is not a failed probe');
     like($FHEMCMS_SAT_SCAN_JOBS{cms}{scan}{warnings}[0]{error}, qr/NIT unvollstaendig/,
         'inherited confirmation is visible as a warning');
     like($log[-1], qr/NIT unvollstaendig/, 'inherited confirmation is logged');

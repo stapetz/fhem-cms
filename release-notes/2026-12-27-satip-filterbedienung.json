@@ -1,0 +1,10 @@
+{
+  "date": "2026-12-27",
+  "version": "1.57.4-dev",
+  "title": "SAT-IP Senderfilter",
+  "changes": [
+    "Sendertyp, Qualitaet und FTA stehen dauerhaft ueber der Sendersuche; der FTA-Filter bleibt beim Fokuswechsel bedienbar.",
+    "Die Datendienst-Checkbox im Suchlaufdialog steht neben ihrer Beschriftung.",
+    "Der Suchlauf zaehlt fehlgeschlagene Transponder getrennt von informativen Empfangshinweisen."
+  ]
+}

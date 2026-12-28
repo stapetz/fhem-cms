@@ -940,9 +940,10 @@ export class FhemClient {
     if (!['idle', 'running', 'cancelling', 'cancelled', 'done'].includes(result.status)) {
       throw new Error('Ungültiger Status des SAT>IP-Suchlaufs');
     }
-    if (['completed', 'total', 'warningCount', 'tvCount', 'radioCount'].some(key =>
+    if (['completed', 'total', 'failedCount', 'warningCount', 'tvCount', 'radioCount'].some(key =>
       result[key] !== undefined && (!Number.isSafeInteger(result[key]) || result[key] < 0))
       || (result.completed !== undefined && result.total !== undefined && result.completed > result.total)
+      || (result.failedCount !== undefined && result.completed !== undefined && result.failedCount > result.completed)
       || (result.warnings !== undefined && (!Array.isArray(result.warnings) || result.warnings.length > 5
         || result.warnings.some(warning => typeof warning !== 'string' || warning.length > 1024)))
       || (result.active !== undefined && (!result.active || typeof result.active !== 'object'

@@ -83,6 +83,7 @@ ok(!FHEMCMS_ValidName('@sat-receivers'), 'shared catalog cannot be mistaken for 
     is_deeply([@{$response->{active}}{qw(position src freq pol)}], [192, 2, 11494, 'h'],
         'reports current target satellite, source and transponder');
     is($response->{warningCount}, 0, 'no failed transponders yet');
+    is($response->{failedCount}, 0, 'reports no failed transponders');
     $FHEMCMS_SAT_SCAN_JOBS{cms}{scan}{warnings} = [map { {error => "warning $_"} } 1 .. 7];
     $response = request('GET', op => 'status', job => $job);
     is_deeply($response->{warnings}, [map { "warning $_" } 3 .. 7], 'returns the latest five warnings');
@@ -93,6 +94,7 @@ ok(!FHEMCMS_ValidName('@sat-receivers'), 'shared catalog cannot be mistaken for 
     $response = request('GET', op => 'status', job => $job);
     is($response->{status}, 'done', 'finishes scan');
     is($response->{warningCount}, 3, 'counts failed transponders separately from progress');
+    is($response->{failedCount}, 3, 'reports failed transponders independently of notices');
     ok(!exists($response->{active}), 'finished scan has no active transponder');
     my $ref = $response->{result}{scanRef};
     like($ref, qr/\A[0-9a-f]{64}\z/, 'returns immutable scan reference');
