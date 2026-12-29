@@ -538,7 +538,9 @@ sub FHEMCMS_SatStreamSource {
 
     return undef if (!defined($reference) || ref($reference)
         || $reference !~ /\A(?:[0-9A-Fa-f]{1,8}:){10}\z/);
-    return {host => $host, port => $mode eq 'original' ? 8001 : 8002, reference => $reference};
+    # Der Transcoder (8002) liefert fuer Radiodienste (Typ 2/A) keine Daten.
+    my $radio = (split(/:/, $reference))[2] =~ /\A(?:2|A)\z/i;
+    return {host => $host, port => $mode eq 'original' || $radio ? 8001 : 8002, reference => $reference};
 }
 
 sub FHEMCMS_SatIPHttpSource {
