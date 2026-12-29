@@ -843,6 +843,13 @@ try {
     enigmaVideo = 'h264';
     live.stopStream();
     live.audioChannel = '';
+    MediaSource.isTypeSupported = () => false;
+    await live.startStream();
+    check(!live.loading && live.message.includes('keine der erkannten Tonspuren'),
+      'ENIGMA2 meldet fehlende Codecunterstützung ohne Wiederholversuch');
+    MediaSource.isTypeSupported = () => true;
+    live.stopStream();
+    live.audioChannel = '';
     await live.startStream();
     errorHandler('NetworkError', 'Exception', {});
     await live.updateComplete;

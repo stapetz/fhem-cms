@@ -5,6 +5,7 @@
   "changes": [
     "ENIGMA2 streamt HD-Sender im Original mit waehlbarer Tonspur wie SAT>IP.",
     "Die Liste aller Radiosender zeigt nur Sender der genutzten Satelliten.",
-    "Die Radioansicht schiebt das Widget nicht mehr zusammen."
+    "Die Radioansicht schiebt das Widget nicht mehr zusammen.",
+    "Nicht unterstuetzte Tonformate werden sofort statt als belegt gemeldet."
   ]
 }

@@ -491,9 +491,9 @@ export class FHEMCMSSatReceiver extends LitElement {
           this.audioPid = null;
           url.searchParams.set('audio', 'standard');
         } else if (!selected) {
-          throw new Error(this.audioTracks.length
+          throw Object.assign(new Error(this.audioTracks.length
             ? 'Dieser Browser unterstützt keine der erkannten Tonspuren.'
-            : 'Für diesen Sender wurden keine Tonspuren gefunden.');
+            : 'Für diesen Sender wurden keine Tonspuren gefunden.'), {permanent:true});
         } else {
           original = true;
           url.searchParams.set('audio', String(selected.pid));
@@ -503,7 +503,7 @@ export class FHEMCMSSatReceiver extends LitElement {
         && mediaSource && (selectedChannel?.kind === 'radio'
           ? this.audioTracks.some(track => track.pid === this.audioPid && track.supported)
           : mediaSource.isTypeSupported('video/mp4; codecs="avc1.42E01E"'));
-      if (!features.mseLivePlayback && !satFormatSupported) throw new Error('Dieser Browser unterstützt den Livestream nicht.');
+      if (!features.mseLivePlayback && !satFormatSupported) throw Object.assign(new Error('Dieser Browser unterstützt den Livestream nicht.'), {permanent:true});
       const video = this.shadowRoot.querySelector(selectedChannel?.kind === 'radio' ? 'audio' : 'video');
       this.playerMedia = video;
       const player = mpegts.createPlayer({type:'mpegts', isLive:true, url:url.href,
@@ -540,7 +540,7 @@ export class FHEMCMSSatReceiver extends LitElement {
     } catch (error) {
       if (revision !== this.playRevision) return;
       this.stopStream();
-      if (error?.name !== 'NotAllowedError' && this.retryStream(retry)) return;
+      if (!error?.permanent && error?.name !== 'NotAllowedError' && this.retryStream(retry)) return;
       this.message = error?.name === 'NotAllowedError'
         ? 'Automatischer Start wurde vom Browser blockiert. Bitte Play drücken.'
         : error?.message || 'Stream konnte nicht gestartet werden.';
