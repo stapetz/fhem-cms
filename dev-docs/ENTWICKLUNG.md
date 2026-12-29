@@ -39,7 +39,11 @@ neben ihrer Beschriftung.
 
 Die Schnellsteuerung zeigt Kanalwechsel, Lautstärke, Stummschaltung, Ein/Aus,
 Tonspur, Senderinformationen und das Receivermenü auch bei geschlossenem
-Receivermenü. Die Tonspurauswahl ist nur für SAT>IP verfügbar. Die
+Receivermenü. Die Tonspurauswahl gilt für SAT>IP und ENIGMA2. ENIGMA2 liest
+dazu die PMT des Originalstreams (Port 8001, ca. 10–15 Mbit/s bei HD) und
+reicht dieselbe Verbindung weiter; MPEG-2- und HEVC-Sender laufen weiter über
+den Transcoder ohne Tonspurwahl. Ohne Radio-Bouquet erscheinen nur Radiosender
+der Satelliten aus den TV-Bouquets. Die
 Senderinformationen zeigen vorhandene Programmdaten; ohne Messwerte erscheint
 keine Angabe zur Empfangsstärke. Der Export
 der gespeicherten SAT>IP-Senderliste befindet sich in der Widgetkonfiguration.

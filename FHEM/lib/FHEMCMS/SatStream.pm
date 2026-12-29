@@ -543,6 +543,23 @@ sub FHEMCMS_SatStreamSource {
     return {host => $host, port => $mode eq 'original' || $radio ? 8001 : 8002, reference => $reference};
 }
 
+sub FHEMCMS_SatPat {
+    my ($serviceId, $pmtPid) = @_;
+    my $pat = pack('CCCnCCCnn', 0, 0xb0, 13, 1, 0xc1, 0, 0, $serviceId, 0xe000 | $pmtPid);
+    return $pat . pack('N', FHEMCMS::SatPsi::crc32($pat));
+}
+
+# Die PMT-PID des ENIGMA2-Senders wird erst aus der PAT des Streams bekannt.
+sub FHEMCMS_SatEnigmaProbe {
+    my ($source, $selection) = @_;
+    my @fields = split(/:/, $source->{reference});
+    $source->{enigma} = 1;
+    $source->{audioSelection} = $selection;
+    $source->{probeChannel} = {serviceId => hex($fields[3]), decrypted => 1,
+        kind => $fields[2] =~ /\A(?:2|A)\z/i ? 'radio' : 'tv'};
+    return;
+}
+
 sub FHEMCMS_SatIPHttpSource {
     my ($host, $channel, $probe, $pcr, $export) = @_;
     return undef if (!FHEMCMS_NetworkProbePrivateIp($host) || ref($channel) ne 'HASH');
@@ -579,9 +596,7 @@ sub FHEMCMS_SatIPHttpSource {
         . "&msys=$channel->{msys}&mtype=$channel->{mtype}&plts=off&sr=$channel->{sr}"
         . (exists($channel->{fec}) ? "&fec=$channel->{fec}" : '')
         . '&specinv=0&pids=' . join(',', @pids);
-    my $pat = pack('CCCnCCCnn', 0, 0xb0, 13, 1, 0xc1, 0, 0,
-        $channel->{serviceId}, 0xe000 | $channel->{pmt});
-    $pat .= pack('N', FHEMCMS::SatPsi::crc32($pat));
+    my $pat = FHEMCMS_SatPat($channel->{serviceId}, $channel->{pmt});
     return {host => $host, port => 80, reference => $reference, pat => $pat, serviceId => $channel->{serviceId}};
 }
 
@@ -605,8 +620,9 @@ sub FHEMCMS_SatAudioPmt {
     my $prefix = substr($body, 0, 4 + $programLength, '');
     my ($programDescriptors, $programError) = FHEMCMS::SatPsi::descriptors(substr($prefix, 4));
     return (undef, $programError) if (defined($programError));
-    return (undef, 'Verschluesselte SAT>IP-PMT') if (grep { $_->[0] == 9 } @{$programDescriptors});
-    my ($audio, $audioEntry, $videoEntry);
+    return (undef, 'Verschluesselte SAT>IP-PMT')
+        if (!$channel->{decrypted} && grep { $_->[0] == 9 } @{$programDescriptors});
+    my ($audio, $audioEntry, $videoEntry, $video);
     my @tracks;
     my %seen;
     while (length($body)) {
@@ -618,10 +634,14 @@ sub FHEMCMS_SatAudioPmt {
         my $entry = substr($body, 0, 5 + $size, '');
         my ($descriptors, $descriptorError) = FHEMCMS::SatPsi::descriptors(substr($entry, 5));
         return (undef, $descriptorError) if (defined($descriptorError));
-        return (undef, 'Verschluesselte SAT>IP-PMT') if (grep { $_->[0] == 9 } @{$descriptors});
+        return (undef, 'Verschluesselte SAT>IP-PMT')
+            if (!$channel->{decrypted} && grep { $_->[0] == 9 } @{$descriptors});
         return (undef, 'Doppelte SAT>IP-PMT-PID') if ($seen{$pid}++);
-        $videoEntry = $entry if ($channel->{kind} eq 'tv' && $pid == $channel->{vpid}
-            && ($type == 1 || $type == 2 || $type == 0x1b || $type == 0x24));
+        if ($channel->{kind} eq 'tv' && ($type == 1 || $type == 2 || $type == 0x1b || $type == 0x24)
+            && (defined($channel->{vpid}) ? $pid == $channel->{vpid} : !defined($videoEntry))) {
+            $videoEntry = $entry;
+            $video = $type == 0x1b ? 'h264' : $type == 0x24 ? 'hevc' : 'mpeg2';
+        }
         my $codec = $type == 3 || $type == 4 ? 'mpeg'
             : $type == 0x0f || $type == 0x11 ? 'aac'
             : $type == 0x81 || ($type == 6 && grep { $_->[0] == 0x6a } @{$descriptors}) ? 'ac3'
@@ -647,7 +667,8 @@ sub FHEMCMS_SatAudioPmt {
     }
     return (undef, 'SAT>IP-Videospur fehlt') if ($channel->{kind} eq 'tv' && !defined($videoEntry));
     return (undef, 'Ungueltige SAT>IP-PCR-PID') if (!$pcr || $pcr == 8191);
-    return ({tracks => \@tracks}, undef) if (($selection // '') eq 'tracks');
+    return ({tracks => \@tracks, (!defined($channel->{vpid}) && $video ? (video => $video) : ())}, undef)
+        if (($selection // '') eq 'tracks');
     return (undef, ($selection // '') eq 'ac3' ? 'SATIP_AC3_UNAVAILABLE' : 'SATIP_AUDIO_UNAVAILABLE')
         if (!defined($audio));
     my $payload = $prefix . ($videoEntry // '') . $audioEntry;
@@ -838,6 +859,21 @@ sub FHEMCMS_SatEnigmaParseChannels {
     return \@channels;
 }
 
+sub FHEMCMS_SatEnigmaReceivable {
+    my ($radio, $tv) = @_;
+    my %satellite;
+    $satellite{uc((split(/:/, $_->{id}))[6])}++ for (@{$tv});
+    return $radio if (!%satellite);
+    my $rank = sub { return $satellite{uc((split(/:/, $_[0]{id}))[6])} // 0 };
+    my %best;
+    for my $channel (@{$radio}) {
+        next if (!$rank->($channel));
+        my $key = lc($channel->{name});
+        $best{$key} = $channel if (!$best{$key} || $rank->($channel) > $rank->($best{$key}));
+    }
+    return [map { $best{$_} } sort keys %best];
+}
+
 sub FHEMCMS_SatEnigmaFinishChannels {
     my ($name, $generation, $kind, $json) = @_;
     my $entry = $FHEMCMS_SAT_ENIGMA_CHANNEL_CACHE{$name};
@@ -851,6 +887,8 @@ sub FHEMCMS_SatEnigmaFinishChannels {
         if (!@{$items}) {
             $items = FHEMCMS_SatEnigmaFallbackChannels($defs{$name}, $type);
         }
+        $items = FHEMCMS_SatEnigmaReceivable($items, \@channels)
+            if ($type eq 'radio' && @{$items} && $items->[0]{bouquet} eq 'Alle Radiosender');
         for my $channel (@{$items}) {
             next if ($seen{join("\0", @{$channel}{qw(kind bouquet id)})}++);
             push(@channels, $channel);
@@ -1222,7 +1260,6 @@ sub FHEMCMS_SatStreamEndpoint {
         Log3($cms, 3, 'FHEMCMS: Ungueltige SAT>IP-Transponderdaten') if (!$source);
     } else {
         return $reject->() if (!$widget || !Authorized($FW_chash, 'devicename', $widget->{device}));
-        return $reject->() if (@audioArgs);
         if ($epg) {
             my $device = $defs{$widget->{device}};
             return $reject->() if (defined($channel) && $channel ne ''
@@ -1271,7 +1308,12 @@ sub FHEMCMS_SatStreamEndpoint {
                 status => keys(%events) ? 'done' : 'unavailable', %events}));
         }
         return $reject->() if (@epgArgs);
-        $source = FHEMCMS_SatStreamSource($widget->{device}, $widget->{streamMode}, $channel);
+        # Eine Tonspurwahl braucht den Originalstream; "standard" erzwingt den Transcoder.
+        my $mode = !defined($audio) ? $widget->{streamMode}
+            : $audio eq 'standard' ? 'transcoded' : 'original';
+        $source = FHEMCMS_SatStreamSource($widget->{device}, $mode, $channel);
+        FHEMCMS_SatEnigmaProbe($source, $audio)
+            if ($source && defined($audio) && $audio ne 'standard');
     }
     return $reject->() if (!$source || (!$satip && !defined(&BlockingCall)));
 
@@ -1288,6 +1330,7 @@ sub FHEMCMS_SatStreamEndpoint {
         }
     }
     $state->{tsBuffer} = '' if ($satip);
+    $state->{probeLimit} = 4194304 if ($source->{enigma});
     if ($source->{probeChannel}) {
         $state->{probeStarted} = Time::HiRes::time();
         $state->{probeBuffer} = '';
@@ -1410,7 +1453,7 @@ sub FHEMCMS_SatStreamRead {
     if ($state->{source}{probeChannel}) {
         $state->{probeBytes} += length($bytes);
         return FHEMCMS_SatStreamProbeFail($state, 'SAT>IP-PMT nicht gefunden')
-            if ($state->{probeBytes} > 1048576);
+            if ($state->{probeBytes} > ($state->{probeLimit} // 1048576));
         $state->{probeBuffer} .= $bytes;
         my $buffer = \$state->{probeBuffer};
         while (length($$buffer) >= 377 && !$state->{probeAligned}) {
@@ -1426,7 +1469,19 @@ sub FHEMCMS_SatStreamRead {
             return FHEMCMS_SatStreamProbeFail($state, 'Ungueltige MPEG-TS-Synchronisation')
                 if (substr($packet, 0, 1) ne "\x47");
             my $pid = unpack('n', substr($packet, 1, 2)) & 0x1fff;
-            next if ($pid != $state->{source}{probeChannel}{pmt});
+            my $pmtPid = $state->{source}{probeChannel}{pmt};
+            if (!defined($pmtPid)) {
+                next if ($pid != 0);
+                my ($pats, $patError) = FHEMCMS::SatPsi::packets($state->{probePat} //= {}, $packet);
+                return FHEMCMS_SatStreamProbeFail($state, $patError) if (defined($patError));
+                for my $section (@{$pats}) {
+                    my ($pat) = FHEMCMS::SatPsi::pat($section);
+                    $state->{source}{probeChannel}{pmt} =
+                        $pat->{programs}{$state->{source}{probeChannel}{serviceId}} if ($pat);
+                }
+                next;
+            }
+            next if ($pid != $pmtPid);
             my ($sections, $error) = FHEMCMS::SatPsi::packets($state->{probePsi}, $packet);
             return FHEMCMS_SatStreamProbeFail($state, $error) if (defined($error));
             for my $section (@{$sections}) {
@@ -1437,7 +1492,7 @@ sub FHEMCMS_SatStreamRead {
                 my ($dolby, $pmtError) = FHEMCMS_SatAudioPmt($section, $channel, $state->{source}{audioSelection});
                 return FHEMCMS_SatStreamProbeFail($state, $pmtError) if (defined($pmtError));
                 if ($state->{source}{audioSelection} eq 'tracks') {
-                    my $body = JSON::PP->new->utf8->encode({status => 'done', tracks => $dolby->{tracks}});
+                    my $body = JSON::PP->new->utf8->encode({status => 'done', %{$dolby}});
                     my $client = $state->{client};
                     my $headers = $state->{headers};
                     delete($client->{'.fhemcmsSatId'});
@@ -1449,6 +1504,25 @@ sub FHEMCMS_SatStreamRead {
                         . "\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n$body";
                     TcpServer_Close($client, 1, 1)
                         if (!FW_addToWritebuffer($client, $response, 'FHEMCMS_SatRejectDone', 0, 1));
+                    return;
+                }
+                if ($state->{source}{enigma}) {
+                    # Dieselbe Verbindung weiterverwenden, ohne erneut einen Tuner zu belegen.
+                    $state->{source}{pat} = FHEMCMS_SatPat($channel->{serviceId}, $channel->{pmt});
+                    delete($state->{source}{probeChannel});
+                    $state->{dolbyPmt} = $dolby->{section};
+                    $state->{pmtPid} = $channel->{pmt};
+                    $state->{tsAligned} = 1;
+                    $state->{tsBuffer} = '';
+                    my ($packets, $packetError) = FHEMCMS_SatStreamPackets($state, $$buffer);
+                    return FHEMCMS_SatStreamClose($state->{id}) if (defined($packetError));
+                    delete @{$state}{qw(probeStarted probeBuffer probePsi probePat probeBytes probeAligned)};
+                    delete($selectlist{$upstream});
+                    my $response = "HTTP/1.1 200 OK\r\n$state->{headers}Content-Type: video/mp2t\r\n"
+                        . "X-Content-Type-Options: nosniff\r\nCache-Control: no-store\r\n"
+                        . "Connection: close\r\n\r\n$packets";
+                    FHEMCMS_SatStreamClose($state->{id})
+                        if (!FW_addToWritebuffer($state->{client}, $response, 'FHEMCMS_SatStreamDrain', 0, 1));
                     return;
                 }
                 my $source = FHEMCMS_SatIPHttpSource($state->{source}{host},

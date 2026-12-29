@@ -820,8 +820,29 @@ try {
     await live.updateComplete;
     live.channelOverride = '1:0:1:2:3:4:5:6:7:8:';
     await live.updateComplete;
-    mpegts.createPlayer = () => ({on(event, handler) { errorHandler = handler; }, attachMediaElement(){}, load(){},
-      play:async () => {}, pause(){}, unload(){}, detachMediaElement(){}, destroy(){}});
+    let enigmaUrl;
+    let enigmaVideo = 'h264';
+    window.fetch = async () => ({ok:true, json:async () => ({status:'done', video:enigmaVideo, tracks:[
+      {pid:102, codec:'mpeg', language:'deu'}, {pid:103, codec:'ac3', language:'deu'}]})});
+    MediaSource.isTypeSupported = () => true;
+    live.audioChannel = '';
+    mpegts.createPlayer = source => { enigmaUrl = new URL(source.url); return {
+      on(event, handler) { errorHandler = handler; }, attachMediaElement(){}, load(){},
+      play:async () => {}, pause(){}, unload(){}, detachMediaElement(){}, destroy(){}}; };
+    await live.startStream();
+    check(enigmaUrl.searchParams.get('audio') === String(live.audioPid) && live.audioTracks.length === 2,
+      'ENIGMA2 bietet die Tonspuren des Originalstreams an');
+    await live.selectAudio(103);
+    check(enigmaUrl.searchParams.get('audio') === '103', 'ENIGMA2-Tonspur ist wählbar');
+    enigmaVideo = 'mpeg2';
+    live.stopStream();
+    live.audioChannel = '';
+    await live.startStream();
+    check(enigmaUrl.searchParams.get('audio') === 'standard' && !live.audioTracks.length,
+      'ENIGMA2 nutzt für MPEG-2 weiter den Transcoder');
+    enigmaVideo = 'h264';
+    live.stopStream();
+    live.audioChannel = '';
     await live.startStream();
     errorHandler('NetworkError', 'Exception', {});
     await live.updateComplete;
