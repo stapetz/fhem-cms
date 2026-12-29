@@ -11,6 +11,9 @@ XML-Schnittstelle
 - Das Widget behaelt seinen eigenen Sender und folgt nicht mehr dem Umschalten
   am Fernseher.
 
+2026-12-29 - 1.57.4-dev: SAT ENIGMA2: Radiosender ohne Radio-Bouquet
+- Sind die Radio-Bouquets leer, zeigt das Widget alle Radiosender an.
+
 2026-12-28 - 1.57.4-dev: SAT-Widget Sendungs- und Steuerungsansicht
 - Die SAT-Sendungsinfo zeigt Uhrzeit und Titel in einer Zeile und blendet nicht
   verfuegbare Empfangswerte aus.
