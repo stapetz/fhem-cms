@@ -1,0 +1,10 @@
+{
+  "date": "2026-12-29",
+  "version": "1.57.4-dev",
+  "title": "SAT ENIGMA2: Tonspurwahl und Radioliste",
+  "changes": [
+    "ENIGMA2 streamt HD-Sender im Original mit waehlbarer Tonspur wie SAT>IP.",
+    "Die Liste aller Radiosender zeigt nur Sender der genutzten Satelliten.",
+    "Die Radioansicht schiebt das Widget nicht mehr zusammen."
+  ]
+}

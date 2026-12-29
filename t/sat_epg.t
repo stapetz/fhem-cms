@@ -50,6 +50,66 @@ is_deeply($parsedChannels, [{id => $serviceReference, name => 'Das Erste HD',
     is(FHEMCMS_SatStreamSource('Receiver', 'transcoded', '1:0:A:28D3:40F:1:C00000:0:0:0:')->{port},
         8001, 'streams radio without the transcoder');
 }
+{
+    my $channel = sub { my ($n, $satellite, $name) = @_; return {id => "1:0:2:$n:1:1:$satellite:0:0:0:", name => $name} };
+    my $tv = [$channel->(1, 'C00000', 'A'), $channel->(2, 'C00000', 'B'), $channel->(3, '11A0000', 'C')];
+    my $radio = FHEMCMS_SatEnigmaReceivable([$channel->(4, '11C2FEA', 'Radio'), $channel->(5, '11A0000', 'Radio'),
+        $channel->(6, 'C00000', 'radio'), $channel->(7, '11C2FEA', 'Fern')], $tv);
+    is_deeply([map { $_->{id} } @{$radio}], [$channel->(6, 'C00000', '')->{id}],
+        'keeps radio services once, preferring the main TV satellite');
+}
+{
+    local $defs{Receiver} = {TYPE => 'ENIGMA2', URL => 'http://192.168.1.40/', READINGS => {}};
+    my $source = FHEMCMS_SatStreamSource('Receiver', 'original', $serviceReference);
+    FHEMCMS_SatEnigmaProbe($source, 'tracks');
+    is_deeply($source->{probeChannel}, {serviceId => 2, decrypted => 1, kind => 'tv'},
+        'probes the service of the selected reference');
+    my ($pat) = FHEMCMS::SatPsi::pat(FHEMCMS_SatPat(2, 100));
+    is_deeply($pat->{programs}, {2 => 100}, 'builds a PAT for a single service');
+    my $streams = pack('Cnn', 0x1b, 0xe065, 0xf000)
+        . pack('Cnn', 3, 0xe066, 0xf000) . pack('Cnn', 3, 0xe067, 0xf000);
+    my $body = pack('nn', 0xe065, 0xf000) . $streams;
+    my $pmt = pack('CCCnCCC', 2, 0xb0, length($body) + 9, 2, 0xc1, 0, 0) . $body;
+    $pmt .= pack('N', FHEMCMS::SatPsi::crc32($pmt));
+    my $packet = sub {
+        my ($pid, $payload) = @_;
+        return pack('CCCC', 0x47, 0x40 | ($pid >> 8), $pid & 255, 0x10) . "\0" . $payload
+            . ("\xff" x (183 - length($payload)));
+    };
+    my $response;
+    no warnings 'once';
+    local *main::FW_addToWritebuffer = sub { $response = $_[1]; return 1 };
+    local *main::RemoveInternalTimer = sub {};
+    local *main::TcpServer_Close = sub {};
+    local *main::HttpUtils_Close = sub {};
+    require File::Temp;
+    my $file = File::Temp->new();
+    binmode($file);
+    print {$file} "HTTP/1.0 200 OK\r\nContent-Type: video/mpeg\r\n\r\n",
+        $packet->(0, FHEMCMS_SatPat(2, 100)), $packet->(100, $pmt), $packet->(102, ''), $packet->(103, ''),
+        $packet->(0, FHEMCMS_SatPat(2, 100)), $packet->(100, $pmt);
+    close($file);
+    for my $selection ('tracks', 103) {
+        $response = '';
+        my $probe = FHEMCMS_SatStreamSource('Receiver', 'original', $serviceReference);
+        FHEMCMS_SatEnigmaProbe($probe, $selection);
+        open(my $upstream, '<:raw', $file->filename) or die $!;
+        my $handle = {satId => 'enigma', conn => $upstream};
+        local $main::FHEMCMS_SAT_STREAMS{enigma} = {id => 'enigma', source => $probe, client => {},
+            headers => '', probeStarted => time(), probeBuffer => '', probePsi => {}, probeBytes => 0};
+        FHEMCMS_SatStreamRead($handle);
+        my ($result) = $response =~ /\r\n\r\n(.*)\z/s;
+        if ($selection eq 'tracks') {
+            my $info = JSON::PP->new->decode($result);
+            is($info->{video}, 'h264', 'reports the video codec of the original stream');
+            is_deeply([map { $_->{pid} } @{$info->{tracks}}], [102, 103], 'lists the ENIGMA2 audio tracks');
+        } else {
+            is(length($result), 4 * 188, 'continues on the same connection with the chosen track');
+            my %pids = map { (unpack('n', substr($result, $_ * 188 + 1, 2)) & 0x1fff) => 1 } 0 .. 3;
+            ok($pids{103}, 'relays the selected audio packets');
+        }
+    }
+}
 my $now = time();
 my $eit = eit_section(42, pack('nnCC', 123, 1, 1, 0x4e) . event($now - 60, 'Jetzt', 'Beschreibung'));
 my ($parsed, $error) = FHEMCMS::SatPsi::eit($eit, 42);

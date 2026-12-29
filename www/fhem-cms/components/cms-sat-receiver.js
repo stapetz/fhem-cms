@@ -38,7 +38,7 @@ export class FHEMCMSSatReceiver extends LitElement {
     .radio-view { position:absolute; inset:0; display:grid; place-content:center; text-align:center;
       gap:8px; padding:12px; background:var(--cms-surface,#202e27); color:var(--cms-text,#edf4ef); }
     .radio-view span { font-size:2rem; }
-    .screen[data-radio] { flex:0 0 112px; background:var(--cms-surface,#202e27); }
+    .screen[data-radio] { background:var(--cms-surface,#202e27); }
     .screen[data-radio] video, video[hidden], audio[hidden] { display:none; }
     audio { position:absolute; inset:auto 8px 8px; width:calc(100% - 16px); height:40px; z-index:1; }
     .screen[data-radio] .radio-view { padding-bottom:48px; gap:4px; }
@@ -472,7 +472,9 @@ export class FHEMCMSSatReceiver extends LitElement {
       if (!this.canOperate || (!targetChannel && reference !== (this.reference || ''))) { this.stopStream(); return; }
       const features = mpegts.getFeatureList();
       const mediaSource = globalThis.MediaSource || globalThis.ManagedMediaSource;
-      if (this.config.sourceType === 'satip') {
+      const satip = this.config.sourceType === 'satip';
+      let original = false;
+      if (satip || this.device?.type === 'ENIGMA2') {
         if (this.audioChannel !== targetChannel || !this.audioTracks.length) {
           const controller = new AbortController();
           this.audioAbort = controller;
@@ -483,14 +485,21 @@ export class FHEMCMSSatReceiver extends LitElement {
           this.audioPid = chooseSatAudio(tracks, this.audioPreference, this.config.satipAudio)?.pid ?? null;
         }
         const selected = this.audioTracks.find(track => track.pid === this.audioPid && track.supported);
-        if (!selected) {
+        // SD-Sender in MPEG-2 kann kein Browser abspielen: beim ENIGMA2 bleibt der Transcoder.
+        if (!satip && ['mpeg2', 'hevc'].includes(this.audioTracks.video)) {
+          this.audioTracks = [];
+          this.audioPid = null;
+          url.searchParams.set('audio', 'standard');
+        } else if (!selected) {
           throw new Error(this.audioTracks.length
             ? 'Dieser Browser unterstützt keine der erkannten Tonspuren.'
             : 'Für diesen Sender wurden keine Tonspuren gefunden.');
+        } else {
+          original = true;
+          url.searchParams.set('audio', String(selected.pid));
         }
-        url.searchParams.set('audio', String(selected.pid));
       }
-      const satFormatSupported = this.config.sourceType === 'satip' && features.networkStreamIO
+      const satFormatSupported = original && features.networkStreamIO
         && mediaSource && (selectedChannel?.kind === 'radio'
           ? this.audioTracks.some(track => track.pid === this.audioPid && track.supported)
           : mediaSource.isTypeSupported('video/mp4; codecs="avc1.42E01E"'));
@@ -506,17 +515,7 @@ export class FHEMCMSSatReceiver extends LitElement {
       player.on(mpegts.Events.ERROR, (type, detail, info) => {
         if (revision !== this.playRevision) return;
         this.stopStream();
-        // Der Transcoder des Receivers ist nach einem Senderwechsel oft noch kurz belegt.
-        if (this.config.sourceType !== 'satip' && retry < 2 && this.canOperate) {
-          this.message = 'Receiver noch belegt, neuer Versuch …';
-          // loading bleibt gesetzt, damit ⏻ und Senderwechsel den Versuch abbrechen.
-          this.loading = true;
-          this.restartTimer = setTimeout(() => {
-            this.loading = false;
-            void this.startStream(retry + 1);
-          }, 2500);
-          return;
-        }
+        if (this.retryStream(retry)) return;
         if (this.config.sourceType !== 'satip' && this.canOperate) void this.refreshReceiverInfo();
         if (info?.msg === 'SATIP_AUDIO_UNAVAILABLE') this.audioChannel = '';
         this.message = info?.msg === 'SATIP_AC3_UNAVAILABLE'
@@ -541,6 +540,7 @@ export class FHEMCMSSatReceiver extends LitElement {
     } catch (error) {
       if (revision !== this.playRevision) return;
       this.stopStream();
+      if (error?.name !== 'NotAllowedError' && this.retryStream(retry)) return;
       this.message = error?.name === 'NotAllowedError'
         ? 'Automatischer Start wurde vom Browser blockiert. Bitte Play drücken.'
         : error?.message || 'Stream konnte nicht gestartet werden.';
@@ -555,6 +555,19 @@ export class FHEMCMSSatReceiver extends LitElement {
     } catch (error) {
       if (revision === this.playRevision) this.message = error?.message || 'Letzter Sender konnte nicht gespeichert werden.';
     }
+  }
+
+  // Tuner und Transcoder sind nach einem Senderwechsel oft noch kurz belegt.
+  retryStream(retry) {
+    if (this.config.sourceType === 'satip' || retry >= 2 || !this.canOperate) return false;
+    this.message = 'Receiver noch belegt, neuer Versuch …';
+    // loading bleibt gesetzt, damit ⏻ und Senderwechsel den Versuch abbrechen.
+    this.loading = true;
+    this.restartTimer = setTimeout(() => {
+      this.loading = false;
+      void this.startStream(retry + 1);
+    }, 2500);
+    return true;
   }
 
   stopStream() {
@@ -1239,7 +1252,7 @@ export class FHEMCMSSatReceiver extends LitElement {
             </div>
           </div>
         </div>
-        ${this.audioMenuOpen && satip ? html`<div class="quick-panel">
+        ${this.audioMenuOpen && (satip || this.device?.type === 'ENIGMA2') ? html`<div class="quick-panel">
           <label>Tonspur<select aria-label="Tonspur auswählen" .value=${String(this.audioPid ?? '')}
             ?disabled=${!enabled || this.loading || !this.audioTracks.length}
             @change=${event => void this.selectAudio(Number(event.target.value))}>
@@ -1286,8 +1299,8 @@ export class FHEMCMSSatReceiver extends LitElement {
               ? this.playing || this.loading ? 'Wiedergabe stoppen' : 'Wiedergabe starten' : label}
               aria-label=${label} data-active=${String(command === 'toggle' && !satip && (this.playing || this.loading))} ?disabled=${!enabled || !commands.has(command)}
               @click=${() => this.send(command)}>${icon}</button>`)}
-          <button type="button" title=${satip ? 'Tonspur' : 'Tonspurauswahl für diesen Receiver nicht verfügbar'} aria-label="Tonspur" aria-expanded=${String(this.audioMenuOpen)}
-            ?disabled=${!enabled || !satip} @click=${() => { this.audioMenuOpen = !this.audioMenuOpen; this.infoOpen = false; }}>♫</button>
+          <button type="button" title="Tonspur" aria-label="Tonspur" aria-expanded=${String(this.audioMenuOpen)}
+            ?disabled=${!enabled || !(satip || this.device?.type === 'ENIGMA2')} @click=${() => { this.audioMenuOpen = !this.audioMenuOpen; this.infoOpen = false; }}>♫</button>
           <button type="button" title="Senderinformationen" aria-label="Senderinformationen"
             aria-expanded=${String(this.infoOpen)} @click=${() => void this.openInfo()}>ⓘ</button>
           <button type="button" class="remote-toggle" title="Receiversteuerung" aria-label="Receiversteuerung"

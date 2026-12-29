@@ -7,7 +7,7 @@ export function satAudioTracks(result, mediaSource) {
   const mimeTypes = {mpeg:'audio/mpeg', aac:'audio/mp4; codecs="mp4a.40.2"',
     ac3:'audio/mp4; codecs="ac-3"', eac3:'audio/mp4; codecs="ec-3"'};
   const seen = new Set();
-  return result.tracks.map(track => {
+  const tracks = result.tracks.map(track => {
     if (!track || !Number.isInteger(track.pid) || track.pid < 1 || track.pid > 8190
       || seen.has(track.pid) || !Object.hasOwn(mimeTypes, track.codec)
       || typeof track.language !== 'string' || !/^(?:[a-z]{3})?$/.test(track.language)) {
@@ -16,6 +16,9 @@ export function satAudioTracks(result, mediaSource) {
     seen.add(track.pid);
     return {...track, supported:Boolean(mediaSource?.isTypeSupported(mimeTypes[track.codec]))};
   });
+  // Nur ENIGMA2 meldet das Videoformat des Originalstreams.
+  if (['h264', 'hevc', 'mpeg2'].includes(result.video)) tracks.video = result.video;
+  return tracks;
 }
 
 export function chooseSatAudio(tracks, preference, legacy) {
