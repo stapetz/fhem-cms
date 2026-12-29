@@ -1,0 +1,10 @@
+{
+  "date": "2026-12-29",
+  "version": "1.57.4-dev",
+  "title": "SAT ENIGMA2: Bouquets und EPG ueber die XML-Schnittstelle",
+  "changes": [
+    "Bouquets und EPG kommen ueber /web/ statt ueber das oft fehlende /api/.",
+    "Startet der Stream nicht, versucht es das Widget zweimal erneut.",
+    "Das Widget zeigt an, ob seine Wiedergabe laeuft."
+  ]
+}

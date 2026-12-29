@@ -812,6 +812,28 @@ try {
     live.stopStream();
     await new Promise(resolve => setTimeout(resolve, 150));
     check(resumed === 2 && !live.playing, 'Expliziter Streamstopp verhindert verzögertes Fortsetzen');
+    Object.defineProperty(live, 'canOperate', {configurable:true, get:() => true});
+    mpegts.getFeatureList = () => ({mseLivePlayback:true, msePlayback:true});
+    Object.defineProperty(live, 'device', {configurable:true,
+      get:() => ({name:'LR', type:'ENIGMA2', readings:{}, attributes:{}, sets:'toggle'})});
+    live.config = {...live.config, sourceType:'enigma2'};
+    await live.updateComplete;
+    live.channelOverride = '1:0:1:2:3:4:5:6:7:8:';
+    await live.updateComplete;
+    mpegts.createPlayer = () => ({on(event, handler) { errorHandler = handler; }, attachMediaElement(){}, load(){},
+      play:async () => {}, pause(){}, unload(){}, detachMediaElement(){}, destroy(){}});
+    await live.startStream();
+    errorHandler('NetworkError', 'Exception', {});
+    await live.updateComplete;
+    check(live.loading && live.message.includes('neuer Versuch'), 'ENIGMA2-Startfehler wird wiederholt');
+    await live.send('toggle');
+    check(!live.loading && !live.playing, 'Aus bricht den geplanten Wiederholversuch ab');
+    await live.startStream();
+    const failedPlayer = live.player;
+    errorHandler('NetworkError', 'Exception', {});
+    await new Promise(resolve => setTimeout(resolve, 2800));
+    check(live.playing && live.player !== failedPlayer, 'Wiederholversuch startet den Stream neu');
+    live.stopStream();
   } finally {
     live.stopStream();
     mpegts.getFeatureList = getFeatureList;

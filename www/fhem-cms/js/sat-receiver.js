@@ -82,14 +82,14 @@ export function enigmaChannels(result) {
   return result.channels.map(channel => {
     if (!channel || typeof channel !== 'object' || Array.isArray(channel)
       || typeof channel.id !== 'string' || !/^(?:[0-9A-Fa-f]{1,8}:){10}$/.test(channel.id)
-      || seen.has(channel.id) || typeof channel.name !== 'string' || !channel.name.trim()
+      || seen.has(`${channel.bouquet}\0${channel.id}`) || typeof channel.name !== 'string' || !channel.name.trim()
       || channel.name.length > 256 || /[\x00-\x1f\x7f-\x9f]/.test(channel.name)
       || typeof channel.bouquet !== 'string' || channel.bouquet.length > 256
       || /[\x00-\x1f\x7f-\x9f]/.test(channel.bouquet)
       || !['tv', 'radio'].includes(channel.kind)) {
       throw new Error('Ungültiger ENIGMA2-Sendereintrag.');
     }
-    seen.add(channel.id);
+    seen.add(`${channel.bouquet}\0${channel.id}`);
     return channel;
   });
 }

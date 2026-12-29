@@ -823,13 +823,13 @@ sub FHEMCMS_SatEnigmaParseChannels {
         for my $subservice (@{$service->{subservices}}) {
             last if (@channels >= 5000);
             next if (ref($subservice) ne 'HASH');
-            my $id = $subservice->{servicereference} // $subservice->{id};
+            my $id = $subservice->{servicereference};
             next if (!defined($id) || ref($id) || $id !~ /\A(?:[0-9A-Fa-f]{1,8}:){10}\z/);
             # Flag 64 kennzeichnet Marker/Zwischenueberschriften im Bouquet.
             my $flags = (split(/:/, $id))[1];
             next if ($flags =~ /\A[0-9]+\z/ && ($flags & 64));
-            my $name = FHEMCMS_SatEnigmaText($subservice->{servicename} // $subservice->{name});
-            next if (!$name || $seen{$id}++);
+            my $name = FHEMCMS_SatEnigmaText($subservice->{servicename});
+            next if (!$name || $seen{"$bouquet\0$id"}++);
             push(@channels, {id => $id, name => $name, bouquet => $bouquet, kind => $kind});
         }
     }
@@ -850,7 +850,7 @@ sub FHEMCMS_SatEnigmaFinishChannels {
             $items = FHEMCMS_SatEnigmaFallbackChannels($defs{$name}, $type);
         }
         for my $channel (@{$items}) {
-            next if ($seen{$channel->{kind} . ':' . $channel->{id}}++);
+            next if ($seen{join("\0", @{$channel}{qw(kind bouquet id)})}++);
             push(@channels, $channel);
         }
     }
@@ -869,6 +869,108 @@ sub FHEMCMS_SatEnigmaOpenWebifBase {
     return $url;
 }
 
+sub FHEMCMS_SatEnigmaXml {
+    my ($data) = @_;
+    return undef if (!defined($data) || ref($data) || length($data) > 1500000);
+    if (!utf8::is_utf8($data)) {
+        $data = eval { Encode::decode('UTF-8', $data, Encode::FB_CROAK | Encode::LEAVE_SRC) };
+    }
+    return $data;
+}
+
+sub FHEMCMS_SatEnigmaXmlFields {
+    my ($xml) = @_;
+    my %entity = (amp => '&', lt => '<', gt => '>', quot => '"', apos => "'");
+    my %fields;
+    while ($xml =~ m{<(e2[a-z]+)>([^<]*)</\1>}g) {
+        my ($tag, $value) = ($1, $2);
+        $value =~ s{&(?:#x([0-9A-Fa-f]{1,5})|#([0-9]{1,6})|(amp|lt|gt|quot|apos));}
+            {defined($3) ? $entity{$3} : chr(defined($1) ? hex($1) : $2)}ge;
+        # DVB-Steuerzeichen fuer Hervorhebungen
+        $value =~ tr/\x{86}\x{87}//d;
+        $fields{$tag} = $value if (!exists($fields{$tag}));
+    }
+    return \%fields;
+}
+
+sub FHEMCMS_SatEnigmaXmlServices {
+    my ($xml) = @_;
+    my @services;
+    while ($xml =~ m{<e2service>(.*?)</e2service>}sg) {
+        my $fields = FHEMCMS_SatEnigmaXmlFields($1);
+        push(@services, {servicereference => $fields->{e2servicereference},
+            servicename => $fields->{e2servicename}});
+        last if (@services >= 5000);
+    }
+    return \@services;
+}
+
+sub FHEMCMS_SatEnigmaXmlBouquets {
+    my ($xml) = @_;
+    my @bouquets;
+    while ($xml =~ m{<e2bouquet>(.*?)</e2bouquet>}sg) {
+        my $bouquet = $1;
+        my ($head) = split(/<e2servicelist>/, $bouquet, 2);
+        push(@bouquets, {servicename => FHEMCMS_SatEnigmaXmlFields($head // '')->{e2servicename},
+            subservices => FHEMCMS_SatEnigmaXmlServices($bouquet)});
+        last if (@bouquets >= 512);
+    }
+    return {services => \@bouquets};
+}
+
+sub FHEMCMS_SatEnigmaXmlEvents {
+    my ($xml) = @_;
+    my @events;
+    while ($xml =~ m{<e2event>(.*?)</e2event>}sg) {
+        my $fields = FHEMCMS_SatEnigmaXmlFields($1);
+        push(@events, {begin_timestamp => $fields->{e2eventstart},
+            duration_sec => $fields->{e2eventduration}, title => $fields->{e2eventtitle},
+            shortdesc => $fields->{e2eventdescription},
+            longdesc => $fields->{e2eventdescriptionextended}});
+        last if (@events >= 1000);
+    }
+    return {events => \@events};
+}
+
+sub FHEMCMS_SatEnigmaGet {
+    my ($url, $callback) = @_;
+    HttpUtils_NonblockingGet({
+        url => $url, timeout => 8, hideurl => 1, ignoreredirects => 1,
+        callback => sub {
+            my ($param, $error, $data) = @_;
+            $callback->(!$error && ($param->{code} // 0) == 200
+                ? FHEMCMS_SatEnigmaXml($data) : undef);
+        },
+    });
+}
+
+# Radio-Bouquets liefert OpenWebif nicht rekursiv: erst die Liste, dann jedes Bouquet.
+sub FHEMCMS_SatEnigmaRequestRadio {
+    my ($name, $url, $generation) = @_;
+    my $query = sub {
+        my ($reference) = @_;
+        $reference =~ s/([^A-Za-z0-9_.~-])/sprintf('%%%02X', ord($1))/ge;
+        return $url . 'web/getservices?sRef=' . $reference;
+    };
+    my $finish = sub {
+        FHEMCMS_SatEnigmaFinishChannels($name, $generation, 'radio', {services => $_[0]});
+    };
+    FHEMCMS_SatEnigmaGet($query->('1:7:2:0:0:0:0:0:0:0:FROM BOUQUET "bouquets.radio" ORDER BY bouquet'), sub {
+        my ($xml) = @_;
+        my @bouquets = grep { ($_->{servicereference} // '') =~ /\A1:7:[\x20-\x7e]{1,256}\z/ }
+            @{FHEMCMS_SatEnigmaXmlServices($xml // '')};
+        splice(@bouquets, 32) if (@bouquets > 32);
+        return $finish->([]) if (!@bouquets);
+        my $open = @bouquets;
+        for my $bouquet (@bouquets) {
+            FHEMCMS_SatEnigmaGet($query->($bouquet->{servicereference}), sub {
+                $bouquet->{subservices} = FHEMCMS_SatEnigmaXmlServices($_[0] // '');
+                $finish->(\@bouquets) if (!--$open);
+            });
+        }
+    });
+}
+
 sub FHEMCMS_SatEnigmaRequestChannels {
     my ($name) = @_;
     my $device = $defs{$name};
@@ -883,21 +985,12 @@ sub FHEMCMS_SatEnigmaRequestChannels {
         FHEMCMS_SatEnigmaFinishChannels($name, $generation, 'radio', undef);
         return;
     }
-    for my $kind ('tv', 'radio') {
-        my $requestUrl = $url . 'api/getallservices' . ($kind eq 'radio' ? '?type=radio' : '');
-        HttpUtils_NonblockingGet({
-            url => $requestUrl, timeout => 8, hideurl => 1, ignoreredirects => 1,
-            callback => sub {
-                my ($param, $error, $data) = @_;
-                my $json;
-                if (!$error && ($param->{code} // 0) == 200 && defined($data) && length($data) <= 1500000) {
-                    $json = eval { JSON::PP->new->utf8->decode($data) };
-                }
-                FHEMCMS_SatEnigmaFinishChannels($name, $generation, $kind,
-                    ref($json) eq 'HASH' ? $json : undef);
-            },
-        });
-    }
+    FHEMCMS_SatEnigmaGet($url . 'web/getallservices', sub {
+        my ($xml) = @_;
+        FHEMCMS_SatEnigmaFinishChannels($name, $generation, 'tv',
+            defined($xml) ? FHEMCMS_SatEnigmaXmlBouquets($xml) : undef);
+    });
+    FHEMCMS_SatEnigmaRequestRadio($name, $url, $generation);
 }
 
 sub FHEMCMS_SatEnigmaChannelsEndpoint {
@@ -946,7 +1039,7 @@ sub FHEMCMS_SatEnigmaEvent {
     my ($raw) = @_;
     return undef if (ref($raw) ne 'HASH');
     my $start = $raw->{begin_timestamp};
-    my $duration = $raw->{duration_sec} // $raw->{duration_seconds};
+    my $duration = $raw->{duration_sec};
     return undef if (!defined($start) || ref($start) || $start !~ /\A[0-9]{1,10}\z/
         || !defined($duration) || ref($duration) || $duration !~ /\A[1-9][0-9]{0,5}\z/
         || $duration > 359999);
@@ -1004,17 +1097,10 @@ sub FHEMCMS_SatEnigmaRequestEpg {
     }
     my $generation = join('-', time(), rand(), $$);
     $FHEMCMS_SAT_ENIGMA_EPG_CACHE{$key} = {generation => $generation, status => 'pending', started => time()};
-    HttpUtils_NonblockingGet({
-        url => $url . 'api/epgservice?sRef=' . $encoded, timeout => 8, hideurl => 1, ignoreredirects => 1,
-        callback => sub {
-            my ($param, $error, $data) = @_;
-            my $json;
-            if (!$error && ($param->{code} // 0) == 200 && defined($data) && length($data) <= 1000000) {
-                $json = eval { JSON::PP->new->utf8->decode($data) };
-            }
-            FHEMCMS_SatEnigmaFinishEpg($name, $reference, $generation,
-                ref($json) eq 'HASH' ? $json : undef);
-        },
+    FHEMCMS_SatEnigmaGet($url . 'web/epgservice?sRef=' . $encoded, sub {
+        my ($xml) = @_;
+        FHEMCMS_SatEnigmaFinishEpg($name, $reference, $generation,
+            defined($xml) ? FHEMCMS_SatEnigmaXmlEvents($xml) : undef);
     });
 }
 

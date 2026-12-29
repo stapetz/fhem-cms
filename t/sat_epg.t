@@ -34,9 +34,9 @@ sub event {
 my $serviceReference = '1:0:1:2:3:4:5:6:7:8:';
 my $parsedChannels = FHEMCMS_SatEnigmaParseChannels({services => [
     {servicename => 'Favoriten', subservices => [
-        {id => $serviceReference, name => 'Das Erste HD'},
-        {id => 'invalid', name => 'Untrusted'},
-        {id => '1:0:1:3:3:4:5:6:7:8:', name => '<n/a>'},
+        {servicereference => $serviceReference, servicename => 'Das Erste HD'},
+        {servicereference => 'invalid', servicename => 'Untrusted'},
+        {servicereference => '1:0:1:3:3:4:5:6:7:8:', servicename => '<n/a>'},
     ]},
 ]}, 'tv');
 is_deeply($parsedChannels, [{id => $serviceReference, name => 'Das Erste HD',
@@ -202,26 +202,34 @@ $FW_chash = {};
                 '/fhemcms-sat-enigma-channels/CMS/sat1');
             is(JSON::PP->new->utf8->decode($body)->{status}, 'pending',
                 'channel endpoint starts nonblocking bouquet fetch');
-            is(scalar(@requests), 2, 'requests both TV and radio bouquet APIs');
-            like($requests[0]{url}, qr{/api/getallservices\z}, 'requests OpenWebif TV services');
-            like($requests[1]{url}, qr{/api/getallservices\?type=radio\z}, 'requests OpenWebif radio services');
-            $requests[0]{callback}->({code => 200}, '', JSON::PP->new->utf8->encode({services => [
-                {servicename => 'TV Bouquet', subservices => [
-                    {servicereference => '1:64:1:0:0:0:0:0:0:0:', servicename => 'Marker'},
-                    {servicereference => $serviceReference, servicename => 'Sender TV'},
-                ]},
-            ]}));
-            $requests[1]{callback}->({code => 200}, '', JSON::PP->new->utf8->encode({services => [
-                {servicename => 'Radio Bouquet', subservices => [
-                    {servicereference => '1:0:1:3:3:4:5:6:7:8:', servicename => 'Sender Radio'},
-                ]},
-            ]}));
+            is(scalar(@requests), 2, 'requests TV services and the radio bouquet list');
+            like($requests[0]{url}, qr{/web/getallservices\z}, 'requests OpenWebif TV services');
+            like($requests[1]{url}, qr{/web/getservices\?sRef=1%3A7%3A2.*bouquets\.radio}, 'requests radio bouquets');
+            my $service = sub {
+                return "<e2service><e2servicereference>$_[0]</e2servicereference>"
+                    . "<e2servicename>$_[1]</e2servicename></e2service>";
+            };
+            my $bouquet = sub {
+                return "<e2bouquet><e2servicename>$_[0]</e2servicename><e2servicelist>$_[1]</e2servicelist></e2bouquet>";
+            };
+            $requests[0]{callback}->({code => 200}, '', '<e2servicelistrecursive>'
+                . $bouquet->('TV &amp; Bouquet', $service->('1:64:1:0:0:0:0:0:0:0:', 'Marker')
+                    . $service->($serviceReference, 'Sender TV'))
+                . $bouquet->('Zweites Bouquet', $service->($serviceReference, 'Sender TV'))
+                . '</e2servicelistrecursive>');
+            $requests[1]{callback}->({code => 200}, '', '<e2servicelist>'
+                . $service->('1:7:2:0:0:0:0:0:0:0:FROM BOUQUET &quot;radio.tv&quot;', 'Radio Bouquet')
+                . '</e2servicelist>');
+            is(scalar(@requests), 3, 'reads each radio bouquet');
+            $requests[2]{callback}->({code => 200}, '', '<e2servicelist>'
+                . $service->('1:0:1:3:3:4:5:6:7:8:', 'Sender Radio') . '</e2servicelist>');
             (undef, $body) = FHEMCMS_SatEnigmaChannelsEndpoint(
                 '/fhemcms-sat-enigma-channels/CMS/sat1');
             my $channelResult = JSON::PP->new->utf8->decode($body);
             is($channelResult->{status}, 'done', 'returns fetched bouquet data');
-            is_deeply([map { $_->{kind} } @{$channelResult->{channels}}], ['tv', 'radio'],
-                'retains TV and radio service types');
+            is_deeply([map { "$_->{kind}:$_->{bouquet}" } @{$channelResult->{channels}}],
+                ['tv:TV & Bouquet', 'tv:Zweites Bouquet', 'radio:Radio Bouquet'],
+                'keeps bouquet membership and service types');
             ok($FHEMCMS_SAT_ENIGMA_CHANNEL_CACHE{Receiver}{expires} > time(),
                 'caches bouquets for five minutes');
 
@@ -232,21 +240,26 @@ $FW_chash = {};
                 "/fhemcms-sat-stream/CMS/sat1?channel=$referenceQuery&epg=now");
             is(JSON::PP->new->utf8->decode($body)->{status}, 'pending',
                 'selected-sender EPG fetch begins asynchronously');
-            like($requests[0]{url}, qr{/api/epgservice\?sRef=1%3A0%3A1%3A2%3A3%3A4%3A5%3A6%3A7%3A8%3A\z},
+            like($requests[0]{url}, qr{/web/epgservice\?sRef=1%3A0%3A1%3A2%3A3%3A4%3A5%3A6%3A7%3A8%3A\z},
                 'requests OpenWebif EPG for the selected service reference');
             my $epgNow = time();
-            $requests[0]{callback}->({code => 200}, '', JSON::PP->new->utf8->encode({events => [
-                {begin_timestamp => $epgNow - 60, duration_sec => 3600,
-                    title => 'Senderbezogen', shortdesc => 'Kurz', longdesc => 'Ausführlich'},
-                {begin_timestamp => $epgNow + 3540, duration_sec => 1800,
-                    title => 'Danach', shortdesc => 'Nächste'},
-            ]}));
+            my $xmlEvent = sub {
+                my %event = @_;
+                return '<e2event>' . join('', map { "<$_>$event{$_}</$_>" } sort keys %event) . '</e2event>';
+            };
+            $requests[0]{callback}->({code => 200}, '', '<e2eventlist>'
+                . $xmlEvent->(e2eventstart => $epgNow - 60, e2eventduration => 3600,
+                    e2eventtitle => 'Senderbezogen', e2eventdescription => 'Kurz',
+                    e2eventdescriptionextended => 'Ausführlich')
+                . $xmlEvent->(e2eventstart => $epgNow + 3540, e2eventduration => 1800,
+                    e2eventtitle => 'Danach', e2eventdescription => 'Nächste')
+                . '</e2eventlist>');
             (undef, $body) = FHEMCMS_SatStreamEndpoint(
                 "/fhemcms-sat-stream/CMS/sat1?channel=$referenceQuery&epg=now");
             my $epgResult = JSON::PP->new->utf8->decode($body);
             is($epgResult->{current}{title}, 'Senderbezogen', 'returns EPG for selected service, not main tuner');
             is($epgResult->{next}{duration}, 1800, 'returns selected service next-event duration');
-            is($epgResult->{current}{extendedDescription}, 'Ausführlich',
+            is($epgResult->{current}{extendedDescription}, "Ausf\x{fc}hrlich",
                 'maps OpenWebif long description to EPG extended text');
             ok($epgResult->{current}{localStart} =~ /\A\d{4}-\d\d-\d\d \d\d:\d\d\z/,
                 'formats selected-service event time in the FHEM timezone');

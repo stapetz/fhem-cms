@@ -91,6 +91,8 @@ test('ENIGMA2 channel lists validate service references and preserve bouquet kin
     {id:'1:0:1:3:3:4:5:6:7:8:', name:'Deutschlandfunk', bouquet:'Radio', kind:'radio'}];
   assert.deepEqual(enigmaChannels({status:'done', channels}), channels);
   assert.deepEqual(enigmaChannels({status:'pending'}), []);
+  const shared = [channels[0], {...channels[0], bouquet:'Zweites Bouquet'}];
+  assert.deepEqual(enigmaChannels({status:'done', channels:shared}), shared);
   for (const invalid of [
     {status:'done', channels:[{...channels[0], id:'bad'}]},
     {status:'done', channels:[{...channels[0], kind:'data'}]},
