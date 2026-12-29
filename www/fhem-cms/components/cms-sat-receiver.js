@@ -1,7 +1,7 @@
 import { LitElement, css, html, unsafeCSS } from '../js/fcui-runtime.js';
 import { isValidName } from '../js/fhem-client.js';
 import { chooseSatAudio, createSatStreamLoader, discoverSatDevices, filterSatChannels, loadSatAudio, loadSatEpg,
-  receiverChannels, receiverCommands } from '../js/sat-receiver.js';
+  enigmaChannels as validateEnigmaChannels, receiverChannels, receiverCommands } from '../js/sat-receiver.js';
 import { openDevicePicker } from '../js/device-picker.js';
 import { showCmsModal } from '../js/modal-dialog.js';
 import { dialogGroupStyles } from '../js/dialog-groups.js';
@@ -22,6 +22,7 @@ export class FHEMCMSSatReceiver extends LitElement {
     channelSearch:{state:true}, channelListOpen:{state:true}, channelIndex:{state:true},
     epg:{state:true}, epgMessage:{state:true},
     satelliteFilter:{state:true}, audioMenuOpen:{state:true}, infoOpen:{state:true},
+    enigmaChannels:{state:true}, bouquetFilter:{state:true},
   };
 
   static styles = css`
@@ -166,19 +167,24 @@ export class FHEMCMSSatReceiver extends LitElement {
     this.profileMessage = '';
     this.scanAbort = null;
     this.scanJob = null;
-    this.epg = null;
-    this.epgMessage = '';
+    if (this.config.sourceType === 'satip') {
+      this.epg = null;
+      this.epgMessage = '';
+    }
     this.epgAbort = null;
     this.infoAbort = null;
     this.epgTimer = null;
     this.satChannels = [];
+    this.enigmaChannels = [];
     this.satMode = 'tv';
+    this.bouquetFilter = '';
     this.hdOnly = false;
     this.ftaOnly = false;
     this.audioMenuOpen = false;
     this.infoOpen = false;
     this.satelliteFilter = '';
     this.satChannelsAbort = null;
+    this.enigmaChannelsAbort = null;
     this.startupHandled = false;
     this.audioTracks = [];
     this.audioPid = null;
@@ -224,6 +230,7 @@ export class FHEMCMSSatReceiver extends LitElement {
     this.discoveryAbort?.abort();
     this.profileAbort?.abort();
     this.satChannelsAbort?.abort();
+    this.enigmaChannelsAbort?.abort();
     this.infoAbort?.abort();
     this.infoAbort = null;
     if (this.scanBusy && this.scanJob && this.services?.satScanAction) {
@@ -283,6 +290,16 @@ export class FHEMCMSSatReceiver extends LitElement {
       && (!this.ftaOnly || channel.encrypted === false));
   }
 
+  get availableEnigmaChannels() {
+    return this.enigmaChannels.length ? this.enigmaChannels
+      : receiverChannels(this.device).map(name => ({id:name, name, bouquet:'', kind:'tv'}));
+  }
+
+  get filteredEnigmaChannels() {
+    return this.availableEnigmaChannels.filter(channel => (this.satMode === 'all' || channel.kind === this.satMode)
+      && (!this.bouquetFilter || channel.bouquet === this.bouquetFilter));
+  }
+
   updated(changed) {
     const oldConfig = changed.get('config');
     if (oldConfig && (oldConfig.id !== this.config.id || oldConfig.satipHost !== this.config.satipHost
@@ -298,15 +315,28 @@ export class FHEMCMSSatReceiver extends LitElement {
       this.epg = null;
       this.epgMessage = '';
     }
-    if (changed.has('config') || changed.has('services') || changed.has('viewOnly') || changed.has('stale')) {
+    if (changed.has('config') || changed.has('services') || changed.has('viewOnly') || changed.has('stale')
+      || changed.has('data')) {
       const previous = changed.get('config');
-      if (!previous || previous.id !== this.config.id || previous.satipScan !== this.config.satipScan
-        || previous.sourceType !== this.config.sourceType || changed.has('services') || changed.has('viewOnly')
-        || changed.has('stale')) {
+      const previousData = changed.get('data');
+      const previousDevice = Array.isArray(previousData)
+        ? previousData.find(item => item.name === this.config.device) : null;
+      const deviceBecameAvailable = changed.has('data')
+        && (!previousDevice || previousDevice.type !== this.device?.type);
+      const configNeedsReload = changed.has('config') && (!previous || previous.id !== this.config.id
+        || previous.device !== this.config.device || previous.satipScan !== this.config.satipScan
+        || previous.sourceType !== this.config.sourceType);
+      if (configNeedsReload || changed.has('services') || changed.has('viewOnly') || changed.has('stale')
+        || deviceBecameAvailable) {
         this.satChannelsAbort?.abort();
+        this.enigmaChannelsAbort?.abort();
         this.satChannels = [];
+        this.enigmaChannels = [];
         if (this.canOperate && this.config.sourceType === 'satip' && this.services?.satScanAction) {
           void this.loadSatChannels();
+        } else if (this.canOperate && this.device?.type === 'ENIGMA2'
+          && typeof this.services?.satEnigmaChannels === 'function') {
+          void this.loadEnigmaChannels();
         }
       }
     }
@@ -365,9 +395,26 @@ export class FHEMCMSSatReceiver extends LitElement {
     }
   }
 
+  async loadEnigmaChannels() {
+    const controller = new AbortController();
+    this.enigmaChannelsAbort = controller;
+    try {
+      const result = await this.services.satEnigmaChannels(this.config.id, controller.signal);
+      if (controller.signal.aborted) return;
+      this.enigmaChannels = validateEnigmaChannels(result);
+      if (!this.enigmaChannels.some(channel => channel.bouquet === this.bouquetFilter)) this.bouquetFilter = '';
+      this.message = this.enigmaChannels.length ? '' : 'Keine ENIGMA2-Sender verfügbar.';
+    } catch (error) {
+      if (!controller.signal.aborted) this.message = error?.message || 'ENIGMA2-Senderliste konnte nicht geladen werden.';
+    } finally {
+      if (this.enigmaChannelsAbort === controller) this.enigmaChannelsAbort = null;
+    }
+  }
+
   async startStream() {
     if (!this.canOperate || this.playing || this.loading || !(this.reference || this.channelOverride) || typeof this.services?.satStreamUrl !== 'function') return;
-    const selectedChannel = this.satChannels.find(channel => channel.id === this.channelOverride);
+    const availableChannels = this.config.sourceType === 'satip' ? this.satChannels : this.enigmaChannels;
+    const selectedChannel = availableChannels.find(channel => channel.id === (this.channelOverride || this.reference));
     if (this.config.sourceType === 'satip' && selectedChannel?.encrypted === true) {
       this.message = 'Dieser Sender ist verschlüsselt (Pay-TV) und kann vom EyeTV Netstream 4Sat nicht entschlüsselt werden.';
       return;
@@ -386,7 +433,7 @@ export class FHEMCMSSatReceiver extends LitElement {
       const url = new URL(this.services.satStreamUrl(this.config.id, targetChannel), location.href);
       const {default:mpegts} = await import('../js/fcui-sat-runtime.js');
       if (revision !== this.playRevision) return;
-      if (!this.canOperate || reference !== (this.reference || '')) { this.stopStream(); return; }
+      if (!this.canOperate || (!targetChannel && reference !== (this.reference || ''))) { this.stopStream(); return; }
       const features = mpegts.getFeatureList();
       const mediaSource = globalThis.MediaSource || globalThis.ManagedMediaSource;
       if (this.config.sourceType === 'satip') {
@@ -439,9 +486,9 @@ export class FHEMCMSSatReceiver extends LitElement {
       if (revision !== this.playRevision) return;
       if (!this.canOperate) { this.stopStream(); return; }
       await player.play();
-      if (revision === this.playRevision && this.config.sourceType === 'satip') {
+      if (revision === this.playRevision && (this.config.sourceType === 'satip' || this.device?.type === 'ENIGMA2')) {
         this.updateEpg(url, revision);
-        void this.rememberChannel(targetChannel, revision);
+        if (this.config.sourceType === 'satip') void this.rememberChannel(targetChannel, revision);
       }
     } catch (error) {
       if (revision !== this.playRevision) return;
@@ -465,10 +512,8 @@ export class FHEMCMSSatReceiver extends LitElement {
   stopStream() {
     clearTimeout(this.epgTimer);
     this.epgAbort?.abort();
-    if (this.config.sourceType === 'satip') {
-      this.epg = null;
-      this.epgMessage = '';
-    }
+    this.epg = null;
+    this.epgMessage = '';
     clearTimeout(this.restartTimer);
     clearTimeout(this.fullscreenTimer);
     this.fullscreenResume = false;
@@ -508,7 +553,8 @@ export class FHEMCMSSatReceiver extends LitElement {
     } finally {
       clearTimeout(timeout);
       if (revision === this.playRevision && this.playing) {
-        this.epgTimer = setTimeout(() => this.updateEpg(url, revision), 15000);
+        this.epgTimer = setTimeout(() => this.updateEpg(url, revision),
+          this.epg?.status === 'pending' ? 750 : 15000);
       }
     }
   }
@@ -609,21 +655,37 @@ export class FHEMCMSSatReceiver extends LitElement {
   }
 
   async send(command, value) {
-    if (this.config.sourceType === 'satip') {
+    const enigma = this.config.sourceType !== 'satip' && this.device?.type === 'ENIGMA2';
+    if (this.config.sourceType === 'satip' || enigma) {
       if (!this.canOperate || this.busy) return;
-      const channels = this.filteredSatChannels;
+      const channels = this.config.sourceType === 'satip' ? this.filteredSatChannels : this.filteredEnigmaChannels;
+      const previousChannel = this.channelOverride;
       if (command === 'channel') {
         if (!channels.some(channel => channel.id === value)) return false;
         this.channelOverride = value;
       }
       if (command === 'channelUp' || command === 'channelDown') {
         const index = channels.findIndex(channel => channel.id === this.channelOverride);
-        if (index >= 0 && channels.length > 1) this.channelOverride = channels[
-          (index + (command === 'channelUp' ? 1 : -1) + channels.length) % channels.length].id;
+        if (channels.length) {
+          const direction = command === 'channelUp' ? 1 : -1;
+          const next = index < 0 ? direction > 0 ? 0 : channels.length - 1
+            : (index + direction + channels.length) % channels.length;
+          if (index < 0 || channels.length > 1) this.channelOverride = channels[next].id;
+        }
+      }
+      if (enigma && ['channel', 'channelUp', 'channelDown'].includes(command)
+        && this.channelOverride !== previousChannel) {
+        this.epg = null;
+        this.epgMessage = '';
+      }
+      if (enigma && ['channelUp', 'channelDown'].includes(command)
+        && this.channelOverride !== previousChannel && !this.playing && !this.loading
+        && this.channelOverride) {
+        await this.startStream();
       }
       if (['channel', 'channelUp', 'channelDown'].includes(command)) {
-        const selected = this.satChannels.find(channel => channel.id === this.channelOverride);
-        if (selected?.encrypted === true || selected?.kind === 'data') {
+        const selected = channels.find(channel => channel.id === this.channelOverride);
+        if (!enigma && (selected?.encrypted === true || selected?.kind === 'data')) {
           this.stopStream();
           this.message = selected.encrypted === true
             ? 'Dieser Sender ist verschlüsselt (Pay-TV) und kann vom EyeTV Netstream 4Sat nicht entschlüsselt werden.'
@@ -632,11 +694,11 @@ export class FHEMCMSSatReceiver extends LitElement {
         } else if (selected) this.message = '';
       }
       if (['volumeUp', 'volumeDown', 'mute'].includes(command)) {
-        const video = this.playerMedia || this.shadowRoot.querySelector('video');
-        if (video && command === 'mute') video.muted = !video.muted;
-        if (video && command !== 'mute') {
-          video.muted = false;
-          video.volume = Math.max(0, Math.min(1, Number((video.volume + (command === 'volumeUp' ? 0.1 : -0.1)).toFixed(2))));
+        const media = this.playerMedia || this.shadowRoot.querySelector('video');
+        if (media && command === 'mute') media.muted = !media.muted;
+        if (media && command !== 'mute') {
+          media.muted = false;
+          media.volume = Math.max(0, Math.min(1, Number((media.volume + (command === 'volumeUp' ? 0.1 : -0.1)).toFixed(2))));
         }
       }
       if (command === 'toggle') {
@@ -1008,19 +1070,28 @@ export class FHEMCMSSatReceiver extends LitElement {
     const device = this.device;
     const readings = device?.readings || {};
     const satip = this.config.sourceType === 'satip';
-    const commands = satip ? new Set(['channel', 'channelUp', 'channelDown', 'volumeUp', 'volumeDown', 'mute', 'toggle'])
+    const enigma = !satip && device?.type === 'ENIGMA2';
+    const commands = satip || enigma
+      ? new Set(['channel', 'channelUp', 'channelDown', 'volumeUp', 'volumeDown', 'mute', 'toggle'])
       : receiverCommands(device);
-    if (!satip && device?.type === 'ENIGMA2') {
-      for (const command of ['volumeUp', 'volumeDown', 'mute']) commands.add(command);
-    }
-    const channels = satip ? this.satChannels
+    const channels = satip ? this.satChannels : enigma ? this.availableEnigmaChannels
       : receiverChannels(device).map(name => ({id:name, name}));
-    const visibleChannels = filterSatChannels(satip ? this.filteredSatChannels : channels, this.channelSearch);
+    const visibleChannels = filterSatChannels(satip ? this.filteredSatChannels
+      : enigma ? this.filteredEnigmaChannels : channels, this.channelSearch);
     const enabled = this.canOperate && !this.busy;
-    const effectiveChannel = this.channelOverride ?? readings.channel;
+    const effectiveChannel = this.channelOverride ?? readings.servicereference ?? readings.channel;
     const currentChannel = channels.some(channel => channel.id === effectiveChannel) ? effectiveChannel : '';
     const channelName = channels.find(channel => channel.id === currentChannel)?.name;
-    const radio = satip && channels.find(channel => channel.id === currentChannel)?.kind === 'radio';
+    const currentEntry = channels.find(channel => channel.id === currentChannel);
+    const radio = (satip || enigma) && currentEntry?.kind === 'radio';
+    const bouquets = enigma ? [...new Set(channels.map(channel => channel.bouquet).filter(Boolean))] : [];
+    const numericReading = value => {
+      if (typeof value !== 'string' && typeof value !== 'number') return '';
+      const text = String(value).trim();
+      return /^(?:0|[1-9]\d*)(?:\.\d+)?%?$/.test(text) ? text : '';
+    };
+    const snr = numericReading(readings.snr);
+    const ber = numericReading(readings.ber);
     const title = this.config.title || 'Sat-Receiver';
     const currentEvent = this.epg?.current;
     const nextEvent = this.epg?.next;
@@ -1072,11 +1143,19 @@ export class FHEMCMSSatReceiver extends LitElement {
                   ${[...new Set(this.satChannels.map(channel => channel.satellite).filter(Boolean))].map(satellite => html`
                     <option value=${satellite}>${satellite}</option>`)}
                 </select></label>` : ''}
-              ${satip ? html`
+              ${satip || enigma ? html`
                 <label>Typ<select aria-label="Sendertyp filtern" .value=${this.satMode}
                   @change=${event => { this.satMode = event.target.value; this.channelIndex = -1; }}>
                   <option value="all">Alle</option><option value="tv">TV</option><option value="radio">Radio</option>
                 </select></label>
+                ${enigma && bouquets.length > 1 ? html`
+                  <label>Bouquet<select aria-label="Bouquet filtern" .value=${this.bouquetFilter}
+                    @change=${event => { this.bouquetFilter = event.target.value; this.channelIndex = -1; }}>
+                    <option value="">Alle Bouquets</option>
+                    ${bouquets.map(bouquet => html`<option value=${bouquet}>${bouquet}</option>`)}
+                  </select></label>` : ''}
+              ` : ''}
+              ${satip ? html`
                 <label>Qualität<select aria-label="Senderqualität filtern" ?disabled=${this.satMode === 'radio'}
                   .value=${this.hdOnly ? 'hd' : 'all'} @change=${event => { this.hdOnly = event.target.value === 'hd'; this.channelIndex = -1; }}>
                   <option value="all">Alle</option><option value="hd">HD &amp; UHD</option></select></label>
@@ -1093,6 +1172,7 @@ export class FHEMCMSSatReceiver extends LitElement {
                   @pointerdown=${event => event.preventDefault()}
                   @click=${event => { event.stopPropagation(); void this.chooseChannel(channel.id); }}>
                   ${channel.name.replaceAll('_', ' ')}${satip && channel.satellite ? ` · ${channel.satellite}` : ''}
+                  ${enigma && channel.bouquet ? ` · ${channel.bouquet}` : ''}
                   ${['hd', 'uhd'].includes(channel.quality) ? html`<span class="channel-badge">${channel.quality.toUpperCase()}</span>` : ''}
                   ${channel.encrypted === true ? html`<span aria-label="Verschlüsselt (Pay-TV)">🔒</span>` : ''}
                   ${satip && channel.encrypted === undefined ? html`<span> · Empfangsstatus unbekannt</span>` : ''}
@@ -1119,6 +1199,8 @@ export class FHEMCMSSatReceiver extends LitElement {
             <button type="button" class="info-close" aria-label="Senderinformationen schließen" @click=${() => this.closeInfo()}>×</button></div>
           ${satip && channels.find(channel => channel.id === currentChannel)?.satellite
             ? html`<p>Satellit: ${channels.find(channel => channel.id === currentChannel).satellite}</p>` : ''}
+          ${enigma && snr ? html`<p>Signalstärke: ${snr}</p>` : ''}
+          ${enigma && ber ? html`<p>Bitfehlerrate: ${ber}</p>` : ''}
           ${[this.epg?.current, this.epg?.next].map((event, index) => event ? html`
             <section class="event-details" aria-label=${index === 0 ? 'Aktuelle Sendung' : 'Folgende Sendung'}>
               <h4><span class="event-time">${this.eventTime(event) || 'Sendezeit nicht verfügbar'}:</span> ${event.title || 'Ohne Sendungstitel'}</h4>

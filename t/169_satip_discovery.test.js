@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { FhemClient } from '../www/fhem-cms/js/fhem-client.js';
 import { chooseSatAudio, createSatStreamLoader, discoverSatDevices, filterSatChannels,
-  loadSatAudio, loadSatEpg, satAudioTracks, satDiscoveryDevices } from '../www/fhem-cms/js/sat-receiver.js';
+  enigmaChannels, loadSatAudio, loadSatEpg, satAudioTracks, satDiscoveryDevices } from '../www/fhem-cms/js/sat-receiver.js';
 
 const device = {host:'192.168.178.23', port:81, friendlyName:'EyeTV',
   satipCap:'DVBS2-4', tuners:[{type:'DVBS2', count:4}]};
@@ -83,6 +83,42 @@ test('channel search matches substrings case-insensitively without changing the 
   assert.equal(filterSatChannels(channels, 'unknown').length, 0);
   assert.equal(filterSatChannels(channels, '').length, 3);
   assert.equal(channels.length, 3);
+});
+
+test('ENIGMA2 channel lists validate service references and preserve bouquet kind', () => {
+  const reference = '1:0:1:2:3:4:5:6:7:8:';
+  const channels = [{id:reference, name:'Das Erste HD', bouquet:'Favoriten', kind:'tv'},
+    {id:'1:0:1:3:3:4:5:6:7:8:', name:'Deutschlandfunk', bouquet:'Radio', kind:'radio'}];
+  assert.deepEqual(enigmaChannels({status:'done', channels}), channels);
+  assert.deepEqual(enigmaChannels({status:'pending'}), []);
+  for (const invalid of [
+    {status:'done', channels:[{...channels[0], id:'bad'}]},
+    {status:'done', channels:[{...channels[0], kind:'data'}]},
+    {status:'done', channels:[{...channels[0], name:'\u0000'}]},
+    {status:'done', channels:[channels[0], channels[0]]},
+    {status:'done', channels:Array(5001).fill(channels[0])},
+  ]) assert.throws(() => enigmaChannels(invalid), /Ungültige/);
+});
+
+test('ENIGMA2 service references are URL-encoded and channel lists poll the same-origin endpoint', async t => {
+  const client = new FhemClient('CMS', new URL('http://localhost:8083/fhem'));
+  const reference = '1:0:1:2:3:4:5:6:7:8:';
+  const streamUrl = new URL(client.satStreamUrl('sat1', reference));
+  assert.equal(streamUrl.searchParams.get('channel'), reference);
+  assert.match(streamUrl.pathname, /\/fhemcms-sat-stream\/CMS\/sat1$/);
+
+  const requests = [];
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    requests.push({url:new URL(url), options});
+    return new Response(JSON.stringify(requests.length === 1 ? {status:'pending'}
+      : {status:'done', channels:[{id:reference, name:'Das Erste HD', bouquet:'Favoriten', kind:'tv'}]}));
+  });
+  const controller = new AbortController();
+  const result = await client.satEnigmaChannels('sat1', controller.signal);
+  assert.equal(requests.length, 2);
+  assert.match(requests[0].url.pathname, /\/fhemcms-sat-enigma-channels\/CMS\/sat1$/);
+  assert.equal(requests[0].options.signal, controller.signal);
+  assert.deepEqual(result.channels[0], {id:reference, name:'Das Erste HD', bouquet:'Favoriten', kind:'tv'});
 });
 
 test('SAT>IP loader reports missing AC-3 without falling back', async t => {

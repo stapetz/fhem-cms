@@ -71,6 +71,7 @@ sub FHEMCMS_Initialize {
     $data{FWEXT}{'/fhemcms-images'}{FUNC} = 'FHEMCMS_AssetImage';
     $data{FWEXT}{'/fhemcms-admin'}{FUNC} = 'FHEMCMS_AdminEndpoint';
     $data{FWEXT}{'/fhemcms-sat-stream'}{FUNC} = 'FHEMCMS_SatStreamEndpoint';
+    $data{FWEXT}{'/fhemcms-sat-enigma-channels'}{FUNC} = 'FHEMCMS_SatEnigmaChannelsEndpoint';
     $data{FWEXT}{'/fhemcms-sat-discover'}{FUNC} = 'FHEMCMS_SatDiscoveryEndpoint';
     $data{FWEXT}{'/fhemcms-sat-scan'}{FUNC} = 'FHEMCMS_SatScanEndpoint';
 }

@@ -12,6 +12,7 @@ use Time::HiRes ();
 our (%attr, %defs, %selectlist, %FW_webArgs, @FW_httpheader, $FW_chash, $FW_headerlines, $FW_wname);
 our %FHEMCMS_SAT_STREAMS;
 our %FHEMCMS_SAT_DISCOVERY_JOBS;
+our (%FHEMCMS_SAT_ENIGMA_CHANNEL_CACHE, %FHEMCMS_SAT_ENIGMA_EPG_CACHE);
 our $FHEMCMS_SAT_STREAM_SEQUENCE;
 our $FHEMCMS_SAT_DISCOVERY_SEQUENCE;
 $FHEMCMS_SAT_STREAM_SEQUENCE //= 0;
@@ -508,20 +509,26 @@ sub FHEMCMS_SatStreamSource {
 
     my $reference;
     if (defined($channel) && $channel ne '') {
-        return undef if ($channel !~ /\A[A-Za-z0-9_.+-]{1,32}\z/);
+        if ($channel =~ /\A(?:[0-9A-Fa-f]{1,8}:){10}\z/) {
+            $reference = $channel;
+        } else {
+            return undef if ($channel !~ /\A[A-Za-z0-9_.+-]{1,32}\z/);
         # 1. Suche im internen Bouquet-Helper von 70_ENIGMA2.pm (tv und radio)
-        my $bouquet = $device->{helper}{bouquet};
-        if (ref($bouquet) eq 'HASH') {
-            for my $type ('tv', 'radio') {
-                if (ref($bouquet->{$type}) eq 'HASH'
-                    && ref($bouquet->{$type}{$channel}) eq 'HASH'
-                    && defined($bouquet->{$type}{$channel}{sRef})) {
-                    $reference = $bouquet->{$type}{$channel}{sRef};
-                    last;
+            my $bouquet = $device->{helper}{bouquet};
+            if (ref($bouquet) eq 'HASH') {
+                for my $type ('tv', 'radio') {
+                    if (ref($bouquet->{$type}) eq 'HASH'
+                        && ref($bouquet->{$type}{$channel}) eq 'HASH'
+                        && defined($bouquet->{$type}{$channel}{sRef})) {
+                        $reference = $bouquet->{$type}{$channel}{sRef};
+                        last;
+                    }
                 }
             }
         }
     }
+
+    return undef if (defined($channel) && $channel ne '' && !defined($reference));
 
     # Fallback auf den aktuell am Receiver laufenden Sender
     if (!defined($reference) || ref($reference)) {
@@ -740,10 +747,310 @@ sub FHEMCMS_SatEpgReadingText {
     return $text;
 }
 
+sub FHEMCMS_SatEnigmaReference {
+    my ($device, $channel) = @_;
+    return undef if (ref($device) ne 'HASH');
+    return $channel if (defined($channel) && !ref($channel)
+        && $channel =~ /\A(?:[0-9A-Fa-f]{1,8}:){10}\z/);
+    if (defined($channel) && !ref($channel) && $channel =~ /\A[A-Za-z0-9_.+-]{1,32}\z/) {
+        my $helper = ref($device->{helper}) eq 'HASH' ? $device->{helper} : {};
+        my $bouquet = ref($helper->{bouquet}) eq 'HASH' ? $helper->{bouquet} : {};
+        if (ref($bouquet) eq 'HASH') {
+            for my $type ('tv', 'radio') {
+                my $entry = ref($bouquet->{$type}) eq 'HASH' ? $bouquet->{$type}{$channel} : undef;
+                return $entry->{sRef} if (ref($entry) eq 'HASH' && defined($entry->{sRef})
+                    && !ref($entry->{sRef}) && $entry->{sRef} =~ /\A(?:[0-9A-Fa-f]{1,8}:){10}\z/);
+            }
+        }
+    }
+    return undef if (defined($channel) && $channel ne '');
+    my $reading = ref($device->{READINGS}) eq 'HASH' ? $device->{READINGS}{servicereference} : undef;
+    my $reference = ref($reading) eq 'HASH' ? $reading->{VAL} : undef;
+    return defined($reference) && !ref($reference) && $reference =~ /\A(?:[0-9A-Fa-f]{1,8}:){10}\z/
+        ? $reference : undef;
+}
+
+sub FHEMCMS_SatEnigmaText {
+    my ($text, $fallback) = @_;
+    return '' if (!defined($text) || ref($text));
+    $text = FHEMCMS_SatEpgReadingText($text, 0);
+    return '' if (!defined($text) || length($text) > 256);
+    $text =~ s/<n\/a>//ig;
+    $text =~ s/\A\s+|\s+\z//g;
+    return '' if ($text eq '' || $text =~ /\A[.\-]+\z/ || $text =~ /\A[-=_.| ]{3,}\z/);
+    return $text;
+}
+
+sub FHEMCMS_SatEnigmaFallbackChannels {
+    my ($device, $kind) = @_;
+    my $helper = ref($device) eq 'HASH' && ref($device->{helper}) eq 'HASH' ? $device->{helper} : {};
+    my $bouquets = ref($helper->{bouquet}) eq 'HASH' ? $helper->{bouquet} : {};
+    my $entries = ref($bouquets) eq 'HASH' ? $bouquets->{$kind} : undef;
+    return [] if (ref($entries) ne 'HASH');
+    my (@channels, %seen);
+    my $append;
+    $append = sub {
+        my ($items, $bouquetName, $depth) = @_;
+        return if (ref($items) ne 'HASH' || $depth > 3 || @channels >= 5000);
+        for my $key (sort keys %{$items}) {
+            my $entry = $items->{$key};
+            next if (ref($entry) ne 'HASH');
+            my $reference = $entry->{sRef} // $entry->{id};
+            if (defined($reference) && !ref($reference)
+                && $reference =~ /\A(?:[0-9A-Fa-f]{1,8}:){10}\z/) {
+                my $name = FHEMCMS_SatEnigmaText($entry->{name} // $entry->{servicename} // $key);
+                my $group = FHEMCMS_SatEnigmaText($entry->{bouquet} // $entry->{servicename} // $bouquetName);
+                next if (!$name || $seen{$reference}++);
+                push(@channels, {id => $reference, name => $name, bouquet => $group, kind => $kind});
+            } else {
+                my $label = FHEMCMS_SatEnigmaText($entry->{servicename} // $entry->{name} // $key);
+                $append->($entry, $label || $bouquetName, $depth + 1);
+            }
+        }
+    };
+    $append->($entries, '', 0);
+    return \@channels;
+}
+
+sub FHEMCMS_SatEnigmaParseChannels {
+    my ($json, $kind) = @_;
+    return [] if (ref($json) ne 'HASH' || ref($json->{services}) ne 'ARRAY'
+        || @{$json->{services}} > 512 || $kind !~ /\A(?:tv|radio)\z/);
+    my (@channels, %seen);
+    for my $service (@{$json->{services}}) {
+        next if (ref($service) ne 'HASH' || ref($service->{subservices}) ne 'ARRAY');
+        my $bouquet = FHEMCMS_SatEnigmaText($service->{servicename});
+        for my $subservice (@{$service->{subservices}}) {
+            last if (@channels >= 5000);
+            next if (ref($subservice) ne 'HASH');
+            my $id = $subservice->{id};
+            next if (!defined($id) || ref($id) || $id !~ /\A(?:[0-9A-Fa-f]{1,8}:){10}\z/);
+            my $name = FHEMCMS_SatEnigmaText($subservice->{name});
+            next if (!$name || $seen{$id}++);
+            push(@channels, {id => $id, name => $name, bouquet => $bouquet, kind => $kind});
+        }
+    }
+    return \@channels;
+}
+
+sub FHEMCMS_SatEnigmaFinishChannels {
+    my ($name, $generation, $kind, $json) = @_;
+    my $entry = $FHEMCMS_SAT_ENIGMA_CHANNEL_CACHE{$name};
+    return if (!$entry || ($entry->{generation} // '') ne $generation);
+    $entry->{results}{$kind} = FHEMCMS_SatEnigmaParseChannels($json, $kind);
+    $entry->{done}{$kind} = 1;
+    return if (!$entry->{done}{tv} || !$entry->{done}{radio});
+    my (@channels, %seen);
+    for my $type ('tv', 'radio') {
+        my $items = $entry->{results}{$type};
+        if (!@{$items}) {
+            $items = FHEMCMS_SatEnigmaFallbackChannels($defs{$name}, $type);
+        }
+        for my $channel (@{$items}) {
+            next if ($seen{$channel->{kind} . ':' . $channel->{id}}++);
+            push(@channels, $channel);
+        }
+    }
+    splice(@channels, 5000) if (@channels > 5000);
+    $entry->{channels} = \@channels;
+    $entry->{status} = 'done';
+    $entry->{expires} = time() + 300;
+}
+
+sub FHEMCMS_SatEnigmaOpenWebifBase {
+    my ($device) = @_;
+    return undef if (ref($device) ne 'HASH');
+    my $url = $device->{URL};
+    return undef if (!defined($url) || ref($url) || length($url) > 1024
+        || $url !~ m{\Ahttps?://(?:[^/@\x00-\x20\x7f]+@)?([A-Za-z0-9][A-Za-z0-9.-]{0,252})(?::[0-9]{1,5})?/\z}i);
+    my $host = $1;
+    return undef if (!FHEMCMS_NetworkProbePrivateIp($host));
+    return $url;
+}
+
+sub FHEMCMS_SatEnigmaRequestChannels {
+    my ($name) = @_;
+    my $device = $defs{$name};
+    return if (ref($device) ne 'HASH' || ($device->{TYPE} // '') ne 'ENIGMA2');
+    my $generation = join('-', time(), rand(), $$);
+    my $entry = {generation => $generation, status => 'pending', started => time(),
+        results => {}, done => {}};
+    $FHEMCMS_SAT_ENIGMA_CHANNEL_CACHE{$name} = $entry;
+    my $url = FHEMCMS_SatEnigmaOpenWebifBase($device);
+    if (!$url || !defined(&HttpUtils_NonblockingGet)) {
+        FHEMCMS_SatEnigmaFinishChannels($name, $generation, 'tv', undef);
+        FHEMCMS_SatEnigmaFinishChannels($name, $generation, 'radio', undef);
+        return;
+    }
+    for my $kind ('tv', 'radio') {
+        my $requestUrl = $url . 'api/getallservices' . ($kind eq 'radio' ? '?type=radio' : '');
+        HttpUtils_NonblockingGet({
+            url => $requestUrl, timeout => 8, hideurl => 1, ignoreredirects => 1,
+            callback => sub {
+                my ($param, $error, $data) = @_;
+                my $json;
+                if (!$error && ($param->{code} // 0) == 200 && defined($data) && length($data) <= 1500000) {
+                    $json = eval { JSON::PP->new->utf8->decode($data) };
+                }
+                FHEMCMS_SatEnigmaFinishChannels($name, $generation, $kind,
+                    ref($json) eq 'HASH' ? $json : undef);
+            },
+        });
+    }
+}
+
+sub FHEMCMS_SatEnigmaChannelsEndpoint {
+    my ($path) = @_;
+    my ($rawPath) = defined($path) && !ref($path) ? split(/\?/, $path, 2) : ('');
+    my ($cms, $widgetId) = $rawPath =~ m{\A/fhemcms-sat-enigma-channels/([A-Za-z0-9_.-]{1,128})/([A-Za-z0-9_-]{1,64})\z};
+    my ($method) = split(/\s+/, $FW_httpheader[0] // '');
+    my $reject = sub {
+        my $body = 'Senderliste nicht verfuegbar';
+        my $headers = $FW_headerlines // '';
+        my $response = "HTTP/1.1 404 Not Found\r\n${headers}Content-Type: text/plain; charset=utf-8\r\n"
+            . 'Content-Length: ' . length($body) . "\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n$body";
+        TcpServer_Close($FW_chash, 1, 1)
+            if (!FW_addToWritebuffer($FW_chash, $response, 'FHEMCMS_SatRejectDone', 0, 1));
+        return (undef, undef);
+    };
+    return $reject->() if (!defined($cms) || $method ne 'GET' || !FHEMCMS_ValidName($cms)
+        || !Authorized($FW_chash, 'cmd', 'get') || !Authorized($FW_chash, 'devicename', $cms)
+        || !$defs{$cms} || ($defs{$cms}{TYPE} // '') ne 'FHEMCMS'
+        || ($attr{global}{proxy} // '') ne '');
+    my ($dirError, $dir) = FHEMCMS_CreateDataDir($cms, 1);
+    return $reject->() if (defined($dirError));
+    my ($config, $configError) = FHEMCMS_ReadVersion5State($dir, 1);
+    return $reject->() if (defined($configError) || ref($config->{live}{pages}) ne 'ARRAY');
+    my ($widget) = grep { $_->{id} eq $widgetId && $_->{type} eq 'sat-receiver'
+        && ($_->{sourceType} // 'enigma2') ne 'satip' }
+        map { @{$_->{widgets}} } @{$config->{live}{pages}};
+    return $reject->() if (!$widget || !FHEMCMS_ValidName($widget->{device})
+        || !Authorized($FW_chash, 'devicename', $widget->{device})
+        || ref($defs{$widget->{device}}) ne 'HASH'
+        || ($defs{$widget->{device}}{TYPE} // '') ne 'ENIGMA2');
+    my $name = $widget->{device};
+    my $entry = $FHEMCMS_SAT_ENIGMA_CHANNEL_CACHE{$name};
+    if (!$entry || ($entry->{status} // '') ne 'pending' && ($entry->{expires} // 0) <= time()
+        || ($entry->{status} // '') eq 'pending' && time() - ($entry->{started} // 0) > 12) {
+        FHEMCMS_SatEnigmaRequestChannels($name);
+        $entry = $FHEMCMS_SAT_ENIGMA_CHANNEL_CACHE{$name};
+    }
+    my $result = $entry && ($entry->{status} // '') eq 'done'
+        ? {status => 'done', channels => $entry->{channels} || []}
+        : {status => 'pending'};
+    return ('application/json; charset=utf-8', JSON::PP->new->ascii->encode($result));
+}
+
+sub FHEMCMS_SatEnigmaEvent {
+    my ($raw) = @_;
+    return undef if (ref($raw) ne 'HASH');
+    my $start = $raw->{begin_timestamp};
+    my $duration = $raw->{duration_seconds};
+    return undef if (!defined($start) || ref($start) || $start !~ /\A[0-9]{1,10}\z/
+        || !defined($duration) || ref($duration) || $duration !~ /\A[1-9][0-9]{0,5}\z/
+        || $duration > 359999);
+    my $title = FHEMCMS_SatEpgReadingText($raw->{title} // '', 0);
+    return undef if (!defined($title) || !length($title) || length($title) > 256);
+    my $event = {title => $title, start => 0 + $start, duration => 0 + $duration};
+    for my $field ([description => 'shortdesc'], [extendedDescription => 'longdesc']) {
+        my $value = $raw->{$field->[1]};
+        next if (!defined($value) || ref($value) || $value eq '');
+        $value = FHEMCMS_SatEpgReadingText($value, 1);
+        return undef if (!defined($value) || length($value) > 4096);
+        $event->{$field->[0]} = $value;
+    }
+    FHEMCMS_SatEpgLocalTimes($event);
+    return $event;
+}
+
+sub FHEMCMS_SatEnigmaFinishEpg {
+    my ($name, $reference, $generation, $json) = @_;
+    my $key = "$name|$reference";
+    my $entry = $FHEMCMS_SAT_ENIGMA_EPG_CACHE{$key};
+    return if (!$entry || ($entry->{generation} // '') ne $generation);
+    my @events;
+    if (ref($json) eq 'HASH' && ref($json->{events}) eq 'ARRAY' && @{$json->{events}} <= 1000) {
+        @events = sort { $a->{start} <=> $b->{start} }
+            grep { defined($_) } map { FHEMCMS_SatEnigmaEvent($_) } @{$json->{events}};
+    }
+    $entry->{events} = \@events;
+    $entry->{status} = 'done';
+    $entry->{expires} = time() + 30;
+}
+
+sub FHEMCMS_SatEnigmaRequestEpg {
+    my ($name, $reference) = @_;
+    my $device = $defs{$name};
+    return if (ref($device) ne 'HASH' || ($device->{TYPE} // '') ne 'ENIGMA2');
+    my $url = FHEMCMS_SatEnigmaOpenWebifBase($device);
+    return if (!$url || !defined(&HttpUtils_NonblockingGet));
+    my $encoded = $reference;
+    $encoded =~ s/([^A-Za-z0-9_.~-])/sprintf('%%%02X', ord($1))/ge;
+    my $key = "$name|$reference";
+    for my $cachedKey (keys %FHEMCMS_SAT_ENIGMA_EPG_CACHE) {
+        my $cached = $FHEMCMS_SAT_ENIGMA_EPG_CACHE{$cachedKey};
+        delete($FHEMCMS_SAT_ENIGMA_EPG_CACHE{$cachedKey})
+            if (index($cachedKey, "$name|") == 0 && ($cached->{expires} // 0) <= time()
+                && ($cached->{status} // '') ne 'pending');
+    }
+    my @deviceKeys = grep { index($_, "$name|") == 0 } keys %FHEMCMS_SAT_ENIGMA_EPG_CACHE;
+    if (@deviceKeys >= 256 && !exists($FHEMCMS_SAT_ENIGMA_EPG_CACHE{$key})) {
+        @deviceKeys = sort {
+            ($FHEMCMS_SAT_ENIGMA_EPG_CACHE{$a}{expires} // $FHEMCMS_SAT_ENIGMA_EPG_CACHE{$a}{started} // 0)
+                <=> ($FHEMCMS_SAT_ENIGMA_EPG_CACHE{$b}{expires} // $FHEMCMS_SAT_ENIGMA_EPG_CACHE{$b}{started} // 0)
+        } @deviceKeys;
+        delete($FHEMCMS_SAT_ENIGMA_EPG_CACHE{shift(@deviceKeys)});
+    }
+    my $generation = join('-', time(), rand(), $$);
+    $FHEMCMS_SAT_ENIGMA_EPG_CACHE{$key} = {generation => $generation, status => 'pending', started => time()};
+    HttpUtils_NonblockingGet({
+        url => $url . 'api/epgservice?sRef=' . $encoded, timeout => 8, hideurl => 1, ignoreredirects => 1,
+        callback => sub {
+            my ($param, $error, $data) = @_;
+            my $json;
+            if (!$error && ($param->{code} // 0) == 200 && defined($data) && length($data) <= 1000000) {
+                $json = eval { JSON::PP->new->utf8->decode($data) };
+            }
+            FHEMCMS_SatEnigmaFinishEpg($name, $reference, $generation,
+                ref($json) eq 'HASH' ? $json : undef);
+        },
+    });
+}
+
+sub FHEMCMS_SatEnigmaEpgResult {
+    my ($name, $reference) = @_;
+    my $key = "$name|$reference";
+    my $entry = $FHEMCMS_SAT_ENIGMA_EPG_CACHE{$key};
+    if (!$entry || ($entry->{status} // '') ne 'pending' && ($entry->{expires} // 0) <= time()
+        || ($entry->{status} // '') eq 'pending' && time() - ($entry->{started} // 0) > 10) {
+        FHEMCMS_SatEnigmaRequestEpg($name, $reference);
+        $entry = $FHEMCMS_SAT_ENIGMA_EPG_CACHE{$key};
+    }
+    return {status => 'unavailable'} if (!$entry);
+    return {status => 'pending'} if ($entry && ($entry->{status} // '') eq 'pending');
+    my $now = time();
+    my ($current) = grep { $_->{start} <= $now && $_->{start} + $_->{duration} > $now }
+        @{$entry->{events} || []};
+    my ($next) = grep { $_->{start} > $now } @{$entry->{events} || []};
+    return {status => $current || $next ? 'done' : 'unavailable',
+        (defined($current) ? (current => {%{$current}}) : ()),
+        (defined($next) ? (next => {%{$next}}) : ())};
+}
+
 sub FHEMCMS_SatStreamEndpoint {
     my ($path) = @_;
     my ($rawPath, $query) = defined($path) && !ref($path) ? split(/\?/, $path, 2) : ('', '');
-    my ($channel) = ($query // '') =~ /(?:^|&)channel=([A-Za-z0-9_.+-]{1,32})(?:&|$)/;
+    my @channelArgs = grep { /\Achannel(?:=|\z)/ } split(/&/, $query // '');
+    my ($channel, $invalidChannel);
+    if (@channelArgs == 1) {
+        ($channel) = $channelArgs[0] =~ /\Achannel=([^&]{1,256})\z/;
+        $invalidChannel = 1 if (!defined($channel));
+        if (defined($channel)) {
+            $channel =~ tr/+/ /;
+            $invalidChannel = 1 if ($channel =~ /%(?![0-9A-Fa-f]{2})/);
+            $channel =~ s/%([0-9A-Fa-f]{2})/chr(hex($1))/ge;
+        }
+    }
     my @epgArgs = grep { /\Aepg(?:=|\z)/ } split(/&/, $query // '');
     my $epg = @epgArgs == 1 && $epgArgs[0] eq 'epg=now';
     my @audioArgs = grep { /\Aaudio(?:=|\z)/ } split(/&/, $query // '');
@@ -763,7 +1070,8 @@ sub FHEMCMS_SatStreamEndpoint {
         || !Authorized($FW_chash, 'cmd', 'get') || !Authorized($FW_chash, 'devicename', $cms)
         || !$defs{$cms} || ($defs{$cms}{TYPE} // '') ne 'FHEMCMS'
         || (!$epg && keys(%FHEMCMS_SAT_STREAMS) >= 2) || ($attr{global}{proxy} // '') ne '');
-    return $reject->() if (@epgArgs && (!$epg || @audioArgs));
+    return $reject->() if (@channelArgs > 1 || $invalidChannel
+        || @epgArgs && (!$epg || @audioArgs));
     return $reject->() if (@audioArgs && (!defined($audio) || @audioArgs > 1
         || $audio =~ /\A[0-9]+\z/ && $audio > 8190));
     my ($dirError, $dir) = FHEMCMS_CreateDataDir($cms, 1);
@@ -814,6 +1122,15 @@ sub FHEMCMS_SatStreamEndpoint {
         return $reject->() if (!$widget || !Authorized($FW_chash, 'devicename', $widget->{device}));
         return $reject->() if (@audioArgs);
         if ($epg) {
+            my $device = $defs{$widget->{device}};
+            return $reject->() if (defined($channel) && $channel ne ''
+                && !FHEMCMS_SatEnigmaReference($device, $channel));
+            if (defined($channel) && $channel ne '') {
+                my $reference = FHEMCMS_SatEnigmaReference($device, $channel);
+                my $result = FHEMCMS_SatEnigmaEpgResult($widget->{device}, $reference);
+                return ('application/json; charset=utf-8', JSON::PP->new->ascii->encode($result))
+                    if ($result->{status} eq 'pending' || $result->{status} eq 'done');
+            }
             my %events;
             for my $pair ([current => ''], [next => '_next']) {
                 my ($key, $suffix) = @{$pair};
