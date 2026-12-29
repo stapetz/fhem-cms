@@ -302,6 +302,17 @@ export class FHEMCMSSatReceiver extends LitElement {
       && (!this.bouquetFilter || channel.bouquet === this.bouquetFilter));
   }
 
+  willUpdate(changed) {
+    if (this.config?.sourceType === 'satip') return;
+    const previous = changed.get('config');
+    if (previous && (previous.id !== this.config.id || previous.device !== this.config.device
+      || previous.sourceType === 'satip')) this.channelOverride = null;
+    // Eigener Sender des Widgets: folgt nicht mehr dem Umschalten am Fernseher.
+    if (!this.channelOverride && this.device?.type === 'ENIGMA2' && this.reference) {
+      this.channelOverride = this.reference;
+    }
+  }
+
   updated(changed) {
     const oldConfig = changed.get('config');
     if (oldConfig && (oldConfig.id !== this.config.id || oldConfig.satipHost !== this.config.satipHost
@@ -1102,6 +1113,9 @@ export class FHEMCMSSatReceiver extends LitElement {
     const currentChannel = channels.some(channel => channel.id === effectiveChannel) ? effectiveChannel : '';
     const channelName = channels.find(channel => channel.id === currentChannel)?.name;
     const currentEntry = channels.find(channel => channel.id === currentChannel);
+    const tvMatches = !satip && (!this.channelOverride || this.channelOverride === this.reference
+      || this.channelOverride === readings.channel);
+    const tv = tvMatches || !enigma ? readings : {};
     const radio = (satip || enigma) && currentEntry?.kind === 'radio';
     const bouquets = enigma ? [...new Set(channels.map(channel => channel.bouquet).filter(Boolean))] : [];
     const numericReading = value => {
@@ -1214,7 +1228,7 @@ export class FHEMCMSSatReceiver extends LitElement {
           <button type="button" @click=${() => { this.audioMenuOpen = false; }}>Schließen</button></div>` : ''}
         ${this.infoOpen ? html`<div class="quick-panel" role="region" aria-label="Senderinformationen"
           @keydown=${event => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); this.closeInfo(); } }}>
-          <div class="info-heading"><strong>${channelName || readings.servicename || readings.channel || 'Kein Sender'}</strong>
+          <div class="info-heading"><strong>${channelName || tv.servicename || tv.channel || 'Kein Sender'}</strong>
             <button type="button" class="info-close" aria-label="Senderinformationen schließen" @click=${() => this.closeInfo()}>×</button></div>
           ${satip && channels.find(channel => channel.id === currentChannel)?.satellite
             ? html`<p>Satellit: ${channels.find(channel => channel.id === currentChannel).satellite}</p>` : ''}
@@ -1231,14 +1245,14 @@ export class FHEMCMSSatReceiver extends LitElement {
         </div>` : ''}
         <div class="footer">
         <div class="info" ?hidden=${this.controlsOpen}>
-          <div class="program"><strong>${(channelName || readings.servicename || readings.channel
+          <div class="program"><strong>${(channelName || tv.servicename || tv.channel
             || (this.config.sourceType === 'satip' ? this.config.satipName : '') || 'Kein Sender').replaceAll('_', ' ')}</strong>
-            ${currentEvent || (!satip && readings.eventtitle) ? html`
-              <span data-epg-current>${this.eventTime(currentEvent)}${this.eventTime(currentEvent) ? ': ' : ''}${currentEvent?.title || readings.eventtitle || 'Ohne Sendungstitel'}</span>
+            ${currentEvent || (!satip && tv.eventtitle) ? html`
+              <span data-epg-current>${this.eventTime(currentEvent)}${this.eventTime(currentEvent) ? ': ' : ''}${currentEvent?.title || tv.eventtitle || 'Ohne Sendungstitel'}</span>
               ${showProgress ? html`<progress aria-label="Fortschritt der aktuellen Sendung" max=${currentEvent.duration} value=${elapsed}></progress>` : ''}
             ` : html`<span>${this.epgMessage}</span>`}
-            ${nextEvent || (!satip && readings.eventtitle_next) ? html`
-              <span data-epg-next>${this.eventTime(nextEvent)}${this.eventTime(nextEvent) ? ': ' : ''}${nextEvent?.title || readings.eventtitle_next || 'Ohne Sendungstitel'}</span>` : ''}</div>
+            ${nextEvent || (!satip && tv.eventtitle_next) ? html`
+              <span data-epg-next>${this.eventTime(nextEvent)}${this.eventTime(nextEvent) ? ': ' : ''}${nextEvent?.title || tv.eventtitle_next || 'Ohne Sendungstitel'}</span>` : ''}</div>
         </div>
         <div class="quick-controls" role="group" aria-label="Schnellsteuerung">
           ${[['channelDown','Sender zurück','−CH'],['channelUp','Sender weiter','+CH'],

@@ -332,6 +332,21 @@ try {
   await until(() => lrStarts === 7);
   check(lr.channelOverride === 'RTL' && lrCommands.length === 0,
     'Kanalwechsel bleibt auch bei nicht erreichbarem FHEM lokal');
+  const own = document.createElement('cms-sat-receiver');
+  const tvData = (servicereference, channel, eventtitle) =>
+    [{name:'Receiver', type:'ENIGMA2', readings:{channel, servicereference, eventtitle}}];
+  own.config = {...lr.config, id:'own'};
+  own.data = tvData('1:0:1:1:1:1:1:0:0:0:', 'Eins', 'TV alt');
+  own.viewOnly = true;
+  own.services = {editing:false};
+  document.body.append(own);
+  await own.updateComplete;
+  own.data = tvData('1:0:1:2:2:2:2:0:0:0:', 'Zwei', 'TV neu');
+  await own.updateComplete;
+  check(own.channelOverride === '1:0:1:1:1:1:1:0:0:0:' && !own.shadowRoot.textContent.includes('TV neu')
+    && !own.shadowRoot.textContent.includes('Zwei'),
+    'Umschalten am Fernseher ändert weder Sender noch Anzeige des Widgets');
+  own.remove();
   const savedFetch = window.fetch;
   lr.services = {...lr.services, satStreamUrl:() => '/stream/lr'};
   let lrEpgRequests = 0;
