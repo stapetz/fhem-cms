@@ -5,6 +5,9 @@ XML-Schnittstelle
 - Startet der Stream nicht, versucht es das Widget zweimal erneut.
 - Das Widget zeigt an, ob seine Wiedergabe laeuft.
 
+2026-12-29 - 1.57.4-dev: SAT ENIGMA2: Radiowiedergabe
+- Radiosender werden ohne Transcoder gestreamt, der bei Radio nichts liefert.
+
 2026-12-29 - 1.57.4-dev: SAT-Widget ENIGMA2 Senderliste und eigener Sender
 - ENIGMA2-Senderlisten und Sender-EPG werden aus OpenWebif korrekt gelesen,
   auch bei Receivern mit Hostnamen.

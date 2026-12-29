@@ -46,6 +46,9 @@ is_deeply($parsedChannels, [{id => $serviceReference, name => 'Das Erste HD',
         READINGS => {servicereference => {VAL => '1:0:1:9:9:9:9:9:9:9:'}}};
     my $source = FHEMCMS_SatStreamSource('Receiver', 'transcoded', $serviceReference);
     is($source->{reference}, $serviceReference, 'streams the explicitly selected ENIGMA2 service');
+    is($source->{port}, 8002, 'uses the transcoder for TV');
+    is(FHEMCMS_SatStreamSource('Receiver', 'transcoded', '1:0:A:28D3:40F:1:C00000:0:0:0:')->{port},
+        8001, 'streams radio without the transcoder');
 }
 my $now = time();
 my $eit = eit_section(42, pack('nnCC', 123, 1, 1, 0x4e) . event($now - 60, 'Jetzt', 'Beschreibung'));

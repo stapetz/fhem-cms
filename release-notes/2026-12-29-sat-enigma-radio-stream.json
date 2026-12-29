@@ -1,0 +1,8 @@
+{
+  "date": "2026-12-29",
+  "version": "1.57.4-dev",
+  "title": "SAT ENIGMA2: Radiowiedergabe",
+  "changes": [
+    "Radiosender werden ohne Transcoder gestreamt, der bei Radio nichts liefert."
+  ]
+}
