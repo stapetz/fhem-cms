@@ -1,4 +1,4 @@
-# Entwicklungsdokumentation
+# Entwicklerdokumentation (fhem-cms)
 
 Diese Dokumentation richtet sich an Entwickler und KI-Agenten. Sie ist nicht für die Auslieferung an FHEM-Anwender bestimmt. Sie ist der zentrale Informationsraum für Projektziel, Anforderungen, technische Entscheidungen und Entwicklungswissen. Anforderungen dürfen und sollen hier im Entwicklungsverlauf ergänzt und angepasst werden.
 
@@ -6597,508 +6597,78 @@ Maus-/Touch-Eingabe und aktionsfreier Seiteneinstellungsvorschau.
 
 ---
 
-## 2. Systemarchitektur (High-Level)
+## 1. Systemarchitektur & Repository-Struktur
 
-Das System ist als **Client-Server-Anwendung mit einer SPA im Browser** geplant. Die konkrete Transport- und Servertechnik ist noch zu validieren; Aussagen in der folgenden Übersicht sind Zielbild, keine vollständige Implementierungsspezifikation.
+`fhem-cms` ist eine Client-Server-Anwendung ohne separaten Webserver: FHEMWEB liefert statische Assets aus `www/fhem-cms/` aus und wickelt alle Lese-/Schreibbefehle (`get`/`set`) über die bestehende FHEM-Sitzung und `fwcsrf` ab.
 
-```text
-+-------------------------------------------------------------------------+
+| Pfad | Zweck |
+| :--- | :--- |
+| `FHEM/01_FHEMCMS.pm` | Hauptmodul: Lifecycle, Validierung, Persistenz, Cache-Busting |
+| `FHEM/lib/FHEMCMS/` | Hilfsmodule (`Assets.pm`, `Admin.pm`, `Network*.pm`, `SatStream.pm`, `ServiceIcons.pm`, `FUIPImport.pm`, `widget-tree-contract.json`) |
+| `www/fhem-cms/` | Gemeinsames Frontend (ESM, Lit-Web-Components, GridStack, CSS-Themes) |
+| `www/fhem-cms/<Device>/` | Gerätespezifische `index.html` (Bootstrap mit Import-Map & Cache-Token) |
+| `fhem-cms-data/<Device>/` | Nicht-öffentliches Datenverzeichnis (`config.json`, `draft.json`, `assets.json`, `blueprints.json`, `network.json`, Backups & opake `.bin`/`.svg`-Assets) |
+| `docs/` | Öffentliche Anwenderdokumentation & MediaWiki-Vorlage (`fhem-cms-fhem-wiki.mediawiki`) |
 
-|                          FRONTEND (Browser / SPA)                       |
-|                                                                         |
-|  +--------------------------- CMS Core ------------------------------+  |
-|  |  - Layout Engine (Grid/Flex)     - State Management (Signals/Store)|  |
-|  |  - Routing (Seitenverwaltung)     - Binding Engine (Echtzeit-Data)  |  |
-|  +--------------------------------------------------------------------+  |
-|                                     |                                   |
-|  +-- CMS-Komponenten (Core) --+     +---- Smart-Home-Widgets (FHEM) ----+  |
-|  |  - RichText / Markdown     |     |     - [fhem-button]               |  |
-|  |  - ImageGallery            |     |     - [fhem-thermostat]           |  |
-|  |  - Info-Cards              |     |     - [fhem-chart]                |  |
-|  +----------------------------+     +-----------------------------------+  |
-+-------------------------------------|-----------------------------------+
-                                      | JSON API & Event-Transport (Technik offen)
-                                      v
-+-------------------------------------------------------------------------+
-
-|                          BACKEND (FHEM / Perl)                          |
-|                                                                         |
-|  +-------------------------- 01_FHEMCMS.pm --------------------------+  |
-|  |  - Device-Lifecycle und CMS-Konfiguration                           |  |
-|  |  - Ereignis-/Zustandstransport (konkrete Technik offen)              |  |
-|  |  - API für FHEM-Daten und CMS-Konfigurationen                        |  |
-|  +--------------------------------------------------------------------+  |
-+-------------------------------------------------------------------------+
-```
-
-Frontend-Dateien liegen unabhängig davon im FHEM-`www`-Kontext unter `www/fhem-cms/`
-und werden über FHEMs normale statische Dateiauslieferung bereitgestellt.
-Die Struktur orientiert sich funktional an FTUI3 (Komponenten, Module, Styles, Themes
-und Icons), ergänzt um klassische Verzeichnisse für JavaScript und Bilder sowie eigene
-einen Einstiegspunkt pro Device.
+### Build & Cache-Busting
+*   **Build:** `npm run build` bündelt lokale Abhängigkeiten (Lit, GridStack, Leaflet, mpegts.js) in `www/fhem-cms/js/fcui-runtime.js` und erzeugt `widget-tree-contract.js`. Externe CDNs sind verboten.
+*   **Cache-Busting:** `01_FHEMCMS.pm` berechnet einen 10-stelligen MD5-Hash über alle Assets unter `www/fhem-cms/` und schreibt ihn in die Import-Map der `index.html`. Revalidierung erfolgt über `cache: no-store`.
 
 ---
 
-## 3. Funktionale Anforderungen (Features)
+## 2. Datenverträge & Schemata (Schema 5–7)
 
-### 3.1. Backend-Ebene (FHEM / Perl)
-* **Modul `01_FHEMCMS.pm`:** Ein natives FHEM-Perl-Modul, das via `define myCms FHEMCMS` instanziiert wird; der Gerätetyp wird ohne Beachtung der Groß-/Kleinschreibung erkannt.
-* **Frontend im FHEM-`www`-Kontext:** Die statischen Frontend-Dateien liegen in einer eigenen Verzeichnisstruktur unter `www/fhem-cms/` und werden über FHEMs normale `www`-Auslieferung bereitgestellt. Das Steuerungsmodul stellt keinen eigenen Web-Endpunkt für die HTML-Seiten oder Assets bereit.
-  * Die gemeinsame Ressourcenstruktur ist nach Funktionen gegliedert und an FTUI3 angelehnt. Vorgesehene Verzeichnisse sind `components/`, `examples/`, `icons/`, `images/`, `js/`, `modules/`, `css/` und `themes/`. Das FTUI3-Verzeichnis `styles/` wird im CMS zunächst als `css/` geführt; neue Verzeichnisse kommen nur bei konkretem Bedarf hinzu.
-  * Für jedes CMS-Device wird genau ein Einstiegspunkt unter `www/fhem-cms/<device>/index.html` geführt. Der Device-Ordner verwendet den FHEM-Devicenamen direkt.
-  * Die gerätespezifische HTML-Datei ist nur Bootstrap und lädt gemeinsame Ressourcen aus `www/fhem-cms/`. Die vollständige Inhaltsstruktur des CMS-Devices besteht aus einer Startseite mit Navigation zu weiteren Inhaltsseiten wie `urlaub.html`; Konfiguration und Inhalte bleiben in validiertem JSON und werden über die API geladen.
-  * Neue CMS-Devices erhalten standardmäßig das FHEM-Room-Attribut `FHEM CMS`. Eine `FW_summaryFn` stellt in der FHEM-Raumansicht den direkten Link zur Startseite bereit und berücksichtigt den aktuellen FHEMWEB-Pfad.
-  * Die `index.html` wird exklusiv angelegt. Eine vorhandene Datei wird nur als eigene Moduldatei akzeptiert, wenn sie den Modul-Marker enthält; fremde Dateien werden nicht überschrieben. Eine Datei mit Marker wird bei jedem Define/FHEM-Start neu geschrieben, sobald sich die Frontend-Dateien geändert haben (Cache-Busting, siehe unten). `undef` löscht die HTML-Datei vorerst nicht, damit keine Nutzerdaten oder fremden Dateien unbeabsichtigt entfernt werden.
-* **Ereignis-/Zustandstransport (Technik offen):**
-  * Liefert Zustandsänderungen über den ausgewählten Transport zeitnah an den Browser. Eine dauerhafte Vollduplex-Verbindung ist zu prüfen, nicht vorausgesetzt.
-  * Filtert FHEM-Events (Readings) und pusht sie *nur dann* an den Client, wenn dieser das entsprechende Device abonniert hat (Ressourcenschonung).
-* **Persistenz-API:** Bietet über die noch festzulegende API-Konvention Funktionen, um validierte JSON-Konfigurationen im FHEM-Dateisystem sicher zu speichern und zu laden.
+Bestehende Konfigurationen werden beim Laden **niemals** stillschweigend migriert oder umgeschrieben. Downgrades auf ältere Schemata sind gesperrt.
 
-### 3.2. Frontend-Ebene (Web-Kontext)
-* **Reaktives Daten-Binding:** Implementierung einer deklarativen Syntax im HTML (z. B. via Custom Elements / Web Components), um FHEM-Zustände ohne manuelles JavaScript an das UI zu binden.
-* **CMS-Kernfunktionen:**
-  * **Seiten- & Menüverwaltung:** Dynamisches Routing im Frontend (z. B. Wechsel zwischen "Wohnzimmer", "Energieübersicht", "Haus-Handbuch").
-  * **Inhalts-Komponenten:** Native Elemente für freien Text (Markdown-Unterstützung), Bild-Uploads/Anzeige, Wetter-Widgets und RSS-Feeds.
-* **Community-Erweiterbarkeit (Plugin-System):** Eine klar definierte Schnittstelle (Base Widget Class), die es Drittentwicklern erlaubt, eigene Widgets per JS/CSS hinzuzufügen, ohne den Kern von `fhem-cms` anzufassen zu müssen.
+*   **Grenzwerte:** Max. `1 MiB` Dateigröße, max. `50` Seiten, max. `200` Widgets pro Seite (inkl. Container-Kindern), max. `200` Sichtbarkeitsregeln (`4096` Regex-Zeichen).
+*   **Atomare Persistenz:** Alle Schreibvorgänge erfolgen über temporäre Dateien + `rename` gegen einen SHA-256-Zustandstoken. `set publish` sichert den bisherigen Live-Stand als rotierendes Backup (`config.json.<JJJJMMTT-HHMMSS>.bak`, max. 20).
+
+### Schema-Stufen
+1.  **Schema 5 (Raster):** `12`, `24`, `48`, `96` oder `192` Spalten (`grid: {col, row, w, h}`).
+2.  **Schema 6 (Freeform & Pins):**
+    *   Seite: `layoutMode: "grid" | "freeform"`, `canvas: {width, height}` (`200–7680` px), `scaling: "fit" | "width" | "none"`, `snapGrid: 1|5|10|20`, `mobileBehavior: "stack" | "scale"`, optional `renderAsPins` (Boolean) und `backgroundDim` (`0..0.5`).
+    *   Widget: `rect: {x, y, w, h, z}` (`z: 0..9999`), optional `groupId` (`[A-Za-z0-9_-]{1,64}`), `hideOnMobile`, `forceCard`, `showOnPin`, `position: {centerX, centerY}` (`0..100`, max. 2 Nachkommastellen).
+3.  **Schema 7 (Widget-Container-Baum):**
+    *   Flaches `page.widgets`-Register bleibt Quelle der Wahrheit (keine redundanten `children`-Arrays).
+    *   Kind-Widgets erhalten `placement: {parent, slot, order}` sowie optional `size: {width: 1..12, height: 40..2000}`, `position: {x, y}` (`0..2000`) und `responsive: {phonePortrait: {hidden, order}}`. Max. Verschachtelungstiefe: `16` Kanten.
 
 ---
 
-## 4. Nicht-funktionale Anforderungen
+## 3. Live-Kommunikation & Sicherheit
 
-* **Attraktive Bedienung & Design (UX/UI):** Moderne, cleane Ästhetik. Unterstützung von Dark/Light-Mode ab Werk. Große, touch-freundliche Bedienflächen, optimiert für Wandtablets.
-* **Performance:** Sofortiges Laden (SPA). Flüssige Animationen (60 FPS) bei Zustandsänderungen. Minimale CPU-Last auf dem FHEM-Server (wichtig für Setups auf älteren Raspberry Pis).
-* **Robustheit:** Automatische Wiederverbindung nach Netzwerkabriss mit dem gewählten Ereignistransport. Die Anwendung lädt danach aktuelle Zustände erneut, ohne UI-Freeze.
+### FHEMWEB-Transport
+*   **Initial & Refresh:** Genau ein `jsonlist2`-Aufruf je Seite (inkl. Kanälen via `device=<name>`).
+*   **Live-Updates:** WebSocket (`inform`) gefiltert auf aktive Seiten-Devices, entprellt auf `300 ms` (Fallback: 30-s-Polling bei sichtbarem Tab). Bei Verbindungsverlust werden Werte als `stale` markiert und Steuerungselemente gesperrt.
 
----
-
-## 5. Technische Spezifikation (Tech Stack)
-
-Um das Projekt zukunftssicher und für die Community hochgradig attraktiv zu gestalten, wird folgender Stack definiert:
-
-* **Backend:** Perl (FHEM API) und JSON-Kommunikation; der konkrete Transport ist noch offen.
-* **Frontend-Basis:** Reine **Standard Web Components** (Custom Elements, Shadow DOM, HTML Templates). *Vorteil:* Keine Abhängigkeit von schweren Frameworks wie Angular oder React. Höchste native Browser-Performance und langfristige Wartbarkeit.
-* **CSS / Layout:** CSS Grid und Flexbox für ein vollständig responsives Design (Mobile-First-Ansatz). Verwendung von CSS Custom Properties (Variables) für einfaches Theme-Management.
-* **Konfigurationsformat:** Speicherung von Seitenstrukturen und Layouts als **JSON**. Das macht die Verwaltung im Hintergrund flexibler als pures HTML.
-
-### Unterstützte FHEM-Umgebung
-
-fhem-cms integriert sich direkt in eine laufende FHEM-/FHEMWEB-Umgebung. Keine feste Mindestversion wird aus der Oberfläche oder Dokumentation abgeleitet; die Kompatibilität wird gegen die tatsächlich verwendete stabile FHEM-/FHEMWEB-Version geprüft. Entwicklungs-/Nightly-Stände sind optional und separat zu dokumentieren.
-
-Quelle: [Offizielle FHEM-Seite und Downloadbereich](https://fhem.de/).
+### Sicherheitsgrenzen
+*   **HTML & Platzhalter:** `FHEMCMS_ValidateHtml` (Textbaustein) und `FHEMCMS_ValidateFreeHtml` / `freehtml.js` (Freies HTML) prüfen gegen strikte Positivlisten. Platzhalter (`{{Device:Reading|Filter}}` und `<span device="..." reading="...">`) werden ausschließlich als Text eingesetzt.
+*   **Assets (`Assets.pm`):** Bilder (PNG, JPEG, GIF, WebP, SVG) und Dokumente (`.bin`). SVG wird außerhalb von `www/` gespeichert, über `/fhemcms-images/<Device>/<id>` mit `CSP: sandbox` ausgeliefert und durch `FHEMCMS_AssetSvgSafe` geprüft. Löschungen prüfen serverseitig alle Live-, Entwurfs- und Rollback-Referenzen.
+*   **Netzwerk & Streams:** Netzwerk-Scans (`scanNetwork`), HTTP-Probes (`probeNetworkServices`) und SAT>IP/Enigma2-Streams (`SatStream.pm`) sind auf private RFC1918-Netze (`10/8`, `172.16/12`, `192.168/16`) beschränkt und laufen in begrenzten `BlockingCall`-Workern bzw. non-blocking Callbacks.
 
 ---
 
-## 6. Daten-Binding & Syntax-Design (Beispiel)
+## 4. Widget-Spezifikationen (Kernverträge)
 
-Für die Verknüpfung von FHEM und dem CMS-Frontend wird ein deklaratives Prinzip angestrebt. Das folgende Beispiel ist ein früher Entwurf, keine verbindliche Schnittstelle. Die Schreibweise mit `[state]` und `(click)` ist Angular-ähnlich und keine native Web-Components-Syntax.
+Alle 18+ Widgettypen teilen die Factory (`widget-factory.js`), den Lifecycle (`Mount`/`Move`/`Dispose` ohne Remount bei Live-Updates) und die gemeinsame Sichtbarkeitslogik (`visibility` mit 3-wertiger Logik und backtrackingfreien Regexen).
 
-### Beispiel für ein Smart-Home-Widget:
-```html
-<!-- Inbound: Button spiegelt den Zustand des FHEM-Lichts wider -->
-<!-- Outbound: Klick triggert den FHEM-Befehl "set WohnzimmerLicht toggle" -->
-<fhem-button
-    [state]="WohnzimmerLicht:state"
-    (click)="set WohnzimmerLicht toggle"
-    icon="lightbulb">
-    Wohnzimmer Licht
-</fhem-button>
-```
-
-### Beispiel für eine CMS-Komponente (Redaktioneller Inhalt):
-```html
-<!-- Freier Textblock für Haushaltsregeln oder Notizen -->
-<cms-text-block title="Müllabfuhr Hinweis">
-    Bitte denkt daran, **dienstags** die grüne Tonne an die Straße zu stellen!
-</cms-text-block>
-```
+*   **Steuerungs-Widgets (`fhem-switch`, `fhem-button`, `fhem-slider`, `fhem-select`, `fhem-light`, `fhem-thermostat`):** Senden Befehle ausschließlich in der Live-Ansicht (`view-only`) nach Prüfung gegen aktuelle `PossibleSets` und bekannten Zustand. Editor und Vorschauen sind strikt schreibgeschützt.
+*   **Smart Cards (`smart-card`):** Varianten `sensor`, `contact`, `battery`, `device-status`, `climate`, `cover`. Nutzen konservative Status-Übersetzungen (`contact-status.js`, `automatic-widget-icon.js`), ohne unbekannte Werte als `ok`/`closed` zu raten.
+*   **Energie (`fhem-solarflow`, `fhem-solar-energy`):** Rechnen Leistungen intern in Watt um; Flussanimationen laufen nur bei vollständiger, ausgeglichener Bilanz (kein Raten des Hausverbrauchs).
+*   **Graphen & Charts (`fhem-graph`, `fhem-chart`):** Lesen DbLog/FileLog über begrenzte `BlockingCall`-Worker (`30 s` Cache). Unterstützen Zeit-Pan (2-Finger / Leertaste+Drag) und Value-Probes.
+*   **Medien & Spezial (`slideshow`, `fhem-link`, `fhem-weather`, `fhem-calllist`, `fhem-volvoconnect`, `system-monitor`, `network-map`, `sat-receiver`):** Halten eigene Cache- und Rate-Limits ein; externe Abrufe (z. B. Dashboard-Icons, OUI-Liste) erfordern explizite Freigabe bzw. Nutzeraktion.
 
 ---
 
-## 7. Roadmap & Nächste Schritte (MVP)
-
-1. **Phase 1: Das Fundament (Backend & Core)**
-   * Validierung des FHEM-Integrations- und Kommunikationswegs sowie Aufbau eines passenden Backend- und Frontend-Grundgerüsts.
-   * Aufbau der Frontend-Ordnerstruktur und Implementierung des Basis-Verbindungs-Skripts (`cms-core.js`).
-2. **Phase 2: Die CMS-Basis**
-   * Entwicklung der Layout-Engine (Grid-System) und eines ersten Text- sowie Bild-Moduls.
-   * Speichern und Laden eines Layouts als JSON-Datei über das FHEM-Modul.
-3. **Phase 3: Die FHEM-Widgets (Smart Home)**
-   * Entwicklung der ersten Kern-Widgets: `fhem-label` (Zustände anzeigen) und `fhem-button` (Schalten).
-4. **Phase 4: Community-Opening**
-   * Veröffentlichung der Widget-API-Dokumentation, damit andere Entwickler eigene Module beisteuern können.
-
-## Konkretisierung und Status der Anforderungen
-
-Dieser Abschnitt konkretisiert den bisherigen Stand und frühere Anforderungen. Für
-das neue Zielbild hat der FCUI-Styleguide Vorrang; Statusangaben beschreiben den
-Bestand und ändern sich erst mit der Umsetzung. Offene Entscheidungen werden in
-Issues bearbeitet und nach Beschluss hier festgehalten.
-
-### Architektur und Verantwortlichkeiten
-
-- **Frontend:** rendert Seiten, Layouts und Widgets. Es ist nicht vertrauenswürdig und ersetzt keine Validierung oder Berechtigungsprüfung im Backend.
-- **FHEM-Modul:** ist die Vertrauensgrenze für den Zugriff auf FHEM-Daten, das Speichern von Konfigurationen, das Erzeugen der gerätebezogenen HTML-Startdatei beim `define` und später gegebenenfalls das Ausführen von Steuerbefehlen. Es liefert die CMS-Seiten und Frontend-Assets nicht über einen eigenen Webserver aus.
-- **Frontend-Dateien:** liegen im FHEM-`www`-Kontext unter `www/fhem-cms/`, getrennt vom Web-Endpunkt des Steuerungsmoduls. Die gemeinsame, FTUI3-inspirierte Struktur enthält `components/`, `examples/`, `icons/`, `images/`, `js/`, `modules/`, `css/` und `themes/`. Der Einstieg je Gerät liegt unter `www/fhem-cms/<device>/index.html`.
-- **Beispielstruktur:**
-
-  ```text
-  www/fhem-cms/
-  ├── components/
-  ├── examples/
-  ├── icons/
-  ├── images/
-  ├── js/
-  ├── modules/
-  ├── css/
-  ├── themes/
-  └── <fhem-device-name>/
-      └── index.html
-  ```
-
-  Die gemeinsamen Ressourcen werden nicht pro Device dupliziert. Das Device-Verzeichnis verwendet exakt den FHEM-Devicenamen und enthält einen Bootstrap-Einstiegspunkt `index.html`. Unterschiedliche CMS-Inhalte werden innerhalb des Devices als Seiten modelliert und über die Navigation verknüpft; ein weiteres CMS-Device erhält einen eigenen Ordner und Einstiegspunkt. `get <device> url` gibt die URL zu dieser `index.html` zurück. Das Löschen der Device-Definition entfernt keine Dateien; Datenbereinigung darf nur über eine separate, ausdrücklich ausgelöste Funktion erfolgen.
-- **Datenzugriff:** der Browser erhält nur Daten, für die die jeweilige FHEM-Sitzung berechtigt ist. Abonnements sollen auf benötigte Geräte/Readings begrenzt und bei Seitenwechsel oder Verbindungsende aufgeräumt werden.
-- **Noch offen:** die abschliessende Wahl des Ereignistransports, die JSON-API, Berechtigungsprüfung, sichere Slug-/Kollisionsstrategie und der Lebenszyklus der gerätebezogenen HTML-Einstiegsdatei sowie der CMS-Inhaltsseiten. Die Integrationsprüfung erfolgt gegen die tatsächlich verwendete laufende FHEM-/FHEMWEB-Umgebung.
-- Ein eigener WebSocket-Server und ein zusätzlicher REST-Endpunkt sind nicht als verbindliche Architektur beschlossen. Vor einer Entscheidung ist ein Machbarkeitsnachweis zu erstellen und hinsichtlich Abhängigkeiten, Berechtigungen und Serverlast zu bewerten.
-- Backend und Frontend kommunizieren mit JSON. Die bereits gesetzten Leitplanken sind Perl/FHEM, Standard Web Components, CSS Grid/Flexbox, CSS Custom Properties und JSON-Konfigurationen.
-
-#### Vorläufige FHEMWEB-Transportprüfung (S02)
-
-Die aktuelle FHEMWEB-Implementierung kennt für `longpoll` die Werte `0`, `1` und `websocket`. Der Browser der FHEM-Oberfläche nutzt für Statusmeldungen den FHEMWEB-`inform`-Pfad; bei `longpoll=websocket` wird derselbe Inform-Datenstrom über WebSocket übertragen. Die eingehenden Statusnachrichten sind zeilenweise JSON. FHEMWEB kann den Stream alternativ als HTTP-Langpoll bereitstellen. Für den WebSocket-Pfad prüft FHEMWEB das optionale Perl-Modul `Digest::SHA`.
-
-Ohne numerischen `since`-Wert verwendet FHEMWEB standardmässig `time()-5` und liefert initial nur Statuswerte mit einem neueren Änderungszeitpunkt. Ein Client kann mit `since=0` ältere Statuswerte anfordern; ob das für alle benötigten Readings und den Reconnect des CMS genügt, muss der Machbarkeitstest zeigen.
-
-**Arbeitskandidat, noch keine Architekturentscheidung:** FHEMWEB-`inform` als Ereigniskanal, WebSocket bevorzugt und HTTP-Langpoll als Fallback; ein eigener Ereignisserver wäre dafür zunächst nicht erforderlich. Snapshot und CMS-Konfiguration benötigen einen separat zu prüfenden JSON-Zugriff. Authentifizierung, CSRF und Geräte-/Reading-Berechtigungen in der tatsächlich verwendeten FHEM-/FHEMWEB-Umgebung sind vor Freigabe mit einem Machbarkeitsnachweis zu validieren (S02/S03). Bis dahin werden keine produktive API und kein eigener Ereignisserver implementiert.
-
-Ein temporärer Read-only-Prototyp hat in der FHEM-Instanz des Entwicklers eine WebSocket-Verbindung aus FHEMWEB sowie die Statusänderungen `on` und `off` eines Dummy-Devices bestätigt. Die Testseite wurde nach dem Versuch aus dem Repository entfernt und wird nicht als Produktdatei ausgeliefert. Temporäre Dummy-Devices sind nach einem Test wieder zu löschen. Die genaue FHEM-Version, ein vollständiger Initial-Snapshot und die Abgrenzung von Geräte-/Reading-Berechtigungen sind noch zu prüfen. Das erfolgreiche Öffnen aus einer angemeldeten Oberfläche allein belegt noch keine Autorisierungstests.
-
-Für weitere UI- und Funktionstests darf der integrierte Browser auf eine vom Entwickler ausdrücklich benannte Testinstanz zugreifen, sofern diese aus der Browserumgebung erreichbar ist. Tests sind standardmässig lesend; Änderungen an FHEM-Geräten oder CMS-Inhalten brauchen eine ausdrückliche Freigabe. Die konkreten Zugriffsregeln stehen in [copilot-instructions.md](../.github/copilot-instructions.md).
-
-Quellen zur Vorprüfung: [FHEMWEB-Modul](https://github.com/fhem/fhem-mirror/blob/main/fhem/FHEM/01_FHEMWEB.pm) und [FHEM-Webfrontend](https://github.com/fhem/fhem-mirror/blob/main/fhem/www/pgm2/fhemweb.js). Die Prüfung des aktuellen Quellstands ersetzt keinen Laufzeittest gegen die tatsächlich verwendete laufende FHEM-/FHEMWEB-Umgebung.
-
-### Binding, Widgets und Konfigurationsdaten
-
-Gespeicherte Seiten und Layouts sind JSON-Daten und kein ausführbares HTML. Die beim `define` erzeugte HTML-Datei ist nur der gerätebezogene Einstiegspunkt (Bootstrap); sie enthält weder die CMS-Seitenkonfiguration noch ausführbare, aus Benutzerdaten generierte Inhalte. Das Frontend lädt die validierte JSON-Konfiguration über die API. Das folgende Format ist ein Beispiel zur Diskussion; Schema-Version, Feldnamen und Widget-Vertrag müssen noch festgelegt werden:
-
-```json
-{
-  "schemaVersion": 1,
-  "pages": [
-    {
-      "id": "wohnzimmer",
-      "title": "Wohnzimmer",
-      "widgets": [
-        {
-          "id": "licht-status",
-          "type": "fhem-value",
-          "device": "WohnzimmerLicht",
-          "reading": "state"
-        }
-      ]
-    }
-  ]
-}
-```
-
-- Die erste Binding-Schnittstelle soll mindestens ein lesendes Widget, Initialwerte, Live-Änderungen sowie Lade-, Fehler-, Offline- und Berechtigungszustände beschreiben.
-- Das Frontend darf keine beliebigen Code-Ausdrücke aus einer Konfiguration ausführen.
-- Lesende Bindings und schreibende Aktionen sind getrennte Funktionen. Buttons oder andere Steuerungen werden erst nach Definition und Prüfung des Sicherheitsmodells umgesetzt.
-- Die Persistenz prüft Konfigurationen gegen ein versioniertes Schema. Schema-Migrationen, unbekannte Felder und Speicherlimits müssen definiert werden.
-- Daten werden nur in einem festgelegten CMS-Verzeichnis gespeichert. IDs und Dateinamen werden validiert; Pfad-Traversal ist zu verhindern. Schreibvorgänge sollen vor Teil- oder Überschreibungsfehlern schützen.
-- Markdown und Nutzereingaben werden bei der Darstellung gegen XSS abgesichert. Ungeprüftes Roh-HTML gehört nicht in das Konfigurationsformat; das `html`-Feld des Textbausteins ist ein streng validierter Allowlist-Teilsatz (siehe „WYSIWYG-Editor und Medien“).
-
-### Sicherheit
-
-- **Identität und Transport:** Es gibt keine separate CMS-Anmeldung. Jede API muss dieselbe FHEM-Websitzung und deren Rechte nutzen; anonyme Zugriffe werden abgewiesen. Browserzugriffe bleiben gleich-originig zu FHEMWEB. Es werden weder CORS-Freigaben für fremde Origins noch Zugangsdaten im CMS gespeichert.
-- **Schreibschutz und CSRF:** Der MVP bietet keine schreibenden FHEM-Steuerbefehle. Konfigurationsänderungen sind davon getrennte Schreibvorgänge und müssen FHEMWEB-Authentifizierung und dessen CSRF-Schutz einhalten. Vor der Implementierung ist zu prüfen, wie die gewählte FHEM-Version CSRF-Token für den konkreten Request bereitstellt und validiert.
-- **Geräte und Readings:** Der Client darf keine FHEM-Kommandos, Devspec-/Regex-Filter oder Dateipfade übermitteln. Backend-Aufrufe akzeptieren nur explizite, syntaktisch validierte Device- und Reading-Namen; das Backend prüft Existenz und Lesbarkeit bei jeder Anfrage gegen den autorisierten FHEM-Kontext. Abonnements bleiben auf die konfigurierte Auswahl begrenzt und werden beim Verbindungsende entfernt.
-- **FHEMWEB-Inform:** Inform-Nachrichten gelten als nicht vertrauenswürdige Daten. Es wird nur der benötigte Statuswert ausgewertet und als Text dargestellt; von FHEMWEB geliefertes HTML/SVG wird nicht ausgeführt oder in das DOM eingefügt. `since=0` und Filter dürfen keinen ungeprüften, globalen Gerätezugriff erzeugen.
-- **Persistenz und Eingaben:** Konfigurationen werden gegen ein versioniertes Schema geprüft und ausschliesslich in einem festgelegten Datenverzeichnis ausserhalb der öffentlich statischen `www`-Auslieferung gespeichert. Typ-, Schema-, Grössen- und Pfadprüfungen erfolgen serverseitig. Unbekannte Felder und nicht unterstützte Schema-Versionen werden abgewiesen statt stillschweigend entfernt oder überschrieben.
-- **Fehler und Protokolle:** Ungültige oder nicht autorisierte Anfragen erhalten erkennbare Fehler. Logs enthalten weder Sitzungs-/CSRF-Token noch Konfigurationsinhalte oder andere Secrets; Eingaben werden vor einer Protokollierung begrenzt und bereinigt.
-- **Noch zu verifizieren:** FHEM-Version und konkrete Authentifizierungs-/CSRF-Konfiguration der Referenzinstanz, Verhalten bei fehlender Sitzung, eingeschränkten Berechtigungen und unzulässigen Devices/Readings sowie die Einbindung des CMS-Datenverzeichnisses in FHEM-Backup und Restore.
-- Externe Medien, RSS-Quellen und Plugins bilden zusätzliche Vertrauensgrenzen und bleiben außerhalb des MVP, bis deren Sicherheitsregeln festgelegt sind.
-
-### Nicht-funktionale Anforderungen und Messbarkeit
-
-- **Referenzumgebung:** eine laufende, ausdrücklich benannte FHEM-/FHEMWEB-Installation. Phone- und Tablet-Referenzmodelle werden vor der MVP-Abnahme in S10 festgehalten; sie blockieren nicht die Architekturprüfung.
-- **Browsermatrix:** jeweils aktuelle und vorherige stabile Hauptversion, bestimmt zum Zeitpunkt des Tests. Zu prüfen sind Edge, Chrome und Firefox auf Windows, macOS, Linux, Android und iOS sowie Safari auf macOS und iOS, soweit die jeweilige Browser-App auf der Plattform verfügbar ist.
-- **Mobile First:** Layout und Interaktionen werden zuerst für kleine Smartphone-Bildschirme entworfen und anschliessend für Tablets und Desktop erweitert. Phone-, Tablet- und Desktop-Ansichten sind Teil der Abnahme. Auf Phone-Breite darf kein horizontales Seiten-Scrolling erforderlich sein; Kernaktionen müssen mit Touch und Tastatur erreichbar sein und sichtbaren Tastaturfokus bieten. Touch-Ziele sind mindestens 48 × 48 CSS-Pixel gross (siehe Styleguide).
-- **Bedienung:** responsive Darstellung für Wandtablet, Phone, Tablet und Desktop. Kernabläufe müssen auf den festgelegten Browser-/Betriebssystemkombinationen geprüft werden.
-- **Robustheit:** bei Verbindungsabbruch zeigt die UI einen erkennbaren Offline-/Wiederverbindungsstatus. Nach Wiederverbindung werden aktuelle Zustände erneut geladen und erforderliche Abonnements wiederhergestellt; veraltete Nachrichten dürfen keinen neueren Zustand überschreiben.
-- **Performance-Abnahme:** Für ein Dashboard mit 20 Widgets gelten im lokalen Netz die bestätigten Ziele: erste bedienbare Ansicht innerhalb von 2 Sekunden und Anzeige einer Reading-Änderung innerhalb von 500 ms. Die erste Zeit wird ab Navigation bis zur bedienbaren CMS-Ansicht gemessen; die zweite ab der ausgelösten FHEM-Änderung bis zur sichtbaren Aktualisierung im Widget. S10 protokolliert die Messungen auf dem FHEM-Referenzsystem und den dort getesteten Browser-/Gerätekombinationen.
-- **Serverlast:** Ereignisse sollen nur an interessierte Clients gehen. CPU- und Speicherverbrauch werden auf der festgelegten FHEM-Referenzhardware mit dokumentierter Anzahl von Geräten, Widgets und Ereignissen gemessen. Grenzwerte werden vor dem MVP-Abnahmetest festgelegt.
-- „60 FPS“ ist kein pauschales Abnahmekriterium für alle Zielgeräte. Animationen dürfen die Bedienung nicht blockieren; die Leistung wird auf der vereinbarten Referenzhardware geprüft.
-
-### Usability und Barrierefreiheit
-
-Für neue und geänderte Oberflächen gelten der
-[führende Styleguide](./entwicklerdoku_und_styleguides.md) und der
-[Usability-Leitfaden](./USABILITY.md). Vor der Umsetzung sind betroffene
-Nutzeraufgaben, Ansichts-/Bearbeitungs-/Entwurfszustände und vorhandene
-Bedienmuster zu prüfen. Abweichungen, neue Interaktionsverträge und
-Kompatibilitätsfolgen werden im jeweiligen Issue festgehalten; offene
-Roadmap-Beispiele sind keine stillschweigende Funktionsfreigabe.
-
-Die Abnahme umfasst die passenden Zustände für Laden, Erfolg, Fehler, leere
-Daten, Offline und veraltete Readings. Für Änderungen an der Oberfläche sind
-responsive Darstellung, Tastaturfokus, Touch-Bedienung, Kontrast und sichtbare
-Rückmeldungen zu prüfen. Geräte-/FHEM-Prüfungen werden mit Browser und Gerät
-dokumentiert; sie ersetzen keine automatisierten Regressionstests. Bestehende
-Sicherheits-, FHEMWEB-Berechtigungs-, CSRF-, Sanitizer- und
-Draft-/Live-Verträge bleiben unabhängig von der Darstellung verbindlich.
-
-### Bestätigter MVP-Umfang und Abnahmekriterien
-
-Der MVP-Umfang und die Nicht-Ziele wurden am 31.10.2026 bestätigt. Er umfasst:
-
-1. Statische CMS-Dateien liegen unter `www/fhem-cms/` und werden von FHEMs normaler `www`-Auslieferung bereitgestellt; das Steuerungsmodul bedient keine HTML- oder Asset-Seiten selbst.
-2. Beim Anlegen eines CMS-Devices wird genau eine HTML-Bootstrap-Datei unter `www/fhem-cms/<device>/index.html` erzeugt. Sie lädt die gemeinsamen Assets und startet dieses Device. Inhaltsseiten wie `urlaub.html` gehören zur Inhaltsstruktur des Devices und werden von der Startseite aus navigiert.
-3. Die HTML-Datei lädt und speichert eine validierte JSON-Konfiguration, die nach einem FHEM-Neustart erhalten bleibt.
-4. Eine SPA mit mindestens einer Seite, Navigation und responsivem Layout.
-5. Einen einfachen Text-/Markdown-Baustein.
-6. Ein lesendes FHEM-Widget, das ein Reading initial und bei Änderungen darstellt.
-7. Begrenzte Datenabonnements sowie erkennbare Lade-, Offline-, Fehler- und Berechtigungszustände.
-8. Geprüfte Sicherheits-, Performance- und Serverlastkriterien auf der vereinbarten Testumgebung.
-
-**Vorgeschlagene Nicht-Ziele des MVP:** schreibende FHEM-Steuerung, Bild-Uploads, Kalender, Wetter, RSS, externe Medien und Community-Plugins. Diese Funktionen können nach dem MVP als eigene Stories aufgenommen werden.
-
-Die konkreten Phone-/Tablet-Modelle werden vor der Abnahme in S10 ergänzt. Eine Roadmap-Phase gilt erst als abgeschlossen, wenn ihre Akzeptanzkriterien erfüllt sind, passende Tests vorliegen und die Entwicklerdokumentation aktualisiert ist.
-
-### Langfristige Reihenfolge
-
-1. MVP, Referenzsystem und messbare Abnahmekriterien festlegen.
-2. FHEM-Integrationsweg, Kommunikation und Sicherheitsmodell durch Entscheidungen und Machbarkeitsnachweise klären.
-3. JSON-Schema, Persistenz und Widget-/Binding-Vertrag definieren.
-4. Backend-Grundlage und SPA implementieren.
-5. Textkomponente und lesende FHEM-Widgets umsetzen und den MVP abnehmen.
-6. Schreibende Widgets und weitere Integrationen nur nach separater Sicherheits- und Umfangsentscheidung ergänzen.
-7. Ein Plugin-System erst spezifizieren, wenn die interne Widget-Schnittstelle stabil ist.
-
-Die konkreten, abhängigen Stories und ihre Akzeptanzkriterien stehen in der [Story- und Aufgabenliste](./STORIES.md). Offene Architekturentscheidungen gelten nicht als erledigt, bevor Entscheidung und Begründung hier dokumentiert sind.
-
-### Lokaler Test mit einem FHEM-Device
-
-Für den ersten manuellen Test eine laufende FHEM-/FHEMWEB-Umgebung verwenden:
-
-1. Entwicklungsquelle einmalig registrieren: `update add https://raw.githubusercontent.com/stapetz/fhem-cms/dev/controls_fhem-cms.txt`.
-2. Repository-Dateien gemeinsam aktualisieren: `update all https://raw.githubusercontent.com/stapetz/fhem-cms/dev/controls_fhem-cms.txt`.
-3. FHEM neu starten.
-4. `define cmsTest FHEMCMS` ausführen und mit `get cmsTest url` den URL-Pfad abrufen.
-
-Das Testfrontend bestätigt die Anlage und zeigt den Device-Namen. Eine JSON-API, Persistenz und Live-FHEM-Datenanbindung sind in diesem ersten Gerüst noch nicht enthalten.
-
-## Konfigurationsspeicher (S04)
-
-- Pfad: `<modpath>/fhem-cms-data/<Device>/config.json`, ausserhalb von `www`. Der Ordner wird beim `define` und bei jedem FHEM-Start nachgerüstet, falls er fehlt; eine vorhandene Konfiguration wird nie überschrieben.
-- Format: `{"schemaVersion":4,"theme":"dark|light","navigation":{"orientation":"horizontal|vertical","grid":{…}},"pages":[{"id","title","widgets":[{"type":"fhem-value","device","reading","grid":{"col","row","w","h"}}]}]}`. Unbekannte Felder, fehlende Pflichtfelder und nicht unterstützte Versionen werden abgewiesen. `theme` ist die globale Farbpalette des Devices (Standard `dark`); `navigation` bleibt optional (S18).
-- Eine neu angelegte CMS-Instanz startet mit Schema 5 und dem Theme `liquid-glass`. Vorhandene Konfigurationen und Migrationen behalten ihr gespeichertes Theme; das historische Schema-4-Standardtheme bleibt `dark`.
-- Limits: 1 MiB, höchstens 50 Seiten, 200 Widgets je Seite, Raster 48 Spalten. Schema-Version 2 wird beim Lesen migriert: `col` wird als `(col - 1) * 4 + 1`, `w` als `w * 4` umgesetzt; `row` und `h` bleiben unverändert. Damit behalten bestehende Layouts ihre Position und Grösse.
-- Schema-Version 3 wird auf Version 4 migriert und erhält standardmässig das dunkle Theme. Die Ansichts- und Bearbeitungsmodi verwenden dieselbe deviceweite Auswahl `dark` oder `light`; CSS Custom Properties werden auch von Web Components im Shadow DOM geerbt. Freie Farben und weitere Themes sind nicht Teil dieser Ausbaustufe.
-- Schreiben: temporäre Datei, dann atomares `rename`; die Vorgängerversion bleibt als `config.json.<JJJJMMTT-hhmmss>.bak` erhalten (die letzten 20).
-- Wiederherstellen: `FHEMCMS_RestoreBackup` akzeptiert nur Backup-Namen dieses Musters und validiert die Datei vor dem Zurückschreiben. Ein UI-Dialog folgt später.
-- `delete <Device>` löscht den Datenordner nicht; die bestätigte Löschfunktion ist offen.
-- Entwurf (S13): `draft.json` im selben Ordner, gleiches Schema und gleiche Validierung. `FHEMCMS_WriteConfig($name,$dir,$config,$target)` schreibt wahlweise `config.json` (mit Backup und Rotation) oder `draft.json` (ohne Backup). `set publish` liest und validiert den Entwurf, schreibt ihn live (Backup des alten Stands) und löscht ihn. `restore` wirkt nur auf `config.json`. `FHEMCMS_ListBackups` erfasst nur `config.json.*.bak`. `purge` entfernt den ganzen Ordner inklusive Entwurf. Das Frontend liest im Bearbeitungsmodus den Entwurf (`get draft`), im Ansichtsmodus den Live-Stand. Es gibt keine Sperre gegen paralleles Bearbeiten (S14).
-
-## Erstes Widget: Thermostat-Kachel (Test)
-
-- Widgets werden deklarativ in `config.json` beschrieben und von der Seite in Web Components übersetzt (`type: "thermostat"` → `<cms-thermostat>`). Es gibt keine ausführbaren Ausdrücke; freie Markup-Erweiterungen sind eine spätere Entscheidung.
-- Schema Version 2: Widgets haben eine `id`. Version-1-Konfigurationen werden beim Lesen automatisch migriert. Thermostat-Felder: `device`, optional `title`, `readings` (`actual`, `target` Pflicht; `valve`, `mode`, `battery` optional) und `grid`.
-- Lesen: Die Seite liest Gerätedaten über FHEMWEB (`jsonlist2`) und lädt bei WebSocket-Inform-Ereignissen nach. Fällt der WebSocket aus, aktualisiert sie alle 30 s.
-- Schreiben: Der Sollwert wird mit `set <Device> <target-Reading> <Wert>` über FHEMWEB (POST mit CSRF-Token) gesendet. Anmeldung, Rechte und `allowed` verantwortet FHEMWEB. Der Regler läuft von 5 bis 25 °C in 0,5-Schritten, nach 1,5 s Ruhe wird gesendet.
-- Konfiguration: `get <CMS> config|backups` und `set <CMS> config <Base64-JSON>|restore <Backup>` des Moduls. Der Dialog der Kachel wählt das Device über ein Popup mit Name, Alias, Typ, Raum und „Kanal von“ aus der Geräteliste (`TYPE=MAX` und `TYPE=CUL_HM`). Die Suche läuft über alle Spalten, zusätzlich hat jede Spalte ein eigenes Filterfeld. Wird ein Kanal gewählt, übernimmt der Dialog sein Hauptdevice (Internal `device`). Gespeichert wird immer das Hauptdevice.
-
-  Readings werden über das Hauptdevice und seine Kanäle gesucht (z. B. `th_kueche`, `th_kueche_Weather`, `th_kueche_Climate`). Die Kachel lädt dafür `jsonlist2 <device>,device=<device>`, abonniert auch die Kanäle per WebSocket und nimmt je Reading-Name den ersten Treffer (zuerst Hauptdevice, dann Kanäle alphabetisch). Der Dialog zeigt bei Readings aus einem Kanal dessen Namen an. Den Set-Befehl für den Sollwert erhält das Device, aus dem das Soll-Reading stammt. Die Konfiguration bleibt unverändert (`readings` enthält nur Reading-Namen).
-- Noch offen: Verhalten bei fehlenden Rechten, mehrere Seiten, eigene Widget-Pakete mit Konfigurationsschema.
-
-### Cache-Busting der Startseite
-
-FHEMWEB und vorgeschaltete Proxys (z. B. nginx) halten statische Dateien lange im Cache. Deshalb enthält die erzeugte `index.html` ein Token (10 Hex-Zeichen, MD5 über Pfade und Inhalt aller `css/*.css`, `js/*.js` und `components/*.js`). Es hängt als `?v=<Token>` am Stylesheet und am Einstiegsskript. Eine Import-Map bildet alle weiteren Module auf versionierte URLs ab, sodass auch Komponenten nach einem Update neu geladen werden. Nach `update` und `shutdown restart` schreibt `FHEMCMS_Define` die Startseite bei geändertem Token atomar neu. Ohne Neustart genügt `set <CMS> rebuild`; außerdem prüft das Anzeigen des Startlinks in FHEMWEB (`FHEMCMS_Summary`, höchstens alle 10 s) das Token und erneuert die Seite bei Bedarf. Die `index.html` selbst muss vom Cache revalidiert werden. Hinter einem Proxy mit langer Cache-Dauer kann sie daher noch einmal hart neu geladen werden müssen.
-
-## Seiten, Navigation und Textbaustein (S07/S08)
-
-- **Seiten:** `pages[]` der Konfiguration wird als Navigation (Links `#/<seiten-id>`) angezeigt. Der Hash bestimmt die aktuelle Seite, unbekannte Hashes führen zur ersten Seite. Seiten anlegen, umbenennen, löschen und umsortieren erledigt der Dialog des Navigations-Widgets (S18) über die validierte API; die letzte Seite kann nicht gelöscht werden. Die Reihenfolge von `pages[]` ist die Menüreihenfolge. Eingabe des Titels über einen eigenen `<dialog>` (kein `prompt()`).
-- **Navigations-Dialog (S18):** arbeitet auf `structuredClone(this.config)`; Umsortieren per Pointer-Events am ☰-Griff (Listener am `document`, da DOM-Verschieben das Pointer-Capture beendet); `Speichern` ruft `arrangeAround()` und `persist()`, `Abbrechen` verwirft.
-- **Navigations-Widget (S18):** `navigation` (`orientation`, `grid`) steht global in der Konfiguration. Im Frontend ist es als Pseudo-Widget `__nav` Teil der Layout-Logik (`layoutItems()`); Verschieben und Größe laufen wie bei Kacheln. `arrangeAround()` schiebt beim Speichern überlappende Kacheln der übrigen Seiten nach unten. Fehlt `navigation` (ältere Konfiguration), setzt `loadConfig()` im Speicher eine Standardnavigation (horizontal, Zeile 1, volle Breite) und rückt alle Kacheln um eine Zeile nach unten; gespeichert wird beim nächsten Schreiben.
-- **Schlanke Seite (S17):** Die erzeugte `index.html` enthält nur `<main class="cms-shell">` mit einer Statuszeile (`.cms-status`). Die Komponente `cms-device-card` entfiel. Im Ansichtsmodus ist die Statuszeile nur bei einem Fehler sichtbar.
-- **Live-Abos:** Daten und WebSocket-Abos gelten nur für die aktuelle Seite und werden beim Seitenwechsel neu aufgebaut.
-- **Menü „Einfügen“:** Thermostat-Kachel, Wert-Anzeige, Uhr/Datum, Status-Symbol, Tabelle, Schieberegler, Schalter, Taster, Freies HTML und Textbaustein.
-- **Taster (`type: "fhem-button"`, S33):** Felder `id`, `type`, `device`, `command` (ein Set-Befehl ohne Parameter, `[A-Za-z0-9_.-]+`), `grid`, optional `title`, `label` (1–32 Zeichen ohne Steuerzeichen; leer = Befehl), `icon`. Server validiert alle Felder, es gibt keine freien Befehle oder Werte. `cms-button` sendet beim Klick `set <Device> <command>` über `services.setCommand`; Rückmeldung: Knopf kurz hell nach Erfolg, Fehlermeldung in der Kachel. Doppelklicks während des Sendens werden ignoriert. Geschaltet wird nur in der Ansicht. Er hat keine Live-Daten.
-- **Schieberegler (`type: "fhem-slider"`, S34):** Felder `id`, `type`, `device`, `command`, `reading`, `grid`, optional `title` und `range` mit `min`, `max`, `step`. FHEM-Slidergrenzen werden übernommen; freie Set-Befehle und sehr große Sliderbereiche benötigen einen validierten, expliziten Bereich. Der aktuelle Wert kommt aus dem gewählten Reading. Die Ansicht sendet den Wert nach 1,5 Sekunden Ruhe über den FHEMWEB-Set-Befehl; veraltete oder nicht numerische Werte sperren den Regler.
-- **Schalter (`type: "fhem-switch"`, S32):** Felder `id`, `type`, `device`, `reading` (Zustand, Standard `state`), `on`, `off` (Set-Befehle ohne Parameter, Namen `[A-Za-z0-9_.-]+`, voneinander verschieden), `grid`, optional `title`, `icon` (bei „an“), `iconOff`. Der Server validiert alle Felder; es werden nie freie Befehle gespeichert. `cms-switch` sendet beim Klick `set <Device> <on|off>` über `services.setCommand(device, command)` (Wert optional, `FhemClient.setCommand` prüft Namen). Zustand: Reading gleich `on` bzw. `off`, sonst unbekannt (gestrichelter Rand); nach dem Klick gilt 4 s der erwartete Zustand, bei Fehlern erscheint die Meldung in der Kachel. Geschaltet wird nur in der Ansicht (`view-only`), nie im Bearbeitungsmodus. Die Befehlsauswahl im Dialog stammt aus `PossibleSets` (nur Befehle ohne Argument). Gemeinsame Dialoge: `js/device-picker.js` (Device suchen) und `js/icon-picker.js` (Icon wählen) für alle neuen Widgets.
-- **Freies HTML (`type: "fhem-html"`, S31):** Felder `id`, `type`, `html` (höchstens 50000 Unicode-Zeichen), `devices` (Liste, höchstens 20 eindeutige Device-Namen; der Editor leitet sie aus den Platzhaltern ab), `grid`, optional `title`. Strenge Allowlist für Elemente und Attribute, serverseitig in `FHEMCMS_ValidateFreeHtml`, clientseitig in `js/freehtml.js` (bereinigt beim Rendern in einen neuen DOM). Zusätzlich zu `{{Device:reading|filter}}` ersetzt ein Element mit den Attributen `device`, `reading` und optional `filter` seinen Inhalt durch den Wert (FTUI-Stil; Server und Client prüfen Namen und Filter mit festen Regexen, `device` und `reading` nur zusammen). Werte werden nur als Text eingesetzt; Platzhalter-Syntax in `docs/PLATZHALTER.md`. Die Kachel erhält `data` als `Map` Device → [Hauptdevice, Kanäle …]. Schaltaktionen sind (noch) nicht vorgesehen.
-
-Die Shell verwendet die gespeicherte `devices`-Liste auch für den Snapshot-Abruf
-und das Abonnement, einschließlich gefundener Kanäle. Der Regressionstest
-`t/08_html_bindings.test.js` prüft Abruf, Aktualisierung und Fehlerzustand mit
-synthetischen Daten; eine Prüfung auf einer FHEM-Testinstanz steht noch aus.
-- **Wert-Anzeige (`type: "fhem-value"`, S25):** Felder `id`, `type`, `device`, `reading`, `grid`, optional `unit` (1–16 Zeichen ohne Steuerzeichen) und `icon` (logischer FHEMWEB-Icon-Name wie `temp_temperature` oder `weather/sunny`, ohne `..`, höchstens 80 Zeichen). Komponente `components/cms-value.js`; Wert aus `snapshots` des Devices (Hauptdevice, dann Kanäle), Aktualisierung wie die Thermostat-Kachel (`isLiveWidget`). Device-Auswahl wie bei der Thermostat-Kachel (Suchdialog, siehe „Konfigurationsdialog für Widgets“). Die Auswahllisten nutzen `jsonlist2 .*` (`listAllDevices`, einmal je Seite zwischengespeichert) und `get <CMS> icons`: `FHEMCMS_ListIcons` liest `www/images/<Stil>/` (Tiefe ≤ 4, keine Symlinks, höchstens 5000 Namen, ohne Endung). Das Icon lädt der Browser über FHEMWEB unter `<FHEMWEB>/icons/<Name>`. Angezeigt wird Text (`textContent`), kein HTML.
-- **Uhr/Datum (`type: "fhem-clock"`, S38):** speichert nur `style` (`digital`, `date` oder `analog`) sowie die booleschen Optionen `showSeconds`, `showDate` und `showWeekday`; keine FHEM-Devices oder Netzwerkzugriffe. Der Browser liefert den Zeitpunkt; Zeiger, Digitalanzeige und Kalenderdaten verwenden `Europe/Berlin` (mit Sommerzeit). Wird das Widget beim Layoutwechsel verschoben, stoppt sein Timer beim Aushängen und startet beim erneuten Einhängen. Das Layout wird im Dialog über Vorschaukarten gewählt.
-- **Status-Symbol (`type: "fhem-icon"`, S36):** Felder `id`, `type`, `device`, `reading`, `states` (1–20 eindeutige Reading-Werte mit logischem Icon-Namen und Hex-Farbe), `grid`, optional `title`. Readings kommen aus dem Live-Snapshot; es gibt keine Schreibaktion. Nicht zugeordnete Werte werden als Text ausgegeben.
-- **Tabelle (`type: "fhem-table"`, S41):** Felder `id`, `type`, `rows` (1–40 eindeutige Device/Reading-Paare, optional `unit`), `grid`, optional `title` und `deviceLabel` (Überschrift der Geräte-/Bezeichnungsspalte). Die Reading-Spalte bleibt intern und wird nicht angezeigt. Fünf häufige Einheiten (`°C`, `%`, `W`, `kW`, `kWh`) stehen direkt zur Auswahl, weitere Vorschläge sind eingeklappt erreichbar; eigene Einheiten sind auf 16 Zeichen ohne Steuerzeichen begrenzt. `devicesOf()` abonniert die verwendeten Devices; die Komponente erhält eine Map der Snapshots und rendert Werte und Einheiten ausschließlich als Text.
-- **Textbaustein (`type: "text"`):** Felder `id`, `type`, genau eines von `html` (WYSIWYG, siehe unten) oder `markdown` (Altbestand; höchstens 20000 Zeichen, keine Steuerzeichen außer Tab/Zeilenumbruch), optional `title` (höchstens 64 Zeichen), `grid`. Der Renderer `js/markdown.js` ist eigenständig und baut nur DOM-Knoten per `createElement`/`textContent`. Unterstützt: `#`–`###`, Absätze, `-`/`1.`-Listen, `**fett**`, `*kursiv*`, `` `code` ``, `[Text](URL)`. HTML bleibt Text; Links nur mit `http(s)` oder relativ (`/`, `./`, `../`, `#`), mit `rel="noopener noreferrer"`.
-
-## Konfigurationsdialog für Widgets (verbindlich für alle Widgets)
-
-Jedes Widget mit Device-Bezug folgt dem Muster der Thermostat-Kachel:
-
-1. Das Feld „FHEM-Device“ ist schreibgeschützt. „Auswählen …“ (oder Klick ins Feld) öffnet einen Suchdialog: ein Suchfeld über alle Spalten, Filter je Spalte (Device, Alias, Typ, Raum, Kanal von), höchstens 200 angezeigte Treffer, Auswahl per Klick oder Enter.
-2. Nach der Auswahl wird das Device im Konfigurationsdialog des Widgets eingetragen; abhängige Felder (z. B. Readings) werden aus den Daten dieses Devices befüllt.
-3. Der Dialog hat immer Speichern, Abbrechen und – bei bestehenden Widgets – Löschen. Ein neues, abgebrochenes Widget wird entfernt (`cms-widget-cancel`).
-4. Geräte kommen über `services.listDevices()` (typbegrenzt) bzw. `services.listAllDevices()` (alle Geräte), Icons über `services.listIcons()`; keine eigenen FHEM-Aufrufe in der Komponente.
-
-5. Keine nativen Browser-Popups in Dialogen: `<datalist>` (und ähnliche Auswahlfenster) werden vom Browser außerhalb des modalen `<dialog>`/Shadow-DOM positioniert und springen aus dem Fenster. Vorschläge werden stattdessen im Dialog selbst gezeigt (z. B. Schaltflächen unter dem Textfeld, die den Wert eintragen; freier Text bleibt möglich). Für Listen sind `<select>` oder der Suchdialog zu verwenden.
-
-6. Größe: Kacheln müssen bis 1×1 Rasterfeld verkleinerbar sein. Rasterzeilen haben nur 2,75 rem Mindesthöhe; Widgets mit festem Inhalt skalieren Schrift und Icons über Container-Einheiten (`container-type: size`, `cqh`/`cqw`) statt feste Mindestmaße zu setzen.
-7. Icons: FHEM-Icons sind meist schwarz und auf dem dunklen Design unlesbar. Sie werden deshalb nicht als `<img>`, sondern als CSS-Maske (`mask-image: var(--icon-url)`) mit `background-color: var(--cms-icon-color)` (Standard `#8fd0a8`) gezeichnet; die Farbe kommt aus dem CSS. Nachteil: mehrfarbige Icons werden einfarbig. Der FHEMWEB-Farbsuffix (`@farbe`) wird nicht verwendet.
-
-8. Icon-Liste: `get <CMS> icons` listet alle Stile unter `www/images/`; eine Filterung nach `iconPath` hat die Liste leer gemacht und ist daher nicht vorgesehen. Namen, die FHEMWEB nicht ausliefert (Fehler 404), entfernt der Icon-Picker nach dem Laden selbst wieder, damit keine leeren Kacheln bleiben.
-9. Container-Einheiten (`cqh`/`cqw`) im Shadow-DOM: Der Container (`container-type: size`) muss ein Element innerhalb des Shadow-DOMs sein (z. B. die Kachel), nicht der Host.
-10. Optionaler Titel: Jedes Widget hat im Dialog das Feld „Titel (optional)“ (`title`, höchstens 64 Zeichen, keine Steuerzeichen; im Schema als optionales Feld, in `FHEMCMS_ValidateConfig` für alle Widget-Typen geprüft). Die Checkbox „Titel anzeigen“ verwendet `titleVisibilityField` und `titleVisibilityStyles` aus `js/dialog-groups.js`, damit Text und Checkbox direkt nebeneinanderstehen. Ohne Titel verwendet das Widget einen sinnvollen Ersatz (Alias, Device-Name). Neue Widgets müssen `title` im Schema erlauben und in der Kachel (ausblendbar bei kleiner Größe) anzeigen.
-11. Alias anzeigen: Unter dem Feld „FHEM-Device“ steht, falls vorhanden und vom Namen verschieden, „Alias: …“ (Element `data-device-alias`, gefüllt beim Öffnen des Dialogs und nach der Auswahl aus der Geräteliste). Im Widget wird weiterhin der technische Name gespeichert. Auch der Suchdialog zeigt Name und Alias.
-12. Schriftgrößen: Inhalte in Kacheln sind klein und fließend skalierend (`clamp(min, <n>cqh/cqw, max)` mit kleinen Obergrenzen, z. B. Wert höchstens 1,5 rem, Icon höchstens 1,5 rem, Thermostat-Zahlen höchstens 1,9 rem). Die Thermostat-Kachel folgt der Darstellung des ThermostatDashboard (Titelzeile, Box Ist/Soll, Zeile mit Modus, Ventil, Batterie); Neue Thermostat-ähnliche Widgets übernehmen sie. Raster: Abstand (`--cms-gap`) und Zeilenhöhe (`--cms-row-h`) sind ab 40 rem in `cqw` der Seitenbreite angegeben (`.cms-shell` ist Container); neue Layout-Logik darf keine festen px/rem für Rasterzellen annehmen, sondern muss die Variablen verwenden. Widgets mit mehreren Bereichen passen ihr Layout der Kachelform an (Container-Query auf `aspect-ratio`) und skalieren die Schrift so, dass der Inhalt die Kachel in beiden Richtungen ausnutzt; den Platzbedarf in `em` vorher ausmessen. Der Inhalt von Widgets mit mehreren Bereichen (Thermostat) ist oben ausgerichtet; einfache Anzeigen mit einem einzigen Wert (Wert-Anzeige) stehen mittig in der Kachel, das Titel-Label bleibt in beiden Fällen oben links und kompakt gesetzt; bleibt Platz übrig, bleibt er unten frei. Titel aller Widgets: kleines Label (gedämpftes Grün) oben links, ohne Kopfzeile und Trennlinie; Zahnrad klein absolut oben rechts, nur im Bearbeitungsmodus (`view-only` blendet es aus). Rahmen: dünn, Radius ca. 1,4 rem (FTUI-Stil: klein, kompakt, einfach). Schriftgrößen werden ohne feste Ober- und Untergrenzen (höchstens ein kleiner Mindestwert wie `max(4px, …)`) aus `cqh`/`cqw` berechnet, damit das Skalieren nahtlos ist. Kacheln mit mehreren Bereichen skalieren den gesamten Inhalt über eine Basisschrift (`font-size` aus `cqh`/`cqw`, Inhalt in `em`) und verteilen Restplatz mit `justify-content: space-evenly`; Bereiche werden nicht auf die Kachelhöhe gestreckt (sonst entstehen Leerflächen), und Texte dürfen nicht abgeschnitten werden.
-13. Verschieben und Größe ändern: Jedes Widget lässt sich im Bearbeitungsmodus gleich verschieben (Griff oben, Pfeiltasten) und in der Größe ändern (Griff unten rechts). Das leistet allein die App-Shell über `syncOverlays()` und das Raster `grid`; ein Widget implementiert dafür nichts selbst, darf aber den oberen Streifen (1,6 rem) und die untere rechte Ecke nicht mit eigenen, höher liegenden Elementen belegen. Die Overlays werden nach jeder Änderung der Widget-Liste neu aufgebaut: nach dem ersten Speichern eines neuen Widgets (`saveWidget`), nach dem Löschen (`deleteWidget`) und in `renderWidgets`. Wer einen neuen Widget-Typ ergänzt, prüft im Test: hinzufügen, speichern, sofort verschieben und in der Größe ändern, ohne die Seite neu zu laden.
-14. Kachel-Symbole und Tooltips: Oben rechts stehen nebeneinander ⇄ (Widget auf andere Seite verschieben), ⠿ (Widget auf dieser Seite verschieben) und ⚙ (Bearbeiten). ⇄ und ⠿ liefert die App-Shell. Das ⚙ liegt in der Komponente: Button mit `data-open-config`, `title="Widget konfigurieren"` und einem typspezifischen `aria-label` (z. B. „Tabelle konfigurieren“), oben rechts (`top: 0.2rem; right: 0.3rem`), damit die Shell-Symbole links daneben Platz haben.
-
-Neue Widgets übernehmen diesen Ablauf; Abweichungen werden vorher in `STORIES.md` abgestimmt.
-
-## Live-Zustände und Verbindungsverhalten (S09)
-
-### Inhaltsgröße kompakter Widgets (Refs #108)
-
-Wert, Schalter, Taster und Statussymbol verwenden `widget-content-fit.js`.
-Ein ungeschrumpftes `data-fit-content`-Element wird mit Referenzschrift gemessen
-und proportional in den verfügbaren `.main`-Bereich eingepasst. Drei Prozent
-Innenabstand sowie die tatsächlichen Titel-/Fehlerhöhen bleiben frei; die
-knappere Achse bestimmt die Schrift- und Icongröße, ohne feste Maximalgröße.
-Schieberegler haben ebenfalls drei Prozent horizontalen Innenabstand.
-ResizeObserver, gezielt gefilterter MutationObserver und Schriftladeereignisse
-planen höchstens einen Messdurchlauf pro Animationsframe. Beim Entfernen werden
-Observer und Listener abgemeldet, ausstehende Frames abgebrochen; Wiederanfügen
-registriert sie erneut. Es werden weder Konfigurationen noch Geräte verändert.
-
-Regression: `node --test t/35_schema5_scaling.test.js` führt zusätzlich
-`t/37_widget_content.html` in isoliertem Chrome aus. Erwartet: mindestens
-90 Prozent Ausnutzung in einer der verfügbaren Achsen, kein Überlauf oder
-Titel-/Fehlerüberlappung bei 320×180, 180×320, 500×90, 96×96, 120×40 und
-640×360 Pixeln; Varianten mit/ohne Titel und Icon, lange Live-Werte/-Labels,
-Fehlermeldungen, Wiederanfügen und vollständiges Observer-Cleanup. Der Slider
-nutzt mehr als 92 Prozent der Kachelbreite. Der bestehende reale Browser-Zoomtest
-prüft weiterhin 80, 100, 125 und 200 Prozent ohne gespeicherte Layoutänderung.
-
-### Gemeinsame Präsentation von Aktionswidgets (Refs #110)
-
-Taster und Schalter speichern optional `showLabel` (echter JSON-Boolean,
-Standard `false`) und `label` (1–32 Zeichen ohne Steuerzeichen, auch für
-Schalter). Bestehende Daten bleiben gültig; ohne explizites `showLabel: true`
-wird absichtlich nur das Symbol angezeigt, gespeicherte Labels bleiben erhalten.
-Der Widgettitel und seine globale Ausrichtung sind davon unabhängig.
-
-`action-presentation.js` liefert feste lokale SVG-Standardsymbole als Daten-URL
-(Toggle, An, Aus, unbekannt, Taster), die gemeinsame Darstellungsauswahl und ihre
-strikte Erfassung. Keine Abfrage der Iconliste für Standardsymbole. Eigene
-`icon`-/`iconOff`-Namen verwenden weiterhin den FHEMWEB-Iconservice. Beim Schalter
-erbt Aus ein eigenes An-Icon, sonst gilt das zustandsabhängige Standardsymbol.
-Zurücksetzen im gemeinsamen Icon-Picker liefert weiterhin `''`; dessen
-optionales `clearLabel` erklärt für diese Aufrufer die Standard-/Vererbungsregel.
-Andere Icon-Picker-Aufrufer behalten ihre bisherige Beschriftung und Bedeutung.
-
-Der Schalter ist ein natives Button-Element mit `role="switch"` und
-`aria-checked`; Symbol und optionale Beschriftung liegen innerhalb derselben
-Schaltfläche. Bekannte Zustände unterscheiden sich per Symbol und Hintergrund,
-unbekannt zusätzlich durch gestrichelten Rand, Tooltip und zugänglichen Namen.
-Taster haben auch ohne sichtbares Label einen zugänglichen Namen und Tooltip.
-Befehle, Erfolg-/Fehlerrückmeldung und Bearbeitungssperren bleiben unverändert.
-
-Für kommende Widgets mit vergleichbarer diskreter Schalt-/Tastfunktion gilt
-derselbe Vertrag: thematisch passendes Standardsymbol, eigener Icon-Override,
-optionale Beschriftung über `showLabel`, davon unabhängiger Titel, bedienbarer
-und zugänglicher Zustand, gemeinsamer Helper statt eigener Symbol-/Dialoglogik.
-Thermostat- und Slider-Steuerungen sind nicht Teil dieser Umstellung.
-
-Prüfung: `node --test t/39_action_presentation.test.js` validiert die Defaults,
-ungültige Beschriftungen/Booleans und echte isolierte Perl-Entwurf-/Publish-
-Transaktionen mit unveränderter Geometrie. `t/39_action_presentation.html` läuft
-über `t/35_schema5_scaling.test.js`: reale Widgetdialoge und Icon-Picker,
-Abbruch, Speichern, Reset, Zustandswechsel, Beschriftungen, Originalbefehle und
-sichtbare Fehler. `t/37_widget_content.html` misst beide Darstellungsvarianten
-weiterhin bei sechs Größen ohne Überlauf oder Titel-/Fehlerüberlappung.
-
-- **Abrufe:** Ein Refresh ist genau ein `jsonlist2`-Aufruf je Seite (Hauptdevices plus Kanäle über `device=<name>`), unabhängig von der Widget-Zahl. Das Polling läuft alle 30 s, nur bei sichtbarem Tab. Beim Sichtbarwerden und bei `online` wird sofort neu gelesen.
-- **Live-Hinweise:** Eine WebSocket-Verbindung (`inform`) je geöffneter Seite, gefiltert auf die Namen der aktuellen Seite. Ereignisse lösen ein entprelltes (300 ms) Neulesen aus, die Werte kommen nie aus dem Ereignis-HTML. Der WebSocket wird bei Seitenwechsel neu aufgebaut und bei `pagehide` beendet; Reconnect mit Backoff (1 s bis 30 s).
-- **Reconnect:** Nach dem Wiederverbinden wird sofort der aktuelle Zustand neu gelesen. Aus dem Back-Forward-Cache zurückkehrende Seiten starten Polling und Refresh neu (`pageshow`).
-- **Fehler und veraltete Zustände:** Schlägt ein Abruf fehl, bleiben die letzten Werte sichtbar, die Kachel wird gedämpft und gestrichelt dargestellt, trägt „Veraltet seit hh:mm:ss“ und der Sollwert-Slider ist gesperrt. Die Statuszeile nennt die Ursache. Beim nächsten erfolgreichen Abruf verschwindet die Markierung.
-- **Autorisierung:** Das CMS besitzt keine eigene Rechteprüfung für Readings. FHEMWEB (`allowed`, Device-Rechte) entscheidet; ohne Berechtigung schlagen die Abrufe fehl und werden als Fehler angezeigt.
-- **Nicht gemessen:** Serverlast und Latenz auf der Referenzumgebung (Messung gehört zu S10).
-
-## Daten eines Devices löschen (purge)
-
-`delete <CMS>` entfernt nur die FHEM-Definition; Datenordner und Startseite bleiben bewusst erhalten, damit ein versehentliches Löschen keine Konfiguration vernichtet. Zum endgültigen Entfernen:
-
-```
-set <CMS> purge <CMS>
-delete <CMS>
-```
-
-`Datei → Daten löschen …` zeigt vor der Aktion die beiden betroffenen Device-Ordner und bietet `Daten endgültig löschen`, `Behalten` und `Abbrechen`. Vor dem Löschen wartet das Frontend ausstehende Layout- und Entwurfsschreibvorgänge ab. `purge` löscht `<modpath>/fhem-cms-data/<Device>/` (inklusive Backups) und `<modpath>/www/fhem-cms/<Device>/`. Es verweigert die Aktion bei Symlinks, bei Dateien im Startseitenordner, die nicht vom Modul stammen, und bei einer Startseite ohne Modul-Marker. Die gemeinsamen Assets unter `www/fhem-cms/` bleiben unangetastet. Danach sind `get`, `set` und der Startlink gesperrt (Status `purged`), bis das Device gelöscht oder FHEM neu gestartet wird; ein Neustart oder erneutes `define` legt leere Standarddaten wieder an.
-
-## Backups wiederherstellen (Frontend)
-
-Die Schaltfläche „Backups“ in der Werkzeugleiste öffnet einen Dialog mit allen Sicherungen (neueste zuerst, Anzeige als Datum und Uhrzeit). Ein Klick fragt nach und führt dann `set <CMS> restore <Name>` aus. Vor der Wiederherstellung sichert das Modul den aktuellen Stand als eigenes Backup, sodass der Schritt umkehrbar ist. Restore ändert nur den Live-Stand; ein vorhandener Entwurf bleibt unverändert und wird nicht automatisch aus dem wiederhergestellten Stand neu erzeugt. Der Client zeigt danach einen entsprechenden Statushinweis und behält den Entwurf zur weiteren Bearbeitung. Ohne offenen Entwurf wird die wiederhergestellte Konfiguration neu geladen und die aktuelle Seite angezeigt (oder die erste, falls sie im Backup nicht existiert). Der Client akzeptiert nur Namen im Format `config.json.<JJJJMMTT-HHMMSS>[-n].bak`.
-
-## Ansichts- und Bearbeitungsmodus (`?mode=edit`)
-
-Die Device-Zeile in FHEMWEB zeigt „CMS starten“ (`index.html?mode=edit`) und „Zeige Homepage“ (`index.html` ohne Parameter), beide mit `target="_blank" rel="noopener"`. Ohne Parameter gilt der Ansichtsmodus; nur `mode=edit` aktiviert die Bearbeitung, damit die öffentliche Adresse keinen Modus-Parameter nennt. `js/fhem-cms.js` liest den Parameter beim Start, setzt im Ansichtsmodus die Klasse `cms-view` am `html`-Element und das Attribut `view-only` an den Kacheln. Das CSS blendet Kopf, Werkzeugleiste und Device-Karte aus (Fehlermeldungen bleiben sichtbar), die Kacheln blenden ihr Zahnrad aus. Es ist eine reine Darstellung ohne Sicherheitswirkung: Schreibzugriffe laufen weiter über FHEMWEB und `allowed`.
-
-Vorschau: Der Button „Vorschau“ öffnet `index.html?mode=preview` in einem neuen Fenster. Der Modus verhält sich wie der Ansichtsmodus, liest aber den Entwurf (`get draft`) statt des Live-Stands und blendet den Entwurfshinweis aus.
-
-Entwurfsänderungen werden im Frontend der Reihe nach gespeichert. Vor `publish` und `discard` müssen sowohl ausstehende Layoutänderungen als auch alle laufenden Entwurfsspeicherungen abgeschlossen sein; ein fehlgeschlagener Speichervorgang verhindert die Aktion und wird angezeigt. So kann eine schnelle Veröffentlichung nicht vor dem Speichern der Theme-Änderung den vorherigen Stand übernehmen.
-
-## WYSIWYG-Editor und Medien
-
-**Farben (S21):** Der Editor setzt Farben per `foreColor`/`hiliteColor` (mit `styleWithCSS`). Der Cleaner wandelt sie in `<span style="color:#rrggbb;background-color:#rrggbb">` um (auch `font`, `mark` und Stile an anderen Tags). Das Modul akzeptiert `style` nur an `span` und nur genau in dieser Form; Namen, Kurzformen, weitere Eigenschaften und `url()` werden abgewiesen.
-
-**Navigationseinträge (S20):** `navigation.items` ist optional: `[{"page","label","width","height"}]` (`label` 1–64 Zeichen, `width` 40–600, `height` 24–200, je Seite höchstens ein Eintrag, `page` muss existieren). `sizeNav()` setzt für Einträge ohne eigene Maße die Größe des größten Eintrags.
-
-Platzhalter im Textbaustein (S45): Der Text enthält `{{Device:reading|filter}}` als normalen Text; `FHEMCMS_ValidateHtml` lässt ihn zu, weil die Zeichen im Textbereich erlaubt sind. Zusätzlich lehnt der Server mehr als 20 verschiedene Devices je Text ab. Die Shell leitet die Devices zur Laufzeit aus dem Text ab (`devicesOf` in `fhem-cms.js`, `extractDevices` aus `js/freehtml.js`), abonniert sie wie beim freien HTML und gibt `cms-text` per `data` eine Map Device → [Hauptdevice, Kanäle]. `cms-text` ersetzt die Platzhalter nach der Bereinigung in den Textknoten (`substituteIn`, nur Text, nie HTML). Im Editor sind Platzhalter unteilbare Bausteine (`.cms-ph`, `contenteditable=false`); `chipify` wandelt beim Öffnen, `serializeArea` beim Speichern um. `document.execCommand` überspringt `contenteditable=false`-Bausteine; deshalb zieht `formatChips` in `richtext.js` Fett, Kursiv, Unterstrichen, Durchgestrichen, Textfarbe, Hervorhebung und `removeFormat` auf Platzhalter in der Auswahl nach (Flags `data-b/i/u/s/color/bg`), und `serializeArea` schreibt sie als `<b>`, `<i>`, `<u>`, `<s>`, `<span style>` um den `{{…}}`-Text. `insertNode` legt einen Platzhalter nie direkt in die Editor-Fläche, sondern in einen Absatz (sonst Zeilenumbruch). Der gemeinsame Suchdialog liegt in `js/placeholder-picker.js` und wird auch vom freien HTML benutzt; jedes neue Widget mit Texteingaben nutzt ihn ebenfalls, statt eigene Device-Suchen zu bauen.
-
-Der Textbaustein nutzt einen eigenen, schlanken Editor auf `contenteditable` (`js/richtext.js`, keine Fremdbibliothek). Funktionen: fett, kursiv, unterstrichen, durchgestrichen, Überschriften 1–3, Absatz, Zitat, Listen, Ausrichtung, Links, Tabellen (Zeilen/Spalten einfügen und löschen), Bilder, Rückgängig/Wiederholen. Alte Markdown-Bausteine werden beim Öffnen des Editors nach HTML überführt und beim Speichern als `html` abgelegt.
-
-**Sicherheitsmodell (zwei unabhängige Prüfungen mit gleicher Allowlist):**
-
-- Frontend: `cleanHtml`/`renderHtml` parsen mit `DOMParser` (inert) und bauen ein neues DOM nur aus erlaubten Elementen. Die Funktion wird für Einfügen, Speichern und Anzeige benutzt; es gibt kein `innerHTML` auf Live-Daten.
-- Modul: `FHEMCMS_ValidateHtml` lehnt alles Unerlaubte ab, statt es umzuschreiben. Erlaubt sind `p`, `h1`–`h3`, `blockquote`, `ul`, `ol`, `li`, `table`, `thead`, `tbody`, `tr`, `th`, `td`, `strong`, `em`, `u`, `s`, `code`, `br`, `hr`, `a` (nur `href`: `http(s)://`, `mailto:` oder `#/<seite>`) und `img` (nur `media/<32 Hex>.png|jpg|gif`). Klassen nur aus `cms-align-*`, `cms-img-*` und `cms-w-1` bis `cms-w-100` (1-%-Schritte). Keine Event-, Style- oder sonstigen Attribute. Grenzen: 50000 Zeichen, 3000 Elemente, Tiefe 30.
-- Links werden mit `target="_blank"` und `rel="noopener noreferrer"` gerendert.
-
-**Bildgröße:** Ein Ziehpunkt (`.rt-handle`, außerhalb der editierbaren Fläche und deshalb nie Teil des gespeicherten HTML) sitzt an der unteren rechten Ecke des gewählten Bildes. Zeigerbewegung oder Pfeiltasten setzen die Klasse `cms-w-<1..100>` (Anteil an der Textbreite, Höhe folgt über `height:auto`); die feinste Auflösung beträgt einen Prozentpunkt. Ältere Klassen `cms-w-25|50|75|100` bleiben gültig.
-
-**Bilder:** Upload per `set <CMS> media <base64>` (nur PNG, JPEG, GIF, höchstens 3 MiB, Prüfung der Magic-Bytes, kein SVG/WebP). Ablage unter `www/fhem-cms/<Device>/media/<md5>.<ext>` (Deduplizierung per MD5, atomares Schreiben, höchstens 200 Dateien). Der Rückgabewert ist der relative Pfad. `get <CMS> media` listet die Dateien. FHEMWEB liefert nur `png`, `jpg` und `gif` mit Bild-MIME-Typ aus, deshalb sind andere Formate ausgeschlossen. Bilder werden noch nicht automatisch gelöscht (Folge-Story); `purge` entfernt den Medienordner.
-
-## Semantische Smart-Home-Statusfarben (Refs #167)
-
-Die Farbzustands-Inventur umfasst folgende vorhandene Anzeigen:
-
-- `cms-switch` kennt nur generisches An/Aus und keine Geräte-Rolle; ein grüner
-  Aktivzustand wäre daher irreführend. An/Aus/Unbekannt werden farbunabhängig
-  symbolisiert; der unbekannte Zustand erhält keinen `aria-checked=false`-Wert.
-- `cms-icon` ordnet explizite Benutzerwerte Icons und frei gewählten Farben zu.
-  Diese Farben bleiben unverändert; nicht zugeordnete Rohwerte erscheinen
-  ausdrücklich als unbekannt und ohne Statusfarbe. Ein neuer Farbeintrag schlägt
-  den aktuellen Theme-Akzent vor. Im Zuordnungsdialog stehen zusätzlich
-  ausdrücklich auswählbare semantische Farbpaletten für Licht, Heizen, Kühlen,
-  sicher/geschlossen und offen/Alarm bereit. Die Palette ist ein manueller
-  Vorschlag je Statuswert, keine Geräteklassifikation; das gespeicherte Schema
-  bleibt beim vorhandenen Hex-Farbwert. Die Presets berücksichtigen beim Wählen
-  das aktive helle bzw. dunkle Theme.
-- `cms-thermostat` zeigte jeden Batteriewert grün, auch ohne Klassifikation.
-  Der Wert bleibt Text und verwendet nun die normale Textfarbe. Die
-  Ventil-Leiste bleibt eine Prozent-Grafik; Betriebsarten werden als Text
-  angezeigt und nicht automatisch als Heizen/Kühlen klassifiziert.
-- `cms-calllist` kennzeichnet Anrufzustände mit Symbolen und zugänglichen
-  Beschriftungen, nicht mit Farben.
-
-Die Regression liegt in `t/64_status_colors.html`; der gemeinsame
-Browserläufer `node --test t/35_schema5_scaling.test.js` prüft den realen
-Widget-Renderer in mehreren Themes.
-
-## Kacheln verschieben (Bearbeitungsmodus)
-
-Im Bearbeitungsmodus (`layoutMode = !VIEW_MODE`, kein Umschalter mehr) liegt über jeder Kachel eine durchklickbare Ebene `.cms-drag-layer` mit dem Zuggriff `.cms-drag-handle` (Kachelkopf, rechts 3 rem für das ⚙ frei; bei der Navigation am unteren Rand) und dem Größengriff. Die Werkzeugleiste (`.cms-toolbar`, `role=toolbar`) ist eine schwebende (`position: fixed`, nicht im Raster enthaltene) Menüleiste aus vier `details`-Dropdowns (`makeMenu`: Datei, Bearbeiten, Einfügen, Ansicht; `closeMenus()` hält immer nur eines offen und schließt bei Klick außerhalb). Gitternetz (S23): `syncGuides()` legt als erstes Kind des Rasters `.cms-guides` (Subgrid, `pointer-events: none`) mit einer leeren Zelle je Rasterfeld an; Zustand in `localStorage` (`fhem-cms-show-grid`). Meldungen: `setStatus`/`updateIndicator` schreiben Status und Entwurfshinweis in die Box `.cms-status-box` (im `body`, Klick auf die `.cms-status`-Zeile schaltet sie um); die Zeile erscheint im Bearbeitungsmodus per CSS als rotes „!“ oben rechts. Die Werkzeugleiste sitzt oben links in Blau. Der Griff wird für jede Kachel angelegt. Die Kachel lässt sich per Maus oder Touch ziehen oder mit dem fokussierten Griff per Pfeiltasten um eine Zelle verschieben. Die Zelle unter dem Zeiger wird aus der tatsächlichen Spurbreite und den berechneten Zeilenhöhen des CSS-Rasters ermittelt (`js/layout.js`). Überlappende Kacheln rutschen nach unten (`moveWidget`), das Ergebnis wird beim Loslassen (bei Pfeiltasten nach 700 ms Ruhe oder beim Verlassen des Griffs) über die normale Konfigurationsspeicherung geschrieben. Schlägt das Speichern fehl, springt das Layout auf den gespeicherten Stand zurück. Die Größe ändert ein Griff unten rechts (`attachResize`, `resizeWidget` in `js/layout.js`; ziehen per Zeiger oder Umschalt+Pfeiltasten am Kachel-Griff). `w` wird auf die freien Spalten rechts von `col` begrenzt, `h` auf höchstens 1000; überlappende Kacheln rutschen wie beim Verschieben nach unten. Die Konfigurationsdialoge enthalten keine Rasterfelder mehr: `collectWidget` übernimmt `grid` unverändert, neue Kacheln erhalten Spalte 1, die erste freie Zeile und eine Standardgröße (`addWidget`). Auf schmalen Bildschirmen (einspaltig) sind die Griffe ausgeblendet.
+## 5. Dokumentations- & Release-Prozess
+
+1.  **Wiki-Abgleich:** Bei Änderungen an Bedienabläufen oder Befehlen `docs/fhem-cms-fhem-wiki.mediawiki` und das GitHub-Wiki im selben Zug prüfen (Entwicklungsstände klar als `dev` kennzeichnen).
+2.  **Kanban-Regeln:**
+    *   `In Progress`: Aktive Implementierung.
+    *   `In Review` + Label `needs-test`: Lokal fertig und getestet, wartet auf Geräte-/FHEM-Abnahme durch Stefan.
+    *   `Ready to publish`: Abgenommen, bereit für `main`-Release.
+    *   `Done`: Auf `main` veröffentlicht und Issue geschlossen.
+3.  **SemVer-Releases (`main`):**
+    *   `MAJOR`: Rückwärtsinkompatible Schema-/Datenänderungen.
+    *   `MINOR`: Neue rückwärtskompatible Funktionen / Widgets.
+    *   `PATCH`: Fehlerbehebungen und Doku-Updates.
+    *   Release-Eintrag unter `release-notes/YYYY-MM-DD-<kennung>.json` anlegen (mit `S<Nr> - <Titel>`-Zeilen für abgeschlossene Stories), Version in `01_FHEMCMS.pm` und `README.md` aktualisieren.

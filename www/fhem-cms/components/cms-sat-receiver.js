@@ -131,12 +131,13 @@ export class FHEMCMSSatReceiver extends LitElement {
 
   constructor() {
     super();
+    this.attachShadow({mode:'open'});
     this.config = {};
     this.data = null;
     this.services = null;
     this.viewOnly = false;
     this.stale = null;
-    
+    this.controlsOpen = false;
     this.playing = false;
     this.loading = false;
     this.message = '';
@@ -145,10 +146,7 @@ export class FHEMCMSSatReceiver extends LitElement {
     this.draft = {};
     this.isNew = false;
     this.player = null;
-    this.channelOverride = null;
-    this.activeChannel = '';
     this.playRevision = 0;
-    this.restartTimer = null;
     this.pickerAbort = new AbortController();
     this.discoveryAbort = null;
     this.discoveryDevices = [];
@@ -336,26 +334,10 @@ export class FHEMCMSSatReceiver extends LitElement {
       this.stopStream();
       return;
     }
-    if (!this.playing && !this.loading) return;
-    if (!this.canOperate) {
+    if ((this.playing || this.loading) && (!this.canOperate || (this.activeReference && this.activeReference !== this.reference))) {
+      const restart = this.canOperate && Boolean(this.reference);
       this.stopStream();
-      return;
-    }
-    if (changed.has('channelOverride')) {
-      const target = this.channelOverride || '';
-      if (this.activeChannel !== target) {
-        this.stopStream();
-        if (this.reference || target) {
-          this.restartTimer = setTimeout(() => void this.startStream(), 80);
-        }
-      }
-      return;
-    }
-    if (!this.channelOverride && changed.has('data') && this.activeReference && this.activeReference !== this.reference) {
-      this.stopStream();
-      if (this.reference) {
-        this.restartTimer = setTimeout(() => void this.startStream(), 80);
-      }
+      if (restart) void this.startStream();
     }
   }
 
@@ -395,7 +377,7 @@ export class FHEMCMSSatReceiver extends LitElement {
       return;
     }
     const revision = ++this.playRevision;
-    const reference = this.reference || '';
+    const reference = this.reference;
     this.activeReference = reference;
     this.message = '';
     this.loading = true;
@@ -495,7 +477,6 @@ export class FHEMCMSSatReceiver extends LitElement {
     const player = this.player;
     this.player = null;
     this.activeReference = '';
-    this.activeChannel = '';
     this.playing = false;
     this.loading = false;
     if (player) {
@@ -1304,4 +1285,4 @@ export class FHEMCMSSatReceiver extends LitElement {
   }
 }
 
-if (!customElements.get('cms-sat-receiver')) customElements.define('cms-sat-receiver', FHEMCMSSatReceiver);
+customElements.define('cms-sat-receiver', FHEMCMSSatReceiver);
