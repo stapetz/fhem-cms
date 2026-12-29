@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-29",
+  "version": "1.57.4-dev",
+  "title": "SAT-Widget ENIGMA2 Senderliste und eigener Sender",
+  "changes": [
+    "ENIGMA2-Senderlisten und Sender-EPG werden aus OpenWebif korrekt gelesen, auch bei Receivern mit Hostnamen.",
+    "Das Widget behaelt seinen eigenen Sender und folgt nicht mehr dem Umschalten am Fernseher."
+  ]
+}

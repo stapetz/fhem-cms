@@ -192,7 +192,7 @@ $FW_chash = {};
         (undef, $body) = FHEMCMS_SatStreamEndpoint('/fhemcms-sat-stream/CMS/sat1?epg=now');
         is(JSON::PP->new->utf8->decode($body)->{status}, 'error', 'reports invalid control characters explicitly');
         {
-            local $defs{Receiver} = {TYPE => 'ENIGMA2', URL => 'http://192.168.1.40/',
+            local $defs{Receiver} = {TYPE => 'ENIGMA2', URL => 'http://receiver.local/',
                 READINGS => {servicereference => {VAL => '1:0:1:9:9:9:9:9:9:9:'}}};
             local %FHEMCMS_SAT_ENIGMA_CHANNEL_CACHE = ();
             local %FHEMCMS_SAT_ENIGMA_EPG_CACHE = ();
@@ -206,11 +206,14 @@ $FW_chash = {};
             like($requests[0]{url}, qr{/api/getallservices\z}, 'requests OpenWebif TV services');
             like($requests[1]{url}, qr{/api/getallservices\?type=radio\z}, 'requests OpenWebif radio services');
             $requests[0]{callback}->({code => 200}, '', JSON::PP->new->utf8->encode({services => [
-                {servicename => 'TV Bouquet', subservices => [{id => $serviceReference, name => 'Sender TV'}]},
+                {servicename => 'TV Bouquet', subservices => [
+                    {servicereference => '1:64:1:0:0:0:0:0:0:0:', servicename => 'Marker'},
+                    {servicereference => $serviceReference, servicename => 'Sender TV'},
+                ]},
             ]}));
             $requests[1]{callback}->({code => 200}, '', JSON::PP->new->utf8->encode({services => [
                 {servicename => 'Radio Bouquet', subservices => [
-                    {id => '1:0:1:3:3:4:5:6:7:8:', name => 'Sender Radio'},
+                    {servicereference => '1:0:1:3:3:4:5:6:7:8:', servicename => 'Sender Radio'},
                 ]},
             ]}));
             (undef, $body) = FHEMCMS_SatEnigmaChannelsEndpoint(
@@ -233,9 +236,9 @@ $FW_chash = {};
                 'requests OpenWebif EPG for the selected service reference');
             my $epgNow = time();
             $requests[0]{callback}->({code => 200}, '', JSON::PP->new->utf8->encode({events => [
-                {begin_timestamp => $epgNow - 60, duration_seconds => 3600,
+                {begin_timestamp => $epgNow - 60, duration_sec => 3600,
                     title => 'Senderbezogen', shortdesc => 'Kurz', longdesc => 'Ausführlich'},
-                {begin_timestamp => $epgNow + 3540, duration_seconds => 1800,
+                {begin_timestamp => $epgNow + 3540, duration_sec => 1800,
                     title => 'Danach', shortdesc => 'Nächste'},
             ]}));
             (undef, $body) = FHEMCMS_SatStreamEndpoint(

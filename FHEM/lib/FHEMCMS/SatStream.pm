@@ -823,9 +823,12 @@ sub FHEMCMS_SatEnigmaParseChannels {
         for my $subservice (@{$service->{subservices}}) {
             last if (@channels >= 5000);
             next if (ref($subservice) ne 'HASH');
-            my $id = $subservice->{id};
+            my $id = $subservice->{servicereference} // $subservice->{id};
             next if (!defined($id) || ref($id) || $id !~ /\A(?:[0-9A-Fa-f]{1,8}:){10}\z/);
-            my $name = FHEMCMS_SatEnigmaText($subservice->{name});
+            # Flag 64 kennzeichnet Marker/Zwischenueberschriften im Bouquet.
+            my $flags = (split(/:/, $id))[1];
+            next if ($flags =~ /\A[0-9]+\z/ && ($flags & 64));
+            my $name = FHEMCMS_SatEnigmaText($subservice->{servicename} // $subservice->{name});
             next if (!$name || $seen{$id}++);
             push(@channels, {id => $id, name => $name, bouquet => $bouquet, kind => $kind});
         }
@@ -862,9 +865,7 @@ sub FHEMCMS_SatEnigmaOpenWebifBase {
     return undef if (ref($device) ne 'HASH');
     my $url = $device->{URL};
     return undef if (!defined($url) || ref($url) || length($url) > 1024
-        || $url !~ m{\Ahttps?://(?:[^/@\x00-\x20\x7f]+@)?([A-Za-z0-9][A-Za-z0-9.-]{0,252})(?::[0-9]{1,5})?/\z}i);
-    my $host = $1;
-    return undef if (!FHEMCMS_NetworkProbePrivateIp($host));
+        || $url !~ m{\Ahttps?://(?:[^/@\x00-\x20\x7f]+@)?[A-Za-z0-9][A-Za-z0-9.-]{0,252}(?::[0-9]{1,5})?/\z}i);
     return $url;
 }
 
@@ -945,7 +946,7 @@ sub FHEMCMS_SatEnigmaEvent {
     my ($raw) = @_;
     return undef if (ref($raw) ne 'HASH');
     my $start = $raw->{begin_timestamp};
-    my $duration = $raw->{duration_seconds};
+    my $duration = $raw->{duration_sec} // $raw->{duration_seconds};
     return undef if (!defined($start) || ref($start) || $start !~ /\A[0-9]{1,10}\z/
         || !defined($duration) || ref($duration) || $duration !~ /\A[1-9][0-9]{0,5}\z/
         || $duration > 359999);
@@ -1129,7 +1130,8 @@ sub FHEMCMS_SatStreamEndpoint {
                 my $reference = FHEMCMS_SatEnigmaReference($device, $channel);
                 my $result = FHEMCMS_SatEnigmaEpgResult($widget->{device}, $reference);
                 return ('application/json; charset=utf-8', JSON::PP->new->ascii->encode($result))
-                    if ($result->{status} eq 'pending' || $result->{status} eq 'done');
+                    if ($result->{status} eq 'pending' || $result->{status} eq 'done'
+                        || $reference ne (FHEMCMS_SatEnigmaReference($device) // ''));
             }
             my %events;
             for my $pair ([current => ''], [next => '_next']) {
