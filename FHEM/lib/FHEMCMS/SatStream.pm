@@ -960,12 +960,25 @@ sub FHEMCMS_SatEnigmaRequestRadio {
         my @bouquets = grep { ($_->{servicereference} // '') =~ /\A1:7:[\x20-\x7e]{1,256}\z/ }
             @{FHEMCMS_SatEnigmaXmlServices($xml // '')};
         splice(@bouquets, 32) if (@bouquets > 32);
-        return $finish->([]) if (!@bouquets);
+        return $finish->([]) if (!defined($xml));
+        # Ohne befuelltes Radio-Bouquet alle Radiodienste des Receivers anbieten.
+        my $all = sub {
+            FHEMCMS_SatEnigmaGet($query->('1:7:2:0:0:0:0:0:0:0:(type == 2) || (type == 10) ORDER BY name'), sub {
+                # Dienste ohne Namen erscheinen als "10847V SID 0x7599".
+                my @services = grep { ($_->{servicename} // '') !~ /\A\d+[HVLR] SID 0x/i }
+                    @{FHEMCMS_SatEnigmaXmlServices($_[0] // '')};
+                $finish->([{servicename => 'Alle Radiosender', subservices => \@services}]);
+            });
+        };
+        return $all->() if (!@bouquets);
         my $open = @bouquets;
         for my $bouquet (@bouquets) {
             FHEMCMS_SatEnigmaGet($query->($bouquet->{servicereference}), sub {
                 $bouquet->{subservices} = FHEMCMS_SatEnigmaXmlServices($_[0] // '');
-                $finish->(\@bouquets) if (!--$open);
+                return if (--$open);
+                return $finish->(\@bouquets)
+                    if (@{FHEMCMS_SatEnigmaParseChannels({services => \@bouquets}, 'radio')});
+                $all->();
             });
         }
     });

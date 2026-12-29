@@ -234,6 +234,24 @@ $FW_chash = {};
                 'caches bouquets for five minutes');
 
             @requests = ();
+            %FHEMCMS_SAT_ENIGMA_CHANNEL_CACHE = ();
+            FHEMCMS_SatEnigmaChannelsEndpoint('/fhemcms-sat-enigma-channels/CMS/sat1');
+            $requests[0]{callback}->({code => 200}, '', '<e2servicelistrecursive></e2servicelistrecursive>');
+            $requests[1]{callback}->({code => 200}, '', '<e2servicelist>'
+                . $service->('1:7:2:0:0:0:0:0:0:0:FROM BOUQUET &quot;radio.tv&quot;', 'Leer')
+                . '</e2servicelist>');
+            $requests[2]{callback}->({code => 200}, '', '<e2servicelist></e2servicelist>');
+            like($requests[3]{url}, qr{/web/getservices\?sRef=.*type%20%3D%3D%202},
+                'requests all radio services when the radio bouquets are empty');
+            $requests[3]{callback}->({code => 200}, '', '<e2servicelist>'
+                . $service->('1:0:2:4:3:4:5:6:7:8:', '10847V SID 0x7599')
+                . $service->('1:0:2:5:3:4:5:6:7:8:', 'Freies Radio') . '</e2servicelist>');
+            (undef, $body) = FHEMCMS_SatEnigmaChannelsEndpoint('/fhemcms-sat-enigma-channels/CMS/sat1');
+            is_deeply([map { "$_->{bouquet}:$_->{name}" }
+                grep { $_->{kind} eq 'radio' } @{JSON::PP->new->utf8->decode($body)->{channels}}],
+                ['Alle Radiosender:Freies Radio'], 'offers named radio services without a bouquet');
+
+            @requests = ();
             my $referenceQuery = $serviceReference;
             $referenceQuery =~ s/:/%3A/g;
             (undef, $body) = FHEMCMS_SatStreamEndpoint(

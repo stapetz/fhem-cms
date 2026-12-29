@@ -1,0 +1,8 @@
+{
+  "date": "2026-12-29",
+  "version": "1.57.4-dev",
+  "title": "SAT ENIGMA2: Radiosender ohne Radio-Bouquet",
+  "changes": [
+    "Sind die Radio-Bouquets leer, zeigt das Widget alle Radiosender an."
+  ]
+}
