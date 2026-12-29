@@ -52,6 +52,7 @@ export function createWidgetServices({ client, listDevices, listAllDevices, list
     listIcons,
     iconUrl: (name) => client.iconUrl(name),
     satStreamUrl: (widgetId, channel) => client.satStreamUrl(widgetId, channel),
+    satEnigmaChannels: (widgetId, signal) => client.satEnigmaChannels(widgetId, signal),
     satDiscoveryAction: (op, host, signal) => client.satDiscoveryAction(op, host, signal),
     satScanAction: (op, widgetId, positions, signal, job, selection) =>
       client.satScanAction(op, widgetId, positions, signal, job, selection),

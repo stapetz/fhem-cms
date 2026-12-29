@@ -3,7 +3,8 @@ use warnings;
 use Test::More;
 use JSON::PP ();
 require './FHEM/01_FHEMCMS.pm';
-our (%defs, %attr, %FW_webArgs, @FW_httpheader, $FW_chash, %FHEMCMS_SAT_STREAMS);
+our (%defs, %attr, %FW_webArgs, @FW_httpheader, $FW_chash, %FHEMCMS_SAT_STREAMS,
+    %FHEMCMS_SAT_ENIGMA_CHANNEL_CACHE, %FHEMCMS_SAT_ENIGMA_EPG_CACHE);
 
 sub eit_section {
     my ($service, $body, $number) = @_;
@@ -29,6 +30,22 @@ sub event {
     return pack('nnC6n', 1, int($start / 86400) + 40587,
         bcd(int($start % 86400 / 3600)), bcd(int($start % 3600 / 60)), bcd($start % 60),
         1, 0, 0, 0x8000 | length($descriptor)) . $descriptor;
+}
+my $serviceReference = '1:0:1:2:3:4:5:6:7:8:';
+my $parsedChannels = FHEMCMS_SatEnigmaParseChannels({services => [
+    {servicename => 'Favoriten', subservices => [
+        {id => $serviceReference, name => 'Das Erste HD'},
+        {id => 'invalid', name => 'Untrusted'},
+        {id => '1:0:1:3:3:4:5:6:7:8:', name => '<n/a>'},
+    ]},
+]}, 'tv');
+is_deeply($parsedChannels, [{id => $serviceReference, name => 'Das Erste HD',
+    bouquet => 'Favoriten', kind => 'tv'}], 'parses only valid, named ENIGMA2 service references');
+{
+    local $defs{Receiver} = {TYPE => 'ENIGMA2', URL => 'http://192.168.1.40/',
+        READINGS => {servicereference => {VAL => '1:0:1:9:9:9:9:9:9:9:'}}};
+    my $source = FHEMCMS_SatStreamSource('Receiver', 'transcoded', $serviceReference);
+    is($source->{reference}, $serviceReference, 'streams the explicitly selected ENIGMA2 service');
 }
 my $now = time();
 my $eit = eit_section(42, pack('nnCC', 123, 1, 1, 0x4e) . event($now - 60, 'Jetzt', 'Beschreibung'));
@@ -174,6 +191,65 @@ $FW_chash = {};
         $readings{eventdescriptionextended} = "Bad\x01text";
         (undef, $body) = FHEMCMS_SatStreamEndpoint('/fhemcms-sat-stream/CMS/sat1?epg=now');
         is(JSON::PP->new->utf8->decode($body)->{status}, 'error', 'reports invalid control characters explicitly');
+        {
+            local $defs{Receiver} = {TYPE => 'ENIGMA2', URL => 'http://192.168.1.40/',
+                READINGS => {servicereference => {VAL => '1:0:1:9:9:9:9:9:9:9:'}}};
+            local %FHEMCMS_SAT_ENIGMA_CHANNEL_CACHE = ();
+            local %FHEMCMS_SAT_ENIGMA_EPG_CACHE = ();
+            my @requests;
+            local *main::HttpUtils_NonblockingGet = sub { push(@requests, $_[0]); };
+            (undef, $body) = FHEMCMS_SatEnigmaChannelsEndpoint(
+                '/fhemcms-sat-enigma-channels/CMS/sat1');
+            is(JSON::PP->new->utf8->decode($body)->{status}, 'pending',
+                'channel endpoint starts nonblocking bouquet fetch');
+            is(scalar(@requests), 2, 'requests both TV and radio bouquet APIs');
+            like($requests[0]{url}, qr{/api/getallservices\z}, 'requests OpenWebif TV services');
+            like($requests[1]{url}, qr{/api/getallservices\?type=radio\z}, 'requests OpenWebif radio services');
+            $requests[0]{callback}->({code => 200}, '', JSON::PP->new->utf8->encode({services => [
+                {servicename => 'TV Bouquet', subservices => [{id => $serviceReference, name => 'Sender TV'}]},
+            ]}));
+            $requests[1]{callback}->({code => 200}, '', JSON::PP->new->utf8->encode({services => [
+                {servicename => 'Radio Bouquet', subservices => [
+                    {id => '1:0:1:3:3:4:5:6:7:8:', name => 'Sender Radio'},
+                ]},
+            ]}));
+            (undef, $body) = FHEMCMS_SatEnigmaChannelsEndpoint(
+                '/fhemcms-sat-enigma-channels/CMS/sat1');
+            my $channelResult = JSON::PP->new->utf8->decode($body);
+            is($channelResult->{status}, 'done', 'returns fetched bouquet data');
+            is_deeply([map { $_->{kind} } @{$channelResult->{channels}}], ['tv', 'radio'],
+                'retains TV and radio service types');
+            ok($FHEMCMS_SAT_ENIGMA_CHANNEL_CACHE{Receiver}{expires} > time(),
+                'caches bouquets for five minutes');
+
+            @requests = ();
+            my $referenceQuery = $serviceReference;
+            $referenceQuery =~ s/:/%3A/g;
+            (undef, $body) = FHEMCMS_SatStreamEndpoint(
+                "/fhemcms-sat-stream/CMS/sat1?channel=$referenceQuery&epg=now");
+            is(JSON::PP->new->utf8->decode($body)->{status}, 'pending',
+                'selected-sender EPG fetch begins asynchronously');
+            like($requests[0]{url}, qr{/api/epgservice\?sRef=1%3A0%3A1%3A2%3A3%3A4%3A5%3A6%3A7%3A8%3A\z},
+                'requests OpenWebif EPG for the selected service reference');
+            my $epgNow = time();
+            $requests[0]{callback}->({code => 200}, '', JSON::PP->new->utf8->encode({events => [
+                {begin_timestamp => $epgNow - 60, duration_seconds => 3600,
+                    title => 'Senderbezogen', shortdesc => 'Kurz', longdesc => 'Ausführlich'},
+                {begin_timestamp => $epgNow + 3540, duration_seconds => 1800,
+                    title => 'Danach', shortdesc => 'Nächste'},
+            ]}));
+            (undef, $body) = FHEMCMS_SatStreamEndpoint(
+                "/fhemcms-sat-stream/CMS/sat1?channel=$referenceQuery&epg=now");
+            my $epgResult = JSON::PP->new->utf8->decode($body);
+            is($epgResult->{current}{title}, 'Senderbezogen', 'returns EPG for selected service, not main tuner');
+            is($epgResult->{next}{duration}, 1800, 'returns selected service next-event duration');
+            is($epgResult->{current}{extendedDescription}, 'Ausführlich',
+                'maps OpenWebif long description to EPG extended text');
+            ok($epgResult->{current}{localStart} =~ /\A\d{4}-\d\d-\d\d \d\d:\d\d\z/,
+                'formats selected-service event time in the FHEM timezone');
+            is($FHEMCMS_SAT_ENIGMA_EPG_CACHE{"Receiver|$serviceReference"}{expires} - time() <= 30, 1,
+                'caches selected-service EPG for at most 30 seconds');
+        }
         local *main::Authorized = sub { $_[1] eq 'devicename' && $_[2] eq 'Receiver' ? 0 : 1 };
         my $rejected = '';
         local *main::FW_addToWritebuffer = sub { $rejected = $_[1]; return 1 };

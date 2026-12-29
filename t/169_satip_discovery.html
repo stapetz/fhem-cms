@@ -249,7 +249,9 @@ try {
   lr.shadowRoot.querySelector('[aria-label=Receiversteuerung]').click();
   await lr.updateComplete;
   const lrInput = lr.shadowRoot.querySelector('[role=combobox]');
-  check(lrInput && lrInput.value === 'ZDF' && !lr.shadowRoot.querySelector('select'),
+  const lrFilters = [...lr.shadowRoot.querySelectorAll('select')];
+  check(lrInput && lrInput.value === 'ZDF' && lrFilters.length === 1
+    && lrFilters[0].getAttribute('aria-label') === 'Sendertyp filtern',
     'LR nutzt dasselbe kombinierte Senderfeld');
   lrInput.click();
   lrInput.value = 'rtl';
@@ -262,24 +264,25 @@ try {
   lrInput.dispatchEvent(new KeyboardEvent('keydown', {key:'Enter',bubbles:true}));
   await until(() => !lr.busy);
   await lr.updateComplete;
-  check(lr.channelOverride === 'RTL' && lrCommands.length === 1
-    && JSON.stringify(lrCommands[0]) === JSON.stringify(['Receiver', 'channel', 'RTL']),
-    'LR-Auswahl sendet erst bei Bestätigung den korrekten FHEM-Befehl');
+  check(lr.channelOverride === 'RTL' && lrCommands.length === 0,
+    'LR-Auswahl bleibt lokal und sendet keinen FHEM-Befehl');
   lrInput.click();
   lrInput.value = 'unknown';
   lrInput.dispatchEvent(new Event('input', {bubbles:true}));
   await lr.updateComplete;
   lrInput.dispatchEvent(new KeyboardEvent('keydown', {key:'Escape',bubbles:true}));
   await lr.updateComplete;
-  check(!lr.channelListOpen && lrInput.value === 'RTL' && lrCommands.length === 1,
+  check(!lr.channelListOpen && lrInput.value === 'RTL' && lrCommands.length === 0,
     'LR-Abbrechen erhält Sender ohne weiteren Befehl');
   let lrStarts = 0;
   lr.startStream = async () => { lrStarts++; };
   await lr.chooseChannel('ZDF');
-  check(lrStarts === 1 && lrCommands.length === 2, 'LR confirmation starts after exactly one successful channel command');
+  check(lrStarts === 1 && lrCommands.length === 0,
+    'LR-Auswahl startet nur den lokalen Stream');
   lr.services.setCommand = async () => { throw new Error('Receiver nicht erreichbar'); };
   await lr.chooseChannel('RTL');
-  check(lrStarts === 1 && lr.message.includes('nicht erreichbar'), 'Failed LR channel command never starts playback');
+  check(lrStarts === 2 && lr.channelOverride === 'RTL' && lrCommands.length === 0,
+    'LR-Auswahl bleibt auch bei nicht verfügbarem FHEM lokal');
   lr.services.setCommand = async (...args) => { lrCommands.push(args); };
   lr.data = [{...lr.data[0], sets:'channel:RTL,Super_RTL,ZDF channelUp channelDown toggle'}];
   await lr.updateComplete;
@@ -288,13 +291,21 @@ try {
     .every(label => !lrControls.querySelector(`[aria-label="${label}"]`).disabled),
     'Schnellsteuerung ist auch für ein FHEM-Enigma-Device verfügbar');
   lrControls.querySelector('[aria-label="Sender weiter"]').click();
-  await until(() => !lr.busy);
-  check(JSON.stringify(lrCommands.at(-1)) === JSON.stringify(['Receiver', 'channelUp'])
-    && lr.channelOverride === null, 'Kanalwechsel sendet den FHEM-Befehl ohne angenommenen Sender');
+  await until(() => lrStarts === 3);
+  check(lr.channelOverride === 'Super_RTL' && lrCommands.length === 0,
+    'Kanalwechsel startet den lokalen Stream ohne FHEM-Befehl');
   lrControls.querySelector('[aria-label="Sender zurück"]').click();
-  await until(() => !lr.busy);
-  check(JSON.stringify(lrCommands.at(-1)) === JSON.stringify(['Receiver', 'channelDown']),
-    'Kanal zurück sendet den FHEM-Befehl');
+  await until(() => lrStarts === 4);
+  check(lr.channelOverride === 'RTL' && lrCommands.length === 0,
+    'Kanal zurück startet den lokalen Stream ohne FHEM-Befehl');
+  lr.activeChannel = 'RTL';
+  lr.playing = true;
+  await lr.updateComplete;
+  lrControls.querySelector('[aria-label="Sender weiter"]').click();
+  await until(() => lrStarts === 5);
+  await new Promise(resolve => setTimeout(resolve, 120));
+  check(lr.channelOverride === 'Super_RTL' && lrCommands.length === 0 && lrStarts === 5,
+    'Kanalwechsel im laufenden Stream startet genau einen lokalen Stream neu');
   const lrVideo = lr.shadowRoot.querySelector('video');
   lrVideo.volume = 0.5;
   lrControls.querySelector('[aria-label="Lautstärke erhöhen"]').click();
@@ -303,24 +314,24 @@ try {
   await until(() => !lr.busy);
   check(lrVideo.volume === 0.5, 'Lautstärkesteuerung bedient das lokale LR-Video auch ohne FHEM-Lautstärkebefehle');
   lrControls.querySelector('[aria-label="Ein/Aus"]').click();
-  await until(() => !lr.busy);
-  check(JSON.stringify(lrCommands.at(-1)) === JSON.stringify(['Receiver', 'toggle']),
-    'Ein/Aus sendet den FHEM-Befehl');
+  await until(() => lrStarts === 6);
+  check(lrCommands.length === 0, 'Ein/Aus startet den Stream ohne FHEM-Befehl');
   const startsBeforeOff = lrStarts;
   lr.playing = true;
   await lr.updateComplete;
   lrControls.querySelector('[aria-label="Ein/Aus"]').click();
-  await until(() => !lr.busy);
+  await until(() => !lr.playing);
   check(!lr.playing && lrStarts === startsBeforeOff
-    && JSON.stringify(lrCommands.at(-1)) === JSON.stringify(['Receiver', 'toggle']),
+    && lrCommands.length === 0,
     'Ausschalten beendet die Wiedergabe ohne sie erneut zu starten');
   lr.channelOverride = 'ZDF';
   lr.services.setCommand = async () => { throw new Error('Receiver nicht erreichbar'); };
   await lr.updateComplete;
   lrControls.querySelector('[aria-label="Sender weiter"]').click();
-  await until(() => !lr.busy);
-  check(lr.channelOverride === 'ZDF' && lr.message.includes('nicht erreichbar'),
-    'Fehlgeschlagener Kanalwechsel erhält die Auswahl und zeigt den Fehler');
+  await until(() => lr.channelOverride === 'RTL');
+  await until(() => lrStarts === 7);
+  check(lr.channelOverride === 'RTL' && lrCommands.length === 0,
+    'Kanalwechsel bleibt auch bei nicht erreichbarem FHEM lokal');
   const savedFetch = window.fetch;
   lr.services = {...lr.services, satStreamUrl:() => '/stream/lr'};
   let lrEpgRequests = 0;

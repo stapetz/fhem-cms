@@ -70,6 +70,30 @@ export function filterSatChannels(channels, search) {
   return channels.filter(channel => channel.name.replaceAll('_', ' ').toLocaleLowerCase().includes(query));
 }
 
+export function enigmaChannels(result) {
+  if (!result || !['done', 'pending'].includes(result.status)) {
+    throw new Error('Ungültige ENIGMA2-Senderliste.');
+  }
+  if (result.status === 'pending') return [];
+  if (!Array.isArray(result.channels) || result.channels.length > 5000) {
+    throw new Error('Ungültige ENIGMA2-Senderliste.');
+  }
+  const seen = new Set();
+  return result.channels.map(channel => {
+    if (!channel || typeof channel !== 'object' || Array.isArray(channel)
+      || typeof channel.id !== 'string' || !/^(?:[0-9A-Fa-f]{1,8}:){10}$/.test(channel.id)
+      || seen.has(channel.id) || typeof channel.name !== 'string' || !channel.name.trim()
+      || channel.name.length > 256 || /[\x00-\x1f\x7f-\x9f]/.test(channel.name)
+      || typeof channel.bouquet !== 'string' || channel.bouquet.length > 256
+      || /[\x00-\x1f\x7f-\x9f]/.test(channel.bouquet)
+      || !['tv', 'radio'].includes(channel.kind)) {
+      throw new Error('Ungültiger ENIGMA2-Sendereintrag.');
+    }
+    seen.add(channel.id);
+    return channel;
+  });
+}
+
 export function receiverCommands(device) {
   if (device?.type !== 'ENIGMA2' || typeof device.sets !== 'string') return new Set();
   return new Set(device.sets.split(/\s+/).map(entry => entry.split(':', 1)[0])

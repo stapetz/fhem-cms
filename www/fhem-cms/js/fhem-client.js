@@ -826,10 +826,45 @@ export class FhemClient {
     }
     const url = new URL(this.endpoint);
     url.pathname += `/fhemcms-sat-stream/${encodeURIComponent(this.cmsDevice)}/${widgetId}`;
-    if (typeof channel === 'string' && /^[A-Za-z0-9_.+-]{1,32}$/.test(channel)) {
+    if (typeof channel === 'string'
+      && (/^[A-Za-z0-9_.+-]{1,32}$/.test(channel) || /^(?:[0-9A-Fa-f]{1,8}:){10}$/.test(channel))) {
       url.searchParams.set('channel', channel);
     }
     return url.href;
+  }
+
+  async satEnigmaChannels(widgetId, signal) {
+    if (this.demoMode || typeof widgetId !== 'string' || !/^[A-Za-z0-9_-]{1,64}$/.test(widgetId)) {
+      throw new Error('ENIGMA2-Senderliste ist nicht verfügbar');
+    }
+    const url = new URL(this.endpoint);
+    url.pathname += `/fhemcms-sat-enigma-channels/${encodeURIComponent(this.cmsDevice)}/${widgetId}`;
+    const deadline = Date.now() + 15000;
+    while (true) {
+      const response = await fetch(url, {credentials:'same-origin', cache:'no-store',
+        redirect:'error', signal});
+      if (!response.ok) throw new Error(`ENIGMA2-Senderliste: HTTP ${response.status}`);
+      const result = await this.parseJsonResult(await response.text(), 'Ungültige ENIGMA2-Senderliste');
+      if (!result || typeof result !== 'object' || Array.isArray(result)
+        || !['done', 'pending'].includes(result.status)) {
+        throw new Error('Ungültige ENIGMA2-Senderliste');
+      }
+      if (result.status === 'done') return result;
+      if (Date.now() >= deadline) throw new Error('Zeitüberschreitung beim Laden der ENIGMA2-Senderliste');
+      await new Promise((resolve, reject) => {
+        const onAbort = () => {
+          globalThis.clearTimeout(timer);
+          signal.removeEventListener('abort', onAbort);
+          reject(new DOMException('Abgebrochen', 'AbortError'));
+        };
+        const timer = globalThis.setTimeout(() => {
+          signal?.removeEventListener('abort', onAbort);
+          resolve();
+        }, 350);
+        if (signal?.aborted) onAbort();
+        else signal?.addEventListener('abort', onAbort, {once:true});
+      });
+    }
   }
 
   async satDiscoveryAction(op, host, signal) {

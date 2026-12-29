@@ -144,9 +144,10 @@ Erweiterung des sat-receiver-Widgets (www/fhem-cms/components/cms-sat-receiver.j
 
 ### Story 4: Einheitliche TV- & Radio-Umschaltung (Enigma2 & SAT>IP)
 
-- Enigma2: sat-receiver.js und SatStream.pm werten zusätzlich Radio-Bouquets (bouquets.radio) aus und markieren Einträge mit kind: 'tv' | 'radio'.
-- Widget-UI: Ab #410 kombinierbare Alle/TV/Radio-, Qualitäts- und FTA-Filter direkt über der Senderliste in der SAT>IP-Receiversteuerung. Filter ändern weder aktuellen Sender noch Wiedergabe; Bestätigung startet den Sender. Fehlende LR-Metadaten bleiben ein eigener Arbeitspunkt.
-- Radio-Darstellung: Im Radio-Modus zeigt das Widget anstelle eines schwarzen Videobildes eine ruhige Audio-Ansicht mit Radiosymbol, Sendername, aktueller Sendung und Lautstärke-/Stumm-Steuerung.
+- Enigma2: `/fhemcms-sat-enigma-channels` liest per nicht-blockierendem OpenWebif-Aufruf TV- und Radio-Bouquets (`getallservices` und `getallservices?type=radio`), cached sie fünf Minuten pro Device und fällt bei Fehlern auf `helper.bouquet` zurück. Die Streamauswahl verwendet eine validierte `servicereference` direkt.
+- Enigma2-Senderwechsel bleibt lokal im Widget: `channel`, `channelUp` und `channelDown` senden keine FHEM-Befehle. Der Stream nutzt den freien Receiver-Tuner; das laufende Fernsehbild wird nicht umgeschaltet.
+- Senderbezogenes EPG fragt `epgservice?sRef=...` nicht-blockierend ab, cached je Service-Referenz 30 Sekunden und fällt ohne verfügbare OpenWebif-Daten auf die FHEM-EPG-Readings zurück. Zeiten, Laufzeitbalken und Beschreibungen beziehen sich auf den gewählten Streamsender.
+- Widget-UI: Alle/TV/Radio- und Bouquet-Filter stehen für Enigma2 direkt bei der Senderliste; SAT>IP behält Satelliten-, Qualitäts- und FTA-Filter. Im Radiomodus verwendet das Widget ein Audioelement und zeigt eine Audio-Ansicht; das Info-Panel kann Enigma2-Signalstärke und Bitfehlerrate anzeigen.
 
 ### Story 5: Live-Streaming-Proxy für SAT>IP (FHEMCMS::SatStream)
 
