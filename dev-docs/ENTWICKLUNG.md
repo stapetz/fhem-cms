@@ -45,7 +45,9 @@ reicht dieselbe Verbindung weiter; MPEG-2- und HEVC-Sender laufen weiter über
 den Transcoder ohne Tonspurwahl. Ohne Radio-Bouquet erscheinen nur Radiosender
 der Satelliten aus den TV-Bouquets. Die
 Senderinformationen zeigen vorhandene Programmdaten; ohne Messwerte erscheint
-keine Angabe zur Empfangsstärke. Der Export
+keine Angabe zur Empfangsstärke. ENIGMA2-Haupttuner-Messwerte werden nicht
+angezeigt, weil sie nicht den unabhängig gestreamten Sender beschreiben. Die
+Tonspurauswahl lässt sich mit Escape schließen. Der Export
 der gespeicherten SAT>IP-Senderliste befindet sich in der Widgetkonfiguration.
 Bei ENIGMA2 steuern Kanalwechsel und Ein/Aus die vom FHEM-Device angebotenen
 Befehle; die Lautstärke verändert das lokale Videomedium. Fehlgeschlagene

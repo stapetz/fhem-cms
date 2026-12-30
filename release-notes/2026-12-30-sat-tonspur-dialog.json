@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-30",
+  "version": "1.57.4-dev",
+  "title": "SAT-Widget: Tonspurauswahl und Signalwerte",
+  "changes": [
+    "Die Tonspurauswahl ist kompakter und schliesst mit Escape.",
+    "Unzuverlaessige ENIGMA2-Haupttuner-Signalwerte werden nicht angezeigt."
+  ]
+}

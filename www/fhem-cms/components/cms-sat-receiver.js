@@ -6,6 +6,7 @@ import { openDevicePicker } from '../js/device-picker.js';
 import { showCmsModal } from '../js/modal-dialog.js';
 import { dialogGroupStyles } from '../js/dialog-groups.js';
 import { widgetDesignCss } from '../js/widget-design.js';
+import { closeButtonCss } from '../js/close-button.js';
 
 export class FHEMCMSSatReceiver extends LitElement {
   static properties = {
@@ -65,6 +66,11 @@ export class FHEMCMSSatReceiver extends LitElement {
       background:var(--cms-dialog-surface,var(--cms-surface,#202e27)); }
     .quick-panel p { margin:4px 0; overflow-wrap:anywhere; }
     .quick-panel select { width:100%; }
+    ${unsafeCSS(closeButtonCss)}
+    .audio-panel { inset:auto 8px 64px auto; width:min(300px, calc(100% - 16px)); }
+    .audio-heading { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+    .audio-heading .cms-close-button.cms-close-button { background:transparent; border-color:transparent; }
+    .audio-heading .cms-close-button svg { width:20px; height:20px; }
     .info-heading { display:flex; align-items:center; justify-content:space-between; gap:8px; }
     .info-close { flex:none; width:48px; height:48px; padding:0; font-size:1.5rem; }
     .event-details { padding:8px 0; border-top:1px solid var(--cms-border,#43564a); }
@@ -203,12 +209,13 @@ export class FHEMCMSSatReceiver extends LitElement {
     this.fullscreenResume = false;
     this.fullscreenTimer = null;
     this.onFullscreenChange = () => this.fullscreenChanged(this.videoFullscreen);
-    this.onInfoKeydown = event => {
-      if (this.infoOpen && !event.defaultPrevented && event.key === 'Escape'
+    this.onPanelKeydown = event => {
+      if ((this.infoOpen || this.audioMenuOpen) && !event.defaultPrevented && event.key === 'Escape'
         && !this.shadowRoot?.querySelector('dialog[open]')
         && !event.composedPath().some(node => node instanceof HTMLDialogElement && node.open)) {
         event.preventDefault();
-        this.closeInfo();
+        if (this.audioMenuOpen) this.closeAudioMenu();
+        else this.closeInfo();
       }
     };
     this.progressTimer = null;
@@ -218,7 +225,7 @@ export class FHEMCMSSatReceiver extends LitElement {
     super.connectedCallback();
     if (this.pickerAbort.signal.aborted) this.pickerAbort = new AbortController();
     document.addEventListener('fullscreenchange', this.onFullscreenChange);
-    document.addEventListener('keydown', this.onInfoKeydown);
+    document.addEventListener('keydown', this.onPanelKeydown);
     this.progressTimer = setInterval(() => {
       if (this.epg?.current?.start && this.epg.current.duration > 0) this.requestUpdate();
     }, 30000);
@@ -226,7 +233,7 @@ export class FHEMCMSSatReceiver extends LitElement {
 
   disconnectedCallback() {
     document.removeEventListener('fullscreenchange', this.onFullscreenChange);
-    document.removeEventListener('keydown', this.onInfoKeydown);
+    document.removeEventListener('keydown', this.onPanelKeydown);
     clearInterval(this.progressTimer);
     this.stopStream();
     this.pickerAbort.abort();
@@ -665,6 +672,11 @@ export class FHEMCMSSatReceiver extends LitElement {
   closeInfo() {
     this.infoOpen = false;
     void this.updateComplete.then(() => this.shadowRoot.querySelector('[aria-label="Senderinformationen"]')?.focus());
+  }
+
+  closeAudioMenu() {
+    this.audioMenuOpen = false;
+    void this.updateComplete.then(() => this.shadowRoot.querySelector('[aria-label="Tonspur"]')?.focus());
   }
 
   eventTime(event) {
@@ -1159,13 +1171,6 @@ export class FHEMCMSSatReceiver extends LitElement {
     const tv = tvMatches || !enigma ? readings : {};
     const radio = (satip || enigma) && currentEntry?.kind === 'radio';
     const bouquets = enigma ? [...new Set(channels.map(channel => channel.bouquet).filter(Boolean))] : [];
-    const numericReading = value => {
-      if (typeof value !== 'string' && typeof value !== 'number') return '';
-      const text = String(value).trim();
-      return /^(?:0|[1-9]\d*)(?:\.\d+)?%?$/.test(text) ? text : '';
-    };
-    const snr = numericReading(readings.snr);
-    const ber = numericReading(readings.ber);
     const title = this.config.title || 'Sat-Receiver';
     const currentEvent = this.epg?.current;
     const nextEvent = this.epg?.next;
@@ -1256,25 +1261,30 @@ export class FHEMCMSSatReceiver extends LitElement {
             </div>
           </div>
         </div>
-        ${this.audioMenuOpen && (satip || this.device?.type === 'ENIGMA2') ? html`<div class="quick-panel">
-          <label>Tonspur<select aria-label="Tonspur auswählen" .value=${String(this.audioPid ?? '')}
+        ${this.audioMenuOpen && (satip || enigma) ? html`<div class="quick-panel audio-panel" role="region" aria-label="Tonspurauswahl"
+          @keydown=${event => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); this.closeAudioMenu(); } }}>
+          <div class="audio-heading"><strong>Tonspur</strong>
+            <button type="button" class="cms-close-button" aria-label="Tonspurauswahl schließen"
+              title="Tonspurauswahl schließen" @click=${() => this.closeAudioMenu()}>
+              <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 4l16 16M20 4L4 20"/></svg>
+            </button>
+          </div>
+          <select aria-label="Tonspur auswählen" .value=${String(this.audioPid ?? '')}
             ?disabled=${!enabled || this.loading || !this.audioTracks.length}
             @change=${event => void this.selectAudio(Number(event.target.value))}>
             <option value="" disabled>Automatische Auswahl</option>
             ${this.audioTracks.map(track => html`<option value=${String(track.pid)} ?disabled=${!track.supported}>
               ${track.language || 'Sprache unbekannt'} · ${track.codec === 'mpeg' ? 'MPEG-Audio' : track.codec.toUpperCase()}
               · PID ${track.pid}${track.supported ? '' : ' · Nicht unterstützt'}</option>`)}
-          </select></label>
+          </select>
           ${!this.audioTracks.length ? html`<p>Keine Tonspuren verfügbar.</p>` : ''}
-          <button type="button" @click=${() => { this.audioMenuOpen = false; }}>Schließen</button></div>` : ''}
+        </div>` : ''}
         ${this.infoOpen ? html`<div class="quick-panel" role="region" aria-label="Senderinformationen"
           @keydown=${event => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); this.closeInfo(); } }}>
           <div class="info-heading"><strong>${channelName || tv.servicename || tv.channel || 'Kein Sender'}</strong>
             <button type="button" class="info-close" aria-label="Senderinformationen schließen" @click=${() => this.closeInfo()}>×</button></div>
           ${satip && channels.find(channel => channel.id === currentChannel)?.satellite
             ? html`<p>Satellit: ${channels.find(channel => channel.id === currentChannel).satellite}</p>` : ''}
-          ${enigma && snr ? html`<p>Signalstärke: ${snr}</p>` : ''}
-          ${enigma && ber ? html`<p>Bitfehlerrate: ${ber}</p>` : ''}
           ${[this.epg?.current, this.epg?.next].map((event, index) => event ? html`
             <section class="event-details" aria-label=${index === 0 ? 'Aktuelle Sendung' : 'Folgende Sendung'}>
               <h4><span class="event-time">${this.eventTime(event) || 'Sendezeit nicht verfügbar'}:</span> ${event.title || 'Ohne Sendungstitel'}</h4>

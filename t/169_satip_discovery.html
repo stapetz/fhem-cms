@@ -241,7 +241,7 @@ try {
   const lrCommands = [];
   lr.config = {id:'lr', type:'sat-receiver', device:'Receiver', grid:{col:1,row:1,w:8,h:5}};
   lr.data = [{name:'Receiver', type:'ENIGMA2', sets:'channel:RTL,Super_RTL,ZDF channelUp channelDown',
-    readings:{channel:'ZDF', channelList:'RTL,Super_RTL,ZDF'}}];
+    readings:{channel:'ZDF', channelList:'RTL,Super_RTL,ZDF', snr:'87%', ber:'0'}}];
   lr.viewOnly = true;
   lr.services = {editing:false, setCommand:async (...args) => { lrCommands.push(args); }};
   document.body.append(lr);
@@ -370,6 +370,8 @@ try {
     && parseFloat(getComputedStyle(lrInfo.querySelector('.event-time')).fontSize)
       < parseFloat(getComputedStyle(lrInfo.querySelector('h4')).fontSize),
     'LR-Info zeigt Beschreibungen und Serveruhrzeiten ohne Datum');
+  check(!lrInfo.textContent.includes('Signalstärke') && !lrInfo.textContent.includes('Bitfehlerrate'),
+    'ENIGMA2 zeigt keine möglicherweise fremden Haupttuner-Messwerte an');
   lrInfo.querySelector('.info-close').dispatchEvent(new KeyboardEvent('keydown', {key:'Escape', bubbles:true}));
   await lr.updateComplete;
   check(!lr.infoOpen && lr.shadowRoot.activeElement === lrControls.querySelector('[aria-label="Senderinformationen"]'),
@@ -675,6 +677,29 @@ try {
     await live.updateComplete;
     check(live.shadowRoot.querySelector('[aria-label="Tonspur auswählen"] option[value="103"]').disabled,
       'Nicht unterstützte AC-3-Spur bleibt gekennzeichnet');
+    live.style.width = '700px';
+    await live.updateComplete;
+    const audioPanel = live.shadowRoot.querySelector('[aria-label="Tonspurauswahl"]');
+    const audioClose = audioPanel.querySelector('[aria-label="Tonspurauswahl schließen"]');
+    check(audioPanel.getBoundingClientRect().width <= 300 && audioClose.getBoundingClientRect().width >= 48
+      && audioClose.parentElement === audioPanel.querySelector('.audio-heading'),
+      'SAT>IP-Tonspurauswahl ist kompakt und hat eine bedienbare Schließen-Taste im Kopf');
+    live.style.width = '200px';
+    await live.updateComplete;
+    check(audioPanel.getBoundingClientRect().right <= live.getBoundingClientRect().right
+      && audioPanel.getBoundingClientRect().left >= live.getBoundingClientRect().left
+      && audioPanel.querySelector('select').getBoundingClientRect().right <= audioPanel.getBoundingClientRect().right,
+      'Tonspurauswahl bleibt auch in schmalen Widgets innerhalb der Kachel');
+    audioPanel.querySelector('select').dispatchEvent(new KeyboardEvent('keydown', {key:'Escape', bubbles:true}));
+    await live.updateComplete;
+    check(!live.audioMenuOpen && live.shadowRoot.activeElement === live.shadowRoot.querySelector('[aria-label="Tonspur"]'),
+      'Escape schließt die SAT>IP-Tonspurauswahl und stellt den Fokus wieder her');
+    live.shadowRoot.querySelector('[aria-label="Tonspur"]').click();
+    await live.updateComplete;
+    document.body.dispatchEvent(new KeyboardEvent('keydown', {key:'Escape', bubbles:true}));
+    await live.updateComplete;
+    check(!live.audioMenuOpen, 'Escape schließt die Tonspurauswahl auch außerhalb des Widgets');
+    live.style.width = '';
     live.stopStream();
     check(!live.epg && !live.epgMessage && live.epgAbort.signal.aborted,
       'Stoppen entfernt Sendungsdaten und beendet EPG-Abfrage');
@@ -832,6 +857,20 @@ try {
     await live.startStream();
     check(enigmaUrl.searchParams.get('audio') === String(live.audioPid) && live.audioTracks.length === 2,
       'ENIGMA2 bietet die Tonspuren des Originalstreams an');
+    await live.updateComplete;
+    live.shadowRoot.querySelector('[aria-label="Tonspur"]').click();
+    await live.updateComplete;
+    const enigmaAudioPanel = live.shadowRoot.querySelector('[aria-label="Tonspurauswahl"]');
+    enigmaAudioPanel.querySelector('[aria-label="Tonspurauswahl schließen"]').click();
+    await live.updateComplete;
+    check(!live.audioMenuOpen && live.shadowRoot.activeElement === live.shadowRoot.querySelector('[aria-label="Tonspur"]'),
+      'ENIGMA2-Tonspurauswahl schließt per Taste und stellt den Fokus wieder her');
+    live.shadowRoot.querySelector('[aria-label="Tonspur"]').click();
+    await live.updateComplete;
+    live.shadowRoot.querySelector('[aria-label="Tonspurauswahl"] select')
+      .dispatchEvent(new KeyboardEvent('keydown', {key:'Escape', bubbles:true}));
+    await live.updateComplete;
+    check(!live.audioMenuOpen, 'Escape schließt auch die ENIGMA2-Tonspurauswahl');
     await live.selectAudio(103);
     check(enigmaUrl.searchParams.get('audio') === '103', 'ENIGMA2-Tonspur ist wählbar');
     enigmaVideo = 'mpeg2';
