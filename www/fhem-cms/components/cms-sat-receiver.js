@@ -506,10 +506,14 @@ export class FHEMCMSSatReceiver extends LitElement {
       if (!features.mseLivePlayback && !satFormatSupported) throw Object.assign(new Error('Dieser Browser unterstützt den Livestream nicht.'), {permanent:true});
       const video = this.shadowRoot.querySelector(selectedChannel?.kind === 'radio' ? 'audio' : 'video');
       this.playerMedia = video;
+      // iPadOS stockt bei haeufigen Spruengen ans Live-Ende, besonders bei Halbbild-Sendern.
+      const touchApple = Boolean(globalThis.ManagedMediaSource) && navigator.maxTouchPoints > 1;
       const player = mpegts.createPlayer({type:'mpegts', isLive:true, url:url.href,
         ...(selectedChannel?.kind === 'radio' ? {hasVideo:false} : {})},
         {enableWorker:false, enableStashBuffer:false, stashInitialSize:64 * 1024,
-          liveBufferLatencyChasing:true, customLoader:createSatStreamLoader(mpegts)});
+          liveBufferLatencyChasing:true,
+          ...(touchApple ? {liveBufferLatencyMaxLatency:6, liveBufferLatencyMinRemain:3} : {}),
+          customLoader:createSatStreamLoader(mpegts)});
       this.player = player;
       this.activeChannel = targetChannel;
       player.on(mpegts.Events.ERROR, (type, detail, info) => {

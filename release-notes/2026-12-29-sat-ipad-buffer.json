@@ -1,0 +1,8 @@
+{
+  "date": "2026-12-29",
+  "version": "1.57.4-dev",
+  "title": "SAT-Wiedergabe auf dem iPad",
+  "changes": [
+    "Das iPad puffert beim Livebild mehr, damit Sender nicht so leicht stocken."
+  ]
+}
