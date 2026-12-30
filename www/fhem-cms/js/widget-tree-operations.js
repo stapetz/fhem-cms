@@ -1,5 +1,6 @@
 import { createWidgetTree } from './widget-tree.js';
 import { uniqueWidgetCopyId } from './widget-ids.js';
+import { assertWidgetCreationAllowed } from './deprecated-widgets.js';
 
 function subtree(tree, id) {
   const node = tree.nodes.get(id);
@@ -71,6 +72,7 @@ export function insertWidgetSubtree(targetWidgets, sourceWidgets, id, placement,
   const target = createWidgetTree(targetWidgets);
   const tree = targetWidgets === sourceWidgets ? target : createWidgetTree(sourceWidgets);
   const ids = subtree(tree, id);
+  for (const source of ids) assertWidgetCreationAllowed(tree.nodes.get(source).widget);
   const used = new Set([...target.nodes.keys(), ...tree.nodes.keys(), ...reservedIds]);
   const idMap = new Map();
   for (const source of ids) {

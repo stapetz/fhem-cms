@@ -12,6 +12,7 @@ import { mountSchema5Widgets } from '../www/fhem-cms/js/fcui-schema5-widgets.js'
 import { devicesOf } from '../www/fhem-cms/js/widget-factory.js';
 import { blueprintDevices, remapBlueprintDevice } from '../www/fhem-cms/js/fcui-schema5-blueprints.js';
 import { setLiquidAppearance } from '../www/fhem-cms/js/fcui-schema5-appearance.js';
+import { mountWidgetDialogPreview } from '../www/fhem-cms/js/widget-dialog-preview.js';
 const output = document.querySelector('#result');
 const browserErrors = [];
 const originalConsoleError = console.error;
@@ -66,8 +67,14 @@ const devices = [
   { name: 'Battery', readings: { power: '500', soc: '65' } },
   { name: 'Meter', readings: { total: '12456.78', hour: '1.23', day: '12.3', month: '123.4', previousMonth: '456.7', year: '1234.5' } },
 ];
-let saved, writes = 0, fail = false;
-const services = { listAllDevices: async () => devices,
+let saved, writes = 0, fail = false, deviceCache, refreshes = 0;
+const services = { listAllDevices: async ({ refresh = false } = {}) => {
+  if (refresh || !deviceCache) {
+    deviceCache = structuredClone(devices);
+    if (refresh) refreshes++;
+  }
+  return deviceCache;
+},
   saveWidget: async value => { if (fail) throw new Error('Testfehler'); saved = value; writes++; },
   deleteWidget: async () => { throw new Error('Testfehler Entfernen'); } };
 const snapshots = () => new Map(devices.map(device => [device.name, [structuredClone(device)]]));
@@ -77,6 +84,123 @@ try {
   const host = root.querySelector('cms-solar-energy');
   const $ = selector => host.shadowRoot.querySelector(selector);
   check(Boolean(host), 'factory mounts native Solar und Energiefluss');
+  host.config = { ...widget, layoutVariant: 'solarflow' };
+  await pause(100);
+  const solarflow = $('[data-solarflow]');
+  check(!solarflow.hidden && $('[data-flow]').hidden, 'SolarFlow layout replaces the original diagram');
+  check(solarflow.shadowRoot.querySelector('[data-value="pv"] [data-number]').textContent === '2,5',
+    'SolarFlow layout displays the same live source values');
+  check(solarflow.shadowRoot.querySelector('[data-svg]').getBoundingClientRect().height >= 160,
+    'SolarFlow diagram has usable height in the containing widget');
+  check($('[data-sections]').children.length === 3 && $('[data-totals]').children.length === 4,
+    'yield cards and totals remain visible in the SolarFlow layout');
+  const suffixed = snapshots();
+  suffixed.get('PV')[0].readings.power = '2500 W';
+  host.data = suffixed;
+  check(solarflow.shadowRoot.querySelector('[data-value="pv"] [data-number]').textContent === '–',
+    'SolarFlow layout uses the same normalized model as the original layout');
+  host.data = snapshots();
+  for (const theme of ['luminous_core', 'cockpit_gauges', 'classic_hub', 'busbar_inverter']) {
+    host.config = { ...widget, layoutVariant: theme };
+    const stage = $('[data-theme-stage]');
+    const visual = stage.querySelector('svg');
+    check(!stage.hidden && $('[data-flow]').hidden && solarflow.hidden && visual.dataset.theme === theme,
+      `${theme}: distinct visual replaces both previous layouts`);
+    check(visual.querySelector('[data-theme-station="pv"]').textContent.includes('2,5 kW')
+      && visual.querySelector('[data-theme-station="home"]').textContent.includes('1 kW'),
+    `${theme}: shared model supplies PV and home values`);
+    check($('[data-sections]').children.length === 3 && $('[data-totals]').children.length === 4,
+      `${theme}: yield cards and totals remain visible`);
+    const metrics = stage.querySelector('.theme-metrics');
+    check(metrics.textContent.includes('2,5 kW') && metrics.textContent.includes('65 %'),
+      `${theme}: compact layout keeps source values and charge readable`);
+    await pause(40);
+    check(stage.scrollWidth <= stage.clientWidth + 1
+      && visual.getBoundingClientRect().width <= stage.clientWidth + 1,
+    `${theme}: responsive graphic fits the tile width`);
+    const oldVisual = visual;
+    const missing = snapshots();
+    delete missing.get('PV')[0].readings.power;
+    host.data = missing;
+    check(stage.querySelector('svg') === oldVisual
+      && visual.querySelector('[data-theme-station="pv"]').textContent.includes('–'),
+    `${theme}: missing live reading updates without remount or inferred zero`);
+    check([...visual.querySelectorAll('.theme-flow')].every(line => line.hasAttribute('hidden')),
+      `${theme}: unknown balance cannot animate invented flows`);
+    host.data = snapshots();
+    check(stage.querySelector('svg') === oldVisual, `${theme}: valid live readings update existing graphic`);
+    if (theme === 'luminous_core') {
+      const animation = getComputedStyle(visual.querySelector('[data-station-flow="pv"]')).animationName;
+      check(matchMedia('(prefers-reduced-motion: reduce)').matches ? animation === 'none' : animation !== 'none',
+        'luminous flow follows the real system motion preference');
+      check(Number(visual.querySelector('[data-station-flow="pv"]').getAttribute('stroke-width')) === 26,
+        'luminous core applies the specified maximum proportional band width');
+      check(visual.querySelector('[data-station-flow="grid"]').hasAttribute('data-incoming'),
+        'luminous core points towards the grid during export');
+      const importing = snapshots();
+      importing.get('PV')[0].readings.power = '500';
+      importing.get('Grid')[0].readings.power = '-500';
+      importing.get('Battery')[0].readings.power = '0';
+      host.data = importing;
+      check(!visual.querySelector('[data-station-flow="grid"]').hasAttribute('data-incoming')
+        && !visual.querySelector('[data-station-flow="grid"]').hasAttribute('hidden'),
+      'luminous core reverses the grid flow during import');
+      host.data = snapshots();
+    }
+    if (theme === 'cockpit_gauges') {
+      check(visual.querySelectorAll('.theme-needle').length === 5
+        && visual.textContent.includes('65 %') && visual.textContent.includes('Skala: 2,5 kW'),
+      'cockpit displays needles, charge and explicit power scale');
+    }
+    if (theme === 'classic_hub' || theme === 'busbar_inverter') {
+      check(visual.querySelector('[data-station-flow="grid"]').hasAttribute('marker-start')
+        && visual.querySelector('[data-station-flow="pv"]').hasAttribute('marker-end'),
+      `${theme}: arrows indicate export and PV supply direction`);
+    }
+  }
+  const storageKey = `fhem-cms:solar-variant:${location.pathname}:${widget.id}`;
+  localStorage.removeItem(storageKey);
+  host.config = { ...widget, liveVariantSwitch: true };
+  const liveVariant = $('[data-live-variant]');
+  check(!$('[data-live-variant-label]').hidden && liveVariant.value === 'classic',
+    'live variant switch uses the configured default when enabled');
+  liveVariant.value = 'busbar_inverter';
+  liveVariant.dispatchEvent(new Event('change', { bubbles: true }));
+  check($('[data-theme-stage] svg').dataset.theme === 'busbar_inverter'
+    && localStorage.getItem(storageKey) === 'busbar_inverter' && writes === 0,
+  'live selection is stored per widget and never saves the draft');
+  const restored = document.createElement('cms-solar-energy');
+  restored.config = { ...widget, liveVariantSwitch: true };
+  restored.data = snapshots();
+  document.body.append(restored);
+  check(restored.shadowRoot.querySelector('[data-theme-stage] svg')?.dataset.theme === 'busbar_inverter',
+    'a remounted widget restores the browser-local variant');
+  restored.remove();
+  const originalGetItem = Storage.prototype.getItem;
+  try {
+    Storage.prototype.getItem = () => { throw new Error('Zugriff gesperrt'); };
+    const unavailable = document.createElement('cms-solar-energy');
+    unavailable.config = { ...widget, liveVariantSwitch: true };
+    document.body.append(unavailable);
+    check(unavailable.shadowRoot.querySelector('[data-variant-status]').textContent.includes('Zugriff gesperrt')
+      && !unavailable.shadowRoot.querySelector('[data-flow]').hidden,
+    'storage read failure is explicit and retains the configured default');
+    unavailable.remove();
+  } finally { Storage.prototype.getItem = originalGetItem; }
+  const originalSetItem = Storage.prototype.setItem;
+  try {
+    Storage.prototype.setItem = () => { throw new Error('Speicher gesperrt'); };
+    liveVariant.value = 'classic_hub';
+    liveVariant.dispatchEvent(new Event('change', { bubbles: true }));
+    check($('[data-variant-status]').textContent.includes('Speicher gesperrt')
+      && $('[data-theme-stage] svg').dataset.theme === 'classic_hub',
+    'storage failure is visible while the current view remains usable');
+  } finally { Storage.prototype.setItem = originalSetItem; }
+  localStorage.removeItem(storageKey);
+  host.config = widget;
+  await pause(100);
+  check(solarflow.hidden && !$('[data-flow]').hidden && $('[data-live-variant-label]').hidden,
+    'legacy layout remains the default without a new live control');
   check(devicesOf(widget).length === 5 && blueprintDevices(widget).length === 5, 'all source devices included in subscriptions and blueprints');
   const remapped = remapBlueprintDevice(widget, 'Meter', 'OtherMeter');
   check(remapped.sections[0].readings.day.device === 'OtherMeter' && remapped.readings.day.device === 'OtherMeter',
@@ -274,6 +398,42 @@ try {
   check($('[data-power="home"]').textContent === '0 W', 'assigned real zero remains visible');
   mounted.update(snapshots(), null);
   await host.openConfig();
+  const disposePreview = mountWidgetDialogPreview(host, widget, services);
+  const preview = $('[data-dialog] .cms-dialog-widget-preview-stage cms-solar-energy');
+  const variant = $('[name="layoutVariant"]');
+  const liveSwitch = $('[name="liveVariantSwitch"]');
+  liveSwitch.checked = true;
+  localStorage.setItem(storageKey, 'busbar_inverter');
+  variant.value = 'solarflow';
+  variant.dispatchEvent(new Event('change', { bubbles: true }));
+  check(preview.config.layoutVariant === 'solarflow'
+    && !preview.shadowRoot.querySelector('[data-solarflow]').hidden,
+  'selecting SolarFlow updates the real preview immediately, ignoring browser-local selection');
+  check(preview.shadowRoot.querySelector('[data-sections]').children.length === 3 && writes === 0,
+    'preview retains yield cards and does not write');
+  for (const theme of ['luminous_core', 'cockpit_gauges', 'classic_hub', 'busbar_inverter']) {
+    variant.value = theme;
+    variant.dispatchEvent(new Event('change', { bubbles: true }));
+    check(preview.config.layoutVariant === theme
+      && preview.shadowRoot.querySelector('[data-theme-stage] svg')?.dataset.theme === theme
+      && preview.shadowRoot.querySelector('[data-sections]').children.length === 3 && writes === 0,
+    `${theme}: selection immediately updates the unsaved preview and keeps the yield cards`);
+  }
+  variant.value = 'classic';
+  variant.dispatchEvent(new Event('change', { bubbles: true }));
+  localStorage.removeItem(storageKey);
+  check(!preview.config.layoutVariant && !preview.shadowRoot.querySelector('[data-flow]').hidden,
+    'switching back immediately restores the original preview');
+  const previewPv = $('[data-sources] [data-source-key="pv"] [data-reading]');
+  previewPv.value = '';
+  variant.value = 'solarflow';
+  variant.dispatchEvent(new Event('change', { bubbles: true }));
+  check(preview.config.layoutVariant === 'solarflow' && !preview.config.readings.pv,
+    'variant preview also updates before required PV source is configured');
+  previewPv.value = 'power';
+  variant.value = 'classic';
+  variant.dispatchEvent(new Event('change', { bubbles: true }));
+  disposePreview();
   check($('[data-dialog]').getBoundingClientRect().width <= innerWidth
     && $('[data-dialog]').scrollWidth <= $('[data-dialog]').clientWidth + 1,
   'complete configuration fits actual desktop, tablet or phone viewport');
@@ -292,9 +452,12 @@ try {
   check($('[data-config-source-details]').textContent.includes('eingestellte Einheit: kW'),
     'configuration source details follow unsaved unit changes');
   $('[data-source-key="grid"] [data-power-unit]').value = 'W';
+  $('[name="layoutVariant"]').value = 'solarflow';
   await host.saveConfig();
   check(writes === 1 && saved.sections.length === 3 && saved.readings.grid.device === 'Grid',
     'complete cross-device configuration saves');
+  check(saved.layoutVariant === 'solarflow', 'selected SolarFlow layout persists on save');
+  check(saved.liveVariantSwitch === true, 'live variant switch setting persists on save');
   check(JSON.stringify(saved.sections) === JSON.stringify(sections), 'yield sources round-trip exactly');
   check(saved.gridSign === 'import-positive' && saved.batterySign === 'discharge-positive',
     'source sign choices are persisted with the widget');
@@ -303,6 +466,7 @@ try {
   host.config = saved;
   await host.openConfig();
   const form = $('[data-form]');
+  check(form.elements.layoutVariant.value === 'solarflow', 'saved layout reopens in the editor');
   check(form.elements.gridSign.value === 'import-positive' && form.elements.batterySign.value === 'discharge-positive',
     'source sign choices reopen unchanged');
   check($('[data-source-key="pv"] [data-power-unit]').value === 'kW'
@@ -413,6 +577,43 @@ try {
   check(extraDay.value === '', 'manually cleared yield source remains empty');
   host.closeConfig(false);
   host.config = widget;
+  devices.push({ name: 'ArbitraryDevice', readings: { unexpected_temperature: '18', unrelated_status: 'on', new_power: '99' } });
+  const beforeRefresh = refreshes;
+  await host.openConfig();
+  check(refreshes === beforeRefresh + 1, 'opening the editor refreshes cached device and reading data');
+  for (const row of host.shadowRoot.querySelectorAll('.source')) {
+    host.setSource(row, 'ArbitraryDevice', 'unexpected_temperature');
+    const select = row.querySelector('[data-reading]');
+    check(['unexpected_temperature', 'unrelated_status', 'new_power'].every(name =>
+      [...select.options].some(option => option.value === name)),
+    `${row.dataset.sourceKey}: all device readings are available regardless of semantic role`);
+    check(select.value === 'unexpected_temperature', `${row.dataset.sourceKey}: arbitrary reading is selectable`);
+  }
+  const arbitraryRow = $('[data-sources] [data-source-key="home"]');
+  arbitraryRow.querySelector('[data-device]').click();
+  await pause();
+  const arbitraryPicker = host.shadowRoot.querySelector('.cms-dp-dialog') || document.querySelector('.cms-dp-dialog');
+  [...arbitraryPicker.querySelectorAll('[data-list] button')]
+    .find(button => button.textContent === 'ArbitraryDevice').click();
+  await pause();
+  const arbitrarySelect = arbitraryRow.querySelector('[data-reading]');
+  check([...arbitrarySelect.options].some(option => option.value === 'unrelated_status'),
+    'device picker offers readings without matching the field semantics');
+  arbitrarySelect.click();
+  const readingPicker = host.shadowRoot.querySelector('.cms-reading-picker');
+  const arbitraryReading = [...readingPicker.querySelectorAll('.list button')]
+    .find(button => button.textContent === 'unrelated_status');
+  check(Boolean(arbitraryReading), 'reading picker shows unrelated reading');
+  arbitraryReading.click();
+  check(arbitrarySelect.value === 'unrelated_status', 'unrelated reading can be selected in the actual dialog');
+  host.closeConfig(false);
+  devices.find(device => device.name === 'ArbitraryDevice').readings.added_later = '1';
+  await host.openConfig();
+  const refreshedRow = $('[data-sources] [data-source-key="pv"]');
+  host.setSource(refreshedRow, 'ArbitraryDevice', 'added_later');
+  check(refreshedRow.querySelector('[data-reading]').value === 'added_later',
+    'a reading added after an earlier dialog is available after reopening');
+  host.closeConfig(false);
   check(browserErrors.length === 0, `No console.error or pageerror: ${browserErrors.join('; ')}`);
   output.dataset.result = 'pass'; output.textContent = JSON.stringify({ checks, flowFontHeights });
 } catch (error) {

@@ -3,8 +3,10 @@ import { openDevicePicker } from '../js/device-picker.js';
 import { dialogGroupStyles, titleVisibilityField } from '../js/dialog-groups.js';
 import { suggestedSolarSource } from '../js/solar-energy-suggestions.js';
 import { createWidgetIconButton, widgetIconButtonCss, widgetInteractionCss, widgetTypographyCss } from '../js/widget-design.js';
-import { formatSolarPower, normalizeSolarPower, parseSolarFlowNumber, solarBalance, solarPowerUnit,
+import { computeFlows, formatSolarPower, normalizeSolarPower, parseSolarFlowNumber, solarBalance, solarPowerUnit,
   solarSourceDetails, solarSourceSnapshots, validateSolarPowerUnits } from '../js/solar-power.js';
+
+export { computeFlows } from '../js/solar-power.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const MAX_POWER = 3000;
@@ -61,25 +63,6 @@ const ICONS = {
   home: '<path d="M-22 1L0 -20L22 1M-15 -5V19H15V-5M-5 19V6H5V19"/><circle cx="0" cy="-6" r="2.500"/>',
   grid: '<path d="M0 -22L-8 22M0 -22L8 22M-10 -12H10M-15 0H15M-6 10H6M-8 22H8"/>',
   bat: '<path d="M-4 -24H4V-21H-4Z" fill="currentColor"/><rect x="-11" y="-21" width="22" height="40" rx="3"/>'
-};
-
-// Verteilt die Leistungen auf die Verbindungen: PV versorgt zuerst das Haus, dann die Batterie, dann das Netz.
-export const computeFlows = (values) => {
-  const supply = { pv: values.pv || 0, bat: values.bat < 0 ? -values.bat : 0, grid: values.grid < 0 ? -values.grid : 0 };
-  const demand = { home: values.home || 0, bat: values.bat > 0 ? values.bat : 0, grid: values.grid > 0 ? values.grid : 0 };
-  const order = { pv: ['home', 'bat', 'grid'], bat: ['home', 'grid'], grid: ['home', 'bat'] };
-  const flows = {};
-  for (const source of ['pv', 'bat', 'grid']) {
-    for (const target of order[source]) {
-      const amount = Math.min(supply[source], demand[target]);
-      if (amount > 0) {
-        flows[`${source}>${target}`] = amount;
-        supply[source] -= amount;
-        demand[target] -= amount;
-      }
-    }
-  }
-  return flows;
 };
 
 // Jede Station nennt Device und Reading; ältere Konfigurationen hatten ein gemeinsames Device und Reading-Namen als Text.
@@ -195,6 +178,8 @@ class FHEMCMSSolarFlow extends HTMLElement {
         button:hover { background: var(--cms-surface-hover, #34493e); }
         button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--cms-accent, #8fd0a8); outline-offset: 2px; }
         :host([view-only]) [data-open-config] { display: none; }
+        :host([embedded]) .tile { height: 100%; padding: 0; border: 0; background: transparent; overflow: visible; }
+        :host([embedded]) [data-source-button] { display: none; }
         dialog { width: min(94vw, 38rem); max-height: 94vh; overflow: auto; padding: 1.25rem;
           border: 1px solid var(--cms-border, #43564a); border-radius: 1rem; background: var(--cms-surface, #202e27); color: var(--cms-text, #edf4ef); }
         dialog::backdrop { background: var(--cms-backdrop, rgb(0 0 0 / 0.6)); }
@@ -208,6 +193,8 @@ class FHEMCMSSolarFlow extends HTMLElement {
         [hidden] { display: none !important; }
         fieldset { display: grid; gap: 0.4rem; margin: 0; border: 1px solid var(--cms-border-subtle, #3a4d42); border-radius: 0.5rem; }
         .hint { margin: 0; color: var(--cms-muted, #a5c9b2); font-size: 0.8rem; }
+        [data-deprecated] { margin: 0; font-size: .8rem; color: var(--cms-muted, currentColor); }
+        :host([embedded]) [data-deprecated] { display: none; }
         .actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0.5rem; }
         .danger { margin-right: auto; border-color: var(--cms-danger-border, #7f3b33); }
         .error { min-height: 1.2em; margin: 0; color: var(--cms-danger, #ffb4a8); }
@@ -224,6 +211,7 @@ class FHEMCMSSolarFlow extends HTMLElement {
         :host([view-only]) header { padding-right: 56px; min-height: 48px; }
         :host(:not([view-only])) header { padding-right: 112px; }
         :host([view-only]) .tile:has(header[hidden]) { padding-top: 64px; }
+        :host([view-only][embedded]) .tile:has(header[hidden]) { padding-top: 0; }
         ${widgetInteractionCss}
         ${widgetTypographyCss}
         ${widgetIconButtonCss}
@@ -236,6 +224,7 @@ class FHEMCMSSolarFlow extends HTMLElement {
             <svg data-svg viewBox="0 0 400 375" preserveAspectRatio="xMidYMid meet" role="img"></svg>
         </div>
         <p data-balance role="status" hidden></p>
+        <p data-deprecated>SolarFlow ist veraltet.</p>
         <span data-source-button></span>
         <span class="sr-only" data-accessible></span>
       </article>
@@ -245,6 +234,7 @@ class FHEMCMSSolarFlow extends HTMLElement {
       <dialog data-dialog aria-labelledby="solarflow-dialog-title">
         <form method="dialog" data-form novalidate>
           <h3 id="solarflow-dialog-title">SolarFlow konfigurieren</h3>
+          <p class="hint" data-migration-help></p>
           <details class="config-group" open><summary>Allgemein</summary>
             <div class="config-group-fields">
               <label>Titel (optional)<input name="title" type="text" maxlength="64" autocomplete="off"></label>
@@ -285,6 +275,7 @@ class FHEMCMSSolarFlow extends HTMLElement {
           </details>
           <p class="error" data-error role="alert"></p>
           <div class="actions"><button type="button" class="danger" data-delete>Widget löschen</button>
+            <button type="button" data-migrate>Zu Solar und Energiefluss übertragen</button>
             <button type="button" data-cancel>Abbrechen</button><button type="submit">Speichern</button></div>
         </form>
         <section class="source-info" aria-label="Messwerte und Quellen">
@@ -310,6 +301,7 @@ class FHEMCMSSolarFlow extends HTMLElement {
     }
     this.shadowRoot.querySelector('[data-cancel]').addEventListener('click', () => this.closeConfig(false));
     this.shadowRoot.querySelector('[data-delete]').addEventListener('click', () => this.deleteWidget());
+    this.shadowRoot.querySelector('[data-migrate]').addEventListener('click', () => this.migrateConfig());
     this.shadowRoot.querySelector('[data-form]').addEventListener('submit', (event) => {
       event.preventDefault();
       this.saveConfig();
@@ -353,10 +345,14 @@ class FHEMCMSSolarFlow extends HTMLElement {
     for (const key of ['pv', 'home', 'grid', 'battery']) form.elements[`unit-${key}`].value = config.powerUnits?.[key] || '';
     form.elements.threshold.value = Number.isFinite(config.threshold) ? config.threshold : DEFAULT_THRESHOLD;
     this.shadowRoot.querySelector('[data-delete]').hidden = isNew;
+    this.shadowRoot.querySelector('[data-migrate]').hidden = isNew || typeof this.services.migrateSolarFlow !== 'function';
+    this.shadowRoot.querySelector('[data-migration-help]').textContent = typeof this.services.migrateSolarFlow === 'function'
+      ? 'SolarFlow ist veraltet. Bestehende Widgets können nach „Solar und Energiefluss“ übertragen werden.'
+      : 'SolarFlow ist veraltet. Die Übertragung ist in diesem Editor nicht verfügbar.';
     this.shadowRoot.querySelector('[data-error]').textContent = '';
     this.devices = [];
     try {
-      this.devices = await this.services.listAllDevices();
+      this.devices = await this.services.listAllDevices({ refresh: true });
     } catch (error) {
       this.shadowRoot.querySelector('[data-error]').textContent = `Devices konnten nicht geladen werden: ${error.message}`;
     }
@@ -451,7 +447,9 @@ class FHEMCMSSolarFlow extends HTMLElement {
           title:`Device und Reading für ${field.label} wählen`,
           source:{kind:'reading',device:form.elements[`device-${key}`].value,value:form.elements[`reading-${key}`].value}});
         if (!source) return;
-        if (!(this.devices || []).some(item => item.name === source.device)) this.devices = [...(this.devices || []),source.deviceInfo];
+        const index = (this.devices || []).findIndex(item => item.name === source.device);
+        if (index < 0) this.devices = [...(this.devices || []), source.deviceInfo];
+        else this.devices[index] = source.deviceInfo;
         this.setSource(key,source.device,source.reading);
         return;
       }
@@ -459,9 +457,9 @@ class FHEMCMSSolarFlow extends HTMLElement {
       if (!device) {
         return;
       }
-      if (!(this.devices || []).some((item) => item.name === device.name)) {
-        this.devices = [...(this.devices || []), device];
-      }
+      const index = (this.devices || []).findIndex(item => item.name === device.name);
+      if (index < 0) this.devices = [...(this.devices || []), device];
+      else this.devices[index] = device;
       if (key === 'single') {
         form.elements['device-single'].value = device.name;
         this.showAlias(device.name);
@@ -531,6 +529,18 @@ class FHEMCMSSolarFlow extends HTMLElement {
       this.closeConfig(true);
     } catch (error) {
       this.shadowRoot.querySelector('[data-error]').textContent = `Speichern fehlgeschlagen: ${error.message}`;
+    }
+  }
+
+  async migrateConfig() {
+    try {
+      if (typeof this.services.migrateSolarFlow !== 'function') {
+        throw new Error('Die Übertragung ist in diesem Editor nicht verfügbar.');
+      }
+      await this.services.migrateSolarFlow(this.collectWidget());
+      this.closeConfig(true);
+    } catch (error) {
+      this.shadowRoot.querySelector('[data-error]').textContent = `Übertragung fehlgeschlagen: ${error.message}`;
     }
   }
 

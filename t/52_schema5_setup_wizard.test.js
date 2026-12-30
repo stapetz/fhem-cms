@@ -660,7 +660,10 @@ test('wizard maps SolaxModbus total PV and battery without guessing unknown grid
   const plan = createSchema5MagicPlan([solar]);
   const config = buildSchema5SetupConfig(initialConfig(), plan.pages, plan.startRoom);
   const widget = config.pages[0].widgets[0];
-  assert.equal(widget.type, 'fhem-solarflow');
+  assert.equal(widget.type, 'fhem-solar-energy');
+  assert.equal(widget.layoutVariant, 'solarflow');
+  assert.equal(widget.readingFormat, 'solarflow');
+  assert.deepEqual(widget.sections, []);
   assert.deepEqual(widget.readings, {
     pv: { device: 'Solar', reading: 'pv_total_power' },
     battery: { device: 'Solar', reading: 'batteryPower' },
@@ -686,12 +689,12 @@ test('wizard maps SolaxModbus total PV and battery without guessing unknown grid
 test('wizard recognizes explicit PV capability across device types but never reinterprets ordinary meters', () => {
   for (const type of ['dummy', 'Shelly', 'MQTT2_DEVICE', 'Unknown']) {
     const pv = { name: 'Balcony', type, readings: { pvPower: '120', battery_power: '10', battery_soc: '50' } };
-    const widget = schema5WidgetSuggestions(pv).find(entry => entry.type === 'fhem-solarflow');
+    const widget = schema5WidgetSuggestions(pv).find(entry => entry.type === 'fhem-solar-energy');
     assert.deepEqual(widget.readings.pv, { device: 'Balcony', reading: 'pvPower' });
     assert.equal(widget.readings.battery.reading, 'battery_power');
     assert.equal(widget.readings.soc.reading, 'battery_soc');
     assert.equal(schema5WidgetSuggestions({ ...pv, readings: { power: '120' } })
-      .some(entry => entry.type === 'fhem-solarflow'), false);
+      .some(entry => entry.type === 'fhem-solar-energy'), false);
   }
 });
 

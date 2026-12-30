@@ -77,10 +77,9 @@ test('meter readings become PV sources only after an explicit device choice, nev
     assert.deepEqual(solarEnergySuggestions([meter], meter.name).readings.pv,
       { device: 'Balcony', reading }, reading);
     const choices = deviceWidgetSuggestions(meter);
-    for (const type of ['fhem-solarflow', 'fhem-solar-energy']) {
-      assert.deepEqual(choices.get(type).readings.pv, { device: 'Balcony', reading }, type);
-      assert.equal(choices.get(type).deriveHome, false, 'a measuring plug does not prove a house load');
-    }
+    assert.deepEqual(choices.get('fhem-solar-energy').readings.pv, { device: 'Balcony', reading });
+    assert.equal(choices.get('fhem-solar-energy').deriveHome, false, 'a measuring plug does not prove a house load');
+    assert.equal(choices.has('fhem-solarflow'), false);
   }
 });
 
@@ -88,10 +87,9 @@ test('multiple meter channels remain selectable but are not assigned arbitrarily
   const meter = { name: 'Shelly', type: 'MQTT2_DEVICE', readings: {
     power_0: '100', power_1: '200', powerFactor: '0.9', voltage: '230', energy: '5' } };
   assert.equal(suggestedSolarSource(meter, 'pv'), null);
-  for (const type of ['fhem-solarflow', 'fhem-solar-energy']) {
-    assert.equal(deviceWidgetSuggestions(meter).has(type), true);
-    assert.equal(deviceWidgetSuggestions(meter).get(type).readings.pv, undefined);
-  }
+  assert.equal(deviceWidgetSuggestions(meter).has('fhem-solarflow'), false);
+  assert.equal(deviceWidgetSuggestions(meter).has('fhem-solar-energy'), true);
+  assert.equal(deviceWidgetSuggestions(meter).get('fhem-solar-energy').readings.pv, undefined);
   assert.deepEqual(suggestedSolarSource({ ...meter, readings: { ...meter.readings, pvPower: '250' } }, 'pv'),
     { device: 'Shelly', reading: 'pvPower' }, 'a specific PV reading takes precedence over meter channels');
   for (const reading of ['energy', 'current', 'voltage', 'powerFactor', 'powerLimit', 'consumption',

@@ -192,8 +192,8 @@ function schema5BaseWidgetSuggestions(device, withReadingTable) {
       const source = suggestedSolarSource(device, field);
       if (source) fields[field] = source;
     }
-    return [{ type: 'fhem-solarflow', device: device.name, title: alias.slice(0, 64),
-      label: 'SolarFlow', readings: fields, deriveHome: false }];
+    return [{ type: 'fhem-solar-energy', device: device.name, title: alias.slice(0, 64),
+      label: 'Solar und Energiefluss', readings: fields, deriveHome: false }];
   }
   const commands = typeof device.sets === 'string' ? device.sets.split(/\s+/) : [];
   const hasTemperatureCommand = (name) => commands.some((entry) => {
@@ -313,7 +313,7 @@ export function wizardDeviceChoices(device, logInfo, registry = defaultWizardWid
   const names = {'fhem-value':'Messwert', 'fhem-table':'Tabelle', 'fhem-chart':'Einfaches Diagramm',
     'fhem-graph':'Graph', 'smart-card':'Kontaktkarte', 'fhem-switch':'Schalter',
     'fhem-light':'Lichtsteuerung', 'fhem-slider':'Slider', thermostat:'Thermostat',
-    'fhem-solarflow':'Energiefluss', 'fhem-volvoconnect':'VolvoConnect', weather:'Wetter'};
+    'fhem-solar-energy':'Energiefluss', 'fhem-volvoconnect':'VolvoConnect', weather:'Wetter'};
   const choices = [{key:'auto', label:`Vorschlag: ${automatic.map(widget => names[widget.type] || widget.type).join(', ') || 'Keine passende Vorlage'}`,
     widgets:automatic}];
   const add = widget => {
@@ -1464,7 +1464,7 @@ export class Schema5SetupWizard {
         const purposeMatch = device => {
           if (this.#guidedPurpose !== 'energy' && this.#guidedPurpose !== 'security') return true;
           return schema5WidgetSuggestions(device, undefined, this.#registry).some(widget => this.#guidedPurpose === 'energy'
-            ? widget.type === 'fhem-solarflow'
+            ? widget.type === 'fhem-solar-energy'
             : widget.type === 'smart-card' && widget.variant === 'contact');
         };
         this.#selectedRooms = new Set([...this.#rooms].filter(([room, entries]) =>

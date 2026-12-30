@@ -136,7 +136,8 @@ export function mountWidgetDialogPreview(item, widget, services, subtitleInput) 
   const update = () => {
     let config;
     try {
-      if (typeof item.collectWidget === 'function') config = item.collectWidget();
+      if (typeof item.collectWidgetForPreview === 'function') config = item.collectWidgetForPreview();
+      else if (typeof item.collectWidget === 'function') config = item.collectWidget();
       else if (typeof item.collect === 'function') config = item.collect();
       else {
         config = widget;
@@ -165,9 +166,10 @@ export function mountWidgetDialogPreview(item, widget, services, subtitleInput) 
     }
   };
   let pending;
-  const scheduleUpdate = () => {
+  const scheduleUpdate = event => {
     clearTimeout(pending);
-    pending = setTimeout(update, 150);
+    if (widget.type === 'fhem-solar-energy' && event?.target?.name === 'layoutVariant') update();
+    else pending = setTimeout(update, 150);
   };
   const pickerChange = event => {
     const path = event.composedPath();

@@ -66,9 +66,10 @@ function validateFields(fields, type, device) {
 export const WIZARD_ADAPTER_VERSION = 1;
 
 const definitions = [
-  { version: 1, type: 'fhem-solarflow', priority: 0, gridHeight: () => 4,
+  { version: 1, type: 'fhem-solar-energy', priority: 0, gridHeight: () => 4,
     bento: () => ({columns: 6, minWidth: 260, minHeight: 200, height: 260, stretchable: true}),
-    fields: suggestion => ({ readings: structuredClone(suggestion.readings), deriveHome: false }) },
+    fields: suggestion => ({ readings: structuredClone(suggestion.readings), sections: [],
+      layoutVariant: 'solarflow', readingFormat: 'solarflow', deriveHome: false }) },
   { version: 1, type: 'weather', priority: 1, gridHeight: () => 4, titleField: false,
     bento: () => ({columns: 6, minWidth: 260, minHeight: 200, height: 260, stretchable: true}),
     suggest: device => {

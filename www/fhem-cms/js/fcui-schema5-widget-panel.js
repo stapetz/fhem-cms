@@ -50,7 +50,6 @@ const WIDGET_TYPES = [
   ['fhem-calllist', 'Anrufliste', 'a', 6, 6, { device: '', limit: 5, columns: ['state', 'party', 'timestamp', 'duration'] }],
   ['network-map', 'Netzwerkkarte', 'network', 8, 7, {subnet:'', routerDevice:'', routerRefreshMinutes:15}],
   ['fhem-container', 'Widget-Container', 'container', 6, 6, { title: '', showTitle: true }],
-  ['fhem-solarflow', 'SolarFlow', 'f', 5, 14, { readings: {} }],
   ['fhem-solar-energy', 'Solar und Energiefluss', 'e', 12, 12, { readings: {}, sections: [] }],
   ['fhem-volvoconnect', 'VolvoConnect', 'o', 4, 4, { device: '', showGallery: true }],
   ['weather', 'DWD-Wetter', 'w', 6, 8, { config: {
@@ -391,6 +390,9 @@ export class Schema5WidgetPanel {
       this.#status.textContent = 'Widgetdialog wird geöffnet …';
       const rejectCommand = async () => { throw new Error('Geräteaktionen sind im Widgetdialog gesperrt'); };
       const services = session.services({ ...this.#services, setCommand: rejectCommand, setTarget: rejectCommand });
+      if (action === 'create' && this.#deviceFirst && widget.type === 'fhem-solar-energy') {
+        services.initialSolarDevice = this.#selectedDevice?.name;
+      }
       if (widget.type === 'smart-card' || widget.type === 'fhem-switch' && widget.variant === 'light') {
         const pageCard = [...this.#root.ownerDocument.querySelectorAll('cms-sensor-card,cms-light-card')]
           .find(element => element.config?.id === widget.id && !element.closest('dialog')
@@ -421,7 +423,7 @@ export class Schema5WidgetPanel {
       const conditionAbort = new AbortController();
       const invoke = (name) => async (...args) => {
         if (this.#closed || this.#busy || conditionPending) throw new Error('Widget-Bearbeitung ist nicht mehr aktiv');
-        if (['previewWidget', 'saveWidget'].includes(name)) {
+        if (['previewWidget', 'saveWidget', 'migrateSolarFlow'].includes(name)) {
           args[0] = {...args[0]};
           if (subtitleInput) {
             const subtitle = subtitleInput.value.trim();
@@ -434,8 +436,9 @@ export class Schema5WidgetPanel {
           if (visibility) args[0].visibility = structuredClone(visibility);
           else delete args[0].visibility;
           if (phonePortraitHidden) {
-            const responsive = args[0].responsive && typeof args[0].responsive === 'object'
-              ? structuredClone(args[0].responsive) : {};
+            const existingResponsive = args[0].responsive === undefined ? widget.responsive : args[0].responsive;
+            const responsive = existingResponsive && typeof existingResponsive === 'object'
+              ? structuredClone(existingResponsive) : {};
             const phone = responsive.phonePortrait && typeof responsive.phonePortrait === 'object'
               ? responsive.phonePortrait : {};
             if (phonePortraitHidden.checked) phone.hidden = true;
@@ -449,8 +452,8 @@ export class Schema5WidgetPanel {
             args[0].responsive = Object.keys(responsive).length ? responsive : null;
           }
         }
-        if (pinReadings && ['previewWidget', 'saveWidget'].includes(name)) args[0] = pinReadings.apply(args[0]);
-        if (forceCard && ['previewWidget', 'saveWidget'].includes(name)
+        if (pinReadings && ['previewWidget', 'saveWidget', 'migrateSolarFlow'].includes(name)) args[0] = pinReadings.apply(args[0]);
+        if (forceCard && ['previewWidget', 'saveWidget', 'migrateSolarFlow'].includes(name)
           && (forceCard.checked !== pinKeepsCard(widget) || Object.hasOwn(widget, 'forceCard'))) {
           args[0] = {...args[0], forceCard: forceCard.checked};
         }
@@ -468,6 +471,7 @@ export class Schema5WidgetPanel {
       const item = this.#createElement(session.widget, {
         ...services, previewWidget: invoke('previewWidget'),
         saveWidget: invoke('saveWidget'), deleteWidget: invoke('deleteWidget'),
+        migrateSolarFlow: invoke('migrateSolarFlow'),
       }, new Map(), false);
       this.#host.append(item);
       if (item.updateComplete) await item.updateComplete;

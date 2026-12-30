@@ -1422,7 +1422,7 @@ sub FHEMCMS_ValidateConfig {
                     ['title', 'showTitle', 'showGallery', 'showDetails', 'groupOrder', 'hiddenGroups', 'hiddenReadings', 'cardSizes', 'cardGrid', 'cardPositions']);
             } elsif ($widget->{type} eq 'fhem-solar-energy') {
                 $err = $widgetExact->($widget, 'Widget', ['id', 'type', 'readings', 'sections', 'grid'],
-                    ['title', 'showTitle', 'powerUnit', 'powerUnits', 'energyUnit', 'gridSign', 'batterySign', 'threshold', 'deriveHome']);
+                    ['title', 'showTitle', 'powerUnit', 'powerUnits', 'energyUnit', 'gridSign', 'batterySign', 'threshold', 'deriveHome', 'layoutVariant', 'readingFormat', 'liveVariantSwitch']);
             } elsif ($widget->{type} eq 'fhem-solarflow') {
                 # 'device' mit Reading-Namen als Text ist das aeltere Format (ein gemeinsames Device);
                 # invertGrid/invertBattery sind veraltet und wirkungslos, bleiben aber fuer gespeicherte Entwuerfe gueltig.
@@ -1999,6 +1999,14 @@ sub FHEMCMS_ValidateConfig {
                 return 'Ungueltiges Slideshow-Intervall'
                     if (!$isPixelInt->($widget->{interval}, 1, 3600));
             } elsif ($widget->{type} eq 'fhem-solar-energy') {
+                return 'Ungueltige Darstellungsvariante'
+                    if (exists($widget->{layoutVariant}) && (!defined($widget->{layoutVariant}) || ref($widget->{layoutVariant})
+                        || $widget->{layoutVariant} !~ /\A(?:classic|solarflow|luminous_core|cockpit_gauges|classic_hub|busbar_inverter)\z/));
+                return 'Ungueltiges Reading-Format'
+                    if (exists($widget->{readingFormat}) && (!defined($widget->{readingFormat}) || ref($widget->{readingFormat})
+                        || $widget->{readingFormat} ne 'solarflow'));
+                return 'Ungueltige Freigabe fuer Darstellungswechsel'
+                    if (exists($widget->{liveVariantSwitch}) && !$isBool->($widget->{liveVariantSwitch}));
                 my %seenSource;
                 my $checkSources = sub {
                     my ($sources, $required, $optional) = @_;

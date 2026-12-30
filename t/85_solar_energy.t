@@ -38,12 +38,27 @@ for my $case (
     ['negative threshold', sub { $_[0]{threshold} = -1; }],
     ['fractional threshold', sub { $_[0]{threshold} = 2.5; }],
     ['invalid derive flag', sub { $_[0]{deriveHome} = 'yes'; }],
+    ['unknown layout variant', sub { $_[0]{layoutVariant} = 'other'; }],
+    ['non-string layout variant', sub { $_[0]{layoutVariant} = JSON::PP::true; }],
+    ['unknown reading format', sub { $_[0]{readingFormat} = 'other'; }],
+    ['non-string reading format', sub { $_[0]{readingFormat} = JSON::PP::true; }],
+    ['invalid live variant switch', sub { $_[0]{liveVariantSwitch} = 'yes'; }],
     ['unknown section field', sub { $_[0]{sections}[0]{extra} = 1; }],
 ) {
     my ($label, $change) = @{$case};
     my $copy = $json->decode($json->encode($config));
     $change->($copy->{pages}[0]{widgets}[0]);
     ok(defined(FHEMCMS_ValidateConfig($copy, 5)), "rejects $label");
+}
+my $legacy_format = $json->decode($json->encode($config));
+$legacy_format->{pages}[0]{widgets}[0]{readingFormat} = 'solarflow';
+is(FHEMCMS_ValidateConfig($legacy_format, 5), undef, 'accepts legacy SolarFlow reading format');
+$legacy_format->{pages}[0]{widgets}[0]{liveVariantSwitch} = JSON::PP::true;
+is(FHEMCMS_ValidateConfig($legacy_format, 5), undef, 'accepts live variant switch');
+for my $variant (qw(classic solarflow luminous_core cockpit_gauges classic_hub busbar_inverter)) {
+    my $copy = $json->decode($json->encode($config));
+    $copy->{pages}[0]{widgets}[0]{layoutVariant} = $variant;
+    is(FHEMCMS_ValidateConfig($copy, 5), undef, "accepts $variant layout");
 }
 my $signed = $json->decode($json->encode($config));
 $signed->{pages}[0]{widgets}[0]{gridSign} = 'import-positive';

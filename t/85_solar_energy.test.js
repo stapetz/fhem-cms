@@ -65,6 +65,16 @@ test('source details preserve safe raw values, source names and configured units
 });
 test('solar energy validates and subscribes to all cross-device sources including yield cards', () => {
   validateSolarEnergy(config);
+  validateSolarEnergy({ ...config, layoutVariant: 'classic' });
+  validateSolarEnergy({ ...config, layoutVariant: 'solarflow' });
+  for (const layoutVariant of ['luminous_core', 'cockpit_gauges', 'classic_hub', 'busbar_inverter']) {
+    validateSolarEnergy({ ...config, layoutVariant });
+  }
+  assert.throws(() => validateSolarEnergy({ ...config, layoutVariant: 'unknown' }), /Darstellungsvariante/);
+  validateSolarEnergy({ ...config, readingFormat: 'solarflow' });
+  assert.throws(() => validateSolarEnergy({ ...config, readingFormat: 'unknown' }), /Reading-Format/);
+  validateSolarEnergy({ ...config, liveVariantSwitch: true });
+  assert.throws(() => validateSolarEnergy({ ...config, liveVariantSwitch: 'yes' }), /Darstellungswechsel/);
   assert.deepEqual(solarEnergyDevices(config), ['PV', 'Home', 'Grid', 'Battery', 'Meter']);
   const copy = structuredClone(config);
   copy.sections[0].readings.day.device = 'Bad;set';
