@@ -1,5 +1,24 @@
 export const solarPowerKeys = ['pv', 'home', 'grid', 'battery'];
 
+// PV versorgt zuerst Haus, Speicher und Netz; danach folgen Speicher und Netz.
+export function computeFlows(values) {
+  const supply = { pv: values.pv || 0, bat: values.bat < 0 ? -values.bat : 0, grid: values.grid < 0 ? -values.grid : 0 };
+  const demand = { home: values.home || 0, bat: values.bat > 0 ? values.bat : 0, grid: values.grid > 0 ? values.grid : 0 };
+  const order = { pv: ['home', 'bat', 'grid'], bat: ['home', 'grid'], grid: ['home', 'bat'] };
+  const flows = {};
+  for (const source of ['pv', 'bat', 'grid']) {
+    for (const target of order[source]) {
+      const amount = Math.min(supply[source], demand[target]);
+      if (amount > 0) {
+        flows[`${source}>${target}`] = amount;
+        supply[source] -= amount;
+        demand[target] -= amount;
+      }
+    }
+  }
+  return flows;
+}
+
 export function formatSolarPower(watts) {
   if (watts === null || !Number.isFinite(watts)) return { value: '–', unit: '' };
   const kw = Math.abs(watts) >= 1000;

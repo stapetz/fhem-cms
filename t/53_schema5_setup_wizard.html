@@ -326,10 +326,10 @@ try {
     'all Magic pages use the uploaded default background');
   check(state.draft.pages.flatMap(page => page.widgets).some(widget => widget.device === 'Device17'),
     'magic keeps supported devices beyond the previous eight-room limit');
-  check(state.draft.pages[0].widgets.some((widget) => widget.type === 'fhem-solarflow'
+  check(state.draft.pages[0].widgets.some((widget) => widget.type === 'fhem-solar-energy'
     && widget.readings.pv.reading === 'pv_total_power' && widget.deriveHome === false),
   'magic adds conservative SolaxModbus solar mapping');
-  check(!!root.querySelector('cms-solarflow'), 'generated solar widget is rendered');
+  check(!!root.querySelector('cms-solar-energy'), 'generated solar widget is rendered');
   check(state.draft.pages[0].widgets.some((widget) => widget.type === 'fhem-table' && widget.rows.length === 2),
     'magic groups sensor readings in a table');
   check(!!root.querySelector('cms-table'), 'grouped table is rendered');

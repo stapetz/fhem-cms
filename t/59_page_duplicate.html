@@ -61,6 +61,19 @@ try {
   root.querySelector('.cms-panel-close').click();
   check(writes === 1 && state.draft === null, 'closing without changes does not save');
 
+  const deprecated = structuredClone(live);
+  deprecated.pages[0].widgets.push({ id: 'solar', type: 'fhem-solarflow',
+    device: 'Demo', readings: { pv: 'power' }, grid: { col: 5, row: 2, w: 4, h: 2 } });
+  state = { live: deprecated, draft: null, token: state.token };
+  new Schema5NavigationPanel({ root, controller, token: state.token,
+    browser: window, onClose: () => {} });
+  root.querySelector('.cms-navedit-duplicate').click();
+  check(root.querySelectorAll('.cms-navedit-row:not(.cms-navedit-head)').length === 1,
+    'a page containing deprecated SolarFlow cannot be duplicated');
+  check(root.textContent.includes('veraltetes SolarFlow-Widget'),
+    'the page duplication restriction explains migration');
+  root.querySelector('.cms-panel-close').click();
+
   const widgetLive = {
     schemaVersion: 5, theme: 'dark', settings: { layoutMode: 'grid', gridColumns: 12 },
     navigation: { orientation: 'horizontal', grid: { col: 1, row: 1, w: 12, h: 1 } },

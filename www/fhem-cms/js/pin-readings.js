@@ -132,7 +132,9 @@ function pinReadingValue(widget, field, snapshots) {
     if (field.key === 'readings.status') return {value: formatDateDisplay(text), unit: ''};
     const normalized = text.trim().replace(',', '.');
     const sourceKey = field.key.split('.')[1];
-    const number = widget.type === 'fhem-solarflow' ? parseSolarFlowNumber(normalized,
+    const number = widget.type === 'fhem-solarflow'
+      || widget.readingFormat === 'solarflow' && /^readings\.(pv|home|grid|battery|soc)$/.test(field.key)
+      ? parseSolarFlowNumber(normalized,
       sourceKey === 'soc' ? '%' : solarPowerUnit(widget, sourceKey))
       : /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i.test(normalized) ? Number(normalized) : NaN;
     if (!Number.isFinite(number)) return {value: '–', unit: ''};

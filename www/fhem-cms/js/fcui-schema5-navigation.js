@@ -391,6 +391,10 @@ export class Schema5NavigationPanel {
       duplicate.setAttribute('aria-label', `Seite „${row.title}“ duplizieren`);
       duplicate.disabled = this.#rows.length >= 50;
       duplicate.addEventListener('click', () => {
+        if (row.page.widgets.some(widget => widget.type === 'fhem-solarflow')) {
+          this.#message('Diese Seite enthält ein veraltetes SolarFlow-Widget. Bitte zuerst nach „Solar und Energiefluss“ übertragen.', true);
+          return;
+        }
         const state = this.#controller.snapshot();
         const used = new Set([
           ...this.#rows.flatMap((entry) => [entry.file, entry.page.id]),

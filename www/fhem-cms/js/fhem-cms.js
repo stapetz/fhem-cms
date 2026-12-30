@@ -12,6 +12,7 @@ import { showDevBanner } from './environment-banner.js';
 import { createSchema5WidgetServices, createWidgetServices } from './widget-services.js';
 import { renderNavigationItem } from './navigation-item.js';
 import { listenForSettingsPreview } from './fcui-schema5-settings-preview.js';
+import { assertWidgetCreationAllowed } from './deprecated-widgets.js';
 import {
   GRID_COLUMNS, GRID_COLUMN_CHOICES, LAYOUT_MODES, cellFromPoint, configureLayout, effectiveLayout, flowLayout,
   layoutMode, layoutStep, moveWidget, normalizeLayout, resizeWidget
@@ -180,7 +181,6 @@ export class CmsPage {
       this.button('Schieberegler', () => this.addWidget('fhem-slider')),
       this.button('Wert-Optionsliste (set)', () => this.addWidget('fhem-select')),
       this.button('Diagramm', () => this.addWidget('fhem-chart')),
-      this.button('SolarFlow', () => this.addWidget('fhem-solarflow')),
       this.button('Textbaustein', () => this.addWidget('text'))
     ];
     // Menüs wie in klassischen Programmen: Datei, Bearbeiten, Einfügen, Ansicht.
@@ -1817,6 +1817,7 @@ export class CmsPage {
   }
 
   addWidget(type) {
+    assertWidgetCreationAllowed({ type });
     const prefix = { text: 'x', 'fhem-value': 'v', 'fhem-switch': 's', 'fhem-slider': 'l', 'fhem-select': 'q', 'fhem-button': 'b', 'fhem-html': 'h', 'fhem-clock': 'c', 'fhem-icon': 'i', 'fhem-table': 'r', 'fhem-chart': 'g', 'fhem-solarflow': 'f' }[type] || 't';
     const id = this.uniqueId(prefix, new Set(this.page.widgets.map((widget) => widget.id)));
     const size = { text: { w: 24, h: 2 }, 'fhem-value': { w: 12, h: 2 }, 'fhem-switch': { w: 12, h: 2 }, 'fhem-button': { w: 12, h: 2 }, 'fhem-html': { w: 16, h: 3 }, 'fhem-clock': { w: 12, h: 4 }, 'fhem-icon': { w: 6, h: 4 }, 'fhem-table': { w: 24, h: 8 }, 'fhem-slider': { w: 16, h: 6 }, 'fhem-select': { w: 16, h: 5 }, 'fhem-chart': { w: 24, h: 10 }, 'fhem-solarflow': { w: 20, h: 14 } }[type] || { w: 16, h: 2 };

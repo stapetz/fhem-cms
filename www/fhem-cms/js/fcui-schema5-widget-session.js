@@ -1,5 +1,6 @@
 import { WidgetLayoutError } from './fcui-schema5-draft.js';
 import { preservePinReadings } from './pin-readings.js';
+import { migrateSolarFlow } from './solarflow-migration.js';
 
 function sameGrid(left, right) {
   const keys = ['col', 'row', 'w', 'h'];
@@ -63,6 +64,7 @@ export class Schema5WidgetSession {
       ...services,
       previewWidget: (widget) => this.#preview(widget),
       saveWidget: (widget, approvedLayout = null) => this.#save(widget, approvedLayout),
+      migrateSolarFlow: widget => this.#migrateSolarFlow(widget),
       deleteWidget: (id) => this.#delete(id),
     };
   }
@@ -158,6 +160,15 @@ export class Schema5WidgetSession {
         throw new Error('Widget kann nicht gelöscht werden');
       }
       return this.#controller.deleteWidget(this.#pageId, id, this.#token);
+    });
+  }
+
+  #migrateSolarFlow(widget) {
+    if (this.#action !== 'update') throw new Error('Nur bestehende SolarFlow-Widgets können übertragen werden.');
+    this.#validateWidget(widget);
+    const candidate = migrateSolarFlow(this.#widget, this.#withPlacement(widget));
+    return this.#change(() => {
+      return this.#controller.saveWidget(this.#pageId, candidate, this.#token, 'update');
     });
   }
 }

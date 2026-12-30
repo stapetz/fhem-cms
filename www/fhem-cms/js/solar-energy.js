@@ -1,6 +1,6 @@
 import { isValidName } from './fhem-client.js';
-import { computeFlows } from '../components/cms-solarflow.js';
-import { normalizeSolarPower, solarBalance, validateSolarPowerUnits } from './solar-power.js';
+import { computeFlows, normalizeSolarPower, parseSolarFlowNumber, solarBalance, solarPowerUnit,
+  validateSolarPowerUnits } from './solar-power.js';
 
 export const solarEnergyFields = [
   ['pv', 'PV-Leistung'], ['home', 'Hausverbrauch'],
@@ -14,6 +14,8 @@ export const solarYieldFields = [
   ['month', 'Monat'], ['previousMonth', 'Vormonat'], ['year', 'Jahr'],
 ];
 export const MAX_SOLAR_SECTIONS = 8;
+export const solarEnergyVariants = ['classic', 'solarflow', 'luminous_core', 'cockpit_gauges',
+  'classic_hub', 'busbar_inverter'];
 
 export function solarEnergyDevices(config) {
   return [...new Set([config.readings, ...(config.sections || []).map(section => section.readings)]
@@ -21,6 +23,15 @@ export function solarEnergyDevices(config) {
 }
 
 export function validateSolarEnergy(config) {
+  if (config.layoutVariant !== undefined && !solarEnergyVariants.includes(config.layoutVariant)) {
+    throw new Error('Ungültige Darstellungsvariante.');
+  }
+  if (config.readingFormat !== undefined && config.readingFormat !== 'solarflow') {
+    throw new Error('Ungültiges Reading-Format.');
+  }
+  if (config.liveVariantSwitch !== undefined && typeof config.liveVariantSwitch !== 'boolean') {
+    throw new Error('Ungültige Freigabe für den Darstellungswechsel.');
+  }
   const devices = new Set();
   const validateSources = (readings, fields) => {
     if (!readings || typeof readings !== 'object' || Array.isArray(readings)) throw new Error('Readings müssen ein Objekt sein.');
@@ -75,7 +86,14 @@ export function solarNumber(source, snapshots) {
 }
 
 export function solarEnergyModel(config, snapshots) {
-  const read = key => solarNumber(config.readings?.[key], snapshots);
+  const read = key => {
+    const source = config.readings?.[key];
+    if (config.readingFormat !== 'solarflow') return solarNumber(source, snapshots);
+    if (!source) return null;
+    const value = snapshots?.get(source?.device)?.find(item => item.readings?.[source.reading] !== undefined)
+      ?.readings[source.reading];
+    return parseSolarFlowNumber(value, key === 'soc' ? '%' : solarPowerUnit(config, key));
+  };
   const power = key => normalizeSolarPower(config, key, read(key));
   const values = { pv: power('pv'), home: power('home'), grid: power('grid'), bat: power('battery') };
   const missingSupply = ['grid', 'bat'].some(key => values[key] === null);

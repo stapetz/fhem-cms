@@ -39,18 +39,13 @@ export function deviceWidgetSuggestions(device, devices = [], logInfo = null) {
   const candidates = [device, ...devices.filter((entry) => entry.parent === device.name && isValidName(entry.name))];
   for (const candidate of candidates) {
     for (const suggestion of schema5WidgetSuggestions(candidate)) {
-      if (['thermostat', 'fhem-solarflow'].includes(suggestion.type) && !result.has(suggestion.type)) {
+      if (suggestion.type === 'thermostat' && !result.has(suggestion.type)) {
         const { type, label, ...fields } = suggestion;
         add(type, fields);
       }
     }
     if (solarPowerReadings(candidate, true).length) {
       const solar = solarEnergySuggestions([candidate, ...devices.filter(entry => entry.name !== candidate.name)], candidate.name);
-      if (!result.has('fhem-solarflow')) {
-        const readings = Object.fromEntries(['pv', 'home', 'grid', 'battery', 'soc']
-          .filter(key => solar.readings[key]).map(key => [key, solar.readings[key]]));
-        add('fhem-solarflow', { device: candidate.name, readings, deriveHome: false });
-      }
       if (!result.has('fhem-solar-energy')) {
         add('fhem-solar-energy', { readings: solar.readings, sections: solar.sections,
           ...(!solarPowerReadings(candidate).length ? { deriveHome: false } : {}) });

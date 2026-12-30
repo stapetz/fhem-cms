@@ -1,4 +1,5 @@
 import { showCmsModal } from '../js/modal-dialog.js';
+import './cms-solarflow.js';
 import { openDevicePicker } from '../js/device-picker.js';
 import { formatDateDisplay } from '../js/date-display.js';
 import { dialogGroupStyles, titleVisibilityField } from '../js/dialog-groups.js';
@@ -7,8 +8,9 @@ import { updateWidgetDom } from '../js/widget-dom.js';
 import { createManualFieldTracker } from '../js/device-suggestions.js';
 import { solarEnergySuggestions, suggestedSolarSource } from '../js/solar-energy-suggestions.js';
 import { formatSolarPower, solarPowerKeys, solarSourceDetails, solarSourceSnapshots } from '../js/solar-power.js';
+import { createSolarEnergyTheme } from '../js/solar-energy-themes.js';
 import {
-  solarEnergyFields, solarYieldFields, MAX_SOLAR_SECTIONS, validateSolarEnergy,
+  solarEnergyFields, solarYieldFields, solarEnergyVariants, MAX_SOLAR_SECTIONS, validateSolarEnergy,
   solarEnergyModel, solarNumber,
 } from '../js/solar-energy.js';
 
@@ -61,6 +63,37 @@ class FHEMCMSSolarEnergy extends HTMLElement {
         .tile > * { flex-shrink: 0; }
         .tile header h3[data-title] { line-height: 1.3; }
         .tile[data-stale] { opacity: .65; border-style: dashed; }
+        cms-solarflow { display: block; min-height: 240px; flex: 2 0 auto; }
+        .theme-stage { min-width: 0; min-height: 240px; flex: 2 0 auto;
+          display: flex; flex-direction: column; justify-content: center; align-items: center; }
+        .energy-theme { display: block; width: 100%; max-height: 520px; overflow: visible;
+          color: inherit; font-variant-numeric: tabular-nums; }
+        .theme-node, .theme-core { fill: var(--cms-surface, transparent);
+          stroke: currentColor; stroke-opacity: .45; stroke-width: 2; }
+        .theme-core { fill: var(--cms-accent, currentColor); fill-opacity: .16; stroke-width: 4; }
+        .theme-track { fill: none; stroke: currentColor; stroke-opacity: .18; stroke-width: 3; }
+        .theme-busbar { fill: none; stroke: currentColor; stroke-opacity: .7; stroke-width: 8;
+          stroke-linecap: round; }
+        .theme-flow { fill: none; stroke: var(--cms-accent, currentColor); stroke-opacity: .85;
+          stroke-linecap: round; stroke-dasharray: 6 8; }
+        .theme-arrow { fill: var(--cms-accent, currentColor); }
+        .theme-gauge-track { fill: none; stroke: currentColor; stroke-opacity: .5;
+          stroke-width: 4; stroke-linecap: round; }
+        .theme-needle { fill: none; stroke: var(--cms-accent, currentColor); stroke-width: 3;
+          stroke-linecap: round; }
+        .theme-label, .theme-value, .theme-scale { fill: currentColor; text-anchor: middle; }
+        .theme-label { font-size: 15px; }
+        .theme-value { font-size: 17px; font-weight: 700; }
+        .theme-scale { font-size: 12px; opacity: .8; }
+        .live-variant { display: grid; gap: 4px; max-width: 100%; }
+        .live-variant select { min-height: 48px; }
+        .variant-status { font-size: .85em; overflow-wrap: anywhere; }
+        .theme-metrics { display: none; }
+        @media (prefers-reduced-motion: no-preference) {
+          .theme-flow { animation: theme-flow 1.2s linear infinite; }
+          .theme-flow[data-incoming] { animation-direction: reverse; }
+          @keyframes theme-flow { to { stroke-dashoffset: -28; } }
+        }
         header { flex-wrap: wrap; }
         .badge { padding: 3px 10px; border-radius: 20px; font-size: .9em; font-weight: 600;
           color: #10b981; background: rgba(16,185,129,.16); border: 1px solid rgba(16,185,129,.35); }
@@ -129,6 +162,15 @@ class FHEMCMSSolarEnergy extends HTMLElement {
           .total { padding-block: 2px; line-height: 1.1; }
         }
         @container (max-width: 600px) {
+          .energy-theme text { display: none; }
+          .theme-metrics { display: grid; width: 100%; gap: 8px;
+            grid-template-columns: repeat(2, minmax(0, 1fr)); }
+          .theme-metric { min-width: 0; padding: 8px; border-radius: 12px;
+            border: 1px solid color-mix(in srgb, currentColor 12%, transparent);
+            background: color-mix(in srgb, currentColor 6%, transparent); }
+          .theme-metric span, .theme-metric strong { display: block; overflow-wrap: anywhere; }
+          .theme-metric span { font-size: .85em; opacity: .8; }
+          .theme-metric strong { font-size: 1em; font-variant-numeric: tabular-nums; }
           .flow { padding: 12px 4px 28px; grid-template-rows: auto minmax(60px, 1fr) auto auto auto; }
           .node { padding: 8px 3px; }
           .pv { width: min(180px, 250%); }
@@ -171,6 +213,14 @@ class FHEMCMSSolarEnergy extends HTMLElement {
       <article class="tile">
         <button type="button" data-open-config aria-label="Solar und Energiefluss konfigurieren">⚙</button>
         <header><h3 data-title></h3><span class="badge" data-system hidden></span></header>
+        <label class="live-variant" data-live-variant-label hidden>Darstellung
+          <select data-live-variant aria-label="Darstellung wechseln">
+            <option value="classic">Bisherige Darstellung</option><option value="solarflow">SolarFlow</option>
+            <option value="luminous_core">Luminous Core</option><option value="cockpit_gauges">Cockpit Tachos</option>
+            <option value="classic_hub">Classic Hub</option><option value="busbar_inverter">Busbar</option>
+          </select>
+        </label>
+        <p class="variant-status" data-variant-status role="status" hidden></p>
         <div class="flow" data-flow>
           <svg class="paths" preserveAspectRatio="none" aria-hidden="true">
             ${EDGES.map(([a, b]) => `<g data-edge="${a}-${b}"><path class="wire"/>
@@ -181,6 +231,8 @@ class FHEMCMSSolarEnergy extends HTMLElement {
               <strong data-power="${key}">–</strong><small data-note="${key}"></small>
               ${key === 'bat' ? '<progress max="100" aria-label="Speicher-Ladestand" hidden></progress>' : ''}</div>`).join('')}
         </div>
+        <cms-solarflow data-solarflow view-only embedded hidden></cms-solarflow>
+        <div class="theme-stage" data-theme-stage hidden></div>
         <p data-balance role="status" hidden></p>
         <span data-source-button></span>
         <div class="sections" data-sections></div><div class="totals" data-totals hidden></div>
@@ -193,6 +245,15 @@ class FHEMCMSSolarEnergy extends HTMLElement {
           <h3 id="solar-energy-title">Solar und Energiefluss konfigurieren</h3>
           <details class="config-group" open><summary>Allgemein</summary><div class="config-group-fields">
             <label>Titel<input name="title" maxlength="64" autocomplete="off"></label>${titleVisibilityField}
+            <label>Darstellungsvariante<select name="layoutVariant">
+              <option value="classic">Solar und Energiefluss (bisherige Darstellung)</option>
+              <option value="solarflow">SolarFlow</option>
+              <option value="luminous_core">Luminous Core</option>
+              <option value="cockpit_gauges">Cockpit Tachos</option>
+              <option value="classic_hub">Classic Hub</option>
+              <option value="busbar_inverter">Busbar</option>
+            </select></label>
+            <label class="check"><input type="checkbox" name="liveVariantSwitch">Darstellung im Live-Modus wechseln erlauben</label>
             <label>Einheit der Leistungs-Readings<select name="powerUnit"><option>W</option><option>kW</option></select></label>
             <label>Einheit der Ertrags-Readings<select name="energyUnit"><option>kWh</option><option>Wh</option><option>MWh</option></select></label>
             <label>Schwellwert in Watt<input name="threshold" type="number" min="0" max="1000" step="1"></label>
@@ -225,6 +286,18 @@ class FHEMCMSSolarEnergy extends HTMLElement {
         </section>
       </dialog>`;
     for (const element of this.shadowRoot.querySelectorAll('.flow, .node')) this.flowObserver.observe(element);
+    this.$('[data-live-variant]').addEventListener('change', event => {
+      const variant = event.target.value;
+      if (!solarEnergyVariants.includes(variant)) return;
+      this.liveVariant = variant;
+      try {
+        this.ownerDocument.defaultView.localStorage.setItem(this.variantStorageKey(), variant);
+        this.variantError = '';
+      } catch (error) {
+        this.variantError = `Darstellung konnte nicht im Browser gespeichert werden: ${error.message}`;
+      }
+      this.render();
+    });
     const info = createWidgetIconButton('info', 'Messwerte und Quellen anzeigen');
     info.addEventListener('click', event => { event.stopPropagation(); showCmsModal(this.$('[data-source-dialog]')); });
     this.$('[data-source-button]').append(info);
@@ -252,6 +325,10 @@ class FHEMCMSSolarEnergy extends HTMLElement {
   set stale(value) { this.$('.tile')?.toggleAttribute('data-stale', value !== null); }
   disconnectedCallback() { this.dialogRevision++; this.flowObserver?.disconnect(); this.flowObserver = null; }
   error(message) { this.$('[data-error]').textContent = message; }
+
+  variantStorageKey() {
+    return `fhem-cms:solar-variant:${this.ownerDocument.location.pathname}:${this.config.id}`;
+  }
 
   layoutFlows() {
     const svg = this.$('.paths');
@@ -287,6 +364,59 @@ class FHEMCMSSolarEnergy extends HTMLElement {
     if (!this.config || !this.$('[data-flow]')) return;
     const config = this.config;
     const model = solarEnergyModel(config, this.snapshot);
+    const liveSwitch = config.liveVariantSwitch === true && !this.inert;
+    const storageKey = liveSwitch ? this.variantStorageKey() : null;
+    if (storageKey !== this.liveVariantKey) {
+      this.liveVariantKey = storageKey;
+      this.liveVariant = null;
+      this.variantError = '';
+      if (storageKey) {
+        try {
+          const stored = this.ownerDocument.defaultView.localStorage.getItem(storageKey);
+          if (stored && !solarEnergyVariants.includes(stored)) {
+            this.variantError = 'Die gespeicherte Darstellung ist ungültig.';
+          } else this.liveVariant = stored;
+        } catch (error) {
+          this.variantError = `Darstellung konnte nicht aus dem Browser geladen werden: ${error.message}`;
+        }
+      }
+    }
+    const variant = liveSwitch && this.liveVariant ? this.liveVariant : config.layoutVariant || 'classic';
+    this.$('[data-live-variant-label]').hidden = !liveSwitch;
+    this.$('[data-live-variant]').value = variant;
+    const variantStatus = this.$('[data-variant-status]');
+    variantStatus.hidden = !this.variantError;
+    variantStatus.textContent = this.variantError || '';
+    const solarflow = variant === 'solarflow';
+    const theme = ['luminous_core', 'cockpit_gauges', 'classic_hub', 'busbar_inverter']
+      .includes(variant) ? variant : null;
+    const alternate = this.$('[data-solarflow]');
+    this.$('[data-flow]').hidden = solarflow || Boolean(theme);
+    alternate.hidden = !solarflow;
+    const stage = this.$('[data-theme-stage]');
+    stage.hidden = !theme;
+    if (theme) {
+      if (this.themeName !== theme) {
+        this.themeRenderer = createSolarEnergyTheme(theme);
+        this.themeName = theme;
+        stage.replaceChildren(this.themeRenderer.element, this.themeRenderer.metrics);
+      }
+      this.themeRenderer.update(model, config);
+    }
+    if (solarflow) {
+      const sourceKeys = ['pv', 'home', 'grid', 'battery', 'soc']
+        .filter(key => config.readings?.[key]);
+      alternate.config = {
+        type: 'fhem-solarflow',
+        readings: Object.fromEntries(sourceKeys.map(key => [key, { device: 'energy', reading: key }])),
+        unit: 'W', threshold: config.threshold,
+        showTitle: false,
+      };
+      alternate.data = new Map([['energy', [{ readings: {
+        pv: model.values.pv, home: model.values.home, grid: model.values.grid,
+        battery: model.values.bat, soc: model.soc,
+      } }]]]);
+    }
     this.$('[data-title]').textContent = config.title || 'Solar und Energiefluss';
     this.$('[data-title]').hidden = config.showTitle === false;
     const badge = this.$('[data-system]');
@@ -310,7 +440,7 @@ class FHEMCMSSolarEnergy extends HTMLElement {
         note.textContent = '− Entladen / + Laden';
       }
       const balance = this.$('[data-balance]');
-      balance.hidden = model.balance !== 'unknown';
+      balance.hidden = solarflow || model.balance !== 'unknown';
       const balanceMessage = 'Energiebilanz unbekannt – PV, Haus, Netz und Speicher prüfen; keine Flussanimation';
       if (balance.textContent !== balanceMessage) balance.textContent = balanceMessage;
       if (key === 'grid') note.textContent = '+ Einspeisung / − Bezug';
@@ -435,7 +565,9 @@ class FHEMCMSSolarEnergy extends HTMLElement {
     try {
       const device = await openDevicePicker({ services: this.services, owner: this.shadowRoot });
       if (!device || revision !== this.dialogRevision) return;
-      if (!this.devices.some(entry => entry.name === device.name)) this.devices.push(device);
+      const index = this.devices.findIndex(entry => entry.name === device.name);
+      if (index < 0) this.devices.push(device);
+      else this.devices[index] = device;
       for (const field of row ? [row] : this.shadowRoot.querySelectorAll('.source')) {
         const previous = field.querySelector('[data-reading]').value;
         const label = field.closest('[data-section]')?.querySelector('[data-section-label]').value;
@@ -516,6 +648,8 @@ class FHEMCMSSolarEnergy extends HTMLElement {
     const form = this.$('[data-form]');
     form.elements.title.value = config.title || '';
     form.elements.showTitle.checked = config.showTitle !== false;
+    form.elements.layoutVariant.value = config.layoutVariant || 'classic';
+    form.elements.liveVariantSwitch.checked = config.liveVariantSwitch ?? isNew;
     form.elements.powerUnit.value = config.powerUnit || 'W';
     form.elements.energyUnit.value = config.energyUnit || 'kWh';
     form.elements.gridSign.value = config.gridSign || 'export-positive';
@@ -530,10 +664,13 @@ class FHEMCMSSolarEnergy extends HTMLElement {
     }
     showCmsModal(this.$('[data-dialog]'));
     try {
-      this.devices = await this.services.listAllDevices();
+      this.devices = await this.services.listAllDevices({ refresh: true });
       if (revision !== this.dialogRevision || !this.isConnected) return;
       this.$('[data-sources]').replaceChildren(...solarEnergyFields.map(([key, label]) =>
         this.sourceField(key, label, config.readings?.[key], solarPowerKeys.includes(key) ? config.powerUnits?.[key] || '' : undefined)));
+      if (isNew && !config.readings?.pv && this.services.initialSolarDevice) {
+        this.setSource(this.$('[data-sources] [data-source-key="pv"]'), this.services.initialSolarDevice, '');
+      }
       this.$('[data-section-fields]').replaceChildren();
       for (const section of config.sections || []) this.addSection(section);
       this.renderConfigSources();
@@ -547,7 +684,7 @@ class FHEMCMSSolarEnergy extends HTMLElement {
     } catch (error) { if (revision === this.dialogRevision) this.error(`Devices konnten nicht geladen werden: ${error.message}`); }
   }
 
-  collectWidget() {
+  collectWidget({ validate = true } = {}) {
     const form = this.$('[data-form]');
     const collect = box => Object.fromEntries([...box.querySelectorAll('.source')].flatMap(row => {
       const device = row.querySelector('[data-device]').value;
@@ -562,19 +699,26 @@ class FHEMCMSSolarEnergy extends HTMLElement {
       })),
       powerUnit: form.elements.powerUnit.value, energyUnit: form.elements.energyUnit.value,
       gridSign: form.elements.gridSign.value, batterySign: form.elements.batterySign.value,
-      threshold: Number(form.elements.threshold.value), deriveHome: false,
+      threshold: Number(form.elements.threshold.value), deriveHome: this.config.deriveHome ?? false,
     };
     const powerUnits = Object.fromEntries([...this.$('[data-sources]').querySelectorAll('[data-power-unit]')]
       .filter(select => select.value).map(select => [select.closest('.source').dataset.sourceKey, select.value]));
     if (Object.keys(powerUnits).length) next.powerUnits = powerUnits;
+    if (form.elements.layoutVariant.value !== 'classic') next.layoutVariant = form.elements.layoutVariant.value;
+    if (form.elements.liveVariantSwitch.checked) next.liveVariantSwitch = true;
+    if (this.config.readingFormat) next.readingFormat = this.config.readingFormat;
     const title = form.elements.title.value.trim();
     if (title) next.title = title;
     if (!form.elements.showTitle.checked) next.showTitle = false;
-    if (title.length > 64 || /[\u0000-\u001f\u007f]/.test(title)) throw new Error('Ungültiger Titel.');
-    if (!form.elements.threshold.value.trim()) throw new Error('Bitte einen Schwellwert eingeben.');
-    validateSolarEnergy(next);
+    if (validate) {
+      if (title.length > 64 || /[\u0000-\u001f\u007f]/.test(title)) throw new Error('Ungültiger Titel.');
+      if (!form.elements.threshold.value.trim()) throw new Error('Bitte einen Schwellwert eingeben.');
+      validateSolarEnergy(next);
+    }
     return next;
   }
+
+  collectWidgetForPreview() { return this.collectWidget({ validate: false }); }
 
   async saveConfig() {
     if (this.$('[data-save]').disabled) return;

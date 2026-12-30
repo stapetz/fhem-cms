@@ -57,7 +57,7 @@ try {
   await settle();
   const cards = [...root.querySelectorAll('.cms-widget-choice-card')];
   const names = cards.map(card => card.querySelector('.cms-widget-choice').textContent);
-  check(cards.length === 33 && names.includes('Netzwerkkarte') && !names.includes('Widget-Container'),
+  check(cards.length === 32 && names.includes('Netzwerkkarte') && !names.includes('Widget-Container'),
     'every offered type has a preview; the network map is available and containers use their own action');
   check(JSON.stringify(names) === JSON.stringify([...names].sort((a,b) => a.localeCompare(b,'de'))),
     'widget names are sorted alphabetically');
@@ -239,7 +239,7 @@ try {
   const search = root.querySelector('.cms-widget-search input');
   search.value = 'Solar'; search.dispatchEvent(new Event('input'));
   check([...root.querySelectorAll('.cms-widget-choice')].map(button => button.textContent).join('|')
-    === 'Solar und Energiefluss|SolarFlow', 'search filters the sorted list');
+    === 'Solar und Energiefluss', 'search filters the sorted list without deprecated SolarFlow');
   const sensor = {id:'sensor',type:'smart-card',variant:'sensor',device:'Demo',reading:'temperature',
     title:'Wohnzimmer',unit:'°C',grid:{col:1,row:2,w:4,h:3}};
   const devices = [{name:'Demo',readings:{temperature:'21.5',humidity:'48'}},

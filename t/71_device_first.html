@@ -179,7 +179,7 @@ try {
   check(![...root.querySelectorAll('.cms-widget-choice')].some(button => button.textContent === 'Diagramm'),
     'No-data device does not offer a chart');
   panel.close();
-  for (const [label, tag] of [['SolarFlow', 'cms-solarflow'], ['Solar und Energiefluss', 'cms-solar-energy']]) {
+  for (const [label, tag] of [['Solar und Energiefluss', 'cms-solar-energy']]) {
     panel = new Schema5WidgetPanel({ root, controller, services,
       pageId: 'start', token: 'token', deviceFirst: true, onClose() {} });
     await until(() => document.querySelector('.cms-dp-dialog [data-list] button'));
@@ -193,7 +193,7 @@ try {
     choice.click();
     await until(() => root.querySelector(`.cms-widget-dialog-host ${tag}`)?.shadowRoot.querySelector('[data-dialog]').open);
     const solar = root.querySelector(`.cms-widget-dialog-host ${tag}`);
-    await until(() => tag === 'cms-solarflow' || !solar.shadowRoot.querySelector('[data-save]').disabled);
+    await until(() => !solar.shadowRoot.querySelector('[data-save]').disabled);
     check(solar.config.readings.pv.device === 'ShellyBalcony' && solar.config.readings.pv.reading === 'apower',
       `${label}: chosen meter and power reading reach the actual standard dialog`);
     const form = solar.shadowRoot.querySelector('[data-form]');
@@ -203,7 +203,7 @@ try {
     form.elements.title.value = 'Entwurf Solar';
     form.elements.title.dispatchEvent(new Event('input', {bubbles:true}));
     await until(() => solarPreview.config?.title === 'Entwurf Solar');
-    check(solarPreview.inert && saved === (label === 'SolarFlow' ? 1 : 2),
+    check(solarPreview.inert && saved === 1,
       `${label}: preview uses the unsaved configuration without saving`);
     const before = saved;
     form.requestSubmit();
@@ -220,21 +220,25 @@ try {
   multiPicker.querySelector('[data-search]').dispatchEvent(new Event('input'));
   multiPicker.querySelector('[data-list] button').click();
   await until(() => !root.querySelector('.cms-device-first-choice').disabled);
-  [...root.querySelectorAll('.cms-widget-choice')].find(button => button.textContent === 'SolarFlow').click();
-  await until(() => root.querySelector('.cms-widget-dialog-host cms-solarflow')?.shadowRoot.querySelector('[data-dialog]').open);
-  const multiSolar = root.querySelector('.cms-widget-dialog-host cms-solarflow');
+  check(![...root.querySelectorAll('.cms-widget-choice')].some(button => button.textContent === 'SolarFlow'),
+    'deprecated SolarFlow cannot be created');
+  [...root.querySelectorAll('.cms-widget-choice')].find(button => button.textContent === 'Solar und Energiefluss').click();
+  await until(() => root.querySelector('.cms-widget-dialog-host cms-solar-energy')?.shadowRoot.querySelector('[data-dialog]').open);
+  const multiSolar = root.querySelector('.cms-widget-dialog-host cms-solar-energy');
+  await until(() => !multiSolar.shadowRoot.querySelector('[data-save]').disabled);
   const multiForm = multiSolar.shadowRoot.querySelector('[data-form]');
-  check(multiForm.elements['device-single'].value === 'MultiMeter'
-    && multiForm.elements['reading-pv'].value === '', 'multiple power channels require an explicit PV-reading choice');
+  const pvSource = multiSolar.shadowRoot.querySelector('[data-source-key="pv"]');
+  check(pvSource.querySelector('[data-device]').value === 'MultiMeter'
+    && pvSource.querySelector('[data-reading]').value === '', 'multiple power channels require an explicit PV-reading choice');
   const beforeMultiSave = saved;
   multiForm.requestSubmit();
   await new Promise(resolve => setTimeout(resolve, 30));
   check(saved === beforeMultiSave && multiSolar.shadowRoot.querySelector('[data-error]').textContent.includes('PV'),
     'ambiguous meter cannot be saved with an arbitrary reading');
-  multiForm.elements['reading-pv'].value = 'power_1';
+  pvSource.querySelector('[data-reading]').value = 'power_1';
   multiForm.requestSubmit();
-  await until(() => saved === beforeMultiSave + 1 && !root.querySelector('.cms-widget-dialog-host cms-solarflow'));
-  check(savedWidget.device === 'MultiMeter' && savedWidget.readings.pv === 'power_1',
+  await until(() => saved === beforeMultiSave + 1 && !root.querySelector('.cms-widget-dialog-host cms-solar-energy'));
+  check(savedWidget.readings.pv.device === 'MultiMeter' && savedWidget.readings.pv.reading === 'power_1',
     'manual choice of a meter channel persists');
   panel.close();
   const confirmedWrites = saved;

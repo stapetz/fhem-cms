@@ -187,12 +187,22 @@ try {
   check([...host.shadowRoot.querySelectorAll('animateMotion')].every(node =>
     node.getAttribute('repeatCount') === (reduced ? '1' : 'indefinite')),
   'motion preference honored');
-  let saved;
-  host.services = { listAllDevices: async () => [{name: 'Demo',
-    readings: {pv: '1', home: '800', grid: '0.2', battery: '100', soc: '65'}}],
+  let saved, refreshes = 0;
+  const available = [{name: 'Demo',
+    readings: {pv: '1', home: '800', grid: '0.2', battery: '100', soc: '65', unrelated: 'on'}}];
+  let cache;
+  host.services = { listAllDevices: async ({refresh = false} = {}) => {
+    if (refresh || !cache) { cache = structuredClone(available); if (refresh) refreshes++; }
+    return cache;
+  },
     saveWidget: async value => { saved = value; } };
   await host.openConfig();
   const form = $('[data-form]');
+  check(refreshes === 1, 'SolarFlow refreshes device and reading data when opening');
+  for (const key of ['pv', 'home', 'grid', 'battery', 'soc']) {
+    check([...form.elements[`reading-${key}`].options].some(option => option.value === 'unrelated'),
+      `${key}: every reading is offered independently of semantic role`);
+  }
   check($('[data-config-source-details]').textContent.includes('Demo / pv; Rohwert:'),
     'configuration displays the selected source and its raw value');
   check(form.elements.gridSign.value === 'export-positive' && form.elements.batterySign.value === 'charge-positive',
@@ -214,9 +224,30 @@ try {
   check($('[data-value="pv"]').textContent === '1kW'
     && $('[data-station="grid"]').getAttribute('aria-label').includes('Bezug')
     && $('[data-station="bat"]').getAttribute('aria-label').includes('Entladen'), 'mixed units and signs drive the real widget');
+  available[0].readings.added_later = '1';
   await host.openConfig();
+  check(refreshes === 2 && [...form.elements['reading-pv'].options].some(option => option.value === 'added_later'),
+    'SolarFlow reloads newly added readings on reopening');
   check(form.elements['unit-pv'].value === 'kW' && form.elements['unit-home'].value === ''
     && form.elements.gridSign.value === 'import-positive', 'source settings reopen unchanged');
+  host.closeConfig(false);
+  check($('[data-deprecated]').textContent.includes('veraltet'), 'existing SolarFlow widgets show deprecation notice');
+  let migrated;
+  host.services.migrateSolarFlow = async value => { migrated = value; };
+  await host.openConfig();
+  check(!$('[data-migrate]').hidden, 'migration action is available when supported by the editor');
+  form.elements.title.value = 'Geändert';
+  $('[data-migrate]').click();
+  await settle();
+  check(migrated.title === 'Geändert' && migrated.powerUnits.pv === 'kW',
+    'migration action transmits unsaved dialog settings');
+  check(!$('[data-dialog]').open, 'successful migration closes the dialog');
+  host.services.migrateSolarFlow = async () => { throw new Error('Nicht übertragbar: invertGrid'); };
+  await host.openConfig();
+  $('[data-migrate]').click();
+  await settle();
+  check($('[data-dialog]').open && $('[data-error]').textContent.includes('invertGrid'),
+    'migration failure remains visible without closing the dialog');
   host.closeConfig(false);
   check(JSON.stringify(config) === original, 'rendering does not mutate configuration');
   for (const opacity of [.12, .88]) {

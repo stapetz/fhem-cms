@@ -101,9 +101,9 @@ test('thermostat channels and PV readings reuse existing wizard capability recog
   assert.equal(choices.get('thermostat').readings.target, 'desired-temp');
   assert.equal(deviceWidgetSuggestions({ ...channel, sets: '' }).has('thermostat'), false);
   const solar = deviceWidgetSuggestions({ name: 'PV', type: 'SolaxModbus',
-    readings: { pv_total_power: '1200', batterySOC: '60' } }).get('fhem-solarflow');
+    readings: { pv_total_power: '1200', batterySOC: '60' } }).get('fhem-solar-energy');
   assert.deepEqual(solar.readings.pv, { device: 'PV', reading: 'pv_total_power' });
-  assert.equal(solar.deriveHome, false);
+  assert.notEqual(solar.deriveHome, true);
 });
 
 test('HMCCU and other thermostat readings are recognized only with a usable temperature command', () => {
@@ -166,13 +166,12 @@ test('manual slider commands and numeric readings require safe unambiguous input
   }
 });
 
-test('power-meter channels on parent devices offer both solar widget types', () => {
+test('power-meter channels on parent devices offer the current solar widget', () => {
   const parent = { name: 'Plug', type: 'Unknown', readings: {} };
   const channel = { name: 'Plug_Meter', parent: parent.name, readings: { apower: '300' } };
-  for (const type of ['fhem-solarflow', 'fhem-solar-energy']) {
-    const choice = deviceWidgetSuggestions(parent, [parent, channel]).get(type);
-    assert.deepEqual(choice.readings.pv, { device: channel.name, reading: 'apower' });
-  }
+  const choices = deviceWidgetSuggestions(parent, [parent, channel]);
+  assert.deepEqual(choices.get('fhem-solar-energy').readings.pv, { device: channel.name, reading: 'apower' });
+  assert.equal(choices.has('fhem-solarflow'), false);
 });
 
 test('discrete set lists offer selection controls without inventing slider capabilities', () => {

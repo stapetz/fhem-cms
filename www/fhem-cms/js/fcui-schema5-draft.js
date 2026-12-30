@@ -2,6 +2,7 @@ import { applySchema5GridItems, reflowSchema5Widget, schema5GridItems } from './
 import { fitLinkWidget } from './link-widget.js';
 import { normalizeWidgetIds, uniqueWidgetId, uniqueWidgetCopyId, widgetIds } from './widget-ids.js';
 import { duplicateWidgetSubtree, extractWidgetSubtree, removeWidgetSubtree } from './widget-tree-operations.js';
+import { assertWidgetCreationAllowed } from './deprecated-widgets.js';
 import { createWidgetTree, widgetSlots } from './widget-tree.js';
 import { fitFreeformRect, freeformStartRect, isFreeform, syncSharedFreeformSize, freeformSelection, translateFreeformWidgets } from './fcui-freeform-layout.js';
 import { centerNewPin } from './pin-layout.js';
@@ -193,6 +194,7 @@ export class Schema5DraftController {
     if (!widget || typeof widget !== 'object' || Array.isArray(widget)
       || typeof widget.id !== 'string') throw new Error('Ungültiges Widget');
     if (action !== 'create' && action !== 'update') throw new Error('Widget-Aktion erforderlich');
+    if (action === 'create') assertWidgetCreationAllowed(widget);
     const index = page.widgets.findIndex((entry) => entry.id === widget.id);
     if (action === 'create' && index >= 0) throw new Error('Widget-ID ist bereits vorhanden');
     if (action === 'update' && index < 0) throw new Error('Unbekanntes Widget');
@@ -328,6 +330,7 @@ export class Schema5DraftController {
     if (page.widgets.length >= 200) throw new Error('Die Seite enthält bereits 200 Widgets');
     if (!widget || typeof widget !== 'object' || Array.isArray(widget)
       || typeof widget.id !== 'string' || (!widget.grid && !widget.rect)) throw new Error('Ungültige Widget-Vorlage');
+    assertWidgetCreationAllowed(widget);
     const ids = widgetIds(candidate);
     let copy = structuredClone(widget);
     copy.id = uniqueWidgetCopyId(copy.id, ids);
