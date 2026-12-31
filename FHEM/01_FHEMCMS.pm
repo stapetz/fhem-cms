@@ -1422,7 +1422,7 @@ sub FHEMCMS_ValidateConfig {
                     ['title', 'showTitle', 'showGallery', 'showDetails', 'groupOrder', 'hiddenGroups', 'hiddenReadings', 'cardSizes', 'cardGrid', 'cardPositions']);
             } elsif ($widget->{type} eq 'fhem-solar-energy') {
                 $err = $widgetExact->($widget, 'Widget', ['id', 'type', 'readings', 'sections', 'grid'],
-                    ['title', 'showTitle', 'powerUnit', 'powerUnits', 'energyUnit', 'gridSign', 'batterySign', 'threshold', 'deriveHome', 'layoutVariant', 'readingFormat', 'liveVariantSwitch']);
+                    ['title', 'showTitle', 'powerUnit', 'powerUnits', 'energyUnit', 'gridSign', 'batterySign', 'gridMode', 'batteryMode', 'threshold', 'deriveHome', 'homeMode', 'showAutarky', 'pvPeakW', 'batteryMaxW', 'pvExpanded', 'consumersExpanded', 'animationEnabled', 'layoutVariant', 'readingFormat', 'liveVariantSwitch', 'pvSources', 'consumers', 'history']);
             } elsif ($widget->{type} eq 'fhem-solarflow') {
                 # 'device' mit Reading-Namen als Text ist das aeltere Format (ein gemeinsames Device);
                 # invertGrid/invertBattery sind veraltet und wirkungslos, bleiben aber fuer gespeicherte Entwuerfe gueltig.
@@ -1441,12 +1441,17 @@ sub FHEMCMS_ValidateConfig {
 
             if ($widget->{type} eq 'fhem-solar-energy' || $widget->{type} eq 'fhem-solarflow') {
                 if (exists($widget->{powerUnits})) {
-                    $err = $exact->($widget->{powerUnits}, 'powerUnits', [], ['pv', 'home', 'grid', 'battery']);
+                    my @powerFields = ('pv', 'home', 'grid', 'battery');
+                    push(@powerFields, 'gridImport', 'gridExport', 'batteryCharge', 'batteryDischarge')
+                        if ($widget->{type} eq 'fhem-solar-energy');
+                    $err = $exact->($widget->{powerUnits}, 'powerUnits', [], \@powerFields);
                     return $err if ($err);
                     for my $field (keys %{$widget->{powerUnits}}) {
                         my $unit = $widget->{powerUnits}{$field};
                         return "Ungueltige Leistungseinheit fuer $field"
-                            if (!defined($unit) || ref($unit) || $unit !~ /\A(?:W|kW)\z/);
+                            if (!defined($unit) || ref($unit)
+                                || ($unit !~ /\A(?:W|kW)\z/
+                                    && !($widget->{type} eq 'fhem-solar-energy' && $unit eq 'auto')));
                     }
                 }
                 for my $spec (['gridSign', qr/\A(?:export-positive|import-positive)\z/],
@@ -2007,6 +2012,21 @@ sub FHEMCMS_ValidateConfig {
                         || $widget->{readingFormat} ne 'solarflow'));
                 return 'Ungueltige Freigabe fuer Darstellungswechsel'
                     if (exists($widget->{liveVariantSwitch}) && !$isBool->($widget->{liveVariantSwitch}));
+                return 'Ungueltige Quelle fuer Hausverbrauch'
+                    if (exists($widget->{homeMode}) && (!defined($widget->{homeMode}) || ref($widget->{homeMode})
+                        || $widget->{homeMode} !~ /\A(?:reading|balance)\z/));
+                return 'Ungueltige Autarkieeinstellung'
+                    if (exists($widget->{showAutarky}) && !$isBool->($widget->{showAutarky}));
+                return 'Ungueltige Einstellung fuer PV-Unterknoten'
+                    if (exists($widget->{pvExpanded}) && !$isBool->($widget->{pvExpanded}));
+                return 'Ungueltige Einstellung fuer Verbraucher-Unterknoten'
+                    if (exists($widget->{consumersExpanded}) && !$isBool->($widget->{consumersExpanded}));
+                return 'Ungueltige Animationseinstellung'
+                    if (exists($widget->{animationEnabled}) && !$isBool->($widget->{animationEnabled}));
+                return 'Ungueltige maximale Speicherleistung'
+                    if (exists($widget->{batteryMaxW}) && !$isPixelInt->($widget->{batteryMaxW}, 1, 999999));
+                return 'Ungueltige PV-Nennleistung'
+                    if (exists($widget->{pvPeakW}) && !$isPixelInt->($widget->{pvPeakW}, 1, 999999));
                 my %seenSource;
                 my $checkSources = sub {
                     my ($sources, $required, $optional) = @_;
@@ -2023,8 +2043,82 @@ sub FHEMCMS_ValidateConfig {
                     return;
                 };
                 $err = $checkSources->($widget->{readings}, ['pv'],
-                    ['home', 'grid', 'battery', 'soc', 'status', 'hour', 'day', 'month', 'year', 'total']);
+                    ['home', 'grid', 'battery', 'gridImport', 'gridExport', 'batteryCharge', 'batteryDischarge',
+                        'soc', 'status', 'hour', 'day', 'month', 'year', 'total']);
                 return $err if ($err);
+                for my $mode (['gridMode', 'gridImport', 'gridExport'],
+                    ['batteryMode', 'batteryCharge', 'batteryDischarge']) {
+                    my ($field, $first, $second) = @{$mode};
+                    next if (!exists($widget->{$field}));
+                    return "Ungueltiger Messmodus fuer $field"
+                        if (!defined($widget->{$field}) || ref($widget->{$field})
+                            || $widget->{$field} !~ /\A(?:signed|split)\z/);
+                    return "Getrennte Readings fuer $field erforderlich"
+                        if ($widget->{$field} eq 'split'
+                            && (!exists($widget->{readings}{$first}) || !exists($widget->{readings}{$second})));
+                }
+                if (exists($widget->{history})) {
+                    $err = $exact->($widget->{history}, 'Solar-Historie', ['enabled'],
+                        ['kpis', 'series', 'range', 'granularity']);
+                    return $err if ($err);
+                    return 'Ungueltige Historie-Aktivierung'
+                        if (!$isBool->($widget->{history}{enabled}));
+                    if (exists($widget->{history}{range})) {
+                        return 'Ungueltiger Historie-Zeitraum'
+                            if (!defined($widget->{history}{range}) || ref($widget->{history}{range})
+                                || $widget->{history}{range} !~ /\A(?:24h|7d|30d|365d)\z/);
+                    }
+                    if (exists($widget->{history}{granularity})) {
+                        return 'Ungueltige Historie-Aggregation'
+                            if (!defined($widget->{history}{granularity}) || ref($widget->{history}{granularity})
+                                || $widget->{history}{granularity} !~ /\A(?:auto|raw|15m|1h|1d)\z/);
+                    }
+                    if (exists($widget->{history}{kpis})) {
+                        my %kpiFields = map { $_ => 1 } qw(pv_day grid_in_day grid_out_day autarky_day);
+                        $err = $exact->($widget->{history}{kpis}, 'Historie-KPIs', [], [keys %kpiFields]);
+                        return $err if ($err);
+                        for my $key (keys %{$widget->{history}{kpis}}) {
+                            $err = $exact->($widget->{history}{kpis}{$key}, "Historie-KPI $key", ['device', 'reading']);
+                            return $err if ($err);
+                            return "Ungueltige Historie-KPI-Quelle $key"
+                                if (!$isName->($widget->{history}{kpis}{$key}{device})
+                                    || !$isName->($widget->{history}{kpis}{$key}{reading}));
+                            $seenSource{$widget->{history}{kpis}{$key}{device}} = 1;
+                        }
+                    }
+                    if (exists($widget->{history}{series})) {
+                        return 'Hoechstens 12 Historie-Serien erlaubt'
+                            if (ref($widget->{history}{series}) ne 'ARRAY'
+                                || @{$widget->{history}{series}} > 12);
+                        for my $series (@{$widget->{history}{series}}) {
+                            $err = $exact->($series, 'Historie-Serie', ['label', 'source', 'color'],
+                                ['unit', 'sourceMode']);
+                            return $err if ($err);
+                            return 'Ungueltige Historie-Serienbezeichnung'
+                                if (!defined($series->{label}) || ref($series->{label}) || $series->{label} !~ /\S/
+                                    || length($series->{label}) > 64 || $series->{label} =~ /[\x00-\x1f\x7f]/);
+                            return 'Ungueltige Historie-Serienfarbe'
+                                if (!defined($series->{color}) || ref($series->{color})
+                                    || $series->{color} !~ /\A#[0-9a-fA-F]{6}\z/);
+                            if (exists($series->{unit})) {
+                                return 'Ungueltige Historie-Einheit'
+                                    if (!defined($series->{unit}) || ref($series->{unit})
+                                        || length($series->{unit}) > 16);
+                            }
+                            if (exists($series->{sourceMode})) {
+                                return 'Ungueltige Historie-Quelle'
+                                    if (!defined($series->{sourceMode}) || ref($series->{sourceMode})
+                                        || $series->{sourceMode} !~ /\A(?:auto|dblog|filelog)\z/);
+                            }
+                            $err = $exact->($series->{source}, 'Historie-Serie-Quelle', ['device', 'reading']);
+                            return $err if ($err);
+                            return 'Ungueltige Historie-Serie-Quelle'
+                                if (!$isName->($series->{source}{device})
+                                    || !$isName->($series->{source}{reading}));
+                            $seenSource{$series->{source}{device}} = 1;
+                        }
+                    }
+                }
                 return 'sections muss eine Liste mit hoechstens 8 Ertragskarten sein'
                     if (ref($widget->{sections}) ne 'ARRAY' || @{$widget->{sections}} > 8);
                 for my $section (@{$widget->{sections}}) {
@@ -2038,8 +2132,59 @@ sub FHEMCMS_ValidateConfig {
                     return $err if ($err);
                     return 'Ertragskarte benoetigt mindestens ein Reading' if (!keys %{$section->{readings}});
                 }
+                if (exists($widget->{pvSources})) {
+                    return 'Hoechstens 19 zusaetzliche PV-Quellen erlaubt'
+                        if (ref($widget->{pvSources}) ne 'ARRAY' || @{$widget->{pvSources}} > 19);
+                    for my $entry (@{$widget->{pvSources}}) {
+                        $err = $exact->($entry, 'PV-Quelle', ['label', 'source', 'unit'], ['peakW']);
+                        return $err if ($err);
+                        return 'Ungueltiger Name der PV-Quelle'
+                            if (!defined($entry->{label}) || ref($entry->{label}) || $entry->{label} !~ /\S/
+                                || length($entry->{label}) > 64 || $entry->{label} =~ /[\x00-\x1f\x7f]/);
+                        return 'Ungueltige Einheit der PV-Quelle'
+                            if (!defined($entry->{unit}) || ref($entry->{unit}) || $entry->{unit} !~ /\A(?:W|kW|auto)\z/);
+                        return 'Ungueltige PV-Nennleistung'
+                            if (exists($entry->{peakW}) && !$isPixelInt->($entry->{peakW}, 1, 999999));
+                        $err = $checkSources->({pv => $entry->{source}}, ['pv'], []);
+                        return $err if ($err);
+                    }
+                }
+                if (exists($widget->{consumers})) {
+                    return 'Hoechstens 20 Verbraucher erlaubt'
+                        if (ref($widget->{consumers}) ne 'ARRAY' || @{$widget->{consumers}} > 20);
+                    for my $entry (@{$widget->{consumers}}) {
+                        my $switched = ref($entry) eq 'HASH' && defined($entry->{sourceType})
+                            && !ref($entry->{sourceType}) && $entry->{sourceType} eq 'switch';
+                        $err = $exact->($entry, 'Verbraucher', $switched
+                            ? ['label', 'source', 'sourceType', 'ratedPower', 'onValue', 'offValue', 'includedInMain']
+                            : ['label', 'source', 'unit', 'includedInMain']);
+                        return $err if ($err);
+                        return 'Ungueltiger Name des Verbrauchers'
+                            if (!defined($entry->{label}) || ref($entry->{label}) || $entry->{label} !~ /\S/
+                                || length($entry->{label}) > 64 || $entry->{label} =~ /[\x00-\x1f\x7f]/);
+                        if ($switched) {
+                            return 'Ungueltige feste Leistung des Verbrauchers'
+                                if (!$isPixelInt->($entry->{ratedPower}, 1, 999999));
+                            for my $field ('onValue', 'offValue') {
+                                my $value = $entry->{$field};
+                                return "Ungueltiger Schaltwert fuer $field"
+                                    if (!defined($value) || ref($value) || $scalarJson->encode($value) !~ /\A"/
+                                        || $value !~ /\S/ || length($value) > 64
+                                        || $value =~ /[\x00-\x1f\x7f]/ || $value =~ /\A\s|\s\z/);
+                            }
+                            return 'Ein- und Aus-Wert muessen verschieden sein'
+                                if (lc($entry->{onValue}) eq lc($entry->{offValue}));
+                        } else {
+                            return 'Ungueltige Einheit des Verbrauchers'
+                                if (!defined($entry->{unit}) || ref($entry->{unit}) || $entry->{unit} !~ /\A(?:W|kW|auto)\z/);
+                        }
+                        return 'Ungueltige Zuordnung des Verbrauchers' if (!$isBool->($entry->{includedInMain}));
+                        $err = $checkSources->({home => $entry->{source}}, ['home'], []);
+                        return $err if ($err);
+                    }
+                }
                 return 'Zu viele Devices (hoechstens 20)' if (keys(%seenSource) > 20);
-                for my $spec (['powerUnit', qr/\A(?:W|kW)\z/], ['energyUnit', qr/\A(?:Wh|kWh|MWh)\z/]) {
+                for my $spec (['powerUnit', qr/\A(?:W|kW|auto)\z/], ['energyUnit', qr/\A(?:Wh|kWh|MWh)\z/]) {
                     my ($field, $pattern) = @{$spec};
                     return "Ungueltiger Wert fuer $field"
                         if (exists($widget->{$field}) && (!defined($widget->{$field}) || ref($widget->{$field})

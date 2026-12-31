@@ -213,6 +213,32 @@ test('Pin source normalization covers table, both solar contracts, sections, sli
     assert.deepEqual(pinReadingValues(mixed, snapshots({grid: '1', battery: '-0.5'})),
       [{value: '-1', unit: 'kW'}, {value: '0,5', unit: 'W'}]);
   }
+  const automatic = {...signed, powerUnit: 'auto', powerUnits: {battery: 'auto'}};
+  assert.deepEqual(pinReadingValues(automatic, snapshots({grid: '1,5 kW', battery: '-250 W'})),
+    [{value: '-1,5', unit: 'kW'}, {value: '250', unit: 'W'}]);
+  assert.deepEqual(pinReadingValues(automatic, snapshots({grid: 'broken kW', battery: '1e308 kW'})),
+    [{value: '–', unit: ''}, {value: '–', unit: ''}]);
+  const pvTotal = {type: 'fhem-solar-energy', readings: {pv: {device: 'Demo', reading: 'power'}},
+    pvSources: [{label: 'Garage', source: {device: 'Demo', reading: 'extra'}, unit: 'auto'}],
+    showOnPin: {'readings.pv': true}};
+  assert.deepEqual(pinReadingValues(pvTotal, snapshots({power: '1000', extra: '0.5 kW'})),
+    [{value: '1,5', unit: 'kW'}]);
+  assert.deepEqual(pinReadingValues(pvTotal, snapshots({power: '1000'})), [{value: '–', unit: ''}]);
+  const derivedHome = {type: 'fhem-solar-energy', homeMode: 'balance',
+    readings: Object.fromEntries(['pv', 'home', 'grid', 'battery'].map(key =>
+      [key, {device: 'Demo', reading: key}])), showOnPin: {'readings.home': true}};
+  assert.deepEqual(pinReadingValues(derivedHome, snapshots({pv: '2500', home: '99', grid: '1000', battery: '500'})),
+    [{value: '1', unit: 'kW'}]);
+  assert.deepEqual(pinReadingValues(derivedHome, snapshots({pv: '2500', home: '99', grid: '1000'})),
+    [{value: '–', unit: ''}]);
+  const splitGrid = {type: 'fhem-solar-energy', gridMode: 'split',
+    readings: {grid: {device: 'Demo', reading: 'old'}, gridImport: {device: 'Demo', reading: 'in'},
+      gridExport: {device: 'Demo', reading: 'out'}}, powerUnits: {gridImport: 'auto'},
+    showOnPin: {'readings.grid': true, 'readings.gridImport': true, 'readings.gridExport': true}};
+  assert.deepEqual(pinReadingValues(splitGrid, snapshots({old: '42', in: '1 kW', out: '0'})),
+    [{value: '-1', unit: 'kW'}, {value: '1', unit: 'kW'}, {value: '0', unit: 'W'}]);
+  assert.deepEqual(pinReadingValues(splitGrid, snapshots({old: '42', in: '-1 kW', out: '0'})),
+    [{value: '–', unit: ''}, {value: '–', unit: ''}, {value: '0', unit: 'W'}]);
   const badSolar = {type: 'fhem-solarflow', device: 'Demo', readings: {pv: 'power'},
     showOnPin: {'readings.pv': true}};
   assert.deepEqual(pinReadingValues(badSolar, snapshots({power: '12broken'})), [{value: '–', unit: ''}]);

@@ -7,10 +7,11 @@ import { createWidgetIconButton, widgetDesignCss, detailCardCss, widgetIconButto
 import { updateWidgetDom } from '../js/widget-dom.js';
 import { createManualFieldTracker } from '../js/device-suggestions.js';
 import { solarEnergySuggestions, suggestedSolarSource } from '../js/solar-energy-suggestions.js';
-import { formatSolarPower, solarPowerKeys, solarSourceDetails, solarSourceSnapshots } from '../js/solar-power.js';
+import { formatSolarPower, solarComponentSourceDetails, solarPowerKeys, solarSourceDetails, solarSourceSnapshots } from '../js/solar-power.js';
 import { createSolarEnergyTheme } from '../js/solar-energy-themes.js';
 import {
-  solarEnergyFields, solarYieldFields, solarEnergyVariants, MAX_SOLAR_SECTIONS, validateSolarEnergy,
+  solarEnergyFields, solarYieldFields, solarEnergyVariants, MAX_SOLAR_SECTIONS, MAX_EXTRA_PV_SOURCES,
+  MAX_SOLAR_CONSUMERS, validateSolarEnergy, solarSplitKeys, solarEnergyAssigned,
   solarEnergyModel, solarNumber,
 } from '../js/solar-energy.js';
 
@@ -39,6 +40,9 @@ class FHEMCMSSolarEnergy extends HTMLElement {
     this.devices = [];
     this.isNew = false;
     this.dialogRevision = 0;
+    this.historyRevision = 0;
+    this.pvExpanded = null;
+    this.consumersExpanded = null;
   }
 
   connectedCallback() {
@@ -85,10 +89,55 @@ class FHEMCMSSolarEnergy extends HTMLElement {
         .theme-label { font-size: 15px; }
         .theme-value { font-size: 17px; font-weight: 700; }
         .theme-scale { font-size: 12px; opacity: .8; }
+        .energy-theme[data-theme="luminous_core"] { --cms-flow-pv: #ffb000; --cms-flow-grid: #fb498e;
+          --cms-flow-bat: #a45bff; --cms-flow-home: #009add; }
+        .energy-theme[data-theme="luminous_core"] .theme-core { fill: var(--cms-flow-home);
+          fill-opacity: .22; stroke: var(--cms-flow-home); stroke-opacity: .9; }
+        .luminous-halo { fill: var(--cms-flow-home); fill-opacity: .09; stroke: var(--cms-flow-home);
+          stroke-opacity: .25; stroke-width: 3; }
+        .energy-theme[data-theme="luminous_core"] .theme-flow { stroke-opacity: .9;
+          stroke-dasharray: 14 9; }
+        .energy-theme[data-theme="luminous_core"] [data-station-flow="pv"] { stroke: var(--cms-flow-pv); }
+        .energy-theme[data-theme="luminous_core"] [data-station-flow="grid"] { stroke: var(--cms-flow-grid); }
+        .energy-theme[data-theme="luminous_core"] [data-station-flow="bat"] { stroke: var(--cms-flow-bat); }
+        .energy-theme[data-theme="luminous_core"] [data-station-flow="home"] { stroke: var(--cms-flow-home); }
+        .luminous-arrow { stroke: var(--cms-surface, #202e27); stroke-width: .8; }
+        .luminous-arrow-pv { fill: var(--cms-flow-pv); }
+        .luminous-arrow-grid { fill: var(--cms-flow-grid); }
+        .luminous-arrow-bat { fill: var(--cms-flow-bat); }
+        .luminous-arrow-home { fill: var(--cms-flow-home); }
+        .energy-theme[data-theme="cockpit_gauges"] { --cms-gauge-cyan: #009fc6;
+          --cms-gauge-violet: #aa55e8; --cms-gauge-amber: #eb9700; }
+        .energy-theme[data-theme="cockpit_gauges"] .gauge-bezel { fill: var(--cms-surface, transparent);
+          stroke: currentColor; stroke-opacity: .22; stroke-width: 2; }
+        .gauge-segment { fill: none; stroke-width: 5; stroke-linecap: round; }
+        .gauge-segment-0 { stroke: var(--cms-gauge-cyan); }
+        .gauge-segment-1 { stroke: var(--cms-gauge-violet); }
+        .gauge-segment-2 { stroke: var(--cms-gauge-amber); }
+        .gauge-tick { fill: none; stroke: currentColor; stroke-opacity: .72; stroke-width: 1.5; }
+        .energy-theme[data-theme="cockpit_gauges"] .theme-gauge-track { stroke-opacity: .14; }
+        .energy-theme[data-theme="cockpit_gauges"] .theme-needle { stroke: var(--cms-gauge-violet);
+          stroke-width: 3.5; }
+        .energy-theme[data-theme="cockpit_gauges"] [data-state="unknown"] .gauge-segment {
+          stroke: currentColor; stroke-opacity: .25; }
+        .energy-theme[data-theme="classic_hub"] .hub-orbit { fill: none; stroke: var(--cms-accent, currentColor);
+          stroke-opacity: .5; stroke-width: 3; stroke-dasharray: 2 6; }
+        .energy-theme[data-theme="classic_hub"] .hub-outer-orbit { fill: none;
+          stroke: var(--cms-accent, currentColor); stroke-opacity: .24; stroke-width: 3; stroke-dasharray: 14 8; }
+        .energy-theme[data-theme="classic_hub"] .hub-inner-orbit { fill: none;
+          stroke: var(--cms-accent, currentColor); stroke-opacity: .14; stroke-width: 1.5; }
+        .energy-theme[data-theme="classic_hub"] .theme-node { stroke: var(--cms-accent, currentColor);
+          stroke-opacity: .75; stroke-width: 3; }
+        .energy-theme[data-theme="classic_hub"] [data-theme-station="home"] .theme-node {
+          fill: var(--cms-accent, currentColor); fill-opacity: .2; stroke-width: 4; }
         .live-variant { display: grid; gap: 4px; max-width: 100%; }
         .live-variant select { min-height: 48px; }
         .variant-status { font-size: .85em; overflow-wrap: anywhere; }
         .theme-metrics { display: none; }
+        .pv-parts { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,150px),1fr));
+          gap: 8px; }
+        .pv-part { ${detailCardCss} padding: 8px; min-width: 0; overflow-wrap: anywhere; }
+        .pv-part strong { display: block; font-variant-numeric: tabular-nums; }
         @media (prefers-reduced-motion: no-preference) {
           .theme-flow { animation: theme-flow 1.2s linear infinite; }
           .theme-flow[data-incoming] { animation-direction: reverse; }
@@ -126,6 +175,8 @@ class FHEMCMSSolarEnergy extends HTMLElement {
         .energy[data-reverse] { animation-direction: reverse; }
         @keyframes energy-flow { to { stroke-dashoffset: -18; } }
         @media (prefers-reduced-motion: reduce) { .energy { animation: none; } }
+        :host([data-animation-disabled]) .energy,
+        :host([data-animation-disabled]) .theme-flow { animation: none; }
         progress { appearance: none; -webkit-appearance: none; display: block; height: 5px;
           position: absolute; bottom: 8px; left: 12px; width: calc(100% - 24px); margin: 0;
           border: 0; border-radius: 3px; overflow: hidden; background: rgba(128,128,128,.22); }
@@ -208,6 +259,10 @@ class FHEMCMSSolarEnergy extends HTMLElement {
         :host([view-only]) .tile:has(header > [data-title][hidden]):not(:has(header .badge:not([hidden]))) { padding-top: 64px; }
         ${widgetIconButtonCss}
         .actions { display: flex; flex-wrap: wrap; gap: .5rem; justify-content: flex-end; }
+        .node, [data-pv-parts] .pv-part, [data-consumers] .pv-part { cursor: pointer; }
+        [data-history-chart] { display: block; width: 100%; min-height: 220px; border-radius: 12px;
+          background: color-mix(in srgb, currentColor 4%, transparent); }
+        [data-history-chart] polyline { fill: none; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
         .error { min-height: 1em; color: var(--cms-danger,#ffb4a8); overflow-wrap: anywhere; }
       </style>
       <article class="tile">
@@ -215,7 +270,7 @@ class FHEMCMSSolarEnergy extends HTMLElement {
         <header><h3 data-title></h3><span class="badge" data-system hidden></span></header>
         <label class="live-variant" data-live-variant-label hidden>Darstellung
           <select data-live-variant aria-label="Darstellung wechseln">
-            <option value="classic">Bisherige Darstellung</option><option value="solarflow">SolarFlow</option>
+            <option value="classic">FlowCards</option><option value="solarflow">FlowCircle</option>
             <option value="luminous_core">Luminous Core</option><option value="cockpit_gauges">Cockpit Tachos</option>
             <option value="classic_hub">Classic Hub</option><option value="busbar_inverter">Busbar</option>
           </select>
@@ -234,11 +289,29 @@ class FHEMCMSSolarEnergy extends HTMLElement {
         <cms-solarflow data-solarflow view-only embedded hidden></cms-solarflow>
         <div class="theme-stage" data-theme-stage hidden></div>
         <p data-balance role="status" hidden></p>
+        <p data-derived-home hidden>Hausverbrauch aus Energiebilanz berechnet</p>
+        <p data-autarky hidden></p>
+        <p data-pv-utilization hidden></p>
+        <div class="pv-parts" data-pv-parts></div>
+        <div class="pv-parts" data-consumers></div>
+        <button type="button" data-history-button hidden>Historie und Bilanz</button>
         <span data-source-button></span>
         <div class="sections" data-sections></div><div class="totals" data-totals hidden></div>
       </article>
       <dialog class="source-info" data-source-dialog aria-labelledby="energy-source-title">
         <h3 id="energy-source-title">Messwerte und Quellen</h3><p data-source-details></p>
+      </dialog>
+      <dialog data-history-dialog aria-labelledby="energy-history-title">
+        <h3 id="energy-history-title">Energie-Bilanz und Verlauf</h3>
+        <div class="actions"><select data-history-range aria-label="Historie-Zeitraum">
+          <option value="24h">24 Stunden</option><option value="7d">7 Tage</option>
+          <option value="30d">30 Tage</option><option value="365d">365 Tage</option>
+        </select></div>
+        <div data-history-kpis class="pv-parts"></div>
+        <p data-history-status role="status"></p>
+        <svg data-history-chart viewBox="0 0 600 220" preserveAspectRatio="xMidYMid meet"
+          role="img" aria-label="Historische Leistungs- oder Ertragsverläufe"></svg>
+        <div class="actions"><button type="button" data-history-close>Schließen</button></div>
       </dialog>
       <dialog data-dialog aria-labelledby="solar-energy-title">
         <form data-form novalidate>
@@ -246,35 +319,71 @@ class FHEMCMSSolarEnergy extends HTMLElement {
           <details class="config-group" open><summary>Allgemein</summary><div class="config-group-fields">
             <label>Titel<input name="title" maxlength="64" autocomplete="off"></label>${titleVisibilityField}
             <label>Darstellungsvariante<select name="layoutVariant">
-              <option value="classic">Solar und Energiefluss (bisherige Darstellung)</option>
-              <option value="solarflow">SolarFlow</option>
+              <option value="classic">FlowCards</option>
+              <option value="solarflow">FlowCircle</option>
               <option value="luminous_core">Luminous Core</option>
               <option value="cockpit_gauges">Cockpit Tachos</option>
               <option value="classic_hub">Classic Hub</option>
               <option value="busbar_inverter">Busbar</option>
             </select></label>
             <label class="check"><input type="checkbox" name="liveVariantSwitch">Darstellung im Live-Modus wechseln erlauben</label>
-            <label>Einheit der Leistungs-Readings<select name="powerUnit"><option>W</option><option>kW</option></select></label>
+            <label>Einheit der Leistungs-Readings<select name="powerUnit"><option>W</option><option>kW</option><option value="auto">Automatisch (W / kW)</option></select></label>
+            <p class="hint">Automatisch: Einheit am Reading erkennen; ohne Einheit wird Watt angenommen.</p>
             <label>Einheit der Ertrags-Readings<select name="energyUnit"><option>kWh</option><option>Wh</option><option>MWh</option></select></label>
             <label>Schwellwert in Watt<input name="threshold" type="number" min="0" max="1000" step="1"></label>
-            <p class="hint">Ohne Hausverbrauchsreading bleibt der Hausverbrauch unbekannt; er wird nicht berechnet.</p>
+            <label>Hausverbrauch<select name="homeMode"><option value="reading">Gemessenes Reading</option>
+              <option value="balance">Aus Energiebilanz berechnen</option></select></label>
+            <label class="check"><input type="checkbox" name="showAutarky">Autarkie anzeigen</label>
+            <label>PV-Hauptquelle: Nennleistung in Wp (optional)<input name="pvPeakW" type="number" min="1" max="999999" step="1"></label>
+            <label>Speicher: maximale Leistung in W (optional)<input name="batteryMaxW" type="number" min="1" max="999999" step="1"></label>
+            <label class="check"><input type="checkbox" name="animationEnabled">Energiefluss-Animation aktivieren</label>
+            <p class="hint">Die Bilanzberechnung benötigt gültige PV-, Netz- und Speicherwerte. Fehlende Werte bleiben unbekannt.</p>
           </div></details>
           <details class="config-group" open><summary>Datenquellen</summary><div class="config-group-fields">
             <p class="hint">Jede Zuordnung darf ein anderes Device verwenden (höchstens 20).
               Fehlende Werte bleiben unbekannt. Das Widget sendet keine FHEM-Befehle.</p>
-            <label>Netz: positiver Readingwert bedeutet
+            <label>Netz: Messmodus<select name="gridMode"><option value="signed">Ein Reading mit Vorzeichen</option>
+              <option value="split">Getrennte Readings für Bezug und Einspeisung</option></select></label>
+            <label>Netz bei einem Reading: positiver Wert bedeutet
               <select name="gridSign"><option value="export-positive">Einspeisung</option><option value="import-positive">Bezug</option></select>
             </label>
-            <label>Speicher: positiver Readingwert bedeutet
+            <label>Speicher: Messmodus<select name="batteryMode"><option value="signed">Ein Reading mit Vorzeichen</option>
+              <option value="split">Getrennte Readings für Laden und Entladen</option></select></label>
+            <label>Speicher bei einem Reading: positiver Wert bedeutet
               <select name="batterySign"><option value="charge-positive">Laden</option><option value="discharge-positive">Entladen</option></select>
             </label>
+            <p class="hint">Bei getrennten Readings sind beide Werte erforderlich und dürfen nicht negativ sein.
+              Sind beide Richtungen gleichzeitig größer als null, bleibt die Leistung unbekannt.</p>
             <button type="button" data-shared-device>Gemeinsames Device für alle Felder wählen …</button>
             <button type="button" data-detect>Freie Felder automatisch zuordnen</button>
             <p class="hint" data-detection role="status"></p>
             <div data-sources></div>
           </div></details>
+          <details class="config-group"><summary>Weitere PV-Erzeuger</summary><div class="config-group-fields">
+            <p class="hint">Weitere Anlagen werden zur PV-Hauptquelle addiert. Fehlt ein Messwert, bleibt die Gesamterzeugung unbekannt.</p>
+            <div data-pv-source-fields></div><button type="button" data-add-pv-source>PV-Erzeuger hinzufügen</button>
+          </div></details>
+          <details class="config-group"><summary>Einzelverbraucher</summary><div class="config-group-fields">
+            <p class="hint">Separat gezählte Verbraucher werden nicht in Hausverbrauch oder Bilanz eingerechnet.</p>
+            <div data-consumer-fields></div><button type="button" data-add-consumer>Verbraucher hinzufügen</button>
+          </div></details>
           <details class="config-group"><summary>Ertragskarten je Anlagenteil</summary><div class="config-group-fields">
             <div data-section-fields></div><button type="button" data-add-section>Ertragskarte hinzufügen</button>
+          </div></details>
+          <details class="config-group"><summary>Historie und Bilanz</summary><div class="config-group-fields">
+            <label class="check"><input type="checkbox" name="historyEnabled">Historie-Ansicht aktivieren</label>
+            <p class="hint">Optional: Tages- oder Monats-KPIs als echte Readingquellen konfigurieren.</p>
+            <div data-history-kpi-fields></div>
+            <label>Standard-Zeitraum<select name="historyRange"><option value="24h">24 Stunden</option>
+              <option value="7d">7 Tage</option><option value="30d">30 Tage</option>
+              <option value="365d">365 Tage</option></select></label>
+            <label>Aggregation<select name="historyGranularity"><option value="auto">Automatisch</option>
+              <option value="raw">Rohdaten</option><option value="15m">15 Minuten</option>
+              <option value="1h">Stunde</option><option value="1d">Tag</option></select></label>
+            <label class="check"><input type="checkbox" name="pvExpanded">PV-Unterknoten standardmäßig anzeigen</label>
+            <label class="check"><input type="checkbox" name="consumersExpanded">Verbraucher-Unterknoten standardmäßig anzeigen</label>
+            <div data-history-series-fields></div>
+            <button type="button" data-add-history-series>Historie-Serie hinzufügen</button>
           </div></details>
           <p class="error" data-error role="alert"></p>
           <div class="actions"><button type="button" data-delete>Widget löschen</button>
@@ -307,6 +416,22 @@ class FHEMCMSSolarEnergy extends HTMLElement {
     this.$('[data-dialog]').addEventListener('cancel', event => { event.preventDefault(); this.closeConfig(false); });
     this.$('[data-form]').addEventListener('submit', event => { event.preventDefault(); this.saveConfig(); });
     this.$('[data-add-section]').addEventListener('click', () => this.addSection());
+    this.$('[data-add-pv-source]').addEventListener('click', () => this.addPvSource());
+    this.$('[data-add-consumer]').addEventListener('click', () => this.addConsumer());
+    this.$('[data-add-history-series]').addEventListener('click', () => this.addHistorySeries());
+    this.$('[data-history-button]').addEventListener('click', () => this.openHistory());
+    this.$('[data-history-close]').addEventListener('click', () => this.$('[data-history-dialog]').close());
+    this.$('[data-history-dialog]').addEventListener('close', () => {
+      if (!this.$('[data-history-dialog]').open) this.historyRevision++;
+    });
+    this.$('[data-history-range]').addEventListener('change', () => void this.loadHistory());
+    const drilldownTargets = [...this.shadowRoot.querySelectorAll('.node'), this.$('[data-pv-parts]'), this.$('[data-consumers]')];
+    for (const target of drilldownTargets) target?.addEventListener('click', event => {
+      if (this.config.history?.enabled === true) {
+        event.stopPropagation();
+        this.openHistory();
+      }
+    });
     this.$('[data-shared-device]').addEventListener('click', () => this.pickSource(null));
     this.manualFields = createManualFieldTracker(this.$('[data-form]'));
     this.$('[data-detect]').addEventListener('click', () => this.suggestSources());
@@ -319,11 +444,20 @@ class FHEMCMSSolarEnergy extends HTMLElement {
   }
 
   $(selector) { return this.shadowRoot.querySelector(selector); }
-  set config(value) { this.widgetConfig = value; this.render(); }
+  set config(value) {
+    const changed = this.widgetConfig?.id !== value?.id || JSON.stringify(this.widgetConfig?.pvExpanded) !== JSON.stringify(value?.pvExpanded)
+      || JSON.stringify(this.widgetConfig?.consumersExpanded) !== JSON.stringify(value?.consumersExpanded);
+    this.widgetConfig = value;
+    if (changed) {
+      this.pvExpanded = value?.pvExpanded !== false;
+      this.consumersExpanded = value?.consumersExpanded !== false;
+    }
+    this.render();
+  }
   get config() { return this.widgetConfig; }
   set data(value) { this.snapshot = value; this.render(); }
   set stale(value) { this.$('.tile')?.toggleAttribute('data-stale', value !== null); }
-  disconnectedCallback() { this.dialogRevision++; this.flowObserver?.disconnect(); this.flowObserver = null; }
+  disconnectedCallback() { this.dialogRevision++; this.historyRevision++; this.flowObserver?.disconnect(); this.flowObserver = null; }
   error(message) { this.$('[data-error]').textContent = message; }
 
   variantStorageKey() {
@@ -363,7 +497,57 @@ class FHEMCMSSolarEnergy extends HTMLElement {
   render() {
     if (!this.config || !this.$('[data-flow]')) return;
     const config = this.config;
+    this.toggleAttribute('data-animation-disabled', config.animationEnabled === false);
+    if (this.pvExpanded === null) this.pvExpanded = config.pvExpanded !== false;
+    if (this.consumersExpanded === null) this.consumersExpanded = config.consumersExpanded !== false;
     const model = solarEnergyModel(config, this.snapshot);
+    const parts = node('div');
+    if (model.pvParts.length) {
+      for (const [index, part] of [{label: 'PV-Hauptquelle', value: model.primaryPv, utilization: model.primaryUtilization},
+        ...model.pvParts.map((part, index) => ({...part, utilization: model.pvUtilizations[index]}))].entries()) {
+        if (index > 0 && !this.pvExpanded) continue;
+        const card = node('div', undefined, 'pv-part');
+        const value = formatSolarPower(part.value);
+        card.append(node('span', part.label), node('strong', `${value.value}${value.unit ? ` ${value.unit}` : ''}`));
+        if (part.utilization !== null) card.append(node('small', `Auslastung: ${part.utilization} %`));
+        if (index === 0 && model.pvParts.length) {
+          card.tabIndex = 0;
+          card.setAttribute('role', 'button');
+          card.setAttribute('aria-expanded', String(this.pvExpanded));
+          card.addEventListener('click', () => { this.pvExpanded = !this.pvExpanded; this.render(); });
+        }
+        parts.append(card);
+      }
+    }
+    updateWidgetDom(this.$('[data-pv-parts]'), parts);
+    const consumerCards = node('div');
+    if (model.consumers.length) {
+      const entries = [{label: 'Hausverbrauch ohne enthaltene Einzelverbraucher', value: model.remainingHome},
+        ...model.consumers.map(entry => ({...entry,
+          label: `${entry.label} (${entry.includedInMain ? 'im Hausverbrauch' : 'separater Zähler'}${entry.fixedPower ? ', feste Leistung' : ''})`}))];
+      for (const [index, entry] of entries.entries()) {
+        if (index > 0 && !this.consumersExpanded) continue;
+        const card = node('div', undefined, 'pv-part');
+        const value = formatSolarPower(entry.value);
+        card.append(node('span', entry.label), node('strong', `${value.value}${value.unit ? ` ${value.unit}` : ''}`));
+        if (index === 0 && model.consumers.length) {
+          card.tabIndex = 0;
+          card.setAttribute('role', 'button');
+          card.setAttribute('aria-expanded', String(this.consumersExpanded));
+          card.addEventListener('click', () => { this.consumersExpanded = !this.consumersExpanded; this.render(); });
+        }
+        consumerCards.append(card);
+      }
+    }
+    updateWidgetDom(this.$('[data-consumers]'), consumerCards);
+    this.$('[data-history-button]').hidden = this.config.history?.enabled !== true;
+    this.$('[data-derived-home]').hidden = !model.derivedHome;
+    const autarky = this.$('[data-autarky]');
+    autarky.hidden = config.showAutarky !== true;
+    autarky.textContent = `Autarkie: ${model.autarky === null ? '–' : `${model.autarky} %`}`;
+    const utilization = this.$('[data-pv-utilization]');
+    utilization.hidden = !config.pvPeakW && !(config.pvSources || []).some(entry => entry.peakW);
+    utilization.textContent = `PV-Auslastung gesamt: ${model.pvUtilization === null ? '–' : `${model.pvUtilization} %`}`;
     const liveSwitch = config.liveVariantSwitch === true && !this.inert;
     const storageKey = liveSwitch ? this.variantStorageKey() : null;
     if (storageKey !== this.liveVariantKey) {
@@ -405,7 +589,7 @@ class FHEMCMSSolarEnergy extends HTMLElement {
     }
     if (solarflow) {
       const sourceKeys = ['pv', 'home', 'grid', 'battery', 'soc']
-        .filter(key => config.readings?.[key]);
+        .filter(key => solarEnergyAssigned(config, key) || key === 'home' && model.derivedHome);
       alternate.config = {
         type: 'fhem-solarflow',
         readings: Object.fromEntries(sourceKeys.map(key => [key, { device: 'energy', reading: key }])),
@@ -427,17 +611,20 @@ class FHEMCMSSolarEnergy extends HTMLElement {
     for (const [key, value] of Object.entries(model.values)) {
       const sourceKey = key === 'bat' ? 'battery' : key;
       const station = this.$(`[data-station="${key}"]`);
-      station.hidden = ['grid', 'bat'].includes(key) && !config.readings?.[sourceKey];
+      const assigned = solarEnergyAssigned(config, sourceKey);
+      station.hidden = ['grid', 'bat'].includes(key) && !assigned;
       const formatted = formatSolarPower(value);
       this.$(`[data-power="${key}"]`).textContent = `${formatted.value}${formatted.unit ? ` ${formatted.unit}` : ''}`;
-      this.$(`[data-power="${key}"]`).hidden = !config.readings?.[sourceKey];
+      this.$(`[data-power="${key}"]`).hidden = !assigned && !(key === 'home' && model.derivedHome);
       station.dataset.state = value !== null && value < 0 ? 'negative' : 'neutral';
       const note = this.$(`[data-note="${key}"]`);
       if (key === 'pv') note.textContent = config.readings?.hour ? `Std: ${energy(config.readings.hour, 2)} ${energyUnit}` : '';
-      if (key === 'home') note.textContent = config.readings?.home ? 'Gesamtlast aktuell' : '';
+      if (key === 'home') note.textContent = model.derivedHome ? 'Aus Energiebilanz berechnet'
+        : config.readings?.home ? 'Gesamtlast aktuell' : '';
       if (key === 'bat') {
         station.querySelector('.label').textContent = `🔋 Speicher${config.readings?.soc ? ` (${model.soc === null ? '–' : format(model.soc, 0)}%)` : ''}`;
         note.textContent = '− Entladen / + Laden';
+        if (model.batteryUtilization !== null) note.textContent += ` · ${model.batteryUtilization} % Auslastung`;
       }
       const balance = this.$('[data-balance]');
       balance.hidden = solarflow || model.balance !== 'unknown';
@@ -445,7 +632,10 @@ class FHEMCMSSolarEnergy extends HTMLElement {
       if (balance.textContent !== balanceMessage) balance.textContent = balanceMessage;
       if (key === 'grid') note.textContent = '+ Einspeisung / − Bezug';
     }
-    this.$('[data-source-details]').textContent = solarSourceDetails(config, this.snapshot, config.readings || {}) || 'Keine Quellen ausgewählt.';
+    this.$('[data-source-details]').textContent = [
+      solarSourceDetails(config, this.snapshot, config.readings || {}),
+      solarComponentSourceDetails(config, this.snapshot),
+    ].filter(Boolean).join('\n') || 'Keine Quellen ausgewählt.';
     this.renderConfigSources();
     const progress = this.$('progress');
     progress.hidden = model.soc === null;
@@ -521,7 +711,8 @@ class FHEMCMSSolarEnergy extends HTMLElement {
       const unitLabel = node('label', `${label}: Einheit`);
       const unit = node('select');
       unit.dataset.powerUnit = '';
-      unit.append(new Option('Gemeinsame Einheit', ''), new Option('W', 'W'), new Option('kW', 'kW'));
+      unit.append(new Option('Gemeinsame Einheit', ''), new Option('W', 'W'), new Option('kW', 'kW'),
+        new Option('Automatisch (W / kW)', 'auto'));
       unit.value = powerUnit;
       unitLabel.append(unit);
       row.append(unitLabel);
@@ -555,9 +746,21 @@ class FHEMCMSSolarEnergy extends HTMLElement {
       return unit ? [[row.dataset.sourceKey, unit]] : [];
     }));
     const config = { powerUnit: form.elements.powerUnit.value, powerUnits,
-      gridSign: form.elements.gridSign.value, batterySign: form.elements.batterySign.value };
-    this.$('[data-config-source-details]').textContent = solarSourceDetails(
-      config, solarSourceSnapshots(this.snapshot, this.devices), readings) || 'Keine Quellen ausgewählt.';
+      gridSign: form.elements.gridSign.value, batterySign: form.elements.batterySign.value,
+      gridMode: form.elements.gridMode.value, batteryMode: form.elements.batteryMode.value };
+    const snapshots = solarSourceSnapshots(this.snapshot, this.devices);
+    const componentEntries = selector => [...this.$(selector).children].map(entry => ({
+      label: entry.querySelector('[data-component-label]').value.trim(),
+      source: {device: entry.querySelector('[data-device]').value, reading: entry.querySelector('[data-reading]').value},
+      ...(entry.querySelector('[data-consumer-mode]')?.value === 'switch'
+        ? {sourceType: 'switch', ratedPower: entry.querySelector('[data-rated-power]').value}
+        : {unit: entry.querySelector('[data-power-unit]').value}),
+    }));
+    this.$('[data-config-source-details]').textContent = [
+      solarSourceDetails(config, snapshots, readings),
+      solarComponentSourceDetails({pvSources: componentEntries('[data-pv-source-fields]'),
+        consumers: componentEntries('[data-consumer-fields]')}, snapshots),
+    ].filter(Boolean).join('\n') || 'Keine Quellen ausgewählt.';
   }
 
   async pickSource(row) {
@@ -641,6 +844,245 @@ class FHEMCMSSolarEnergy extends HTMLElement {
     box.append(details);
   }
 
+  addPvSource(entry = {label: '', source: {}, unit: 'auto'}) {
+    this.addPowerComponent('pv', entry);
+  }
+
+  addConsumer(entry = {label: '', source: {}, unit: 'auto', includedInMain: true}) {
+    this.addPowerComponent('consumer', entry);
+  }
+
+  addHistorySeries(entry = { label: '', source: {}, color: '#3b82f6', unit: '', sourceMode: 'auto' }) {
+    const box = this.$('[data-history-series-fields]');
+    if (box.children.length >= 12) { this.error('Höchstens 12 Historie-Serien.'); return; }
+    const details = node('details', undefined, 'config-group');
+    details.dataset.historySeries = '';
+    details.open = true;
+    details.append(node('summary', 'Historie-Serie'));
+    const fields = node('div', undefined, 'config-group-fields');
+    const label = node('label', 'Bezeichnung');
+    const name = node('input');
+    name.maxLength = 64;
+    name.dataset.historyLabel = '';
+    name.value = entry.label;
+    label.append(name);
+    const source = this.sourceField('history', 'Historie-Serie', entry.source);
+    source.dataset.historySource = '';
+    const color = node('label', 'Farbe');
+    const colorInput = node('input');
+    colorInput.type = 'color';
+    colorInput.dataset.historyColor = '';
+    colorInput.value = entry.color || '#3b82f6';
+    color.append(colorInput);
+    const unit = node('label', 'Einheit');
+    const unitInput = node('input');
+    unitInput.maxLength = 16;
+    unitInput.dataset.historyUnit = '';
+    unitInput.value = entry.unit || '';
+    unit.append(unitInput);
+    const sourceMode = node('label', 'Logquelle');
+    const sourceSelect = node('select');
+    sourceSelect.dataset.historySourceMode = '';
+    sourceSelect.append(new Option('Automatisch', 'auto'), new Option('DbLog', 'dblog'), new Option('FileLog', 'filelog'));
+    sourceSelect.value = entry.sourceMode || 'auto';
+    sourceMode.append(sourceSelect);
+    const remove = node('button', 'Historie-Serie entfernen');
+    remove.type = 'button';
+    remove.addEventListener('click', () => details.remove());
+    fields.append(label, source, color, unit, sourceMode, remove);
+    details.append(fields);
+    box.append(details);
+  }
+
+  renderHistoryKpis(kpis = {}) {
+    const box = this.$('[data-history-kpi-fields]');
+    box.replaceChildren();
+    const labels = {
+      pv_day: 'Tagesertrag PV', grid_in_day: 'Netzbezug heute',
+      grid_out_day: 'Einspeisung heute', autarky_day: 'Autarkie heute',
+    };
+    for (const [key, label] of Object.entries(labels)) {
+      const source = this.sourceField(key, label, kpis[key]);
+      source.dataset.historyKpi = key;
+      box.append(source);
+    }
+  }
+
+  addPowerComponent(kind, entry) {
+    const pv = kind === 'pv';
+    const box = this.$(pv ? '[data-pv-source-fields]' : '[data-consumer-fields]');
+    const limit = pv ? MAX_EXTRA_PV_SOURCES : MAX_SOLAR_CONSUMERS;
+    if (box.children.length >= limit) {
+      this.error(`Höchstens ${limit} ${pv ? 'zusätzliche PV-Quellen' : 'Verbraucher'}.`);
+      return;
+    }
+    const details = node('details', undefined, 'config-group');
+    if (pv) details.dataset.extraPv = '';
+    else details.dataset.consumer = '';
+    details.open = true;
+    details.append(node('summary', pv ? 'PV-Erzeuger' : 'Verbraucher'));
+    const fields = node('div', undefined, 'config-group-fields');
+    const label = node('label', pv ? 'Name des PV-Erzeugers' : 'Name des Verbrauchers');
+    const name = node('input');
+    name.dataset.componentLabel = '';
+    name.maxLength = 64;
+    name.value = entry.label;
+    label.append(name);
+    const source = this.sourceField(pv ? 'pv' : 'home', pv ? 'PV-Erzeuger' : 'Verbraucher',
+      entry.source, entry.unit ?? 'auto');
+    if (pv) source.dataset.extraPvSource = '';
+    else source.dataset.consumerSource = '';
+    source.querySelector('[data-power-unit] option[value=""]').remove();
+    source.querySelector('[data-power-unit]').value = entry.unit ?? 'auto';
+    if (pv) {
+      const peak = node('label', 'Nennleistung in Wp (optional)');
+      const input = node('input');
+      input.type = 'number';
+      input.min = '1';
+      input.max = '999999';
+      input.step = '1';
+      input.dataset.peakW = '';
+      input.value = entry.peakW ?? '';
+      peak.append(input);
+      fields.append(peak);
+    }
+    if (!pv) {
+      const modeLabel = node('label', 'Erfassung');
+      const mode = node('select');
+      mode.dataset.consumerMode = '';
+      mode.append(new Option('Leistungs-Reading', 'meter'), new Option('Schaltzustand und feste Leistung', 'switch'));
+      mode.value = entry.sourceType === 'switch' ? 'switch' : 'meter';
+      modeLabel.append(mode);
+      const fixed = node('div', undefined, 'config-group-fields');
+      fixed.dataset.switchFields = '';
+      for (const [key, title, type, value] of [
+        ['ratedPower', 'Feste Leistung bei Ein (W)', 'number', entry.ratedPower ?? ''],
+        ['onValue', 'Readingwert für Ein', 'text', entry.onValue ?? 'on'],
+        ['offValue', 'Readingwert für Aus', 'text', entry.offValue ?? 'off'],
+      ]) {
+        const field = node('label', title);
+        const input = node('input');
+        input.type = type;
+        input.dataset[key] = '';
+        input.value = value;
+        if (type === 'text') input.maxLength = 64;
+        else { input.min = '1'; input.max = '999999'; input.step = '1'; }
+        field.append(input);
+        fixed.append(field);
+      }
+      const updateMode = () => {
+        const switched = mode.value === 'switch';
+        source.querySelector('[data-power-unit]').closest('label').hidden = switched;
+        fixed.hidden = !switched;
+      };
+      mode.addEventListener('change', updateMode);
+      updateMode();
+      const included = node('label', 'Im Hausverbrauch enthalten', 'check');
+      const checkbox = node('input');
+      checkbox.type = 'checkbox';
+      checkbox.dataset.includedInMain = '';
+      checkbox.checked = entry.includedInMain;
+      included.prepend(checkbox);
+      fields.append(modeLabel, fixed, included);
+    }
+    const remove = node('button', pv ? 'PV-Erzeuger entfernen' : 'Verbraucher entfernen');
+    remove.type = 'button';
+    remove.addEventListener('click', () => details.remove());
+    fields.append(label, source, remove);
+    details.append(fields);
+    box.append(details);
+  }
+
+  openHistory() {
+    const dialog = this.$('[data-history-dialog]');
+    this.$('[data-history-range]').value = this.config.history?.range || '24h';
+    showCmsModal(dialog);
+    void this.loadHistory();
+  }
+
+  async loadHistory() {
+    const revision = ++this.historyRevision;
+    const current = () => revision === this.historyRevision && this.$('[data-history-dialog]').open;
+    const status = this.$('[data-history-status]');
+    const chart = this.$('[data-history-chart]');
+    const kpis = this.$('[data-history-kpis]');
+    kpis.replaceChildren();
+    chart.replaceChildren();
+    if (typeof this.services?.history !== 'function') {
+      status.textContent = 'Verlaufsdienst ist nicht verfügbar.';
+      return;
+    }
+    const history = this.config.history;
+    const series = history?.series || [];
+    const range = this.$('[data-history-range]').value;
+    status.textContent = 'Verlauf wird geladen …';
+    try {
+      const results = await Promise.all(series.map(entry =>
+        this.services.history(entry.source.device, entry.source.reading,
+          range, history.granularity || 'auto',
+          entry.sourceMode || 'auto')));
+      if (!current()) return;
+      const valid = results.every(result => result && Array.isArray(result.points)
+        && result.points.every(point => Array.isArray(point) && point.length >= 2
+          && Number.isFinite(point[0]) && Number.isFinite(point[1])));
+      if (!valid) throw new Error('Ungültige Verlaufsdaten erhalten.');
+      const kpiLabels = {
+        pv_day: 'Tagesertrag PV', grid_in_day: 'Netzbezug heute',
+        grid_out_day: 'Einspeisung heute', autarky_day: 'Autarkie heute',
+      };
+      for (const [key, source] of Object.entries(history.kpis || {})) {
+        const result = await this.services.history(source.device, source.reading,
+          range, '1d', 'auto');
+        if (!current()) return;
+        if (!result || !Array.isArray(result.points)
+          || !result.points.every(point => Array.isArray(point) && point.length >= 2
+            && Number.isFinite(point[0]) && Number.isFinite(point[1]))) {
+          throw new Error(`Ungültiger KPI-Verlauf: ${kpiLabels[key]}`);
+        }
+        const last = result.points.at(-1)?.[1];
+        if (!Number.isFinite(last)) continue;
+        const card = node('div', undefined, 'pv-part');
+        const unit = key === 'autarky_day' ? '%' : typeof result.unit === 'string' ? ` ${result.unit}` : '';
+        card.append(node('span', kpiLabels[key]), node('strong',
+          `${last.toLocaleString('de-DE', {maximumFractionDigits: 2})}${unit}`));
+        kpis.append(card);
+      }
+      status.textContent = series.length ? '' : 'Keine Historie-Serien konfiguriert.';
+      if (!series.length) return;
+      if (results.every(result => !result.points.length)) {
+        status.textContent = 'Keine Werte im gewählten Zeitraum.';
+        return;
+      }
+      const points = results.flatMap(result => result.points.map(point => point[0]));
+      const values = results.flatMap(result => result.points.map(point => point[1]));
+      const xMin = Math.min(...points), xMax = Math.max(...points);
+      let yMin = Math.min(...values), yMax = Math.max(...values);
+      if (yMin === yMax) { yMin -= 1; yMax += 1; }
+      const x = time => 30 + (time - xMin) / Math.max(1, xMax - xMin) * 540;
+      const y = value => 190 - (value - yMin) / (yMax - yMin) * 160;
+      results.forEach((result, index) => {
+        const seriesEntry = series[index];
+        const polyline = document.createElementNS('http://www.w3.org/2000/svg', 'polyline');
+        polyline.setAttribute('stroke', seriesEntry.color);
+        polyline.setAttribute('points', result.points
+          .map(point => `${x(point[0]).toFixed(1)},${y(point[1]).toFixed(1)}`).join(' '));
+        chart.append(polyline);
+        if (result.points.length) {
+          const card = node('div', undefined, 'pv-part');
+          const last = result.points.at(-1)[1];
+          card.append(node('span', seriesEntry.label),
+            node('strong', `${last.toLocaleString('de-DE', {maximumFractionDigits: 2})}${seriesEntry.unit ? ` ${seriesEntry.unit}` : ''}`));
+          kpis.append(card);
+        }
+      });
+    } catch (error) {
+      if (!current()) return;
+      status.textContent = error.message || 'Verlauf konnte nicht geladen werden.';
+      chart.replaceChildren();
+      kpis.replaceChildren();
+    }
+  }
+
   async openConfig({ isNew = false } = {}) {
     this.isNew = isNew;
     const revision = ++this.dialogRevision;
@@ -654,12 +1096,24 @@ class FHEMCMSSolarEnergy extends HTMLElement {
     form.elements.energyUnit.value = config.energyUnit || 'kWh';
     form.elements.gridSign.value = config.gridSign || 'export-positive';
     form.elements.batterySign.value = config.batterySign || 'charge-positive';
+    form.elements.gridMode.value = config.gridMode || 'signed';
+    form.elements.batteryMode.value = config.batteryMode || 'signed';
     form.elements.threshold.value = config.threshold ?? 10;
+    form.elements.homeMode.value = config.homeMode || 'reading';
+    form.elements.showAutarky.checked = config.showAutarky === true;
+    form.elements.pvPeakW.value = config.pvPeakW ?? '';
+    form.elements.batteryMaxW.value = config.batteryMaxW ?? '';
+    form.elements.animationEnabled.checked = config.animationEnabled !== false;
+    form.elements.historyEnabled.checked = config.history?.enabled === true;
+    form.elements.historyRange.value = config.history?.range || '24h';
+    form.elements.historyGranularity.value = config.history?.granularity || 'auto';
+    form.elements.pvExpanded.checked = config.pvExpanded !== false;
+    form.elements.consumersExpanded.checked = config.consumersExpanded !== false;
     this.$('[data-delete]').hidden = isNew;
     this.error('');
     this.$('[data-detection]').textContent = '';
     this.$('[data-save]').disabled = true;
-    for (const selector of ['[data-detect]', '[data-shared-device]', '[data-add-section]']) {
+    for (const selector of ['[data-detect]', '[data-shared-device]', '[data-add-section]', '[data-add-pv-source]', '[data-add-consumer]']) {
       this.$(selector).disabled = true;
     }
     showCmsModal(this.$('[data-dialog]'));
@@ -667,18 +1121,26 @@ class FHEMCMSSolarEnergy extends HTMLElement {
       this.devices = await this.services.listAllDevices({ refresh: true });
       if (revision !== this.dialogRevision || !this.isConnected) return;
       this.$('[data-sources]').replaceChildren(...solarEnergyFields.map(([key, label]) =>
-        this.sourceField(key, label, config.readings?.[key], solarPowerKeys.includes(key) ? config.powerUnits?.[key] || '' : undefined)));
+        this.sourceField(key, label, config.readings?.[key],
+          [...solarPowerKeys, ...solarSplitKeys].includes(key) ? config.powerUnits?.[key] || '' : undefined)));
       if (isNew && !config.readings?.pv && this.services.initialSolarDevice) {
         this.setSource(this.$('[data-sources] [data-source-key="pv"]'), this.services.initialSolarDevice, '');
       }
       this.$('[data-section-fields]').replaceChildren();
       for (const section of config.sections || []) this.addSection(section);
+      this.$('[data-pv-source-fields]').replaceChildren();
+      for (const entry of config.pvSources || []) this.addPvSource(entry);
+      this.$('[data-consumer-fields]').replaceChildren();
+      for (const entry of config.consumers || []) this.addConsumer(entry);
+      this.$('[data-history-series-fields]').replaceChildren();
+      for (const entry of config.history?.series || []) this.addHistorySeries(entry);
+      this.renderHistoryKpis(config.history?.kpis);
       this.renderConfigSources();
       this.manualFields.reset();
       this.manualSections = false;
       if (isNew) this.suggestSources();
       this.$('[data-save]').disabled = false;
-      for (const selector of ['[data-detect]', '[data-shared-device]', '[data-add-section]']) {
+      for (const selector of ['[data-detect]', '[data-shared-device]', '[data-add-section]', '[data-add-pv-source]', '[data-add-consumer]']) {
         this.$(selector).disabled = false;
       }
     } catch (error) { if (revision === this.dialogRevision) this.error(`Devices konnten nicht geladen werden: ${error.message}`); }
@@ -704,6 +1166,58 @@ class FHEMCMSSolarEnergy extends HTMLElement {
     const powerUnits = Object.fromEntries([...this.$('[data-sources]').querySelectorAll('[data-power-unit]')]
       .filter(select => select.value).map(select => [select.closest('.source').dataset.sourceKey, select.value]));
     if (Object.keys(powerUnits).length) next.powerUnits = powerUnits;
+    if (form.elements.gridMode.value === 'split') next.gridMode = 'split';
+    if (form.elements.batteryMode.value === 'split') next.batteryMode = 'split';
+    if (form.elements.homeMode.value === 'balance') next.homeMode = 'balance';
+    if (form.elements.showAutarky.checked) next.showAutarky = true;
+    if (form.elements.pvPeakW.value !== '') next.pvPeakW = Number(form.elements.pvPeakW.value);
+    if (form.elements.batteryMaxW.value !== '') next.batteryMaxW = Number(form.elements.batteryMaxW.value);
+    if (!form.elements.animationEnabled.checked) next.animationEnabled = false;
+    const pvSources = [...this.$('[data-pv-source-fields]').children].map(entry => ({
+      label: entry.querySelector('[data-component-label]').value.trim(),
+      source: {device: entry.querySelector('[data-device]').value, reading: entry.querySelector('[data-reading]').value},
+      unit: entry.querySelector('[data-power-unit]').value,
+      ...(entry.querySelector('[data-peak-w]').value !== ''
+        ? {peakW: Number(entry.querySelector('[data-peak-w]').value)} : {}),
+    }));
+    if (pvSources.length) next.pvSources = pvSources;
+    const consumers = [...this.$('[data-consumer-fields]').children].map(entry => ({
+      label: entry.querySelector('[data-component-label]').value.trim(),
+      source: {device: entry.querySelector('[data-device]').value, reading: entry.querySelector('[data-reading]').value},
+      ...(entry.querySelector('[data-consumer-mode]').value === 'switch'
+        ? {sourceType: 'switch', ratedPower: Number(entry.querySelector('[data-rated-power]').value),
+          onValue: entry.querySelector('[data-on-value]').value.trim(),
+          offValue: entry.querySelector('[data-off-value]').value.trim()}
+        : {unit: entry.querySelector('[data-power-unit]').value}),
+      includedInMain: entry.querySelector('[data-included-in-main]').checked,
+    }));
+    if (consumers.length) next.consumers = consumers;
+    if (!form.elements.pvExpanded.checked) next.pvExpanded = false;
+    if (!form.elements.consumersExpanded.checked) next.consumersExpanded = false;
+    const historySeries = [...this.$('[data-history-series-fields]').children].map(details => {
+      const source = details.querySelector('[data-history-source]') || details.querySelector('.source');
+      const device = source.querySelector('[data-device]').value;
+      const reading = source.querySelector('[data-reading]').value;
+      return {
+        label: details.querySelector('[data-history-label]').value.trim(),
+        source: {device, reading},
+        color: details.querySelector('[data-history-color]').value,
+        unit: details.querySelector('[data-history-unit]').value,
+        sourceMode: details.querySelector('[data-history-source-mode]').value,
+      };
+    }).filter(entry => entry.label && entry.source.device && entry.source.reading);
+    const kpis = Object.fromEntries([...this.$('[data-history-kpi-fields]').children].flatMap(source => {
+      const device = source.querySelector('[data-device]').value;
+      const reading = source.querySelector('[data-reading]').value;
+      return device && reading ? [[source.dataset.historyKpi, {device, reading}]] : [];
+    }));
+    if (form.elements.historyEnabled.checked || historySeries.length || Object.keys(kpis).length) next.history = {
+      enabled: form.elements.historyEnabled.checked,
+      range: form.elements.historyRange.value,
+      granularity: form.elements.historyGranularity.value,
+      series: historySeries,
+      ...(Object.keys(kpis).length ? {kpis} : {}),
+    };
     if (form.elements.layoutVariant.value !== 'classic') next.layoutVariant = form.elements.layoutVariant.value;
     if (form.elements.liveVariantSwitch.checked) next.liveVariantSwitch = true;
     if (this.config.readingFormat) next.readingFormat = this.config.readingFormat;

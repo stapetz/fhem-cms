@@ -9,7 +9,7 @@ function readingControls(dialog, type) {
       selected:control.name === 'reading-actual'}));
   if (type === 'fhem-table') return [...dialog.querySelectorAll('.row')].map((row, index) =>
     ({control: row.querySelector('select'), key: `rows.${index}`}));
-  if (type === 'fhem-solar-energy') return [...dialog.querySelectorAll('.source')].map(row => {
+  if (type === 'fhem-solar-energy') return [...dialog.querySelectorAll('.source:not([data-extra-pv-source]):not([data-consumer-source])')].map(row => {
     const section = row.closest('[data-section]');
     const index = section ? [...dialog.querySelectorAll('[data-section]')].indexOf(section) : -1;
     return {control: row.querySelector('[data-reading]'),

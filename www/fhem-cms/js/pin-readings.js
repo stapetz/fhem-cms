@@ -3,7 +3,8 @@ import { contactStatus } from './contact-status.js';
 import { batteryStatus } from './battery-status.js';
 import { climateValue } from './climate-values.js';
 import { deviceStatus } from './device-status.js';
-import { formatSolarPower, normalizeSolarPower, parseSolarFlowNumber, solarPowerUnit } from './solar-power.js';
+import { formatSolarPower, normalizeSolarPower, parseSolarAutoPower, parseSolarFlowNumber, solarPowerUnit } from './solar-power.js';
+import { solarEnergyModel } from './solar-energy.js';
 import { gaugeReading } from './gauge.js';
 import { pendingModeReading, thermostatMode } from './thermostat-mode.js';
 import { THERMOSTAT_VALVE_KEYS, thermostatReadingDevice, thermostatValveOrder } from './device-suggestions.js';
@@ -11,7 +12,8 @@ import { THERMOSTAT_VALVE_KEYS, thermostatReadingDevice, thermostatValveOrder } 
 export const PIN_READING_FIELDS = Object.freeze({
   thermostat: ['actual', 'target', ...THERMOSTAT_VALVE_KEYS, 'mode', 'battery', 'humidity'],
   'fhem-solarflow': ['pv', 'home', 'grid', 'battery', 'soc'],
-  'fhem-solar-energy': ['pv', 'home', 'grid', 'battery', 'soc', 'status', 'hour', 'day', 'month', 'year', 'total'],
+  'fhem-solar-energy': ['pv', 'home', 'grid', 'gridImport', 'gridExport', 'battery', 'batteryCharge',
+    'batteryDischarge', 'soc', 'status', 'hour', 'day', 'month', 'year', 'total'],
 });
 export const PIN_YIELD_FIELDS = ['total', 'hour', 'day', 'month', 'previousMonth', 'year'];
 const SINGLE = new Set(['fhem-value', 'smart-card', 'fhem-switch', 'fhem-light', 'fhem-icon', 'fhem-slider', 'fhem-gauge', 'fhem-select']);
@@ -73,6 +75,17 @@ export function pinReadingRaw(field, snapshots, mainOnly = false, includeBattery
 }
 
 function pinReadingValue(widget, field, snapshots) {
+  if (widget.type === 'fhem-solar-energy' && field.key === 'readings.pv' && widget.pvSources?.length) {
+    return formatSolarPower(solarEnergyModel(widget, snapshots).values.pv);
+  }
+  if (widget.type === 'fhem-solar-energy' && field.key === 'readings.home' && widget.homeMode === 'balance') {
+    return formatSolarPower(solarEnergyModel(widget, snapshots).values.home);
+  }
+  if (widget.type === 'fhem-solar-energy' && (field.key === 'readings.grid' && widget.gridMode === 'split'
+    || field.key === 'readings.battery' && widget.batteryMode === 'split')) {
+    const key = field.key === 'readings.grid' ? 'grid' : 'bat';
+    return formatSolarPower(solarEnergyModel(widget, snapshots).values[key]);
+  }
   const raw = pinReadingRaw(field, snapshots, widget.type === 'fhem-select',
     widget.type === 'thermostat' && field.key === 'readings.battery');
   if (widget.type === 'fhem-gauge') {
@@ -132,8 +145,12 @@ function pinReadingValue(widget, field, snapshots) {
     if (field.key === 'readings.status') return {value: formatDateDisplay(text), unit: ''};
     const normalized = text.trim().replace(',', '.');
     const sourceKey = field.key.split('.')[1];
+    if (widget.type === 'fhem-solar-energy' && /^readings\.(pv|home|grid|battery|gridImport|gridExport|batteryCharge|batteryDischarge)$/.test(field.key)
+      && solarPowerUnit(widget, sourceKey) === 'auto') {
+      return formatSolarPower(normalizeSolarPower(widget, sourceKey, parseSolarAutoPower(text), 'W'));
+    }
     const number = widget.type === 'fhem-solarflow'
-      || widget.readingFormat === 'solarflow' && /^readings\.(pv|home|grid|battery|soc)$/.test(field.key)
+      || widget.readingFormat === 'solarflow' && /^readings\.(pv|home|grid|battery|gridImport|gridExport|batteryCharge|batteryDischarge|soc)$/.test(field.key)
       ? parseSolarFlowNumber(normalized,
       sourceKey === 'soc' ? '%' : solarPowerUnit(widget, sourceKey))
       : /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i.test(normalized) ? Number(normalized) : NaN;
@@ -141,7 +158,7 @@ function pinReadingValue(widget, field, snapshots) {
     if (field.key === 'readings.soc') return {value: widget.type === 'fhem-solarflow'
       ? String(Math.round(Math.max(0, Math.min(100, number))))
       : Math.max(0, Math.min(100, number)).toLocaleString('de-DE', {maximumFractionDigits: 0}), unit: '%'};
-    if (/^readings\.(pv|home|grid|battery)$/.test(field.key)) {
+    if (/^readings\.(pv|home|grid|battery|gridImport|gridExport|batteryCharge|batteryDischarge)$/.test(field.key)) {
       const value = normalizeSolarPower(widget, field.key.split('.')[1], number);
       if (value === null) return {value: '–', unit: ''};
       return formatSolarPower(value);
