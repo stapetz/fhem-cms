@@ -33,7 +33,8 @@ export function migrateSolarFlow(original, edited = original) {
     if (value !== undefined) result[key] = structuredClone(value);
   }
   for (const key of ['placement', 'responsive', 'showOnPin', 'visibility', 'subtitle']) {
-    if (edited[key] !== undefined) result[key] = structuredClone(edited[key]);
+    const value = Object.hasOwn(edited, key) ? edited[key] : original[key];
+    if (value !== undefined) result[key] = structuredClone(value);
   }
   for (const key of ['powerUnits', 'gridSign', 'batterySign', 'threshold', 'title']) {
     if (edited[key] !== undefined) result[key] = structuredClone(edited[key]);

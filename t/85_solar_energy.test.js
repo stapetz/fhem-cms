@@ -63,6 +63,72 @@ test('source details preserve safe raw values, source names and configured units
   assert.match(text, /PV: PV \/ power; Rohwert: 1,25<script>; eingestellte Einheit: kW/);
   assert.match(text, /Haus: Home \/ load; Rohwert: nicht verfügbar/);
 });
+test('solar history validates strictly and does not affect live device subscription', () => {
+  const history = {enabled: true, range: '7d', granularity: '1h',
+    kpis: {pv_day: source('Meter', 'day'), grid_in_day: source('Grid', 'import')},
+    series: [{label: 'PV', source: source('PV', 'power'), color: '#22c55e', unit: 'W', sourceMode: 'auto'}]};
+  const candidate = {...config, history};
+  validateSolarEnergy(candidate);
+  validateSolarEnergy({...candidate, history: {...history, granularity: 'raw'}});
+  assert.ok(solarEnergyDevices(candidate).includes('Meter'));
+  assert.ok(solarEnergyDevices(candidate).includes('PV'));
+  assert.throws(() => validateSolarEnergy({...candidate, history: {...history, enabled: 'yes'}}), /Historie/);
+  assert.throws(() => validateSolarEnergy({...candidate, history: {...history, range: '1h'}}), /Zeitraum/);
+  assert.throws(() => validateSolarEnergy({...candidate, history: {...history, granularity: 'minute'}}), /Aggregation/);
+  assert.throws(() => validateSolarEnergy({...candidate, history: {...history, series: [{
+    label: 'bad', source: source('PV', 'power'), color: 'red'}]}}), /Serie/);
+  assert.throws(() => validateSolarEnergy({...candidate, history: {...history, kpis: {
+    pv_day: {device: 'bad;set', reading: 'day'}}}}), /KPI/);
+  assert.throws(() => validateSolarEnergy({...candidate, pvExpanded: 'yes'}), /PV-Unterknoten/);
+  assert.throws(() => validateSolarEnergy({...candidate, consumersExpanded: 1}), /Verbraucher-Unterknoten/);
+  validateSolarEnergy({...candidate, pvExpanded: false, consumersExpanded: false});
+});
+test('split grid and battery readings normalize independently and never invent missing directions', () => {
+  const readings = {pv: source('PV', 'power'), home: source('Home', 'load'),
+    gridImport: source('Grid', 'import'), gridExport: source('Grid', 'export'),
+    batteryCharge: source('Battery', 'charge'), batteryDischarge: source('Battery', 'discharge')};
+  const candidate = {...config, readings, gridMode: 'split', batteryMode: 'split',
+    powerUnits: {gridImport: 'auto', gridExport: 'kW', batteryCharge: 'W', batteryDischarge: 'kW'},
+    gridSign: 'import-positive', batterySign: 'discharge-positive'};
+  validateSolarEnergy(candidate);
+  const snapshot = data({PV: {power: '2000'}, Home: {load: '2500'},
+    Grid: {import: '1 kW', export: '0'}, Battery: {charge: '500', discharge: '0'}});
+  let model = solarEnergyModel(candidate, snapshot);
+  assert.deepEqual(model.values, {pv: 2000, home: 2500, grid: -1000, bat: 500});
+  assert.equal(model.balance, 'balanced');
+  assert.equal(model.autarky, 60);
+  assert.deepEqual(solarEnergyDevices(candidate), ['PV', 'Home', 'Grid', 'Battery', 'Meter']);
+  snapshot.get('Grid')[0].readings.import = '0';
+  snapshot.get('Grid')[0].readings.export = '0.5';
+  snapshot.get('Battery')[0].readings.charge = '0';
+  snapshot.get('Battery')[0].readings.discharge = '0.3';
+  model = solarEnergyModel(candidate, snapshot);
+  assert.equal(model.values.grid, 500);
+  assert.equal(model.values.bat, -300);
+  for (const bad of [undefined, 'NaN', '-1 kW', '1e308 kW']) {
+    snapshot.get('Grid')[0].readings.import = bad;
+    model = solarEnergyModel(candidate, snapshot);
+    assert.equal(model.values.grid, null);
+    assert.equal(model.balance, 'unknown');
+    assert.deepEqual(model.flows, {});
+  }
+  snapshot.get('Grid')[0].readings.import = '1 kW';
+  assert.equal(solarEnergyModel(candidate, snapshot).values.grid, null);
+  assert.equal(solarEnergyModel({...candidate, homeMode: 'balance'}, snapshot).values.home, null);
+  snapshot.get('Grid')[0].readings.import = '0';
+  snapshot.get('Battery')[0].readings.charge = '1';
+  assert.equal(solarEnergyModel(candidate, snapshot).values.bat, null);
+  snapshot.get('Battery')[0].readings.charge = '0';
+  const legacyFormat = {...candidate, readingFormat: 'solarflow', powerUnits: {...candidate.powerUnits, gridExport: 'kW'}};
+  snapshot.get('Grid')[0].readings.export = '0.5 kW';
+  assert.equal(solarEnergyModel(legacyFormat, snapshot).values.grid, 500);
+  for (const mode of ['gridMode', 'batteryMode']) {
+    assert.throws(() => validateSolarEnergy({...candidate, [mode]: 'wrong'}), /Messmodus/);
+  }
+  const incomplete = structuredClone(candidate);
+  delete incomplete.readings.gridImport;
+  assert.throws(() => validateSolarEnergy(incomplete), /beide Readings/);
+});
 test('solar energy validates and subscribes to all cross-device sources including yield cards', () => {
   validateSolarEnergy(config);
   validateSolarEnergy({ ...config, layoutVariant: 'classic' });
@@ -109,6 +175,158 @@ test('both solar models normalize mixed source units and explicit signs while pr
     if (unknown.edges) assert.ok(unknown.edges.every(edge => edge.power === 0));
     else assert.deepEqual(unknown.flows, {});
   }
+});
+test('automatic power units detect suffixes without changing explicit units or inventing values', () => {
+  for (const readingFormat of [undefined, 'solarflow']) {
+    const candidate = {...config, type: 'fhem-solar-energy', powerUnit: 'auto', readingFormat,
+      gridSign: 'import-positive', powerUnits: {home: 'W'}};
+    const snapshot = data({PV: {power: '1,5 kW'}, Home: {load: '1000'},
+      Grid: {power: '0.3 KW'}, Battery: {power: '200 W', soc: '65'}});
+    assert.deepEqual(solarEnergyModel(candidate, snapshot).values,
+      {pv: 1500, home: 1000, grid: -300, bat: 200});
+    for (const [raw, expected] of [['1.5', 1.5], ['0', 0], ['2 kw', 2000], ['12 MW', null],
+      ['12broken', null], ['1e308 kW', null], ['-1 kW', null], ['', null]]) {
+      snapshot.get('PV')[0].readings.power = raw;
+      assert.equal(solarEnergyModel(candidate, snapshot).values.pv, expected, raw);
+    }
+    validateSolarEnergy(candidate);
+  }
+  validateSolarEnergy({...config, powerUnits: {pv: 'auto'}});
+});
+test('additional PV sources participate in subscription, total and unknown handling', () => {
+  const candidate = {...config, type: 'fhem-solar-energy', powerUnit: 'W', pvSources: [
+    {label: 'Garage', source: source('Garage', 'power'), unit: 'auto'},
+    {label: 'Balkon', source: source('Balcony', 'power'), unit: 'kW'},
+  ]};
+  validateSolarEnergy(candidate);
+  assert.deepEqual(solarEnergyDevices(candidate), ['PV', 'Home', 'Grid', 'Battery', 'Meter', 'Garage', 'Balcony']);
+  const snapshot = data({PV: {power: '1000'}, Garage: {power: '1,5 kW'}, Balcony: {power: '0.5'},
+    Home: {load: '1000'}, Grid: {power: '2000'}, Battery: {power: '0'}});
+  const result = solarEnergyModel(candidate, snapshot);
+  assert.equal(result.values.pv, 3000);
+  assert.deepEqual(result.pvParts, [{label: 'Garage', value: 1500}, {label: 'Balkon', value: 500}]);
+  assert.equal(result.balance, 'balanced');
+  delete snapshot.get('Balcony')[0].readings.power;
+  assert.equal(solarEnergyModel(candidate, snapshot).values.pv, null);
+  assert.equal(solarEnergyModel(candidate, snapshot).balance, 'unknown');
+  for (const pvSources of [null, [{}], [{...candidate.pvSources[0], unit: 'MW'}],
+    [{...candidate.pvSources[0], source: source('bad;set', 'power')}],
+    Array(20).fill(candidate.pvSources[0])]) {
+    assert.throws(() => validateSolarEnergy({...candidate, pvSources}));
+  }
+});
+test('PV peak utilization requires complete peak capacities and valid readings', () => {
+  const candidate = {...config, pvPeakW: 2000, pvSources: [
+    {label: 'Garage', source: source('Garage', 'power'), unit: 'W', peakW: 1000},
+  ]};
+  validateSolarEnergy(candidate);
+  const snapshot = data({PV: {power: '1000'}, Garage: {power: '1500'}});
+  let model = solarEnergyModel(candidate, snapshot);
+  assert.equal(model.primaryUtilization, 50);
+  assert.deepEqual(model.pvUtilizations, [100]);
+  assert.equal(model.pvUtilization, 83);
+  delete candidate.pvSources[0].peakW;
+  model = solarEnergyModel(candidate, snapshot);
+  assert.equal(model.pvUtilization, null);
+  snapshot.delete('PV');
+  assert.equal(solarEnergyModel(candidate, snapshot).primaryUtilization, null);
+  for (const pvPeakW of [0, -1, 1.5, '1000', 1000000]) {
+    assert.throws(() => validateSolarEnergy({...candidate, pvPeakW}));
+    assert.throws(() => validateSolarEnergy({...candidate, pvSources: [{...candidate.pvSources[0], peakW: pvPeakW}]}));
+  }
+});
+test('deadband and battery peak limits suppress standby noise and show utilization', () => {
+  const candidate = {...config, threshold: 10, batteryMaxW: 5000};
+  validateSolarEnergy(candidate);
+  const snapshot = data({PV: {power: '5'}, Home: {load: '8'}, Grid: {power: '5'}, Battery: {power: '250'}});
+  const model = solarEnergyModel(candidate, snapshot);
+  assert.deepEqual(model.values, {pv: 5, home: 8, grid: 0, bat: 250});
+  assert.equal(model.batteryUtilization, 5);
+  assert.throws(() => validateSolarEnergy({...candidate, batteryMaxW: 0}), /Speicherleistung/);
+  assert.throws(() => validateSolarEnergy({...candidate, animationEnabled: 'yes'}), /Animation/);
+  validateSolarEnergy({...candidate, animationEnabled: false});
+});
+test('explicit balance mode and autarky preserve old configurations and reject incomplete data', () => {
+  const snapshot = data({PV: {power: '2000'}, Grid: {power: '-1000'}, Battery: {power: '500'}, Home: {load: '300'}});
+  const candidate = {...config, homeMode: 'balance', showAutarky: true};
+  validateSolarEnergy(candidate);
+  let model = solarEnergyModel(candidate, snapshot);
+  assert.equal(model.values.home, 2500);
+  assert.equal(model.autarky, 60);
+  assert.equal(model.derivedHome, true);
+  assert.equal(model.balance, 'balanced');
+  assert.equal(solarEnergyModel({...candidate, homeMode: 'reading'}, snapshot).values.home, 300);
+  assert.equal(solarEnergyModel({...candidate, homeMode: 'reading'}, snapshot).autarky, null);
+  snapshot.get('Grid')[0].readings.power = '5000';
+  model = solarEnergyModel(candidate, snapshot);
+  assert.equal(model.values.home, 0);
+  assert.equal(model.balance, 'unbalanced');
+  assert.equal(model.autarky, null);
+  snapshot.get('PV')[0].readings.power = '0';
+  snapshot.get('Grid')[0].readings.power = '0';
+  snapshot.get('Battery')[0].readings.power = '0';
+  assert.equal(solarEnergyModel(candidate, snapshot).autarky, 100);
+  snapshot.delete('Battery');
+  model = solarEnergyModel(candidate, snapshot);
+  assert.equal(model.values.home, null);
+  assert.equal(model.autarky, null);
+  assert.deepEqual(model.flows, {});
+  assert.throws(() => validateSolarEnergy({...candidate, homeMode: 'other'}));
+  assert.throws(() => validateSolarEnergy({...candidate, showAutarky: 'true'}));
+});
+test('individual metered consumers do not change the main balance or include separately metered loads', () => {
+  const candidate = {...config, consumers: [
+    {label: 'Wallbox', source: source('Wallbox', 'power'), unit: 'auto', includedInMain: true},
+    {label: 'Wärmepumpe', source: source('Heat', 'power'), unit: 'kW', includedInMain: false},
+  ]};
+  validateSolarEnergy(candidate);
+  assert.ok(solarEnergyDevices(candidate).includes('Wallbox'));
+  const snapshot = data({PV: {power: '2500'}, Home: {load: '1000'}, Grid: {power: '1000'},
+    Battery: {power: '500'}, Wallbox: {power: '400 W'}, Heat: {power: '2'}});
+  let model = solarEnergyModel(candidate, snapshot);
+  assert.equal(model.remainingHome, 600);
+  assert.equal(model.balance, 'balanced');
+  assert.deepEqual(model.consumers.map(entry => entry.value), [400, 2000]);
+  delete snapshot.get('Heat')[0].readings.power;
+  assert.equal(solarEnergyModel(candidate, snapshot).remainingHome, 600);
+  delete snapshot.get('Wallbox')[0].readings.power;
+  model = solarEnergyModel(candidate, snapshot);
+  assert.equal(model.remainingHome, null);
+  assert.equal(model.values.home, 1000);
+  for (const consumers of [null, [{}], [{...candidate.consumers[0], includedInMain: 'true'}],
+    [{...candidate.consumers[0], unit: 'MW'}], Array(21).fill(candidate.consumers[0])]) {
+    assert.throws(() => validateSolarEnergy({...candidate, consumers}));
+  }
+});
+test('switch consumer uses the configured fixed power only for known states', () => {
+  const entry = {label: 'Heizstab', source: source('Shelly', 'state'), sourceType: 'switch',
+    ratedPower: 3500, onValue: 'on', offValue: 'off', includedInMain: true};
+  const candidate = {...config, consumers: [entry]};
+  validateSolarEnergy(candidate);
+  const snapshot = data({PV: {power: '5000'}, Home: {load: '4000'},
+    Grid: {power: '1000'}, Battery: {power: '0'}, Shelly: {state: 'on'}});
+  for (const [state, expected, remaining] of [['on', 3500, 500], [' ON ', 3500, 500],
+    ['off', 0, 4000], ['unknown', null, null], ['', null, null], [undefined, null, null]]) {
+    snapshot.get('Shelly')[0].readings.state = state;
+    const model = solarEnergyModel(candidate, snapshot);
+    assert.equal(model.consumers[0].value, expected, String(state));
+    assert.equal(model.remainingHome, remaining, String(state));
+    assert.equal(model.values.home, 4000);
+    assert.equal(model.balance, 'balanced');
+    assert.equal(model.consumers[0].fixedPower, true);
+  }
+  for (const patch of [{ratedPower: 0}, {ratedPower: 2.5}, {ratedPower: 1000000}, {ratedPower: '3500'},
+    {onValue: 'OFF'}, {onValue: ''}, {offValue: ' off'}, {unit: 'W'}, {sourceType: 'invalid'}]) {
+    assert.throws(() => validateSolarEnergy({...candidate, consumers: [{...entry, ...patch}]}));
+  }
+  const separate = {...candidate, consumers: [{...entry, onValue: 'running', offValue: 'stopped',
+    includedInMain: false}]};
+  validateSolarEnergy(separate);
+  snapshot.get('Shelly')[0].readings.state = 'RUNNING';
+  const model = solarEnergyModel(separate, snapshot);
+  assert.equal(model.consumers[0].value, 3500);
+  assert.equal(model.remainingHome, 4000);
+  assert.equal(model.balance, 'balanced');
 });
 test('SolarFlow rejects malformed, mismatched and overflowing readings instead of inventing power', () => {
   const candidate = { type: 'fhem-solarflow', unit: 'W', readings: config.readings };

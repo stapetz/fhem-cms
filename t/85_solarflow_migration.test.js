@@ -57,9 +57,22 @@ test('migration uses edited cross-device sources and reports unrepresentable fie
     /Ungültige Device/);
 });
 
+test('migration retains metadata omitted by the SolarFlow editor', () => {
+  const old = {...original(), subtitle: 'Solar', visibility: {condition: 'example'},
+    placement: {parent: 'box', slot: 'content', order: 0},
+    responsive: {phonePortrait: {hidden: true}}};
+  const edited = {id: old.id, type: old.type, device: old.device, readings: old.readings,
+    unit: old.unit, grid: old.grid, title: old.title};
+  const result = migrateSolarFlow(old, edited);
+  for (const key of ['showOnPin', 'visibility', 'subtitle', 'placement', 'responsive']) {
+    assert.deepEqual(result[key], old[key], key);
+    if (typeof old[key] === 'object') assert.notEqual(result[key], old[key], `${key} is copied`);
+  }
+});
+
 test('session migrates only its bound widget atomically and preserves layout', async () => {
   for (const schemaVersion of [5, 6, 7]) {
-    const widget = original();
+    const widget = {...original(), subtitle: 'Solar'};
     const page = { id: 'one', title: 'Eins', widgets: [widget] };
     if (schemaVersion === 6) {
       page.layoutMode = 'freeform';
@@ -94,19 +107,22 @@ test('session migrates only its bound widget atomically and preserves layout', a
     assert.throws(() => services.migrateSolarFlow({ ...widget, type: 'text' }), /Identität/);
     assert.throws(() => services.migrateSolarFlow({ ...widget, invertBattery: true }), /invertBattery/);
     assert.equal(writes, 0);
-    await services.migrateSolarFlow(widget);
+    const {showOnPin, subtitle, placement, responsive, ...edited} = widget;
+    await services.migrateSolarFlow(edited);
     assert.equal(writes, 1);
     const saved = state.draft.pages[0].widgets.find(entry => entry.id === widget.id);
     assert.equal(saved.type, 'fhem-solar-energy');
     assert.deepEqual(saved.grid, grid);
+    assert.deepEqual(saved.showOnPin, showOnPin);
+    assert.equal(saved.subtitle, subtitle);
     if (schemaVersion === 6) {
       assert.deepEqual(saved.rect, widget.rect);
       assert.equal(saved.hideOnMobile, true);
       assert.equal(saved.forceCard, true);
     }
     if (schemaVersion === 7) {
-      assert.deepEqual(saved.placement, widget.placement);
-      assert.deepEqual(saved.responsive, widget.responsive);
+      assert.deepEqual(saved.placement, placement);
+      assert.deepEqual(saved.responsive, responsive);
     }
     const backend = spawnSync('perl', ['-MJSON::PP', '-e', `
       require './FHEM/01_FHEMCMS.pm';
