@@ -581,8 +581,18 @@ try {
   check($('[data-power="home"]').textContent === '0 W', 'assigned real zero remains visible');
   mounted.update(snapshots(), null);
   await host.openConfig();
+  const sourceGroups = [...$('[data-sources]').querySelectorAll(':scope > details > summary')]
+    .map(summary => summary.textContent.trim());
+  check(sourceGroups.join('|') === '1. Erzeugung|2. Speicher und Akku|3. Hausverbrauch und Einzelverbraucher|4. Stromnetz und Erträge',
+    'source editor groups producers, batteries, consumers and grid in order');
+  check([...$('[data-form]').querySelectorAll('input[name], select[name]')]
+    .every(field => field.closest('label')?.querySelector('.hint')),
+  'all named configuration fields have explanatory help');
   const disposePreview = mountWidgetDialogPreview(host, widget, services);
   const preview = $('[data-dialog] .cms-dialog-widget-preview-stage cms-solar-energy');
+  check($('[data-dialog] .cms-widget-dialog-help').textContent.includes('Nennleistung in kWp')
+    && $('[data-dialog] .cms-widget-dialog-help').textContent.includes('Einzelverbraucher'),
+  'preview help explains PV sources and individual consumers');
   const variant = $('[name="layoutVariant"]');
   check(variant.querySelector('[value="classic"]').textContent === 'FlowCards'
     && variant.querySelector('[value="solarflow"]').textContent === 'FlowCircle'
@@ -616,7 +626,7 @@ try {
   $('[name="homeMode"]').dispatchEvent(new Event('change', {bubbles: true}));
   $('[name="showAutarky"]').checked = true;
   $('[name="showAutarky"]').dispatchEvent(new Event('change', {bubbles: true}));
-  $('[name="pvPeakW"]').value = '5000';
+  $('[name="pvPeakW"]').value = '5';
   $('[name="pvPeakW"]').dispatchEvent(new Event('input', {bubbles: true}));
   $('[name="gridMode"]').value = 'split';
   host.setSource($('[data-source-key="gridImport"]'), 'Grid', 'power');
@@ -661,12 +671,16 @@ try {
   host.setSource(previewExtra.querySelector('.source'), 'Grid', 'power');
   previewExtra.querySelector('[data-power-unit]').value = 'W';
   previewExtra.querySelector('[data-power-unit]').dispatchEvent(new Event('change', {bubbles:true}));
-  $('[name="pvPeakW"]').value = '5000';
+  $('[name="pvLabel"]').value = 'Dach Süd';
+  $('[name="pvLabel"]').dispatchEvent(new Event('input', {bubbles:true}));
+  $('[name="pvPeakW"]').value = '5';
   $('[name="pvPeakW"]').dispatchEvent(new Event('input', {bubbles:true}));
-  previewExtra.querySelector('[data-peak-w]').value = '2000';
+  previewExtra.querySelector('[data-peak-w]').value = '2';
   previewExtra.querySelector('[data-peak-w]').dispatchEvent(new Event('input', {bubbles:true}));
   await pause(250);
   check(preview.shadowRoot.querySelector('[data-power="pv"]').textContent === '3,5 kW'
+    && preview.config.pvLabel === 'Dach Süd' && preview.config.pvSources[0].peakW === 2000
+    && preview.shadowRoot.querySelector('[data-pv-parts]').textContent.includes('Dach Süd')
     && preview.shadowRoot.querySelector('[data-pv-parts]').textContent.includes('Vorschau PV')
     && preview.shadowRoot.querySelector('[data-pv-parts]').textContent.includes('50 %')
     && preview.shadowRoot.querySelector('[data-pv-utilization]').textContent.includes('50 %'),
@@ -680,6 +694,17 @@ try {
   $('[data-add-consumer]').click();
   const previewConsumer = $('[data-consumer]');
   previewConsumer.querySelector('[data-component-label]').value = 'Heizstab';
+  host.setSource(previewConsumer.querySelector('.source'), 'Battery', 'state');
+  check([...previewConsumer.querySelectorAll('input, select')]
+    .every(field => field.closest('label')?.querySelector('.hint')),
+  'individual consumer fields explain the values to enter');
+  await pause();
+  const consumerReading = previewConsumer.querySelector('[data-reading]');
+  consumerReading.click();
+  const consumerPicker = previewConsumer.querySelector('.cms-reading-picker');
+  [...consumerPicker.querySelectorAll('.list button')].find(button => button.textContent === 'power').click();
+  check(consumerReading.value === 'power' && !previewConsumer.querySelector('.cms-reading-picker'),
+    'selecting an individual consumer reading closes the option list');
   host.setSource(previewConsumer.querySelector('.source'), 'Battery', 'state');
   previewConsumer.querySelector('[data-consumer-mode]').value = 'switch';
   previewConsumer.querySelector('[data-consumer-mode]').dispatchEvent(new Event('change', {bubbles:true}));
@@ -723,8 +748,12 @@ try {
   $('[data-add-pv-source]').click();
   const extraPv = $('[data-extra-pv]');
   extraPv.querySelector('[data-component-label]').value = 'Garage';
+  extraPv.querySelector('[data-component-label]').dispatchEvent(new Event('input', {bubbles:true}));
+  check(extraPv.querySelector('summary').textContent === 'Garage', 'PV form section follows the entered name');
   host.setSource(extraPv.querySelector('.source'), 'Grid', 'power');
   extraPv.querySelector('[data-power-unit]').value = 'W';
+  extraPv.querySelector('[data-peak-w]').value = '2.345';
+  $('[name="pvPeakW"]').value = '5.125';
   $('[data-add-consumer]').click();
   const firstConsumer = $('[data-consumer]');
   firstConsumer.querySelector('[data-component-label]').value = 'Wallbox';
@@ -760,6 +789,8 @@ try {
     && !('home' in saved.powerUnits), 'source units save independently and inherited units stay implicit');
   check(saved.pvSources.length === 1 && saved.pvSources[0].source.device === 'Grid',
     'additional PV source is saved');
+  check(saved.pvLabel === 'Dach Süd' && saved.pvPeakW === 5125 && saved.pvSources[0].peakW === 2345,
+    'PV names and fractional kWp values persist as integer watts');
   check(saved.consumers.length === 3 && saved.consumers[0].includedInMain
     && !saved.consumers[1].includedInMain, 'individual consumer inclusion is saved');
   check(saved.consumers[2].ratedPower === 3500 && saved.consumers[2].sourceType === 'switch',
@@ -777,6 +808,9 @@ try {
   check($('[data-consumers]').textContent.includes('Wallbox')
     && $('[data-consumers]').textContent.includes('separater Zähler')
     && $('[data-consumers]').textContent.includes('0 W'), 'consumers and remaining home load are displayed');
+  check([...$('[data-consumers]').children].every(card => card.querySelector('.drill-value strong'))
+    && [...$('[data-pv-parts]').children].every(card => card.querySelector('.drill-value strong')),
+  'individual producers and consumers use circular live-value stations');
   check($('[data-consumers]').textContent.includes('Heizstab')
     && $('[data-consumers]').textContent.includes('3,5 kW')
     && $('[data-consumers]').textContent.includes('feste Leistung'), 'configured switch power is shown when on');
@@ -787,7 +821,8 @@ try {
   multiPvSnapshots.get('Battery')[0].readings.state = 'offline';
   host.data = multiPvSnapshots;
   check([...$('[data-consumers]').children].some(card => card.textContent.includes('Heizstab')
-    && card.textContent.includes('–')), 'unknown switch state does not invent a value');
+    && card.textContent.includes('–') && card.querySelector('.drill-value[data-unknown]')),
+  'unknown switch state uses a neutral station and does not invent a value');
   multiPvSnapshots.get('Battery')[0].readings.state = 'on';
   host.data = multiPvSnapshots;
   check($('[data-source-details]').textContent.includes('Garage: PV: Grid / power')
@@ -799,9 +834,74 @@ try {
       && $('[data-consumers]').textContent.includes('Wallbox'),
     `${layoutVariant}: individual PV sources and consumers remain visible`);
   }
+  for (const layoutVariant of ['classic', 'solarflow', 'luminous_core', 'cockpit_gauges', 'classic_hub', 'busbar_inverter']) {
+    host.config = {...saved, layoutVariant, pvExpanded: false, consumersExpanded: false,
+      history: {enabled: true, series: []}};
+    const station = key => layoutVariant === 'classic' ? $(`[data-flow] [data-station="${key}"]`)
+      : layoutVariant === 'solarflow' ? $('[data-solarflow]').shadowRoot.querySelector(`[data-station="${key}"]`)
+        : $(`[data-theme-stage] [data-theme-station="${key}"]`);
+    check(!$('[data-pv-parts]').children.length && !$('[data-consumers]').children.length,
+      `${layoutVariant}: collapsed drilldowns hide the individual nodes`);
+    station('pv').dispatchEvent(new MouseEvent('click', {bubbles: true, composed: true}));
+    check($('[data-pv-parts]').textContent.includes('Garage')
+      && station('pv').getAttribute('aria-expanded') === 'true',
+    `${layoutVariant}: selecting total PV opens individual producers`);
+    station('home').dispatchEvent(new KeyboardEvent('keydown', {key: 'Enter', bubbles: true, composed: true}));
+    check($('[data-consumers]').textContent.includes('Wallbox')
+      && station('home').getAttribute('aria-expanded') === 'true' && !$('[data-history-dialog]').open,
+    `${layoutVariant}: keyboard selection opens individual consumers`);
+    await pause(40);
+    check($('[data-drill-links]').querySelectorAll('[data-kind="pv"]').length === $('[data-pv-parts]').children.length
+      && $('[data-drill-links]').querySelectorAll('[data-kind="home"]').length === $('[data-consumers]').children.length,
+    `${layoutVariant}: all individual nodes have a connection to their total`);
+    const connection = $('[data-drill-links] [data-kind="pv"]');
+    const screenPoint = point => new DOMPoint(point.x, point.y).matrixTransform(connection.getScreenCTM());
+    const from = screenPoint(connection.getPointAtLength(0));
+    const to = screenPoint(connection.getPointAtLength(connection.getTotalLength()));
+    const childBox = $('[data-pv-parts]').firstElementChild.getBoundingClientRect();
+    const parentBox = station('pv').getBoundingClientRect();
+    check(Math.abs(from.y - childBox.bottom) < 3 && Math.abs(to.y - parentBox.top) < 3
+      && Math.abs(to.x - (parentBox.left + parentBox.right) / 2) < 3,
+    `${layoutVariant}: producer connector meets its individual and total nodes`);
+    const homeMetric = $(`[data-theme-stage] [data-theme-metric="home"]`);
+    if (homeMetric?.getClientRects().length && !$('[data-theme-stage]').hidden) {
+      const homeConnection = $('[data-drill-links] [data-kind="home"]');
+      const homeEnd = new DOMPoint(homeConnection.getPointAtLength(homeConnection.getTotalLength()).x,
+        homeConnection.getPointAtLength(homeConnection.getTotalLength()).y).matrixTransform(homeConnection.getScreenCTM());
+      check(Math.abs(homeEnd.y - homeMetric.getBoundingClientRect().bottom) < 3,
+        `${layoutVariant}: compact consumer links start below the visible home metric`);
+    }
+    if (layoutVariant === 'classic_hub') {
+      const tile = $('.tile');
+      tile.style.width = '350px';
+      host.scheduleDrillLinks();
+      await pause(40);
+      const compactMetric = $('[data-theme-stage] [data-theme-metric="home"]');
+      const compactConnection = $('[data-drill-links] [data-kind="home"]');
+      const end = compactConnection.getPointAtLength(compactConnection.getTotalLength());
+      const compactEnd = new DOMPoint(end.x, end.y).matrixTransform(compactConnection.getScreenCTM());
+      check(compactMetric.getClientRects().length > 0
+        && Math.abs(compactEnd.y - compactMetric.getBoundingClientRect().bottom) < 3,
+      'narrow themes connect consumers below the visible home metric without crossing it');
+      tile.style.width = '';
+      host.scheduleDrillLinks();
+    }
+    station('pv').dispatchEvent(new MouseEvent('click', {bubbles: true, composed: true}));
+    station('home').dispatchEvent(new KeyboardEvent('keydown', {key: ' ', bubbles: true, composed: true}));
+    check(!$('[data-pv-parts]').children.length && !$('[data-consumers]').children.length,
+      `${layoutVariant}: selecting totals again closes both drilldowns`);
+  }
+  host.config = {...saved, layoutVariant: 'classic', pvSources: [], pvExpanded: false};
+  $('[data-flow] [data-station="pv"]').click();
+  check($('[data-pv-parts]').children.length === 1
+    && $('[data-pv-parts]').textContent.includes('Dach Süd'),
+  'a single PV installation also opens as a named individual station');
   host.config = saved;
   await host.openConfig();
   const form = $('[data-form]');
+  check(form.elements.pvLabel.value === 'Dach Süd' && form.elements.pvPeakW.value === '5.125'
+    && $('[data-extra-pv] [data-peak-w]').value === '2.345',
+  'saved PV names and watt-peak values reopen in kWp');
   check(form.elements.layoutVariant.value === 'solarflow', 'saved layout reopens in the editor');
   check(form.elements.gridSign.value === 'import-positive' && form.elements.batterySign.value === 'discharge-positive',
     'source sign choices reopen unchanged');
@@ -814,6 +914,11 @@ try {
   check(host.shadowRoot.querySelectorAll('[data-consumer]').length === 3
     && host.shadowRoot.querySelectorAll('[data-consumer]')[2].querySelector('[data-rated-power]').value === '3500',
   'consumers and fixed power reopen in the editor');
+  form.elements.pvPeakW.value = '1.2345';
+  await host.saveConfig();
+  check(writes === 1 && $('[data-error]').textContent.includes('PV-Nennleistung'),
+    'fractional watts in a kWp input are rejected without saving');
+  form.elements.pvPeakW.value = '5.125';
   const pvRow = $('[data-sources] [data-source-key="pv"]');
   pvRow.querySelector('[data-reading]').value = '';
   await host.saveConfig();
@@ -970,6 +1075,9 @@ try {
   check(Boolean(arbitraryReading), 'reading picker shows unrelated reading');
   arbitraryReading.click();
   check(arbitrarySelect.value === 'unrelated_status', 'unrelated reading can be selected in the actual dialog');
+  check(!host.shadowRoot.querySelector('.cms-reading-picker')
+    && arbitrarySelect.getAttribute('aria-expanded') === 'false',
+  'selecting a reading closes the picker and keeps the selected value visible');
   host.closeConfig(false);
   devices.find(device => device.name === 'ArbitraryDevice').readings.added_later = '1';
   await host.openConfig();

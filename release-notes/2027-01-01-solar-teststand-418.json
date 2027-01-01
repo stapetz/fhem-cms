@@ -1,0 +1,10 @@
+{
+  "date": "2027-01-01",
+  "version": "1.57.4-dev",
+  "title": "Solarwidget: Einzelanlagen und Verbraucher (Refs #418)",
+  "changes": [
+    "PV-Erzeuger und Verbraucher lassen sich am Summenwert aufklappen.",
+    "PV-Anlagen koennen benannt und ihre Nennleistung in kWp erfasst werden.",
+    "Der Solar-Editor gruppiert Quellen und erklaert Felder und Vorschau."
+  ]
+}

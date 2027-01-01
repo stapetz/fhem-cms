@@ -78,7 +78,7 @@ function formatted(value) {
 export function createSolarEnergyTheme(theme) {
   if (!Object.hasOwn(positions, theme)) throw new Error('Unbekannte Energiefluss-Darstellung.');
   const root = svg('svg', { viewBox: '0 0 600 360', preserveAspectRatio: 'xMidYMid meet',
-    role: 'img', 'aria-label': 'Energiefluss', class: 'energy-theme', 'data-theme': theme });
+    role: 'group', 'aria-label': 'Energiefluss', class: 'energy-theme', 'data-theme': theme });
   const links = {};
   const labels = {};
   const gauges = {};
@@ -86,7 +86,6 @@ export function createSolarEnergyTheme(theme) {
   const arrowId = `cms-energy-arrow-${++themeSequence}`;
   const metrics = document.createElement('div');
   metrics.className = 'theme-metrics';
-  metrics.setAttribute('aria-hidden', 'true');
   const metricValues = {};
   if (theme === 'classic_hub' || theme === 'busbar_inverter' || theme === 'luminous_core') {
     const defs = svg('defs');
@@ -167,6 +166,7 @@ export function createSolarEnergyTheme(theme) {
     root.append(group);
     const metric = document.createElement('div');
     metric.className = 'theme-metric';
+    metric.dataset.themeMetric = key;
     const title = document.createElement('span');
     title.textContent = label;
     const reading = document.createElement('strong');

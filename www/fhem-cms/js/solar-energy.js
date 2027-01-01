@@ -54,6 +54,10 @@ export function validateSolarEnergy(config) {
   if (config.showAutarky !== undefined && typeof config.showAutarky !== 'boolean') {
     throw new Error('Ungültige Einstellung für die Autarkie.');
   }
+  if (config.pvLabel !== undefined && (typeof config.pvLabel !== 'string' || !config.pvLabel.trim()
+    || config.pvLabel.length > 64 || /[\u0000-\u001f\u007f]/.test(config.pvLabel))) {
+    throw new Error('Ungültiger Name der ersten PV-Anlage.');
+  }
   if (config.pvExpanded !== undefined && typeof config.pvExpanded !== 'boolean') {
     throw new Error('Ungültige Einstellung für die PV-Unterknoten.');
   }

@@ -33,6 +33,15 @@ export function mountWidgetDialogPreview(item, widget, services, subtitleInput) 
     const descriptionText = doc.createElement('p');
     descriptionText.textContent = description;
     help.append(heading,descriptionText);
+    if (widget.type === 'fhem-solar-energy') {
+      const sources = doc.createElement('p');
+      sources.textContent = 'Unter Erzeugung jede Anlage mit ihrem Leistungs-Reading und optionaler Nennleistung in kWp anlegen. Die Anlagen werden zur PV-Gesamtleistung addiert; ein zusätzliches Gesamt-Reading würde doppelt zählen.';
+      const consumers = doc.createElement('p');
+      consumers.textContent = 'Hausverbrauch als Gesamtwert zuordnen oder aus der Bilanz berechnen. Einzelverbraucher können gemessen oder über Schaltzustand und feste Leistung erfasst werden. Die Zuordnung zum Hauptzähler verhindert Doppelzählungen.';
+      const interaction = doc.createElement('p');
+      interaction.textContent = 'Ein Klick auf die PV- oder Hausverbrauchsanzeige klappt die zugehörigen Einzelanlagen beziehungsweise Verbraucher auf. Darstellung, Ertragskarten und optionale Historie lassen sich unabhängig konfigurieren.';
+      help.append(sources, consumers, interaction);
+    }
     if (widget.type === 'thermostat') {
       const sources = doc.createElement('p');
       sources.textContent = 'Standard verwendet erkannte Quellen. Unter Erweitert können Sensoren, Ventile und Set-Befehle getrennten Devices zugeordnet und Ventile sortiert werden. Nur angebotene, passende Befehle werden zur Steuerung verwendet.';

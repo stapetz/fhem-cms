@@ -216,10 +216,13 @@ test('additional PV sources participate in subscription, total and unknown handl
   }
 });
 test('PV peak utilization requires complete peak capacities and valid readings', () => {
-  const candidate = {...config, pvPeakW: 2000, pvSources: [
+  const candidate = {...config, pvLabel: 'Dach', pvPeakW: 2000, pvSources: [
     {label: 'Garage', source: source('Garage', 'power'), unit: 'W', peakW: 1000},
   ]};
   validateSolarEnergy(candidate);
+  for (const pvLabel of ['', ' ', 'x'.repeat(65), 'bad\u0001', 42]) {
+    assert.throws(() => validateSolarEnergy({...candidate, pvLabel}));
+  }
   const snapshot = data({PV: {power: '1000'}, Garage: {power: '1500'}});
   let model = solarEnergyModel(candidate, snapshot);
   assert.equal(model.primaryUtilization, 50);

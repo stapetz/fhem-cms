@@ -194,6 +194,9 @@ try {
     await until(() => root.querySelector(`.cms-widget-dialog-host ${tag}`)?.shadowRoot.querySelector('[data-dialog]').open);
     const solar = root.querySelector(`.cms-widget-dialog-host ${tag}`);
     await until(() => !solar.shadowRoot.querySelector('[data-save]').disabled);
+    check(solar.config.grid.w === 6 && solar.config.grid.h === 6
+      && solar.config.pvExpanded === false && solar.config.consumersExpanded === false,
+    `${label}: new widgets start compact and with collapsed drilldowns`);
     check(solar.config.readings.pv.device === 'ShellyBalcony' && solar.config.readings.pv.reading === 'apower',
       `${label}: chosen meter and power reading reach the actual standard dialog`);
     const form = solar.shadowRoot.querySelector('[data-form]');
