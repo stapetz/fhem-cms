@@ -50,7 +50,8 @@ const WIDGET_TYPES = [
   ['fhem-calllist', 'Anrufliste', 'a', 6, 6, { device: '', limit: 5, columns: ['state', 'party', 'timestamp', 'duration'] }],
   ['network-map', 'Netzwerkkarte', 'network', 8, 7, {subnet:'', routerDevice:'', routerRefreshMinutes:15}],
   ['fhem-container', 'Widget-Container', 'container', 6, 6, { title: '', showTitle: true }],
-  ['fhem-solar-energy', 'Solar und Energiefluss', 'e', 12, 12, { readings: {}, sections: [] }],
+  ['fhem-solar-energy', 'Solar und Energiefluss', 'e', 6, 6,
+    { readings: {}, sections: [], pvExpanded: false, consumersExpanded: false }],
   ['fhem-volvoconnect', 'VolvoConnect', 'o', 4, 4, { device: '', showGallery: true }],
   ['weather', 'DWD-Wetter', 'w', 6, 8, { config: {
     dataSource: 'brightsky', location: null, device: '', customTitle: '', forecastDays: 3,

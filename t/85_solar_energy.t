@@ -43,6 +43,9 @@ for my $case (
     ['invalid derive flag', sub { $_[0]{deriveHome} = 'yes'; }],
     ['invalid home mode', sub { $_[0]{homeMode} = 'other'; }],
     ['invalid autarky flag', sub { $_[0]{showAutarky} = 'yes'; }],
+    ['blank PV label', sub { $_[0]{pvLabel} = ' '; }],
+    ['long PV label', sub { $_[0]{pvLabel} = 'x' x 65; }],
+    ['control PV label', sub { $_[0]{pvLabel} = "bad\x01"; }],
     ['invalid PV peak', sub { $_[0]{pvPeakW} = '1000'; }],
     ['invalid PV drilldown flag', sub { $_[0]{pvExpanded} = 'yes'; }],
     ['invalid consumer drilldown flag', sub { $_[0]{consumersExpanded} = 1; }],
@@ -64,6 +67,7 @@ my $legacy_format = $json->decode($json->encode($config));
 $legacy_format->{pages}[0]{widgets}[0]{pvSources} = [
     {label => 'Garage', source => {device => 'Garage', reading => 'power'}, unit => 'auto', peakW => 1000}];
 $legacy_format->{pages}[0]{widgets}[0]{pvPeakW} = 2000;
+$legacy_format->{pages}[0]{widgets}[0]{pvLabel} = 'Dach';
 $legacy_format->{pages}[0]{widgets}[0]{homeMode} = 'balance';
 $legacy_format->{pages}[0]{widgets}[0]{showAutarky} = JSON::PP::true;
 is(FHEMCMS_ValidateConfig($legacy_format, 5), undef, 'accepts additional PV source');

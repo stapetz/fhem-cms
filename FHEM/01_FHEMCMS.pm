@@ -1422,7 +1422,7 @@ sub FHEMCMS_ValidateConfig {
                     ['title', 'showTitle', 'showGallery', 'showDetails', 'groupOrder', 'hiddenGroups', 'hiddenReadings', 'cardSizes', 'cardGrid', 'cardPositions']);
             } elsif ($widget->{type} eq 'fhem-solar-energy') {
                 $err = $widgetExact->($widget, 'Widget', ['id', 'type', 'readings', 'sections', 'grid'],
-                    ['title', 'showTitle', 'powerUnit', 'powerUnits', 'energyUnit', 'gridSign', 'batterySign', 'gridMode', 'batteryMode', 'threshold', 'deriveHome', 'homeMode', 'showAutarky', 'pvPeakW', 'batteryMaxW', 'pvExpanded', 'consumersExpanded', 'animationEnabled', 'layoutVariant', 'readingFormat', 'liveVariantSwitch', 'pvSources', 'consumers', 'history']);
+                    ['title', 'showTitle', 'powerUnit', 'powerUnits', 'energyUnit', 'gridSign', 'batterySign', 'gridMode', 'batteryMode', 'threshold', 'deriveHome', 'homeMode', 'showAutarky', 'pvLabel', 'pvPeakW', 'batteryMaxW', 'pvExpanded', 'consumersExpanded', 'animationEnabled', 'layoutVariant', 'readingFormat', 'liveVariantSwitch', 'pvSources', 'consumers', 'history']);
             } elsif ($widget->{type} eq 'fhem-solarflow') {
                 # 'device' mit Reading-Namen als Text ist das aeltere Format (ein gemeinsames Device);
                 # invertGrid/invertBattery sind veraltet und wirkungslos, bleiben aber fuer gespeicherte Entwuerfe gueltig.
@@ -2025,6 +2025,10 @@ sub FHEMCMS_ValidateConfig {
                     if (exists($widget->{animationEnabled}) && !$isBool->($widget->{animationEnabled}));
                 return 'Ungueltige maximale Speicherleistung'
                     if (exists($widget->{batteryMaxW}) && !$isPixelInt->($widget->{batteryMaxW}, 1, 999999));
+                return 'Ungueltiger Name der ersten PV-Anlage'
+                    if (exists($widget->{pvLabel}) && (!defined($widget->{pvLabel}) || ref($widget->{pvLabel})
+                        || $widget->{pvLabel} !~ /\S/ || length($widget->{pvLabel}) > 64
+                        || $widget->{pvLabel} =~ /[\x00-\x1f\x7f]/));
                 return 'Ungueltige PV-Nennleistung'
                     if (exists($widget->{pvPeakW}) && !$isPixelInt->($widget->{pvPeakW}, 1, 999999));
                 my %seenSource;

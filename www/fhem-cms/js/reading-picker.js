@@ -71,7 +71,10 @@ export function openReadingPicker(select) {
     }));
     status.textContent = `${options.length} Readings`;
   };
-  panel.addEventListener('click', event => event.stopPropagation());
+  panel.addEventListener('click', event => {
+    event.stopPropagation();
+    if (event.target.closest('button')) event.preventDefault();
+  });
   panel.addEventListener('keydown', event => {
     if (event.key === 'Escape') {
       event.preventDefault();
