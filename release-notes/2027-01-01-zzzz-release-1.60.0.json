@@ -1,0 +1,10 @@
+{
+  "date": "2027-01-01",
+  "version": "1.60.0",
+  "title": "Solar und Sat-Receiver",
+  "changes": [
+    "Solar: sechs Ansichten, mehrere PV-Anlagen und Einzelverbraucher.",
+    "Optionale Historie, Theme-Auswahl und SolarFlow-Uebertragung.",
+    "Sat-Receiver: Senderlisten, Radio, Tonspuren und EPG verbessert."
+  ]
+}

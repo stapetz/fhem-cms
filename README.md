@@ -7,7 +7,15 @@ zeigt Liquid-Glass-Freeform-Seiten, Bilder-Slideshow, Container, Licht-/Jalousie
 Drei-Tage-Wetter für Oldenburg und ein vollständiges SolarFlow mit mehreren Ertragskarten.
 Alle Demo-Änderungen bleiben lokal im Browser.
 
-**Aktuelle stabile Version: 1.59.0**
+**Aktuelle stabile Version: 1.60.0**
+
+## Neu in 1.60.0
+
+- **Solar und Energiefluss:** Sechs Darstellungen, mehrere PV-Anlagen und
+  Einzelverbraucher, optionale Historie und direkt wählbare Theme-Vorschauen.
+  Vorhandene SolarFlow-Widgets können auf Wunsch übertragen werden.
+- **Sat-Receiver:** Verbesserte Sender- und Bouquet-Auswahl, Radio und
+  Tonspurwahl sowie zusätzliche EPG-Informationen und stabilere Wiedergabe.
 
 ## Neu in 1.59.0
 
@@ -326,7 +334,7 @@ ausgeben kann. `CHANGED` wird nicht als installierbare Datei geführt und
 
 ## Version
 
-Die aktuelle stabile Version ist **1.59.0**. Die installierte Version steht im Internal `VERSION` des FHEMCMS-Devices (`list <gerät>`), auch wenn die anschließende Initialisierung fehlschlägt. Die Angabe allein bestätigt keine erfolgreiche Initialisierung. Entwicklungsstände auf `dev` tragen den Suffix `-dev`; die stabile Versionsnummer wird für jeden freigegebenen `main`-Release nach SemVer erhöht.
+Die aktuelle stabile Version ist **1.60.0**. Die installierte Version steht im Internal `VERSION` des FHEMCMS-Devices (`list <gerät>`), auch wenn die anschließende Initialisierung fehlschlägt. Die Angabe allein bestätigt keine erfolgreiche Initialisierung. Entwicklungsstände auf `dev` tragen den Suffix `-dev`; die stabile Versionsnummer wird für jeden freigegebenen `main`-Release nach SemVer erhöht.
 
 ## Installation und Update in FHEM
 
