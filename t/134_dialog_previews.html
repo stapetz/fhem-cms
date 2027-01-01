@@ -207,8 +207,15 @@ try {
       const previewSection = dialog.querySelector('.cms-dialog-widget-preview');
       const visibleContent = [...dialog.children].filter(element => getComputedStyle(element).display !== 'none'
         && getComputedStyle(element).position !== 'absolute');
-      check(sourceDetails && visibleContent.indexOf(previewSection) === visibleContent.indexOf(sourceDetails.closest('section')) + 1,
-        `${type}: source details are immediately above the preview`);
+      if (type === 'fhem-solar-energy') {
+        const sourceInfo = sourceDetails?.closest('[data-config-source-info]');
+        check(sourceInfo && previewSection.contains(sourceInfo) && !sourceInfo.open
+          && sourceInfo.previousElementSibling.classList.contains('cms-widget-dialog-help'),
+        `${type}: source details are collapsed below the preview help`);
+      } else {
+        check(sourceDetails && visibleContent.indexOf(previewSection) === visibleContent.indexOf(sourceDetails.closest('section')) + 1,
+          `${type}: source details are immediately above the preview`);
+      }
       const unit = dialog.querySelector(type === 'fhem-solarflow'
         ? '[name="unit-pv"]' : '[data-source-key="pv"] [data-power-unit]');
       unit.value = 'kW';
