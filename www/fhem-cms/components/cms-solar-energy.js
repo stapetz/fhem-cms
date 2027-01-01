@@ -29,6 +29,15 @@ const format = (value, digits = 1) => value === null ? '–'
   : value.toLocaleString('de-DE', { maximumFractionDigits: digits });
 const compact = (value, digits) => value === null ? '–'
   : value.toLocaleString('en-US', { useGrouping: false, minimumFractionDigits: digits, maximumFractionDigits: digits });
+const variantLabels = {
+  classic: 'FlowCards', solarflow: 'FlowCircle', luminous_core: 'Luminous Core',
+  cockpit_gauges: 'Cockpit Tachos', classic_hub: 'Classic Hub', busbar_inverter: 'Busbar',
+};
+const variantMini = variant => variant === 'classic'
+  ? '<svg viewBox="0 0 64 40" aria-hidden="true"><path d="M32 13v10M11 24h42"/><rect x="22" y="2" width="20" height="11" rx="2"/><rect x="2" y="24" width="18" height="11" rx="2"/><rect x="23" y="24" width="18" height="11" rx="2"/><rect x="44" y="24" width="18" height="11" rx="2"/></svg>'
+  : variant === 'solarflow'
+    ? '<svg viewBox="0 0 64 40" aria-hidden="true"><path d="M32 7v12M32 21 14 31M32 21l18 10"/><circle cx="32" cy="6" r="5"/><circle cx="32" cy="21" r="6"/><circle cx="12" cy="32" r="5"/><circle cx="52" cy="32" r="5"/></svg>'
+    : '';
 const describeField = (label, description) => label.append(node('span', description, 'hint'));
 const formHelp = {
   title: 'Name der Kachel; leer verwendet den Standardtitel.',
@@ -155,8 +164,32 @@ class FHEMCMSSolarEnergy extends HTMLElement {
           stroke-opacity: .75; stroke-width: 3; }
         .energy-theme[data-theme="classic_hub"] [data-theme-station="home"] .theme-node {
           fill: var(--cms-accent, currentColor); fill-opacity: .2; stroke-width: 4; }
-        .live-variant { display: grid; gap: 4px; max-width: 100%; }
-        .live-variant select { min-height: 48px; }
+        .live-variant { display: flex; flex-wrap: wrap; align-self: flex-start; gap: 6px; max-width: 100%; }
+        .live-variant button { display: grid; place-items: center; flex: 0 0 54px;
+          width: 54px; height: 48px; min-height: 48px; padding: 4px;
+          border: 1px solid var(--cms-frame, currentColor); border-radius: 6px;
+          background: color-mix(in srgb, currentColor 5%, transparent); }
+        .live-variant button[aria-pressed="true"] { border: 2px solid var(--cms-accent, currentColor);
+          background: color-mix(in srgb, var(--cms-accent, currentColor) 18%, transparent); }
+        .variant-mini { display: block; width: 100%; height: 100%; pointer-events: none; }
+        .variant-mini svg { display: block; width: 100%; height: 100%; overflow: hidden; }
+        .variant-mini > svg:not(.energy-theme) { fill: none; stroke: currentColor;
+          stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+        .variant-mini .energy-theme text { display: none; }
+        .variant-mini .energy-theme .theme-node, .variant-mini .energy-theme .theme-core,
+        .variant-mini .energy-theme .gauge-bezel { fill: var(--cms-surface, transparent);
+          stroke: currentColor; stroke-opacity: .9; stroke-width: 7; }
+        .variant-mini .energy-theme .theme-track, .variant-mini .energy-theme .theme-busbar,
+        .variant-mini .energy-theme .hub-outer-orbit, .variant-mini .energy-theme .hub-inner-orbit,
+        .variant-mini .energy-theme .hub-orbit, .variant-mini .energy-theme .theme-gauge-track {
+          stroke: currentColor; stroke-opacity: .75; stroke-width: 7; }
+        .variant-mini .energy-theme .gauge-segment { stroke-width: 10; }
+        @container (max-width: 430px) {
+          .live-variant { display: grid; grid-template-columns: repeat(3,54px); }
+        }
+        @container (max-width: 210px) {
+          .live-variant { grid-template-columns: repeat(2,54px); }
+        }
         .variant-status { font-size: .85em; overflow-wrap: anywhere; }
         .theme-metrics { display: none; }
         .pv-parts { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,128px),1fr));
@@ -175,6 +208,27 @@ class FHEMCMSSolarEnergy extends HTMLElement {
           background: var(--cms-surface, transparent); color: var(--cms-drill-color); }
         .drill-value[data-unknown] { border-style: dashed; border-color: currentColor;
           color: inherit; opacity: .7; }
+        .tile[data-layout-variant="classic"] .drill-value { border-radius: 12px;
+          background: color-mix(in srgb, var(--cms-drill-color) 8%, var(--cms-surface, transparent)); }
+        .tile[data-layout-variant="luminous_core"] .drill-value:not([data-unknown]) {
+          border-width: 3px; box-shadow: 0 0 14px color-mix(in srgb, var(--cms-drill-color) 45%, transparent),
+            inset 0 0 14px color-mix(in srgb, var(--cms-drill-color) 18%, transparent); }
+        .tile[data-layout-variant="cockpit_gauges"] .drill-value { position: relative; border-width: 2px;
+          border-color: color-mix(in srgb, currentColor 35%, transparent); color: inherit; }
+        .tile[data-layout-variant="cockpit_gauges"] .drill-value::before { content: ''; position: absolute;
+          inset: -5px; border-radius: 50%; padding: 4px; pointer-events: none;
+          background: conic-gradient(from 210deg, #009fc6 0deg 80deg, #aa55e8 80deg 160deg,
+            #eb9700 160deg 240deg, transparent 240deg);
+          -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+          -webkit-mask-composite: xor; mask-composite: exclude; }
+        .tile[data-layout-variant="cockpit_gauges"] .drill-value[data-unknown]::before { display: none; }
+        .tile[data-layout-variant="classic_hub"] .drill-value { border-width: 3px;
+          border-color: var(--cms-accent, currentColor); color: inherit;
+          outline: 2px dotted color-mix(in srgb, var(--cms-accent, currentColor) 65%, transparent); outline-offset: 4px; }
+        .tile[data-layout-variant="busbar_inverter"] .drill-value { border-radius: 4px;
+          border-width: 1px; border-top-width: 5px; }
+        .tile[data-layout-variant] .drill-value[data-unknown] { border-color: currentColor;
+          color: inherit; outline-color: currentColor; box-shadow: none; }
         .drill-value strong { font-size: 1.1em; }
         .pv-part > span { font-size: .875em; font-weight: 600; }
         .pv-part > small { opacity: .75; }
@@ -183,6 +237,10 @@ class FHEMCMSSolarEnergy extends HTMLElement {
         .drill-links path { fill: none; stroke-width: 1.5; stroke-linecap: round; opacity: .7; }
         .drill-links [data-kind="pv"] { stroke: #f59e0b; }
         .drill-links [data-kind="home"] { stroke: #3b82f6; }
+        .tile[data-layout-variant="classic_hub"] .drill-links path { stroke: var(--cms-accent, currentColor);
+          stroke-dasharray: 4 5; }
+        .tile[data-layout-variant="luminous_core"] .drill-links path { stroke-width: 3; }
+        .tile[data-layout-variant="busbar_inverter"] .drill-links path { stroke-linecap: square; }
         @media (prefers-reduced-motion: no-preference) {
           .theme-flow { animation: theme-flow 1.2s linear infinite; }
           .theme-flow[data-incoming] { animation-direction: reverse; }
@@ -322,13 +380,10 @@ class FHEMCMSSolarEnergy extends HTMLElement {
       <article class="tile">
         <button type="button" data-open-config aria-label="Solar und Energiefluss konfigurieren">⚙</button>
         <header><h3 data-title></h3><span class="badge" data-system hidden></span></header>
-        <label class="live-variant" data-live-variant-label hidden>Darstellung
-          <select data-live-variant aria-label="Darstellung wechseln">
-            <option value="classic">FlowCards</option><option value="solarflow">FlowCircle</option>
-            <option value="luminous_core">Luminous Core</option><option value="cockpit_gauges">Cockpit Tachos</option>
-            <option value="classic_hub">Classic Hub</option><option value="busbar_inverter">Busbar</option>
-          </select>
-        </label>
+        <div class="live-variant" data-live-variant-label role="group" aria-label="Darstellung wechseln" hidden>
+          ${solarEnergyVariants.map(variant => `<button type="button" data-live-variant="${variant}"
+            aria-label="${variantLabels[variant]}" title="${variantLabels[variant]}" aria-pressed="false"><span class="variant-mini">${variantMini(variant)}</span></button>`).join('')}
+        </div>
         <p class="variant-status" data-variant-status role="status" hidden></p>
         <div class="pv-parts" data-pv-parts></div>
         <div class="flow" data-flow>
@@ -455,28 +510,30 @@ class FHEMCMSSolarEnergy extends HTMLElement {
           <div class="actions"><button type="button" data-delete>Widget löschen</button>
             <button type="button" data-cancel>Abbrechen</button><button type="submit" data-save>Speichern</button></div>
         </form>
-        <section class="source-info" aria-label="Messwerte und Quellen">
-          <h3>Messwerte und Quellen</h3><p class="hint">Momentaufnahme der ausgewählten Quellen.</p>
+        <details class="source-info" data-config-source-info>
+          <summary>Messwerte und Quellen</summary><p class="hint">Momentaufnahme der ausgewählten Quellen.</p>
           <p data-config-source-details></p>
-        </section>
+        </details>
       </dialog>`;
     for (const [name, description] of Object.entries(formHelp)) {
       const label = this.$(`[data-form] [name="${name}"]`)?.closest('label');
       if (label) describeField(label, description);
     }
     for (const element of this.shadowRoot.querySelectorAll('.flow, .node')) this.flowObserver.observe(element);
-    this.$('[data-live-variant]').addEventListener('change', event => {
-      const variant = event.target.value;
-      if (!solarEnergyVariants.includes(variant)) return;
-      this.liveVariant = variant;
-      try {
-        this.ownerDocument.defaultView.localStorage.setItem(this.variantStorageKey(), variant);
-        this.variantError = '';
-      } catch (error) {
-        this.variantError = `Darstellung konnte nicht im Browser gespeichert werden: ${error.message}`;
-      }
-      this.render();
-    });
+    for (const button of this.shadowRoot.querySelectorAll('[data-live-variant]')) {
+      const variant = button.dataset.liveVariant;
+      button.addEventListener('click', () => {
+        if (!solarEnergyVariants.includes(variant)) return;
+        this.liveVariant = variant;
+        try {
+          this.ownerDocument.defaultView.localStorage.setItem(this.variantStorageKey(), variant);
+          this.variantError = '';
+        } catch (error) {
+          this.variantError = `Darstellung konnte nicht im Browser gespeichert werden: ${error.message}`;
+        }
+        this.render();
+      });
+    }
     const info = createWidgetIconButton('info', 'Messwerte und Quellen anzeigen');
     info.addEventListener('click', event => { event.stopPropagation(); showCmsModal(this.$('[data-source-dialog]')); });
     this.$('[data-source-button]').append(info);
@@ -591,7 +648,7 @@ class FHEMCMSSolarEnergy extends HTMLElement {
   layoutDrillLinks() {
     const tile = this.$('.tile');
     const svg = this.$('[data-drill-links]');
-    const frame = tile.getBoundingClientRect();
+    const frame = svg.getBoundingClientRect();
     if (!frame.width || !frame.height) return;
     svg.setAttribute('viewBox', `0 0 ${frame.width} ${frame.height}`);
     const variant = this.$('[data-solarflow]').hidden
@@ -609,14 +666,27 @@ class FHEMCMSSolarEnergy extends HTMLElement {
       const parent = station.getBoundingClientRect();
       const px = (parent.left + parent.right) / 2 - frame.left;
       const py = (key === 'pv' ? parent.top : parent.bottom) - frame.top;
-      for (const card of this.$(selector).children) {
+      const cards = [...this.$(selector).children];
+      const nearest = key === 'pv' ? Math.max(...cards.map(card => card.getBoundingClientRect().bottom))
+        : Math.min(...cards.map(card => card.getBoundingClientRect().top));
+      for (const card of cards) {
         const bounds = card.getBoundingClientRect();
         const x = (bounds.left + bounds.right) / 2 - frame.left;
         const y = (key === 'pv' ? bounds.bottom : bounds.top) - frame.top;
         const mid = (y + py) / 2;
         const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
         path.dataset.kind = key;
-        path.setAttribute('d', `M${x} ${y} C${x} ${mid} ${px} ${mid} ${px} ${py}`);
+        const multiRow = Math.abs((key === 'pv' ? bounds.bottom : bounds.top) - nearest) > 1;
+        let line;
+        if (multiRow) {
+          const lane = x < frame.width / 2 ? 4 : frame.width - 4;
+          const offset = key === 'pv' ? 4 : -4;
+          const exit = nearest - frame.top + offset;
+          line = `M${x} ${y} V${y + offset} H${lane} V${exit} Q${lane} ${py} ${px} ${py}`;
+        } else if (tile.dataset.layoutVariant === 'busbar_inverter') {
+          line = `M${x} ${y} V${mid} H${px} V${py}`;
+        } else line = `M${x} ${y} C${x} ${mid} ${px} ${mid} ${px} ${py}`;
+        path.setAttribute('d', line);
         paths.push(path);
       }
     }
@@ -688,8 +758,18 @@ class FHEMCMSSolarEnergy extends HTMLElement {
       }
     }
     const variant = liveSwitch && this.liveVariant ? this.liveVariant : config.layoutVariant || 'classic';
+    this.$('.tile').dataset.layoutVariant = variant;
     this.$('[data-live-variant-label]').hidden = !liveSwitch;
-    this.$('[data-live-variant]').value = variant;
+    for (const button of this.shadowRoot.querySelectorAll('[data-live-variant]')) {
+      if (liveSwitch && !button.querySelector('svg')) {
+        const thumbnail = createSolarEnergyTheme(button.dataset.liveVariant).element;
+        thumbnail.setAttribute('aria-hidden', 'true');
+        thumbnail.removeAttribute('role');
+        thumbnail.removeAttribute('aria-label');
+        button.querySelector('.variant-mini').append(thumbnail);
+      }
+      button.setAttribute('aria-pressed', String(button.dataset.liveVariant === variant));
+    }
     const variantStatus = this.$('[data-variant-status]');
     variantStatus.hidden = !this.variantError;
     variantStatus.textContent = this.variantError || '';

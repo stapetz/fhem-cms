@@ -1,0 +1,10 @@
+{
+  "date": "2027-01-01",
+  "version": "1.57.4-dev",
+  "title": "Solarwidget: Theme-Auswahl und Quellen (Refs #418)",
+  "changes": [
+    "Sechs Miniaturen wechseln die Darstellung direkt im Widget.",
+    "Einzelanlagen und Verbraucher passen sich der gewaehlten Ansicht an.",
+    "Quellen und Messwerte sind unter der Vorschauhilfe aufklappbar."
+  ]
+}

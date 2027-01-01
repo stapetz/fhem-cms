@@ -343,15 +343,45 @@ try {
   }
   const storageKey = `fhem-cms:solar-variant:${location.pathname}:${widget.id}`;
   localStorage.removeItem(storageKey);
-  host.config = { ...widget, liveVariantSwitch: true };
-  const liveVariant = $('[data-live-variant]');
-  check(!$('[data-live-variant-label]').hidden && liveVariant.value === 'classic',
+  host.config = { ...widget, liveVariantSwitch: true, pvExpanded: true };
+  const liveVariant = name => $(`[data-live-variant="${name}"]`);
+  check(!$('[data-live-variant-label]').hidden && liveVariant('classic').getAttribute('aria-pressed') === 'true'
+    && host.shadowRoot.querySelectorAll('[data-live-variant]').length === 6
+    && [...host.shadowRoot.querySelectorAll('[data-live-variant]')].every(button => button.querySelector('svg')
+      && button.title && button.getBoundingClientRect().width >= 48 && button.getBoundingClientRect().height >= 48),
     'live variant switch uses the configured default when enabled');
-  liveVariant.value = 'busbar_inverter';
-  liveVariant.dispatchEvent(new Event('change', { bubbles: true }));
+  liveVariant('busbar_inverter').click();
   check($('[data-theme-stage] svg').dataset.theme === 'busbar_inverter'
+    && liveVariant('busbar_inverter').getAttribute('aria-pressed') === 'true'
+    && liveVariant('classic').getAttribute('aria-pressed') === 'false'
     && localStorage.getItem(storageKey) === 'busbar_inverter' && writes === 0,
   'live selection is stored per widget and never saves the draft');
+  const stationStyles = {};
+  for (const name of ['classic', 'solarflow', 'luminous_core', 'cockpit_gauges', 'classic_hub', 'busbar_inverter']) {
+    liveVariant(name).click();
+    const indicator = $('[data-pv-parts] .drill-value');
+    const style = getComputedStyle(indicator);
+    stationStyles[name] = {radius: style.borderRadius, border: style.borderTopWidth,
+      outline: style.outlineStyle, shadow: style.boxShadow,
+      gauge: getComputedStyle(indicator, '::before').backgroundImage};
+    check($('.tile').dataset.layoutVariant === name && liveVariant(name).getAttribute('aria-pressed') === 'true'
+      && localStorage.getItem(storageKey) === name,
+    `${name}: thumbnail selects its own theme and keeps the individual station visible`);
+  }
+  check(stationStyles.classic.radius === '12px' && stationStyles.solarflow.radius === '50%'
+    && stationStyles.busbar_inverter.radius === '4px' && stationStyles.cockpit_gauges.gauge.includes('conic-gradient')
+    && stationStyles.classic_hub.outline === 'dotted' && stationStyles.luminous_core.shadow !== 'none',
+  'individual stations reflect the visual language of their theme');
+  liveVariant('luminous_core').click();
+  const unknownSnapshots = snapshots();
+  unknownSnapshots.get('PV')[0].readings.power = 'unknown';
+  host.data = unknownSnapshots;
+  const unknownStation = $('[data-pv-parts] .drill-value');
+  check(unknownStation.hasAttribute('data-unknown') && getComputedStyle(unknownStation).boxShadow === 'none'
+    && getComputedStyle(unknownStation).borderTopStyle === 'dashed',
+  'unknown individual values stay neutral even in luminous theme');
+  host.data = snapshots();
+  liveVariant('busbar_inverter').click();
   const restored = document.createElement('cms-solar-energy');
   restored.config = { ...widget, liveVariantSwitch: true };
   restored.data = snapshots();
@@ -373,8 +403,7 @@ try {
   const originalSetItem = Storage.prototype.setItem;
   try {
     Storage.prototype.setItem = () => { throw new Error('Speicher gesperrt'); };
-    liveVariant.value = 'classic_hub';
-    liveVariant.dispatchEvent(new Event('change', { bubbles: true }));
+    liveVariant('classic_hub').click();
     check($('[data-variant-status]').textContent.includes('Speicher gesperrt')
       && $('[data-theme-stage] svg').dataset.theme === 'classic_hub',
     'storage failure is visible while the current view remains usable');
@@ -593,11 +622,16 @@ try {
   check($('[data-dialog] .cms-widget-dialog-help').textContent.includes('Nennleistung in kWp')
     && $('[data-dialog] .cms-widget-dialog-help').textContent.includes('Einzelverbraucher'),
   'preview help explains PV sources and individual consumers');
+  const sourceInfo = $('[data-dialog] .cms-dialog-widget-preview [data-config-source-info]');
+  check(sourceInfo && !sourceInfo.open
+    && sourceInfo.previousElementSibling.classList.contains('cms-widget-dialog-help'),
+  'source details are collapsed below the preview help');
+  sourceInfo.open = true;
   const variant = $('[name="layoutVariant"]');
   check(variant.querySelector('[value="classic"]').textContent === 'FlowCards'
     && variant.querySelector('[value="solarflow"]').textContent === 'FlowCircle'
-    && $('[data-live-variant] [value="classic"]').textContent === 'FlowCards'
-    && $('[data-live-variant] [value="solarflow"]').textContent === 'FlowCircle',
+    && $('[data-live-variant="classic"]').title === 'FlowCards'
+    && $('[data-live-variant="solarflow"]').title === 'FlowCircle',
   'both selectors show the new names while keeping existing variant IDs');
   const liveSwitch = $('[name="liveVariantSwitch"]');
   liveSwitch.checked = true;
@@ -725,6 +759,8 @@ try {
   variant.value = 'classic';
   variant.dispatchEvent(new Event('change', { bubbles: true }));
   disposePreview();
+  check($('[data-dialog] > [data-config-source-info]') === sourceInfo,
+    'source details remain available when the preview is disposed');
   check($('[data-dialog]').getBoundingClientRect().width <= innerWidth
     && $('[data-dialog]').scrollWidth <= $('[data-dialog]').clientWidth + 1,
   'complete configuration fits actual desktop, tablet or phone viewport');
@@ -883,6 +919,35 @@ try {
       check(compactMetric.getClientRects().length > 0
         && Math.abs(compactEnd.y - compactMetric.getBoundingClientRect().bottom) < 3,
       'narrow themes connect consumers below the visible home metric without crossing it');
+      const consumerNodes = [...$('[data-consumers]').children];
+      const consumerLinks = [...$('[data-drill-links]').querySelectorAll('[data-kind="home"]')];
+      check(consumerLinks.every((link, index) => {
+        const length = link.getTotalLength();
+        const matrix = link.getScreenCTM();
+        const otherBoxes = consumerNodes.filter((_, other) => other !== index).map(card => card.getBoundingClientRect());
+        return Array.from({length: 201}, (_, point) => link.getPointAtLength(point * length / 200).matrixTransform(matrix))
+          .every(point => otherBoxes.every(box => point.x <= box.left || point.x >= box.right
+            || point.y <= box.top || point.y >= box.bottom));
+      }), 'multi-row consumer connections avoid the other individual stations');
+      const currentConfig = host.config;
+      host.config = {...currentConfig, pvSources: [0, 1, 2, 3].map(index => ({
+        label: `PV ${index + 1}`, source: {device: 'Grid', reading: 'power'}, unit: 'W',
+      }))};
+      await pause(40);
+      const producerNodes = [...$('[data-pv-parts]').children];
+      const producerLinks = [...$('[data-drill-links]').querySelectorAll('[data-kind="pv"]')];
+      const producerCollisions = producerLinks.flatMap((link, index) => {
+        const length = link.getTotalLength();
+        const matrix = link.getScreenCTM();
+        const otherBoxes = producerNodes.map(card => card.getBoundingClientRect());
+        const hit = Array.from({length: 201}, (_, point) => link.getPointAtLength(point * length / 200).matrixTransform(matrix))
+          .find(point => otherBoxes.some((box, other) => other !== index && point.x > box.left && point.x < box.right
+            && point.y > box.top && point.y < box.bottom));
+        return hit ? [index] : [];
+      });
+      check(producerNodes.length === 5 && producerLinks.length === 5 && !producerCollisions.length,
+        `multi-row producer connections avoid the other individual stations: ${producerCollisions}`);
+      host.config = currentConfig;
       tile.style.width = '';
       host.scheduleDrillLinks();
     }

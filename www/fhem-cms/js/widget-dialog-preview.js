@@ -54,6 +54,9 @@ export function mountWidgetDialogPreview(item, widget, services, subtitleInput) 
     }
     section.append(help);
   }
+  const solarSources = widget.type === 'fhem-solar-energy'
+    ? dialog.querySelector('[data-config-source-info]') : null;
+  if (solarSources) section.append(solarSources);
   const style = doc.createElement('style');
   style.textContent = `
     dialog[data-has-widget-preview][open] { display:grid; grid-template-columns:minmax(0,1fr) minmax(18rem,.85fr);
@@ -72,6 +75,10 @@ export function mountWidgetDialogPreview(item, widget, services, subtitleInput) 
     .cms-widget-dialog-help { min-width:0; display:grid; gap:.5rem; }
     .cms-widget-dialog-help p { margin:0; line-height:1.4; }
     .cms-widget-dialog-help a { color:var(--cms-accent, #8fd0a8); overflow-wrap:anywhere; }
+    .cms-dialog-widget-preview [data-config-source-info] summary { cursor:pointer; min-height:48px;
+      display:flex; align-items:center; gap:.5rem; font-weight:600; }
+    .cms-dialog-widget-preview [data-config-source-info] summary::before { content:'▸'; }
+    .cms-dialog-widget-preview [data-config-source-info][open] summary::before { content:'▾'; }
     @media (max-width: 800px) {
       dialog[data-has-widget-preview][open] { grid-template-columns:minmax(0,1fr); grid-template-rows:minmax(0,1fr) auto;
         gap:.5rem; padding:.75rem; }
@@ -227,6 +234,7 @@ export function mountWidgetDialogPreview(item, widget, services, subtitleInput) 
     form.removeEventListener('cms-widget-preview-change', scheduleUpdate);
     doc.removeEventListener('click', pickerChange, true);
     doc.removeEventListener('keydown', pickerChange, true);
+    if (solarSources) dialog.append(solarSources);
     section.remove();
     style.remove();
     dialog.removeAttribute('data-has-widget-preview');
