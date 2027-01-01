@@ -41,7 +41,7 @@ UPD 2027-01-01_17:30:29 15661 www/fhem-cms/components/cms-sat-receiver.js
 UPD 2026-12-16_17:36:23 24484 www/fhem-cms/components/cms-select.js
 UPD 2026-12-16_17:36:23 23182 www/fhem-cms/components/cms-slider.js
 UPD 2026-12-06_08:54:49 22675 www/fhem-cms/components/cms-slideshow.js
-UPD 2027-01-01_17:30:29 87853 www/fhem-cms/components/cms-solar-energy.js
+UPD 2027-01-01_19:07:06 93972 www/fhem-cms/components/cms-solar-energy.js
 UPD 2026-12-30_10:58:07 37902 www/fhem-cms/components/cms-solarflow.js
 UPD 2026-12-23_23:07:48 5878 www/fhem-cms/components/cms-sparkline.js
 UPD 2026-12-16_17:36:23 37056 www/fhem-cms/components/cms-switch.js
@@ -180,7 +180,7 @@ UPD 2026-11-14_22:55:41 20384 www/fhem-cms/js/volvoconnect.js
 UPD 2026-12-05_23:23:33 2972 www/fhem-cms/js/widget-command-toast.js
 UPD 2026-12-01_12:00:57 4031 www/fhem-cms/js/widget-content-fit.js
 UPD 2026-12-06_08:54:49 5839 www/fhem-cms/js/widget-design.js
-UPD 2027-01-01_17:30:29 16690 www/fhem-cms/js/widget-dialog-preview.js
+UPD 2027-01-01_19:07:06 17274 www/fhem-cms/js/widget-dialog-preview.js
 UPD 2026-11-14_22:55:19 1914 www/fhem-cms/js/widget-dom.js
 UPD 2026-12-24_15:28:45 9908 www/fhem-cms/js/widget-factory.js
 UPD 2026-12-04_22:02:55 1012 www/fhem-cms/js/widget-ids.js
