@@ -1,0 +1,9 @@
+{
+  "date": "2027-01-01",
+  "version": "1.57.4-dev",
+  "title": "SAT>IP-Widget wiederherstellen (Refs #403)",
+  "changes": [
+    "SAT>IP-Auswahl, Geraetesuche und Sendersuchlauf sind wieder verfuegbar.",
+    "Senderlisten, Wiedergabe und Widget-Untertitel bleiben erhalten."
+  ]
+}
